@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import PropTypes from 'prop-types';
 import {
   CheckCircle2,
   ExternalLink,
@@ -22,8 +23,31 @@ import {
   submitGitHubAppManifest,
 } from '@/lib/appConnections';
 
+const githubAppPropType = PropTypes.shape({
+  app_id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  app_name: PropTypes.string,
+  app_slug: PropTypes.string,
+  html_url: PropTypes.string,
+  install_url: PropTypes.string,
+  installed: PropTypes.bool,
+});
+
+const repositoryPropType = PropTypes.shape({
+  default_branch: PropTypes.string,
+  full_name: PropTypes.string.isRequired,
+  html_url: PropTypes.string,
+  private: PropTypes.bool,
+});
+
+const getCurrentLocationPath = () => `${globalThis.location.pathname}${globalThis.location.search}`;
+
+const getRedirectCleanupPath = (params) => {
+  const query = params.toString();
+  return query ? `${globalThis.location.pathname}?${query}` : globalThis.location.pathname;
+};
+
 function handleGitHubAppRedirectResult() {
-  const params = new URLSearchParams(window.location.search);
+  const params = new URLSearchParams(globalThis.location.search);
   const result = params.get('githubApp');
 
   if (result === 'created') toast.success('GitHub App created and stored');
@@ -33,8 +57,7 @@ function handleGitHubAppRedirectResult() {
   if (!result) return;
 
   params.delete('githubApp');
-  const next = `${window.location.pathname}${params.toString() ? `?${params}` : ''}`;
-  window.history.replaceState({}, '', next);
+  globalThis.history.replaceState({}, '', getRedirectCleanupPath(params));
 }
 
 function GitHubAppList({ apps, loading, onRemoved }) {
@@ -57,6 +80,12 @@ function GitHubAppList({ apps, loading, onRemoved }) {
   return apps.map((app) => <GitHubAppRow key={app.app_id} app={app} onRemoved={onRemoved} />);
 }
 
+GitHubAppList.propTypes = {
+  apps: PropTypes.arrayOf(githubAppPropType).isRequired,
+  loading: PropTypes.bool.isRequired,
+  onRemoved: PropTypes.func.isRequired,
+};
+
 function GitHubAppStatusBadge({ installed }) {
   return installed ? (
     <Badge className="gap-1 bg-emerald-600 hover:bg-emerald-600">
@@ -66,6 +95,10 @@ function GitHubAppStatusBadge({ installed }) {
     <Badge variant="outline">Not installed</Badge>
   );
 }
+
+GitHubAppStatusBadge.propTypes = {
+  installed: PropTypes.bool,
+};
 
 function GitHubAppActions({ app, busy, onRemove }) {
   return (
@@ -91,6 +124,12 @@ function GitHubAppActions({ app, busy, onRemove }) {
     </div>
   );
 }
+
+GitHubAppActions.propTypes = {
+  app: githubAppPropType.isRequired,
+  busy: PropTypes.bool.isRequired,
+  onRemove: PropTypes.func.isRequired,
+};
 
 async function loadGitHubAppRepositories({
   appId,
@@ -125,6 +164,139 @@ async function removeGitHubAppConfig({ app, onRemoved, setBusy }) {
   }
 }
 
+function GitHubAppRowTitle({ app }) {
+  return (
+    <div className="min-w-0">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-medium text-foreground">{app.app_name || app.app_slug}</span>
+        {app.app_id ? (
+          <span className="text-xs text-muted-foreground">App ID {app.app_id}</span>
+        ) : null}
+        <GitHubAppStatusBadge installed={app.installed} />
+      </div>
+    </div>
+  );
+}
+
+GitHubAppRowTitle.propTypes = {
+  app: githubAppPropType.isRequired,
+};
+
+function RefreshIcon({ loading }) {
+  return loading ? (
+    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+  ) : (
+    <RefreshCcw className="h-3.5 w-3.5" />
+  );
+}
+
+RefreshIcon.propTypes = {
+  loading: PropTypes.bool.isRequired,
+};
+
+function RepositoryCount({ repos }) {
+  if (!Array.isArray(repos)) {
+    return null;
+  }
+
+  return <span className="text-muted-foreground"> ({repos.length})</span>;
+}
+
+RepositoryCount.propTypes = {
+  repos: PropTypes.arrayOf(repositoryPropType),
+};
+
+function RepositoryRow({ repo }) {
+  return (
+    <li className="flex items-center justify-between rounded-md border border-border/50 px-3 py-1.5">
+      <a
+        href={repo.html_url}
+        target="_blank"
+        rel="noreferrer"
+        className="truncate font-mono text-xs hover:underline"
+      >
+        {repo.full_name}
+      </a>
+      <span className="flex items-center gap-2 text-muted-foreground">
+        {repo.private ? <Lock className="h-3 w-3" /> : null}
+        <span className="text-xs">{repo.default_branch}</span>
+      </span>
+    </li>
+  );
+}
+
+RepositoryRow.propTypes = {
+  repo: repositoryPropType.isRequired,
+};
+
+function RepositoryListContent({ repos, reposError, reposLoading }) {
+  if (reposError) {
+    return <p className="text-xs text-destructive">{reposError}</p>;
+  }
+
+  if (reposLoading && !repos) {
+    return <p className="text-xs text-muted-foreground">Loading repositories…</p>;
+  }
+
+  if (Array.isArray(repos) && repos.length === 0) {
+    return (
+      <p className="text-xs text-muted-foreground">
+        No repositories yet — open “Install” and grant the app access to repositories.
+      </p>
+    );
+  }
+
+  return (
+    <ul className="max-h-48 space-y-1 overflow-auto pr-1">
+      {(repos || []).map((repo) => (
+        <RepositoryRow key={repo.full_name} repo={repo} />
+      ))}
+    </ul>
+  );
+}
+
+RepositoryListContent.propTypes = {
+  repos: PropTypes.arrayOf(repositoryPropType),
+  reposError: PropTypes.string.isRequired,
+  reposLoading: PropTypes.bool.isRequired,
+};
+
+function GitHubAppRepositoriesPanel({ app, loadRepos, repos, reposError, reposLoading }) {
+  if (!app.installed) {
+    return null;
+  }
+
+  return (
+    <div className="mt-3 border-t border-border/60 pt-2">
+      <div className="mb-2 flex items-center justify-between">
+        <span className="text-xs font-medium text-foreground">
+          Accessible repositories
+          <RepositoryCount repos={repos} />
+        </span>
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={reposLoading}
+          onClick={loadRepos}
+          className="h-7"
+        >
+          <RefreshIcon loading={reposLoading} />
+          Refresh
+        </Button>
+      </div>
+      <RepositoryListContent repos={repos} reposError={reposError} reposLoading={reposLoading} />
+    </div>
+  );
+}
+
+GitHubAppRepositoriesPanel.propTypes = {
+  app: githubAppPropType.isRequired,
+  loadRepos: PropTypes.func.isRequired,
+  repos: PropTypes.arrayOf(repositoryPropType),
+  reposError: PropTypes.string.isRequired,
+  reposLoading: PropTypes.bool.isRequired,
+};
+
 // One installed-app row: shows status/actions + (when installed) its accessible repos.
 function GitHubAppRow({ app, onRemoved }) {
   const [busy, setBusy] = useState(false);
@@ -153,80 +325,27 @@ function GitHubAppRow({ app, onRemoved }) {
   return (
     <div className="rounded-lg border border-border/70 bg-background p-3">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium text-foreground">{app.app_name || app.app_slug}</span>
-            {app.app_id ? (
-              <span className="text-xs text-muted-foreground">App ID {app.app_id}</span>
-            ) : null}
-            <GitHubAppStatusBadge installed={app.installed} />
-          </div>
-        </div>
+        <GitHubAppRowTitle app={app} />
         <GitHubAppActions app={app} busy={busy} onRemove={handleRemove} />
       </div>
 
-      {app.installed ? (
-        <div className="mt-3 border-t border-border/60 pt-2">
-          <div className="mb-2 flex items-center justify-between">
-            <span className="text-xs font-medium text-foreground">
-              Accessible repositories
-              {Array.isArray(repos) ? (
-                <span className="text-muted-foreground"> ({repos.length})</span>
-              ) : null}
-            </span>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={reposLoading}
-              onClick={loadRepos}
-              className="h-7"
-            >
-              {reposLoading ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <RefreshCcw className="h-3.5 w-3.5" />
-              )}
-              Refresh
-            </Button>
-          </div>
-          {reposError ? (
-            <p className="text-xs text-destructive">{reposError}</p>
-          ) : reposLoading && !repos ? (
-            <p className="text-xs text-muted-foreground">Loading repositories…</p>
-          ) : Array.isArray(repos) && repos.length === 0 ? (
-            <p className="text-xs text-muted-foreground">
-              No repositories yet — open “Install” and grant the app access to repositories.
-            </p>
-          ) : (
-            <ul className="max-h-48 space-y-1 overflow-auto pr-1">
-              {(repos || []).map((repo) => (
-                <li
-                  key={repo.full_name}
-                  className="flex items-center justify-between rounded-md border border-border/50 px-3 py-1.5"
-                >
-                  <a
-                    href={repo.html_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="truncate font-mono text-xs hover:underline"
-                  >
-                    {repo.full_name}
-                  </a>
-                  <span className="flex items-center gap-2 text-muted-foreground">
-                    {repo.private ? <Lock className="h-3 w-3" /> : null}
-                    <span className="text-xs">{repo.default_branch}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      ) : null}
+      <GitHubAppRepositoriesPanel
+        app={app}
+        loadRepos={loadRepos}
+        repos={repos}
+        reposError={reposError}
+        reposLoading={reposLoading}
+      />
     </div>
   );
 }
 
 // GitHub App (org-wide) management — supports MULTIPLE apps. Independent of the per-user OAuth App.
+GitHubAppRow.propTypes = {
+  app: githubAppPropType.isRequired,
+  onRemoved: PropTypes.func.isRequired,
+};
+
 export default function GitHubAppCard() {
   const [apps, setApps] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -252,7 +371,7 @@ export default function GitHubAppCard() {
   const handleCreate = useCallback(async () => {
     setBusy(true);
     try {
-      const returnPath = `${window.location.pathname}${window.location.search}`;
+      const returnPath = getCurrentLocationPath();
       const params = await startGitHubAppManifest({ returnPath });
       submitGitHubAppManifest(params); // full-page navigation to github.com
     } catch (err) {
