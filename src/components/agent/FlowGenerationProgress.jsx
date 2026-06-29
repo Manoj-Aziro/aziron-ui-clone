@@ -83,27 +83,187 @@ function getFlowGenerationError(ev) {
   };
 }
 
+const getCandidateNodesSubtitle = (details) =>
+  Array.isArray(details?.types) ? details.types.join(', ') : null;
+
+const getBuilderOutputSubtitle = (details) => {
+  if (!Array.isArray(details?.nodes)) {
+    return null;
+  }
+
+  return `${details.count} node${details.count !== 1 ? 's' : ''}: ${details.nodes
+    .map((n) => n.name)
+    .join(', ')}`;
+};
+
+const getFlowNormalizedSubtitle = (details) => `${details?.nodes ?? '?'} nodes`;
+
+const getCreatedFlowSubtitle = (details) => details?.name ?? null;
+
+const MILESTONE_SUBTITLE_RESOLVERS = {
+  candidate_nodes_selected: getCandidateNodesSubtitle,
+  builder_output_nodes_summarized: getBuilderOutputSubtitle,
+  flow_normalized: getFlowNormalizedSubtitle,
+  create_flow_completed: getCreatedFlowSubtitle,
+};
+
 function getMilestoneSubtitle(action, details) {
-  if (action === 'candidate_nodes_selected' && Array.isArray(details?.types)) {
-    return details.types.join(', ');
-  }
-
-  if (action === 'builder_output_nodes_summarized' && Array.isArray(details?.nodes)) {
-    return `${details.count} node${details.count !== 1 ? 's' : ''}: ${details.nodes
-      .map((n) => n.name)
-      .join(', ')}`;
-  }
-
-  if (action === 'flow_normalized') {
-    return `${details?.nodes ?? '?'} nodes`;
-  }
-
-  if (action === 'create_flow_completed') {
-    return details?.name ?? null;
-  }
-
-  return null;
+  return MILESTONE_SUBTITLE_RESOLVERS[action]?.(details) ?? null;
 }
+
+function getHeaderLabel({ hasFailed, isDone }) {
+  if (hasFailed) return 'Flow generation failed';
+  if (isDone) return 'Flow generated';
+  return 'Generating flow...';
+}
+
+function HeaderIcon({ hasFailed, isDone, isStreaming }) {
+  if (hasFailed) {
+    return <XCircle className="h-5 w-5 text-destructive stroke-[2.5]" />;
+  }
+
+  if (isStreaming && !isDone) {
+    return <img src={AgentLoadingSvg} alt="" aria-hidden="true" className="h-5 w-5" />;
+  }
+
+  return <FlowTileIcon className="h-5 w-5 text-primary" />;
+}
+
+HeaderIcon.propTypes = {
+  hasFailed: PropTypes.bool,
+  isDone: PropTypes.bool,
+  isStreaming: PropTypes.bool,
+};
+
+function FlowStep({ isDone, isLast, isStreaming, step }) {
+  return (
+    <div key={step.action} className="flex items-start gap-2 text-sm leading-relaxed">
+      <StepIcon isLast={isLast} isDone={isDone} isFailed={false} isStreaming={isStreaming} />
+      <div className="min-w-0">
+        <span className="text-foreground/80">{step.label}</span>
+        {step.subtitle && (
+          <p className="text-xs text-muted-foreground mt-0.5 truncate max-w-[280px]">
+            {step.subtitle}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+FlowStep.propTypes = {
+  isDone: PropTypes.bool,
+  isLast: PropTypes.bool,
+  isStreaming: PropTypes.bool,
+  step: PropTypes.shape({
+    action: PropTypes.string,
+    label: PropTypes.string,
+    subtitle: PropTypes.string,
+  }).isRequired,
+};
+
+function FlowStepsList({ hasFailed, isDone, isStreaming, steps }) {
+  return (
+    <div className="ml-4 border-l-2 border-muted-foreground/30 dark:border-muted-foreground/20 pl-4 space-y-3">
+      {steps.map((step, i) => (
+        <FlowStep
+          key={step.action}
+          isLast={i === steps.length - 1}
+          isDone={isDone}
+          isStreaming={isStreaming}
+          step={step}
+        />
+      ))}
+
+      {isStreaming && steps.length === 0 && !hasFailed && <StreamingPlaceholder />}
+    </div>
+  );
+}
+
+FlowStepsList.propTypes = {
+  hasFailed: PropTypes.bool,
+  isDone: PropTypes.bool,
+  isStreaming: PropTypes.bool,
+  steps: PropTypes.arrayOf(FlowStep.propTypes.step).isRequired,
+};
+
+function StreamingPlaceholder() {
+  return (
+    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+      <img src={AgentLoadingSvg} alt="" aria-hidden="true" className="h-4 w-4 shrink-0" />
+      <span>Starting flow generation...</span>
+    </div>
+  );
+}
+
+function FailurePanel({ failure }) {
+  if (!failure) {
+    return null;
+  }
+
+  return (
+    <div className="ml-4 mt-4 rounded-lg border border-destructive/30 bg-destructive/5 p-3">
+      <div className="flex items-start gap-2">
+        <XCircle className="h-4 w-4 text-destructive shrink-0 mt-0.5" />
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-foreground">{failure.title}</p>
+          <p className="text-xs text-muted-foreground mt-0.5">{failure.description}</p>
+          {failure.retryLabel && (
+            <p className="text-xs text-muted-foreground mt-1">{failure.retryLabel}</p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+FailurePanel.propTypes = {
+  failure: PropTypes.shape({
+    title: PropTypes.string,
+    description: PropTypes.string,
+    retryLabel: PropTypes.string,
+  }),
+};
+
+function CreatedFlowPanel({ createdFlow, onExecute }) {
+  if (!createdFlow) {
+    return null;
+  }
+
+  return (
+    <div className="mt-4 rounded-lg border border-border p-3">
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-start gap-2 min-w-0">
+          <CheckCircle2 className="h-4 w-4 text-primary shrink-0 mt-0.5" />
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-foreground">
+              {createdFlow.subtitle ?? 'Flow created'}
+            </p>
+            <p className="text-xs text-muted-foreground mt-0.5">Rendered on canvas</p>
+          </div>
+        </div>
+        {typeof onExecute === 'function' && (
+          <Button
+            variant="primary"
+            size="sm"
+            className="text-xs font-semibold gap-1.5"
+            onClick={onExecute}
+          >
+            <Play className="h-3 w-3" />
+            Execute
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+CreatedFlowPanel.propTypes = {
+  createdFlow: PropTypes.shape({
+    subtitle: PropTypes.string,
+  }),
+  onExecute: PropTypes.func,
+};
 
 function buildSteps(events) {
   const steps = [];
@@ -161,11 +321,7 @@ export function FlowGenerationProgress({ events = [], isStreaming = false, onExe
 
   if (events.length === 0) return null;
 
-  const headerLabel = hasFailed
-    ? 'Flow generation failed'
-    : isDone
-      ? 'Flow generated'
-      : 'Generating flow...';
+  const headerLabel = getHeaderLabel({ hasFailed, isDone });
   const createdFlow = steps.find((s) => s.action === 'create_flow_completed');
 
   return (
@@ -180,13 +336,7 @@ export function FlowGenerationProgress({ events = [], isStreaming = false, onExe
               '[&[data-state=open]_.chevron-icon]:rotate-180'
             )}
           >
-            {hasFailed ? (
-              <XCircle className="h-5 w-5 text-destructive stroke-[2.5]" />
-            ) : isStreaming && !isDone ? (
-              <img src={AgentLoadingSvg} alt="" aria-hidden="true" className="h-5 w-5" />
-            ) : (
-              <FlowTileIcon className="h-5 w-5 text-primary" />
-            )}
+            <HeaderIcon hasFailed={hasFailed} isDone={isDone} isStreaming={isStreaming} />
             <div className="py-3 rounded-full flex gap-5 items-center bg-transparent">
               <span>{headerLabel}</span>
               <ChevronDown className="chevron-icon h-5 w-5 shrink-0 text-muted-foreground transition-transform duration-500 stroke-[2.5]" />
@@ -196,82 +346,17 @@ export function FlowGenerationProgress({ events = [], isStreaming = false, onExe
 
         <AccordionPrimitive.Content className="overflow-hidden text-sm transition-all duration-500 ease-in-out data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down">
           <div className="px-0 pt-3 pb-0 animate-in slide-in-from-top-2 duration-500">
-            <div className="ml-4 border-l-2 border-muted-foreground/30 dark:border-muted-foreground/20 pl-4 space-y-3">
-              {steps.map((step, i) => {
-                const isLast = i === steps.length - 1;
-                return (
-                  <div key={step.action} className="flex items-start gap-2 text-sm leading-relaxed">
-                    <StepIcon
-                      isLast={isLast}
-                      isDone={isDone}
-                      isFailed={false}
-                      isStreaming={isStreaming}
-                    />
-                    <div className="min-w-0">
-                      <span className="text-foreground/80">{step.label}</span>
-                      {step.subtitle && (
-                        <p className="text-xs text-muted-foreground mt-0.5 truncate max-w-[280px]">
-                          {step.subtitle}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+            <FlowStepsList
+              hasFailed={hasFailed}
+              isDone={isDone}
+              isStreaming={isStreaming}
+              steps={steps}
+            />
 
-              {isStreaming && steps.length === 0 && !hasFailed && (
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <img
-                    src={AgentLoadingSvg}
-                    alt=""
-                    aria-hidden="true"
-                    className="h-4 w-4 shrink-0"
-                  />
-                  <span>Starting flow generation...</span>
-                </div>
-              )}
-            </div>
+            {hasFailed && <FailurePanel failure={failure} />}
 
-            {hasFailed && failure && (
-              <div className="ml-4 mt-4 rounded-lg border border-destructive/30 bg-destructive/5 p-3">
-                <div className="flex items-start gap-2">
-                  <XCircle className="h-4 w-4 text-destructive shrink-0 mt-0.5" />
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-foreground">{failure.title}</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">{failure.description}</p>
-                    {failure.retryLabel && (
-                      <p className="text-xs text-muted-foreground mt-1">{failure.retryLabel}</p>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {isDone && !hasFailed && createdFlow && (
-              <div className="mt-4 rounded-lg border border-border p-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-start gap-2 min-w-0">
-                    <CheckCircle2 className="h-4 w-4 text-primary shrink-0 mt-0.5" />
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-foreground">
-                        {createdFlow.subtitle ?? 'Flow created'}
-                      </p>
-                      <p className="text-xs text-muted-foreground mt-0.5">Rendered on canvas</p>
-                    </div>
-                  </div>
-                  {typeof onExecute === 'function' && (
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      className="text-xs font-semibold gap-1.5"
-                      onClick={onExecute}
-                    >
-                      <Play className="h-3 w-3" />
-                      Execute
-                    </Button>
-                  )}
-                </div>
-              </div>
+            {isDone && !hasFailed && (
+              <CreatedFlowPanel createdFlow={createdFlow} onExecute={onExecute} />
             )}
           </div>
         </AccordionPrimitive.Content>
