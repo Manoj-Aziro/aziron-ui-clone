@@ -513,6 +513,164 @@ const resolveCurrentFlowNode = ({ status, eventType, nodeId, existingCurrentNode
   return existingCurrentNode || '';
 };
 
+const getFlowExecutionMessageContent = (rawMessage) => {
+  if (typeof rawMessage === 'string') {
+    return rawMessage;
+  }
+
+  if (rawMessage && typeof rawMessage === 'object' && typeof rawMessage.content === 'string') {
+    return rawMessage.content;
+  }
+
+  return '';
+};
+
+const hasEventOwnProperty = (eventPayload, event, propertyName) =>
+  Object.prototype.hasOwnProperty.call(eventPayload, propertyName) ||
+  Object.prototype.hasOwnProperty.call(event, propertyName);
+
+const getFlowExecutionNodeValue = ({ eventPayload, event, propertyName, hasValue }) =>
+  hasValue ? (eventPayload?.[propertyName] ?? event?.[propertyName]) : undefined;
+
+const getFlowExecutionEventDetails = (event, flowExecution) => {
+  const eventPayload = event?.event && typeof event.event === 'object' ? event.event : {};
+  const hasNodeInput = hasEventOwnProperty(eventPayload, event, 'node_input');
+  const hasNodeOutput = hasEventOwnProperty(eventPayload, event, 'node_output');
+
+  const eventType = eventPayload?.type || event?.type || '';
+  const executionId = event?.execution_id || null;
+  const timestamp = event?.timestamp || new Date().toISOString();
+  const status = event?.status || {};
+
+  return {
+    event,
+    eventType,
+    executionId,
+    timestamp,
+    status,
+    flowStatus: status?.flow_status || flowExecution.flowStatus || 'idle',
+    nodeId: eventPayload?.node_id || event?.node_id || '',
+    nodeName: eventPayload?.node_name || event?.node_name || '',
+    nodeType: eventPayload?.node_type || event?.node_type || '',
+    prevNodeId: eventPayload?.prev_node_id || event?.prev_node_id || eventPayload?.prevNodeId || '',
+    priority: eventPayload?.priority || event?.priority || 'low',
+    messageContent: getFlowExecutionMessageContent(event?.message),
+    hasNodeInput,
+    hasNodeOutput,
+    nodeInput: getFlowExecutionNodeValue({
+      eventPayload,
+      event,
+      propertyName: 'node_input',
+      hasValue: hasNodeInput,
+    }),
+    nodeOutput: getFlowExecutionNodeValue({
+      eventPayload,
+      event,
+      propertyName: 'node_output',
+      hasValue: hasNodeOutput,
+    }),
+  };
+};
+
+const resetFlowExecutionForNewExecution = (flowExecution, executionId) => {
+  if (!executionId || !flowExecution.executionId || flowExecution.executionId === executionId) {
+    return;
+  }
+
+  flowExecution.nodeStatuses = {};
+  flowExecution.nodeDetails = {};
+  flowExecution.events = [];
+};
+
+const applyFlowExecutionEventSummary = (flowExecution, eventDetails) => {
+  const { executionId, flowStatus, status, eventType, nodeId, timestamp } = eventDetails;
+
+  flowExecution.executionId = executionId || flowExecution.executionId;
+  flowExecution.flowStatus = flowStatus;
+  flowExecution.currentNode = resolveCurrentFlowNode({
+    status,
+    eventType,
+    nodeId,
+    existingCurrentNode: flowExecution.currentNode,
+  });
+  flowExecution.progress = status?.progress || flowExecution.progress;
+  flowExecution.lastEventType = eventType;
+  flowExecution.updatedAt = timestamp;
+
+  if (nodeId) {
+    flowExecution.nodeStatuses[nodeId] = mapFlowNodeStatusFromEventType(
+      eventType,
+      flowExecution.nodeStatuses[nodeId]
+    );
+  }
+};
+
+const createFlowExecutionEventRecord = ({ eventDetails, eventId, flowExecution }) => ({
+  id: eventId,
+  executionId: eventDetails.executionId || flowExecution.executionId || null,
+  eventType: eventDetails.eventType,
+  prevNodeId: eventDetails.prevNodeId,
+  nodeId: eventDetails.nodeId,
+  nodeName: eventDetails.nodeName,
+  nodeType: eventDetails.nodeType,
+  priority: eventDetails.priority,
+  flowStatus: eventDetails.flowStatus,
+  timestamp: eventDetails.timestamp,
+  message: eventDetails.messageContent,
+  nodeInput: eventDetails.nodeInput,
+  nodeOutput: eventDetails.nodeOutput,
+});
+
+const appendFlowExecutionEventRecord = (flowExecution, eventDetails) => {
+  const eventId =
+    eventDetails.event?.event_id ||
+    eventDetails.event?.id ||
+    `${eventDetails.timestamp}-${eventDetails.eventType}-${eventDetails.nodeId || 'flow'}`;
+
+  flowExecution.events.push(
+    createFlowExecutionEventRecord({ eventDetails, eventId, flowExecution })
+  );
+
+  if (flowExecution.events.length > 150) {
+    flowExecution.events = flowExecution.events.slice(-150);
+  }
+
+  return eventId;
+};
+
+const updateFlowExecutionNodeDetails = ({ flowExecution, eventDetails, eventId }) => {
+  const { nodeId } = eventDetails;
+  if (!nodeId) {
+    return;
+  }
+
+  const existingNodeDetails = flowExecution.nodeDetails?.[nodeId] || {};
+  const nextNodeDetails = {
+    ...existingNodeDetails,
+    eventId,
+    executionId: eventDetails.executionId || flowExecution.executionId || null,
+    eventType: eventDetails.eventType,
+    prevNodeId: eventDetails.prevNodeId,
+    nodeId,
+    nodeName: eventDetails.nodeName || existingNodeDetails.nodeName || '',
+    nodeType: eventDetails.nodeType || existingNodeDetails.nodeType || '',
+    priority: eventDetails.priority,
+    flowStatus: eventDetails.flowStatus,
+    timestamp: eventDetails.timestamp,
+    message: eventDetails.messageContent || existingNodeDetails.message || '',
+  };
+
+  if (eventDetails.hasNodeInput) {
+    nextNodeDetails.nodeInput = eventDetails.nodeInput;
+  }
+
+  if (eventDetails.hasNodeOutput) {
+    nextNodeDetails.nodeOutput = eventDetails.nodeOutput;
+  }
+
+  flowExecution.nodeDetails[nodeId] = nextNodeDetails;
+};
+
 const tryParseJson = (value) => {
   if (typeof value !== 'string') return null;
   try {
@@ -871,6 +1029,170 @@ export const checkFilesStatus = createAsyncThunk(
   }
 );
 
+const getResumeStreamLineData = (line) => {
+  if (!line.trim() || !line.startsWith('data:')) {
+    return { shouldSkip: true, isDone: false, data: '' };
+  }
+
+  const data = line.substring(5).trim();
+  if (data === '[DONE]') {
+    return { shouldSkip: true, isDone: true, data };
+  }
+
+  return {
+    shouldSkip: !data || data === '{}',
+    isDone: false,
+    data,
+  };
+};
+
+const dispatchResumeNodeEvent = ({ dispatch, agentId, parsed }) => {
+  if (!parsed.event?.node_id) {
+    return;
+  }
+
+  dispatch(
+    recordFlowExecutionEvent({
+      agentId,
+      event: parsed,
+    })
+  );
+};
+
+const handleResumeInputRequiredEvent = ({
+  dispatch,
+  agentId,
+  parsed,
+  executionId,
+  fallbackNodeId,
+}) => {
+  const inputReq = parsed.event?.input_request;
+  const awaitingApproval = buildAwaitingApprovalState({
+    parsedEvent: parsed.event,
+    executionId: parsed.execution_id || executionId,
+    fallbackNodeId,
+    inputRequest: inputReq,
+  });
+
+  if (inputReq?.prompt) {
+    dispatch(
+      addAgentMessage({
+        agentId,
+        response: { id: generateId(), content: inputReq.prompt, model: 'flow' },
+      })
+    );
+  }
+
+  return awaitingApproval;
+};
+
+const handleResumeEventPayload = ({ dispatch, agentId, parsed, executionId, fallbackNodeId }) => {
+  const awaitingApproval =
+    parsed.event?.type === 'input_required'
+      ? handleResumeInputRequiredEvent({
+          dispatch,
+          agentId,
+          parsed,
+          executionId,
+          fallbackNodeId,
+        })
+      : null;
+
+  dispatchResumeNodeEvent({ dispatch, agentId, parsed });
+  return awaitingApproval;
+};
+
+const shouldShowResumeNotification = (parsed) => {
+  const priority = parsed.event?.priority || '';
+  return (
+    priority === 'high' ||
+    priority === 'medium' ||
+    parsed.message?.show_in_conversation === true ||
+    parsed.event?.show_in_conversation === true
+  );
+};
+
+const handleResumeNotificationPayload = ({ dispatch, agentId, parsed }) => {
+  if (shouldShowResumeNotification(parsed)) {
+    dispatch(addFlowNotification({ agentId, notification: parsed }));
+  }
+
+  dispatchResumeNodeEvent({ dispatch, agentId, parsed });
+};
+
+const handleResumeStreamData = ({ dispatch, agentId, data, executionId, fallbackNodeId }) => {
+  try {
+    const parsed = JSON.parse(data);
+
+    if (parsed.type === 'event') {
+      return handleResumeEventPayload({
+        dispatch,
+        agentId,
+        parsed,
+        executionId,
+        fallbackNodeId,
+      });
+    }
+
+    if (parsed.type === 'notification') {
+      handleResumeNotificationPayload({ dispatch, agentId, parsed });
+    }
+  } catch {
+    // ignore parse errors
+  }
+
+  return null;
+};
+
+const readResumeFlowContinuationStream = async ({
+  streamResp,
+  dispatch,
+  agentId,
+  executionId,
+  nodeId,
+}) => {
+  const reader = streamResp.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let awaitingApproval = null;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop() || '';
+    let shouldStop = false;
+
+    for (const line of lines) {
+      const { shouldSkip, isDone, data } = getResumeStreamLineData(line);
+      if (isDone) {
+        shouldStop = true;
+        break;
+      }
+      if (shouldSkip) {
+        continue;
+      }
+
+      const nextAwaitingApproval = handleResumeStreamData({
+        dispatch,
+        agentId,
+        data,
+        executionId,
+        fallbackNodeId: nodeId,
+      });
+      awaitingApproval = nextAwaitingApproval || awaitingApproval;
+    }
+
+    if (shouldStop) {
+      break;
+    }
+  }
+
+  return awaitingApproval;
+};
+
 export const resumeFlowExecution = createAsyncThunk(
   'chat/resumeFlowExecution',
   async ({ agentId, executionId, nodeId, inputValue }, { dispatch, signal }) => {
@@ -895,90 +1217,15 @@ export const resumeFlowExecution = createAsyncThunk(
       throw new Error(`Failed to resume execution: ${streamResp.statusText}`);
     }
 
-    let awaitingApproval = null;
-
     try {
-      const reader = streamResp.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-
-      outerLoop: while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-
-        for (const line of lines) {
-          if (!line.trim()) continue;
-
-          if (line.startsWith('data:')) {
-            const data = line.substring(5).trim();
-            if (!data || data === '[DONE]' || data === '{}') {
-              if (data === '[DONE]') break outerLoop;
-              continue;
-            }
-
-            try {
-              const parsed = JSON.parse(data);
-
-              if (parsed.type === 'event') {
-                const eventType = parsed.event?.type;
-
-                // Detect next input gate — flow is paused again
-                if (eventType === 'input_required') {
-                  const inputReq = parsed.event?.input_request;
-                  awaitingApproval = buildAwaitingApprovalState({
-                    parsedEvent: parsed.event,
-                    executionId: parsed.execution_id || executionId,
-                    fallbackNodeId: nodeId,
-                    inputRequest: inputReq,
-                  });
-                  if (inputReq?.prompt) {
-                    dispatch(
-                      addAgentMessage({
-                        agentId,
-                        response: { id: generateId(), content: inputReq.prompt, model: 'flow' },
-                      })
-                    );
-                  }
-                }
-
-                // Record node lifecycle events for the flow diagram
-                if (parsed.event?.node_id) {
-                  dispatch(
-                    recordFlowExecutionEvent({
-                      agentId,
-                      event: parsed,
-                    })
-                  );
-                }
-              } else if (parsed.type === 'notification') {
-                const priority = parsed.event?.priority || '';
-                const showInConversation =
-                  parsed.message?.show_in_conversation === true ||
-                  parsed.event?.show_in_conversation === true;
-
-                if (priority === 'high' || priority === 'medium' || showInConversation) {
-                  dispatch(addFlowNotification({ agentId, notification: parsed }));
-                }
-
-                if (parsed.event?.node_id) {
-                  dispatch(
-                    recordFlowExecutionEvent({
-                      agentId,
-                      event: parsed,
-                    })
-                  );
-                }
-              }
-            } catch {
-              // ignore parse errors
-            }
-          }
-        }
-      }
+      const awaitingApproval = await readResumeFlowContinuationStream({
+        streamResp,
+        dispatch,
+        agentId,
+        executionId,
+        nodeId,
+      });
+      return { agentId, awaitingApproval };
     } catch (streamError) {
       if (signal.aborted || streamError?.name === 'AbortError') {
         throw streamError;
@@ -986,7 +1233,7 @@ export const resumeFlowExecution = createAsyncThunk(
       console.error('Resume stream error:', streamError);
     }
 
-    return { agentId, awaitingApproval };
+    return { agentId, awaitingApproval: null };
   }
 );
 
@@ -2111,115 +2358,11 @@ const chatSlice = createSlice({
       const agentState = ensureAgentState(state, agentId);
       const flowExecution = agentState.flowExecution || createInitialFlowExecutionState();
 
-      const eventType = event?.event?.type || event?.type || '';
-      const executionId = event?.execution_id || null;
-      const timestamp = event?.timestamp || new Date().toISOString();
-      const status = event?.status || {};
-      const flowStatus = status?.flow_status || flowExecution.flowStatus || 'idle';
-      const nodeId = event?.event?.node_id || event?.node_id || '';
-      const nodeName = event?.event?.node_name || event?.node_name || '';
-      const nodeType = event?.event?.node_type || event?.node_type || '';
-      const prevNodeId =
-        event?.event?.prev_node_id || event?.prev_node_id || event?.event?.prevNodeId || '';
-      const priority = event?.event?.priority || event?.priority || 'low';
-      const rawMessage = event?.message;
-      let messageContent = '';
-      if (typeof rawMessage === 'string') {
-        messageContent = rawMessage;
-      } else if (rawMessage && typeof rawMessage === 'object') {
-        if (typeof rawMessage.content === 'string') {
-          messageContent = rawMessage.content;
-        }
-      }
-      const streamEventPayload = event?.event && typeof event.event === 'object' ? event.event : {};
-      const hasNodeInput =
-        Object.prototype.hasOwnProperty.call(streamEventPayload, 'node_input') ||
-        Object.prototype.hasOwnProperty.call(event, 'node_input');
-      const hasNodeOutput =
-        Object.prototype.hasOwnProperty.call(streamEventPayload, 'node_output') ||
-        Object.prototype.hasOwnProperty.call(event, 'node_output');
-      const nodeInput = hasNodeInput
-        ? (streamEventPayload?.node_input ?? event?.node_input)
-        : undefined;
-      const nodeOutput = hasNodeOutput
-        ? (streamEventPayload?.node_output ?? event?.node_output)
-        : undefined;
-
-      // New execution stream: reset node statuses and timeline
-      if (executionId && flowExecution.executionId && flowExecution.executionId !== executionId) {
-        flowExecution.nodeStatuses = {};
-        flowExecution.nodeDetails = {};
-        flowExecution.events = [];
-      }
-
-      flowExecution.executionId = executionId || flowExecution.executionId;
-      flowExecution.flowStatus = flowStatus;
-      flowExecution.currentNode = resolveCurrentFlowNode({
-        status,
-        eventType,
-        nodeId,
-        existingCurrentNode: flowExecution.currentNode,
-      });
-      flowExecution.progress = status?.progress || flowExecution.progress;
-      flowExecution.lastEventType = eventType;
-      flowExecution.updatedAt = timestamp;
-
-      if (nodeId) {
-        flowExecution.nodeStatuses[nodeId] = mapFlowNodeStatusFromEventType(
-          eventType,
-          flowExecution.nodeStatuses[nodeId]
-        );
-      }
-
-      const eventId =
-        event?.event_id || event?.id || `${timestamp}-${eventType}-${nodeId || 'flow'}`;
-      flowExecution.events.push({
-        id: eventId,
-        executionId: executionId || flowExecution.executionId || null,
-        eventType,
-        prevNodeId,
-        nodeId,
-        nodeName,
-        nodeType,
-        priority,
-        flowStatus,
-        timestamp,
-        message: messageContent,
-        nodeInput,
-        nodeOutput,
-      });
-
-      if (flowExecution.events.length > 150) {
-        flowExecution.events = flowExecution.events.slice(-150);
-      }
-
-      if (nodeId) {
-        const existingNodeDetails = flowExecution.nodeDetails?.[nodeId] || {};
-        const nextNodeDetails = {
-          ...existingNodeDetails,
-          eventId,
-          executionId: executionId || flowExecution.executionId || null,
-          eventType,
-          prevNodeId,
-          nodeId,
-          nodeName: nodeName || existingNodeDetails.nodeName || '',
-          nodeType: nodeType || existingNodeDetails.nodeType || '',
-          priority,
-          flowStatus,
-          timestamp,
-          message: messageContent || existingNodeDetails.message || '',
-        };
-
-        if (hasNodeInput) {
-          nextNodeDetails.nodeInput = nodeInput;
-        }
-
-        if (hasNodeOutput) {
-          nextNodeDetails.nodeOutput = nodeOutput;
-        }
-
-        flowExecution.nodeDetails[nodeId] = nextNodeDetails;
-      }
+      const eventDetails = getFlowExecutionEventDetails(event, flowExecution);
+      resetFlowExecutionForNewExecution(flowExecution, eventDetails.executionId);
+      applyFlowExecutionEventSummary(flowExecution, eventDetails);
+      const eventId = appendFlowExecutionEventRecord(flowExecution, eventDetails);
+      updateFlowExecutionNodeDetails({ flowExecution, eventDetails, eventId });
 
       agentState.flowExecution = flowExecution;
     },
