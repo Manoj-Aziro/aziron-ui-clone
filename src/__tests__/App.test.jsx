@@ -210,6 +210,18 @@ describe('App routing and guards', () => {
     expect(screen.getByText('LoginPage')).toBeInTheDocument();
   });
 
+  it('allows editor redirect_uri login handoff even when authenticated', async () => {
+    authState.isAuthenticated = true;
+    const redirectUri = encodeURIComponent(
+      'vscode://aziron.aziron-pulse-review/auth/callback?state=s1'
+    );
+
+    renderAt(`/login?redirect_uri=${redirectUri}`);
+
+    expect(await screen.findByText('LoginLayout')).toBeInTheDocument();
+    expect(screen.getByText('LoginPage')).toBeInTheDocument();
+  });
+
   it('redirects authenticated users away from guest login page', async () => {
     authState.isAuthenticated = true;
 

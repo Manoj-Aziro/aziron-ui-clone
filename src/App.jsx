@@ -22,6 +22,7 @@ import {
 import { LoadingScreen } from '@/components/LoadingScreen';
 import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
 import { recoverFromChunkLoadError } from '@/utils/chunkLoadRecovery';
+import { extractRedirectUriFromSearch } from '@/utils/oauth';
 import { recordPageLoad, recordPageView } from '@/lib/rumClient';
 import { ENV_VALUE, DISABLE_FEATURES, ROOT_PAGES } from '@/constants';
 import InsuranceLayout from './components/insurance/common/InsuranceLayout';
@@ -262,6 +263,7 @@ function RequireAdmin() {
 function RequireGuest() {
   const { isAuthenticated } = useAuth();
   const location = useLocation();
+  const hasEditorRedirect = Boolean(extractRedirectUriFromSearch(location.search));
 
   // Decode from state like Login page
   const params = new URLSearchParams(location.search);
@@ -277,8 +279,8 @@ function RequireGuest() {
     }
   }
 
-  if (isVscodeFlow) {
-    // Always allow showing login page
+  if (isVscodeFlow || hasEditorRedirect) {
+    // Always allow showing login page for editor sign-in handoffs.
     return <Outlet />;
   }
 

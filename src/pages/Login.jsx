@@ -28,9 +28,11 @@ export default function Login() {
   const dispatch = useDispatch();
   const { isAuthenticated, token } = useAuth();
 
-  const params = useMemo(() => new window.URLSearchParams(location.search), [location.search]);
+  const locationSearch = location.search || '';
+  const params = new window.URLSearchParams(locationSearch);
   const authCode = params.get('code');
   const stateParam = params.get('state');
+  const vscodeCandidate = extractRedirectUriFromSearch(locationSearch);
   // -----------------------------
   // Decode VS Code flow from state
   // -----------------------------
@@ -53,6 +55,12 @@ export default function Login() {
   const hasProcessedRef = useRef(false);
   const vscodeTimerRef = useRef(null);
   const [vscodeDone, setVscodeDone] = useState(false);
+
+  useEffect(() => {
+    if (!authCode && isAuthenticated && token && vscodeCandidate) {
+      window.location.href = buildVscodeCallbackUrl(vscodeCandidate, token);
+    }
+  }, [authCode, isAuthenticated, token, vscodeCandidate]);
 
   // -----------------------------
   // Handle Microsoft / VS Code OAuth callback
@@ -185,7 +193,11 @@ export default function Login() {
 
     const errs = validateAll(values);
     setErrors(errs);
-    setTouched(isElectron ? { serverUrl: true, username: true, password: true } : { username: true, password: true });
+    setTouched(
+      isElectron
+        ? { serverUrl: true, username: true, password: true }
+        : { username: true, password: true }
+    );
 
     if (Object.values(errs).some(Boolean)) return;
 
@@ -200,6 +212,11 @@ export default function Login() {
         login({ username: values.username.trim(), password: values.password })
       );
       if (login.fulfilled.match(result)) {
+        const finalToken = result.payload?.token;
+        if (vscodeCandidate && finalToken) {
+          window.location.href = buildVscodeCallbackUrl(vscodeCandidate, finalToken);
+          return;
+        }
         navigate('/dashboard', { replace: true });
       } else {
         setFormError(result.payload || 'unable to login');
@@ -236,7 +253,6 @@ export default function Login() {
 
     const redirectUri = `${window.location.origin}/auth/callback`;
 
-    const vscodeCandidate = extractRedirectUriFromSearch(location.search);
     const stateObj = vscodeCandidate
       ? { nonce: createOAuthStateNonce(), vscode: true, redirectUri: vscodeCandidate }
       : { nonce: createOAuthStateNonce(), vscode: false };
@@ -260,6 +276,19 @@ export default function Login() {
   // -----------------------------
   // Already logged in → redirect
   // -----------------------------
+  if (!authCode && isAuthenticated && vscodeCandidate) {
+    return (
+      <div className="h-full p-2">
+        <div className="h-full flex items-center justify-center gap-2 rounded-sm p-4">
+          <div className="flex flex-col items-center gap-2 text-foreground">
+            <Spinner variant="circle" />
+            <p>Connecting VS Code...</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (!authCode && isAuthenticated) return <Navigate to="/dashboard" replace />;
 
   // -----------------------------

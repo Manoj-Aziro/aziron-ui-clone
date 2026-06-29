@@ -48,7 +48,7 @@ vi.mock('@/redux/slices/authSlice', () => ({
 }));
 
 vi.mock('@/utils/oauth', () => ({
-  buildVscodeCallbackUrl: (uri, token) => `${uri}?token=${token}`,
+  buildVscodeCallbackUrl: (uri, token) => `${uri}${uri.includes('?') ? '&' : '?'}token=${token}`,
   extractRedirectUriFromSearch: (...args) => mocks.extractRedirectUriFromSearch(...args),
   getVscodeCallbackUri: () => 'vscode://default/callback',
   isVscodeRedirect: (candidate) => Boolean(candidate?.startsWith('vscode://')),
@@ -125,6 +125,22 @@ describe('Login page', () => {
     expect(screen.getByTestId('navigate')).toHaveAttribute('data-replace', 'true');
   });
 
+  it('returns already-authenticated editor sign-ins to VS Code', async () => {
+    mocks.extractRedirectUriFromSearch.mockReturnValue(
+      'vscode://aziron.aziron-pulse-review/auth/callback?state=s1'
+    );
+    mocks.useAuth.mockReturnValue({ isAuthenticated: true, token: 'app-token' });
+
+    render(<Login />);
+
+    expect(screen.getByText('Connecting VS Code...')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(window.location.href).toBe(
+        'vscode://aziron.aziron-pulse-review/auth/callback?state=s1&token=app-token'
+      );
+    });
+  });
+
   it('handles invalid oauth state and navigates back to login', async () => {
     mocks.location.search = '?code=abc123&state=wrong';
     window.sessionStorage.setItem('ms_oauth_state', 'expected');
@@ -167,6 +183,30 @@ describe('Login page', () => {
     await waitFor(() => {
       expect(mocks.loginThunk).toHaveBeenCalledWith({ username: 'john_doe', password: 'secret' });
       expect(mocks.navigate).toHaveBeenCalledWith('/dashboard', { replace: true });
+    });
+  });
+
+  it('returns password sign-ins with an editor redirect to VS Code', async () => {
+    const user = userEvent.setup();
+    mocks.extractRedirectUriFromSearch.mockReturnValue(
+      'vscode://aziron.aziron-pulse-review/auth/callback?state=s2'
+    );
+    mocks.dispatch.mockResolvedValue({
+      type: 'auth/login/fulfilled',
+      payload: { token: 'app-token-2' },
+    });
+
+    render(<Login />);
+
+    await user.click(screen.getByRole('button', { name: 'Username' }));
+    await user.click(screen.getByRole('button', { name: 'Password' }));
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+
+    await waitFor(() => {
+      expect(window.location.href).toBe(
+        'vscode://aziron.aziron-pulse-review/auth/callback?state=s2&token=app-token-2'
+      );
+      expect(mocks.navigate).not.toHaveBeenCalledWith('/dashboard', { replace: true });
     });
   });
 

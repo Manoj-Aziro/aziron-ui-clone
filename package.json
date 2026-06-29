@@ -30,7 +30,8 @@
     "dup:invoice": "jscpd --min-lines 5 --min-tokens 50 src/pages/invoice src/components/invoice",
     "watch": "vite build --watch --outDir dist-watch",
     "prepare": "husky",
-    "doctor": "react-doctor --no-telemetry"
+    "doctor": "react-doctor --no-telemetry",
+    "pulse:precommit-review": "node scripts/pulse-precommit-review.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.2",

@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => {
         listeners[event] = callback;
         return vi.fn();
       }),
+      setReviewComments: vi.fn(),
     },
     getPulseMessenger: vi.fn(),
     toastSuccess: vi.fn(),
@@ -28,6 +29,7 @@ vi.mock('@/services/pulseMessenger', () => ({
     FILE_CLOSED: 'FILE_CLOSED',
     EDITOR_CHANGED: 'EDITOR_CHANGED',
     DIAGNOSTICS_UPDATED: 'DIAGNOSTICS_UPDATED',
+    REVIEW_COMMENTS_SET: 'REVIEW_COMMENTS_SET',
     ERROR: 'ERROR',
   },
 }));
@@ -115,6 +117,19 @@ describe('PulseIDE', () => {
     });
 
     expect(screen.queryByText('/workspace/app.jsx')).not.toBeInTheDocument();
+  });
+
+  it('pushes review comments into the embedded editor after messenger init', async () => {
+    const payload = { session_id: 's1', comments: [{ id: 'c1', path: 'src/a.js', line: 4 }] };
+
+    render(<PulseIDE pulseId="pulse-comments" reviewCommentsPayload={payload} />);
+
+    expect(mocks.messenger.setReviewComments).not.toHaveBeenCalled();
+    fireEvent.load(screen.getByTitle('VS Code Workspace - pulse-comments'));
+
+    await waitFor(() => {
+      expect(mocks.messenger.setReviewComments).toHaveBeenCalledWith(payload);
+    });
   });
 
   it('updates active file on editor changes and reports messenger errors', async () => {

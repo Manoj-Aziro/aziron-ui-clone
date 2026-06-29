@@ -116,6 +116,28 @@ describe('pulseApiService - endpoint mapping', () => {
     await pulseApi.prReview('s1');
     expect(urlOf()).toContain('/sessions/s1/pr-review');
     authFetchMock.mockClear();
+    await pulseApi.editorComments('s 1');
+    expect(urlOf()).toBe('https://pulse.test/api/v1/pulse/sessions/s%201/editor-comments');
+    authFetchMock.mockClear();
+    await pulseApi.editorReviews({
+      repo_full_name: 'MsysTechnologiesllc/aziron-ui',
+      head_sha: 'abc',
+    });
+    expect(urlOf()).toBe(
+      'https://pulse.test/api/v1/pulse/editor/reviews?repo_full_name=MsysTechnologiesllc%2Faziron-ui&head_sha=abc'
+    );
+    authFetchMock.mockClear();
+    await pulseApi.createEditorToken({ scopes: ['pulse:comments:read'] });
+    expect(urlOf()).toBe('https://pulse.test/api/v1/pulse/editor/token');
+    expect(optsOf().method).toBe('POST');
+    expect(optsOf().body).toBe(JSON.stringify({ scopes: ['pulse:comments:read'] }));
+    authFetchMock.mockClear();
+    await pulseApi.resolveEditorComment('s 1', 'c/2');
+    expect(urlOf()).toBe(
+      'https://pulse.test/api/v1/pulse/sessions/s%201/editor-comments/c%2F2/resolve'
+    );
+    expect(optsOf().method).toBe('POST');
+    authFetchMock.mockClear();
     await pulseApi.rca('s1');
     expect(urlOf()).toContain('/sessions/s1/rca');
     authFetchMock.mockClear();

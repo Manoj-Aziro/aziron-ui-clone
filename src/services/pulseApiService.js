@@ -41,6 +41,17 @@ export const pulseApi = {
   // the plan/searches that happened first.
   sessionEvents: (id) => request(`/api/v1/pulse/sessions/${id}/events?limit=2000`),
   prReview: (id) => request(`/api/v1/pulse/sessions/${id}/pr-review`),
+  editorComments: (id) =>
+    request(`/api/v1/pulse/sessions/${encodeURIComponent(id)}/editor-comments`),
+  editorReviews: (params = {}) =>
+    request(`/api/v1/pulse/editor/reviews?${new URLSearchParams(params)}`),
+  createEditorToken: (data = {}) =>
+    request('/api/v1/pulse/editor/token', { method: 'POST', body: JSON.stringify(data) }),
+  resolveEditorComment: (sessionId, commentId) =>
+    request(
+      `/api/v1/pulse/sessions/${encodeURIComponent(sessionId)}/editor-comments/${encodeURIComponent(commentId)}/resolve`,
+      { method: 'POST' }
+    ),
   rca: (id) => request(`/api/v1/pulse/sessions/${id}/rca`),
   fix: (id) => request(`/api/v1/pulse/sessions/${id}/fix`),
   sessionContext: (id) => request(`/api/v1/pulse/sessions/${id}/context`),
