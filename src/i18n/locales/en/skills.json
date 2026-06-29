@@ -4,6 +4,7 @@
     "subtitle": "Create, edit, and release reusable skill bundles for AI agents.",
     "searchPlaceholder": "Search skills...",
     "clearSearch": "Clear search",
+    "bulkUploadButton": "Bulk upload",
     "createButton": "Create Skill",
     "loadFailed": "Unable to load skills. Please try again.",
     "emptyTitle": "No skills yet",
@@ -30,6 +31,49 @@
       "itemsPerPage": "Items per page",
       "previous": "Previous",
       "next": "Next"
+    }
+  },
+  "bulk": {
+    "title": "Bulk upload skills",
+    "description": "Select a parent folder that contains skill folders with SKILL.md files.",
+    "chooseFolder": "Choose skills folder",
+    "chooseHint": "Pick a folder such as .agents/skills.",
+    "reading": "Reading selected folder...",
+    "detected": "Detected",
+    "ready": "Ready",
+    "created": "Created",
+    "failedSkipped": "Failed / skipped",
+    "progress": "{{completed}} of {{total}} processed",
+    "emptyTitle": "No skill folders selected",
+    "emptyDescription": "Choose a parent folder to preview valid and skipped skills before uploading.",
+    "files": "{{count}} files",
+    "slug": "Slug: {{slug}}",
+    "upload": "Upload skills",
+    "uploading": "Uploading...",
+    "close": "Close",
+    "keepOpen": "Uploading",
+    "clear": "Clear",
+    "selectionFailed": "Unable to read the selected folder.",
+    "allSkipped": "No valid skill folders were found.",
+    "skippedWarning": "{{count}} skill folders were skipped.",
+    "summary": "Created {{created}}, skipped {{skipped}}, failed {{failed}}.",
+    "status": {
+      "ready": "Ready",
+      "skipped": "Skipped",
+      "uploading": "Uploading",
+      "created": "Created",
+      "failed": "Failed"
+    },
+    "reasons": {
+      "binaryFile": "Skipped because {{path}} is not a supported text file.",
+      "duplicateSlug": "Skipped because another selected folder resolves to the same slug.",
+      "invalidPath": "Skipped because this folder has an invalid file path.",
+      "malformedFrontmatter": "Skipped because SKILL.md frontmatter is malformed.",
+      "missingDescription": "Skipped because SKILL.md frontmatter is missing description.",
+      "missingFrontmatter": "Skipped because SKILL.md must start with frontmatter.",
+      "missingName": "Skipped because SKILL.md frontmatter is missing name.",
+      "missingSkillMd": "Skipped because SKILL.md is missing.",
+      "unreadableFile": "Skipped because {{path}} could not be read."
     }
   },
   "card": {

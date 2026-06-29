@@ -1,11 +1,11 @@
 import PropTypes from 'prop-types';
-import { Plus, Search, X } from 'lucide-react';
+import { FolderUp, Plus, Search, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
-export function SkillListToolbar({ searchQuery, onSearchChange, onCreateSkill }) {
+export function SkillListToolbar({ searchQuery, onSearchChange, onBulkUpload, onCreateSkill }) {
   const { t } = useTranslation('skills');
 
   return (
@@ -41,6 +41,10 @@ export function SkillListToolbar({ searchQuery, onSearchChange, onCreateSkill })
             </Button>
           )}
         </div>
+        <Button variant="outline" onClick={onBulkUpload}>
+          <FolderUp className="size-4" />
+          {t('list.bulkUploadButton')}
+        </Button>
         <Button variant="primary" onClick={onCreateSkill}>
           <Plus className="size-4" />
           {t('list.createButton')}
@@ -53,5 +57,6 @@ export function SkillListToolbar({ searchQuery, onSearchChange, onCreateSkill })
 SkillListToolbar.propTypes = {
   searchQuery: PropTypes.string.isRequired,
   onSearchChange: PropTypes.func.isRequired,
+  onBulkUpload: PropTypes.func.isRequired,
   onCreateSkill: PropTypes.func.isRequired,
 };

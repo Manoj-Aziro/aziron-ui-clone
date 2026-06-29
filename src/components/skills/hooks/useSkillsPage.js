@@ -11,6 +11,7 @@ import {
 } from '@/components/skills/constants';
 import { normalizeSkillsListResponse } from '@/components/skills/utils/skillNormalizers';
 import { deleteSkill, listSkills } from '@/services/apiService';
+import { useSkillBulkUpload } from './useSkillBulkUpload';
 
 const isPublicSkill = (skill) => skill.visibility === 'public';
 const isReleasedSkill = (skill) => Boolean(skill.latest_version ?? skill.latestVersion);
@@ -24,6 +25,7 @@ export function useSkillsPage() {
   const [pageIndex, setPageIndex] = useState(0);
   const [pageSize, setPageSize] = useState(DEFAULT_SKILL_PAGE_SIZE);
   const [pendingDelete, setPendingDelete] = useState(null);
+  const bulkUpload = useSkillBulkUpload();
 
   const offset = pageIndex * pageSize;
 
@@ -118,6 +120,8 @@ export function useSkillsPage() {
     canGoNext,
     setPageIndex,
     setPageSize: handlePageSizeChange,
+    bulkUpload,
+    onBulkUpload: bulkUpload.openDialog,
     onCreateSkill: () => navigate('/skills/new'),
     onEditSkill: (skill) => navigate(`/skills/${skill.id}/edit`),
     pendingDelete,

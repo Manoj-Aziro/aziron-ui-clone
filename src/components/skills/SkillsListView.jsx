@@ -38,6 +38,7 @@ export function SkillsListView({
   canGoNext,
   setPageIndex,
   setPageSize,
+  onBulkUpload,
   onCreateSkill,
   onEditSkill,
   onDeleteSkill,
@@ -49,6 +50,7 @@ export function SkillsListView({
       <SkillListToolbar
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
+        onBulkUpload={onBulkUpload}
         onCreateSkill={onCreateSkill}
       />
 
@@ -85,9 +87,14 @@ export function SkillsListView({
             <EmptyDescription>{t('list.emptyDescription')}</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            <Button variant="primary" onClick={onCreateSkill}>
-              {t('list.createButton')}
-            </Button>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button variant="outline" onClick={onBulkUpload}>
+                {t('list.bulkUploadButton')}
+              </Button>
+              <Button variant="primary" onClick={onCreateSkill}>
+                {t('list.createButton')}
+              </Button>
+            </div>
           </EmptyContent>
         </Empty>
       )}
@@ -148,6 +155,7 @@ SkillsListView.propTypes = {
   canGoNext: PropTypes.bool.isRequired,
   setPageIndex: PropTypes.func.isRequired,
   setPageSize: PropTypes.func.isRequired,
+  onBulkUpload: PropTypes.func.isRequired,
   onCreateSkill: PropTypes.func.isRequired,
   onEditSkill: PropTypes.func.isRequired,
   onDeleteSkill: PropTypes.func.isRequired,

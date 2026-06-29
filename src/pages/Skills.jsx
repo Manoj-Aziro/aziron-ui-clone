@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import { SkillBulkUploadDialog } from '@/components/skills/SkillBulkUploadDialog';
 import { SkillsListView } from '@/components/skills/SkillsListView';
 import { useSkillsPage } from '@/components/skills/hooks/useSkillsPage';
 
@@ -28,10 +29,13 @@ export default function Skills() {
         canGoNext={skillsPage.canGoNext}
         setPageIndex={skillsPage.setPageIndex}
         setPageSize={skillsPage.setPageSize}
+        onBulkUpload={skillsPage.onBulkUpload}
         onCreateSkill={skillsPage.onCreateSkill}
         onEditSkill={skillsPage.onEditSkill}
         onDeleteSkill={skillsPage.setPendingDelete}
       />
+
+      <SkillBulkUploadDialog {...skillsPage.bulkUpload} />
 
       <ConfirmDialog
         open={Boolean(skillsPage.pendingDelete)}

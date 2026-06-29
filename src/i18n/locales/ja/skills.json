@@ -4,6 +4,7 @@
     "subtitle": "AIエージェント向けの再利用可能なスキルバンドルを作成、編集、リリースします。",
     "searchPlaceholder": "スキルを検索...",
     "clearSearch": "検索をクリア",
+    "bulkUploadButton": "一括アップロード",
     "createButton": "スキルを作成",
     "loadFailed": "スキルを読み込めませんでした。もう一度お試しください。",
     "emptyTitle": "スキルはまだありません",
@@ -30,6 +31,49 @@
       "itemsPerPage": "1ページあたり",
       "previous": "前へ",
       "next": "次へ"
+    }
+  },
+  "bulk": {
+    "title": "スキルを一括アップロード",
+    "description": "SKILL.md を含むスキルフォルダーが入った親フォルダーを選択します。",
+    "chooseFolder": "スキルフォルダーを選択",
+    "chooseHint": ".agents/skills などのフォルダーを選択してください。",
+    "reading": "選択したフォルダーを読み込み中...",
+    "detected": "検出数",
+    "ready": "準備完了",
+    "created": "作成済み",
+    "failedSkipped": "失敗 / スキップ",
+    "progress": "{{total}} 件中 {{completed}} 件を処理済み",
+    "emptyTitle": "スキルフォルダーが選択されていません",
+    "emptyDescription": "親フォルダーを選択すると、アップロード前に有効なスキルとスキップ対象を確認できます。",
+    "files": "{{count}} ファイル",
+    "slug": "スラッグ: {{slug}}",
+    "upload": "スキルをアップロード",
+    "uploading": "アップロード中...",
+    "close": "閉じる",
+    "keepOpen": "アップロード中",
+    "clear": "クリア",
+    "selectionFailed": "選択したフォルダーを読み込めませんでした。",
+    "allSkipped": "有効なスキルフォルダーが見つかりませんでした。",
+    "skippedWarning": "{{count}} 件のスキルフォルダーをスキップしました。",
+    "summary": "{{created}} 件作成、{{skipped}} 件スキップ、{{failed}} 件失敗しました。",
+    "status": {
+      "ready": "準備完了",
+      "skipped": "スキップ",
+      "uploading": "アップロード中",
+      "created": "作成済み",
+      "failed": "失敗"
+    },
+    "reasons": {
+      "binaryFile": "{{path}} は対応するテキストファイルではないためスキップしました。",
+      "duplicateSlug": "選択した別フォルダーと同じスラッグになるためスキップしました。",
+      "invalidPath": "ファイルパスが無効なためスキップしました。",
+      "malformedFrontmatter": "SKILL.md のフロントマターが不正なためスキップしました。",
+      "missingDescription": "SKILL.md のフロントマターに description がないためスキップしました。",
+      "missingFrontmatter": "SKILL.md はフロントマターで始まる必要があるためスキップしました。",
+      "missingName": "SKILL.md のフロントマターに name がないためスキップしました。",
+      "missingSkillMd": "SKILL.md がないためスキップしました。",
+      "unreadableFile": "{{path}} を読み込めないためスキップしました。"
     }
   },
   "card": {
