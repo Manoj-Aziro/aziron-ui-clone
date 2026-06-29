@@ -73,6 +73,312 @@ const getClosestPdfPage = (container) => {
   return closestPage;
 };
 
+function NoDocumentState() {
+  return (
+    <div
+      className="flex items-center justify-center h-full text-muted-foreground"
+      role="alert"
+      aria-live="polite"
+    >
+      <p className="text-sm">No document selected.</p>
+    </div>
+  );
+}
+
+function DocumentErrorState({ error, onDownload }) {
+  return (
+    <div
+      className="flex flex-col items-center justify-center gap-4 h-full text-center"
+      role="alert"
+      aria-live="assertive"
+    >
+      <p className="text-sm text-muted-foreground max-w-md">{error}</p>
+      <Button variant="default" onClick={onDownload} aria-label="Download file as fallback">
+        Download file
+      </Button>
+    </div>
+  );
+}
+
+DocumentErrorState.propTypes = {
+  error: PropTypes.string,
+  onDownload: PropTypes.func,
+};
+
+function PdfDocumentView({
+  currentPage,
+  file,
+  handlePdfScroll,
+  isMobile,
+  isPdfPanning,
+  isPdfPanModeActive,
+  numPages,
+  onDocumentLoadError,
+  onDocumentLoadSuccess,
+  onDownload,
+  onPageChange,
+  onZoomIn,
+  onZoomOut,
+  pageWidth,
+  pdfContainerRef,
+  pdfContentRef,
+  pdfHandlers,
+  zoom,
+}) {
+  return (
+    <div className="flex flex-col h-full">
+      {/* Controls Bar */}
+      <DocumentControls
+        zoom={zoom}
+        onZoomIn={onZoomIn}
+        onZoomOut={onZoomOut}
+        onDownload={onDownload}
+        currentPage={currentPage}
+        totalPages={numPages}
+        onPageChange={onPageChange}
+      />
+
+      {/* PDF Viewer - All Pages */}
+      <div
+        ref={pdfContainerRef}
+        className="flex-1 overflow-auto bg-gray-100 px-2 py-4 flex justify-center"
+        {...pdfHandlers}
+        onScroll={handlePdfScroll}
+        role="document"
+        aria-label={`PDF document: ${file.name || 'Untitled'}`}
+        tabIndex={0}
+        style={{
+          userSelect: isPdfPanModeActive ? 'none' : 'auto',
+          alignItems: 'flex-start',
+        }}
+      >
+        <div
+          ref={pdfContentRef}
+          style={{
+            transform: `scale(${zoom / 100})`,
+            transformOrigin: isMobile ? 'top left' : 'top center',
+            pointerEvents: isPdfPanning ? 'none' : 'auto',
+            minWidth: 'min-content',
+          }}
+        >
+          <Document
+            file={file.data}
+            onLoadSuccess={onDocumentLoadSuccess}
+            onLoadError={onDocumentLoadError}
+            loading={<DocumentLoadingState className="p-8" />}
+          >
+            {Array.from(new Array(numPages), (el, index) => (
+              <div key={`page_${index + 1}`} className="mb-4" data-page-number={index + 1}>
+                <Page
+                  pageNumber={index + 1}
+                  width={pageWidth}
+                  renderTextLayer={true}
+                  renderAnnotationLayer={true}
+                  className="shadow-lg"
+                />
+              </div>
+            ))}
+          </Document>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+PdfDocumentView.propTypes = {
+  currentPage: PropTypes.number,
+  file: PropTypes.shape({
+    data: PropTypes.string,
+    name: PropTypes.string,
+  }).isRequired,
+  handlePdfScroll: PropTypes.func,
+  isMobile: PropTypes.bool,
+  isPdfPanning: PropTypes.bool,
+  isPdfPanModeActive: PropTypes.bool,
+  numPages: PropTypes.number,
+  onDocumentLoadError: PropTypes.func,
+  onDocumentLoadSuccess: PropTypes.func,
+  onDownload: PropTypes.func,
+  onPageChange: PropTypes.func,
+  onZoomIn: PropTypes.func,
+  onZoomOut: PropTypes.func,
+  pageWidth: PropTypes.number,
+  pdfContainerRef: PropTypes.object,
+  pdfContentRef: PropTypes.object,
+  pdfHandlers: PropTypes.object,
+  zoom: PropTypes.number,
+};
+
+function DocxDocumentView({
+  docxContainerRef,
+  docxContainerRefPan,
+  docxContentRef,
+  docxHandlers,
+  file,
+  isDocxPanning,
+  isDocxPanModeActive,
+  isMobile,
+  loading,
+  onDownload,
+  onZoomIn,
+  onZoomOut,
+  zoom,
+}) {
+  return (
+    <div className="flex flex-col h-full">
+      {/* Controls Bar */}
+      <DocumentControls
+        zoom={zoom}
+        onZoomIn={onZoomIn}
+        onZoomOut={onZoomOut}
+        onDownload={onDownload}
+      />
+
+      <div
+        ref={docxContainerRefPan}
+        className="flex-1 overflow-auto bg-gray-100 px-2 py-4 flex"
+        {...docxHandlers}
+        role="document"
+        aria-label={`Word document: ${file.name || 'Untitled'}`}
+        tabIndex={0}
+        style={{
+          userSelect: isDocxPanModeActive ? 'none' : 'auto',
+          alignItems: 'flex-start',
+          justifyContent: isMobile ? 'flex-start' : 'center',
+        }}
+      >
+        <div
+          ref={docxContentRef}
+          style={{
+            transform: `scale(${zoom / 100})`,
+            transformOrigin: isMobile ? 'top left' : 'top center',
+            pointerEvents: isDocxPanning ? 'none' : 'auto',
+            minWidth: 'min-content',
+          }}
+        >
+          <div
+            ref={docxContainerRef}
+            className="p-4 sm:p-8"
+            style={{
+              maxWidth: '900px',
+              minHeight: '400px',
+            }}
+          />
+          {loading && <DocumentLoadingState className="absolute inset-0 bg-white/90" />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+DocxDocumentView.propTypes = {
+  docxContainerRef: PropTypes.object,
+  docxContainerRefPan: PropTypes.object,
+  docxContentRef: PropTypes.object,
+  docxHandlers: PropTypes.object,
+  file: PropTypes.shape({
+    name: PropTypes.string,
+  }).isRequired,
+  isDocxPanning: PropTypes.bool,
+  isDocxPanModeActive: PropTypes.bool,
+  isMobile: PropTypes.bool,
+  loading: PropTypes.bool,
+  onDownload: PropTypes.func,
+  onZoomIn: PropTypes.func,
+  onZoomOut: PropTypes.func,
+  zoom: PropTypes.number,
+};
+
+function ImageDocumentView({
+  file,
+  imageContainerRef,
+  imageContentRef,
+  imageHandlers,
+  isImagePanning,
+  isImagePanModeActive,
+  onDownload,
+  onImageLoad,
+  onZoomIn,
+  onZoomOut,
+  zoom,
+}) {
+  return (
+    <div className="flex flex-col h-full">
+      {/* Controls Bar */}
+      <DocumentControls
+        zoom={zoom}
+        onZoomIn={onZoomIn}
+        onZoomOut={onZoomOut}
+        onDownload={onDownload}
+      />
+
+      <div
+        ref={imageContainerRef}
+        className="flex-1 min-h-0 overflow-auto bg-gray-100 p-2 sm:p-4 flex items-center justify-center"
+        {...imageHandlers}
+        role="img"
+        aria-label={`Image preview: ${file.name || 'Untitled image'}`}
+        tabIndex={0}
+        style={{ userSelect: isImagePanModeActive ? 'none' : 'auto' }}
+      >
+        <div
+          ref={imageContentRef}
+          style={{
+            pointerEvents: isImagePanning ? 'none' : 'auto',
+            transform: `scale(${zoom / 100})`,
+            transformOrigin: 'center',
+            width: '100%',
+            height: '100%',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <img
+            src={file.data}
+            alt={`Preview of ${file.name || 'uploaded image'}`}
+            className="max-w-full max-h-full object-contain shadow-lg"
+            onLoad={onImageLoad}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+ImageDocumentView.propTypes = {
+  file: PropTypes.shape({
+    data: PropTypes.string,
+    name: PropTypes.string,
+  }).isRequired,
+  imageContainerRef: PropTypes.object,
+  imageContentRef: PropTypes.object,
+  imageHandlers: PropTypes.object,
+  isImagePanning: PropTypes.bool,
+  isImagePanModeActive: PropTypes.bool,
+  onDownload: PropTypes.func,
+  onImageLoad: PropTypes.func,
+  onZoomIn: PropTypes.func,
+  onZoomOut: PropTypes.func,
+  zoom: PropTypes.number,
+};
+
+function UnsupportedDocumentState({ type }) {
+  return (
+    <div
+      className="flex items-center justify-center h-full text-muted-foreground"
+      role="alert"
+      aria-live="polite"
+    >
+      <p className="text-sm">Unsupported file type: {type}</p>
+    </div>
+  );
+}
+
+UnsupportedDocumentState.propTypes = {
+  type: PropTypes.string,
+};
+
 export default function OriginalDocumentViewer({ file }) {
   // Local zoom state - represents user's zoom level (100% = fit to width)
   const [zoom, setZoom] = useState(100);
@@ -276,30 +582,11 @@ export default function OriginalDocumentViewer({ file }) {
   };
 
   if (!file) {
-    return (
-      <div
-        className="flex items-center justify-center h-full text-muted-foreground"
-        role="alert"
-        aria-live="polite"
-      >
-        <p className="text-sm">No document selected.</p>
-      </div>
-    );
+    return <NoDocumentState />;
   }
 
   if (error) {
-    return (
-      <div
-        className="flex flex-col items-center justify-center gap-4 h-full text-center"
-        role="alert"
-        aria-live="assertive"
-      >
-        <p className="text-sm text-muted-foreground max-w-md">{error}</p>
-        <Button variant="default" onClick={handleDownload} aria-label="Download file as fallback">
-          Download file
-        </Button>
-      </div>
-    );
+    return <DocumentErrorState error={error} onDownload={handleDownload} />;
   }
 
   // Don't show loading spinner for DOCX (needs container to render first)
@@ -311,169 +598,70 @@ export default function OriginalDocumentViewer({ file }) {
   // Render PDF - All pages with vertical scroll
   if (isPdf) {
     return (
-      <div className="flex flex-col h-full">
-        {/* Controls Bar */}
-        <DocumentControls
-          zoom={zoom}
-          onZoomIn={handleZoomIn}
-          onZoomOut={handleZoomOut}
-          onDownload={handleDownload}
-          currentPage={currentPage}
-          totalPages={numPages}
-          onPageChange={handlePageChange}
-        />
-
-        {/* PDF Viewer - All Pages */}
-        <div
-          ref={pdfContainerRef}
-          className="flex-1 overflow-auto bg-gray-100 px-2 py-4 flex justify-center"
-          {...pdfHandlers}
-          onScroll={handlePdfScroll}
-          role="document"
-          aria-label={`PDF document: ${file.name || 'Untitled'}`}
-          tabIndex={0}
-          style={{
-            userSelect: isPdfPanModeActive ? 'none' : 'auto',
-            alignItems: 'flex-start',
-          }}
-        >
-          <div
-            ref={pdfContentRef}
-            style={{
-              transform: `scale(${zoom / 100})`,
-              transformOrigin: isMobile ? 'top left' : 'top center',
-              pointerEvents: isPdfPanning ? 'none' : 'auto',
-              minWidth: 'min-content',
-            }}
-          >
-            <Document
-              file={file.data}
-              onLoadSuccess={onDocumentLoadSuccess}
-              onLoadError={onDocumentLoadError}
-              loading={<DocumentLoadingState className="p-8" />}
-            >
-              {Array.from(new Array(numPages), (el, index) => (
-                <div key={`page_${index + 1}`} className="mb-4" data-page-number={index + 1}>
-                  <Page
-                    pageNumber={index + 1}
-                    width={pageWidth}
-                    renderTextLayer={true}
-                    renderAnnotationLayer={true}
-                    className="shadow-lg"
-                  />
-                </div>
-              ))}
-            </Document>
-          </div>
-        </div>
-      </div>
+      <PdfDocumentView
+        currentPage={currentPage}
+        file={file}
+        handlePdfScroll={handlePdfScroll}
+        isMobile={isMobile}
+        isPdfPanning={isPdfPanning}
+        isPdfPanModeActive={isPdfPanModeActive}
+        numPages={numPages}
+        onDocumentLoadError={onDocumentLoadError}
+        onDocumentLoadSuccess={onDocumentLoadSuccess}
+        onDownload={handleDownload}
+        onPageChange={handlePageChange}
+        onZoomIn={handleZoomIn}
+        onZoomOut={handleZoomOut}
+        pageWidth={pageWidth}
+        pdfContainerRef={pdfContainerRef}
+        pdfContentRef={pdfContentRef}
+        pdfHandlers={pdfHandlers}
+        zoom={zoom}
+      />
     );
   }
 
   // Render DOCX
   if (isDocx) {
     return (
-      <div className="flex flex-col h-full">
-        {/* Controls Bar */}
-        <DocumentControls
-          zoom={zoom}
-          onZoomIn={handleZoomIn}
-          onZoomOut={handleZoomOut}
-          onDownload={handleDownload}
-        />
-
-        <div
-          ref={docxContainerRefPan}
-          className="flex-1 overflow-auto bg-gray-100 px-2 py-4 flex"
-          {...docxHandlers}
-          role="document"
-          aria-label={`Word document: ${file.name || 'Untitled'}`}
-          tabIndex={0}
-          style={{
-            userSelect: isDocxPanModeActive ? 'none' : 'auto',
-            alignItems: 'flex-start',
-            justifyContent: isMobile ? 'flex-start' : 'center',
-          }}
-        >
-          <div
-            ref={docxContentRef}
-            style={{
-              transform: `scale(${zoom / 100})`,
-              transformOrigin: isMobile ? 'top left' : 'top center',
-              pointerEvents: isDocxPanning ? 'none' : 'auto',
-              minWidth: 'min-content',
-            }}
-          >
-            <div
-              ref={docxContainerRef}
-              className="p-4 sm:p-8"
-              style={{
-                maxWidth: '900px',
-                minHeight: '400px',
-              }}
-            />
-            {loading && <DocumentLoadingState className="absolute inset-0 bg-white/90" />}
-          </div>
-        </div>
-      </div>
+      <DocxDocumentView
+        docxContainerRef={docxContainerRef}
+        docxContainerRefPan={docxContainerRefPan}
+        docxContentRef={docxContentRef}
+        docxHandlers={docxHandlers}
+        file={file}
+        isDocxPanning={isDocxPanning}
+        isDocxPanModeActive={isDocxPanModeActive}
+        isMobile={isMobile}
+        loading={loading}
+        onDownload={handleDownload}
+        onZoomIn={handleZoomIn}
+        onZoomOut={handleZoomOut}
+        zoom={zoom}
+      />
     );
   }
 
   // Render images
   if (isImage) {
     return (
-      <div className="flex flex-col h-full">
-        {/* Controls Bar */}
-        <DocumentControls
-          zoom={zoom}
-          onZoomIn={handleZoomIn}
-          onZoomOut={handleZoomOut}
-          onDownload={handleDownload}
-        />
-
-        <div
-          ref={imageContainerRef}
-          className="flex-1 min-h-0 overflow-auto bg-gray-100 p-2 sm:p-4 flex items-center justify-center"
-          {...imageHandlers}
-          role="img"
-          aria-label={`Image preview: ${file.name || 'Untitled image'}`}
-          tabIndex={0}
-          style={{ userSelect: isImagePanModeActive ? 'none' : 'auto' }}
-        >
-          <div
-            ref={imageContentRef}
-            style={{
-              pointerEvents: isImagePanning ? 'none' : 'auto',
-              transform: `scale(${zoom / 100})`,
-              transformOrigin: 'center',
-              width: '100%',
-              height: '100%',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <img
-              src={file.data}
-              alt={`Preview of ${file.name || 'uploaded image'}`}
-              className="max-w-full max-h-full object-contain shadow-lg"
-              onLoad={() => setLoading(false)}
-            />
-          </div>
-        </div>
-      </div>
+      <ImageDocumentView
+        file={file}
+        imageContainerRef={imageContainerRef}
+        imageContentRef={imageContentRef}
+        imageHandlers={imageHandlers}
+        isImagePanning={isImagePanning}
+        isImagePanModeActive={isImagePanModeActive}
+        onDownload={handleDownload}
+        onImageLoad={() => setLoading(false)}
+        onZoomIn={handleZoomIn}
+        onZoomOut={handleZoomOut}
+        zoom={zoom}
+      />
     );
   }
 
-  return (
-    <div
-      className="flex items-center justify-center h-full text-muted-foreground"
-      role="alert"
-      aria-live="polite"
-    >
-      <p className="text-sm">Unsupported file type: {file.type}</p>
-    </div>
-  );
+  return <UnsupportedDocumentState type={file.type} />;
 }
 
 OriginalDocumentViewer.propTypes = {
