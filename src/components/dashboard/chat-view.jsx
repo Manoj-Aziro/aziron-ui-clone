@@ -171,6 +171,24 @@ function groupStreamEvents(streamEvents) {
   return result;
 }
 
+function getPreviewTitle(isPreviewLoading, previewData) {
+  if (isPreviewLoading) {
+    return 'Loading preview';
+  }
+
+  return previewData?.showOriginal ? 'Original Document' : 'Converted Document';
+}
+
+function hasActiveStreamingEventGroup(renderMessages, conversationStatus) {
+  if (conversationStatus !== 'loading' || renderMessages.length === 0) {
+    return false;
+  }
+
+  return renderMessages.some(
+    (item, index) => item.type?.endsWith('-group') && index >= renderMessages.length - 2
+  );
+}
+
 function ChatView({
   conversation,
   inputValue,
@@ -321,14 +339,7 @@ function ChatView({
   }, []);
 
   const renderMessages = processMessagesForRender(conversation.messages);
-  const hasActiveEventGroup =
-    renderMessages.length > 0 &&
-    renderMessages.some(
-      (item, index) =>
-        item.type?.endsWith('-group') &&
-        conversation.status === 'loading' &&
-        index >= renderMessages.length - 2
-    );
+  const hasActiveEventGroup = hasActiveStreamingEventGroup(renderMessages, conversation.status);
 
   return (
     <div className="relative flex h-full min-h-[calc(100vh-4rem)] overflow-hidden bg-background">
@@ -340,11 +351,7 @@ function ChatView({
           <div className="flex h-14 items-center justify-between border-b border-border/60 px-4">
             <div className="min-w-0">
               <h2 className="truncate text-base font-semibold">
-                {isPreviewLoading
-                  ? 'Loading preview'
-                  : previewData?.showOriginal
-                    ? 'Original Document'
-                    : 'Converted Document'}
+                {getPreviewTitle(isPreviewLoading, previewData)}
               </h2>
               <p className="truncate text-xs text-muted-foreground">
                 {previewData?.originalFile?.name || 'Preparing document preview'}
