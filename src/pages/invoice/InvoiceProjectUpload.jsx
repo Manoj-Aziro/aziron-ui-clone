@@ -121,6 +121,99 @@ const applyPendingDocumentState = (upload, uploadId, serverDocId) =>
       }
     : upload;
 
+const applyPendingDocumentUpdate = (uploads, uploadId, serverDocId) =>
+  uploads.map((upload) => applyPendingDocumentState(upload, uploadId, serverDocId));
+
+const hydrateStoredUploads = (previousUploads, records) => {
+  const existingIds = new Set(previousUploads.map((upload) => upload.id));
+  const toAdd = records
+    .filter((record) => !existingIds.has(record.id))
+    .map((record) => ({
+      id: record.id,
+      file: new File([record.blob], record.fileName, { type: record.fileType }),
+      fileName: record.fileName,
+      documentType: record.documentType ?? '',
+      savedDocId: record.savedDocId ?? null,
+      extractionStatus: record.extractionStatus ?? null,
+      extractedMetadata: {},
+    }));
+
+  return toAdd.length ? [...previousUploads, ...toAdd] : previousUploads;
+};
+
+const addSavedDocumentRecordIds = (previousIds, records) => {
+  const next = new Set(previousIds);
+  records.forEach((record) => {
+    if (record.savedDocId) next.add(record.id);
+  });
+  return next;
+};
+
+const addIdToSet = (previousIds, id) => new Set([...previousIds, id]);
+
+const removeIdFromSet = (previousIds, id) => {
+  const next = new Set(previousIds);
+  next.delete(id);
+  return next;
+};
+
+const cleanupUnsavedUploads = (uploads, savedDocIds) => {
+  uploads.forEach((upload) => {
+    if (!savedDocIds.has(upload.id)) {
+      deleteFileFromStorage(upload.id).catch(() => {});
+    }
+  });
+};
+
+const isPendingExtractionUpload = (upload) =>
+  upload.savedDocId && ['pending', 'extracting', 'processing'].includes(upload.extractionStatus);
+
+const applyExtractionDocumentState = ({ doc, item, newMetadata, newStatus, uploadId }) =>
+  item.id === uploadId
+    ? {
+        ...item,
+        extractionStatus: newStatus,
+        extractedMetadata: newMetadata,
+        // capture extra doc fields for metadata viewer
+        docVersion: doc.version,
+        fileSize: doc.file_size,
+        mimeType: doc.mime_type,
+        azironCollectionId: doc.aziron_collection_id,
+        azironFileMetadataId: doc.aziron_file_metadata_id,
+        createdAt: doc.created_at,
+      }
+    : item;
+
+const applyExtractionDocumentUpdate = (uploads, uploadId, doc, newStatus, newMetadata) =>
+  uploads.map((item) =>
+    applyExtractionDocumentState({ doc, item, newMetadata, newStatus, uploadId })
+  );
+
+const applyUploadErrorState = (uploads, uploadId, errorMessage) =>
+  uploads.map((upload) =>
+    upload.id === uploadId ? { ...upload, uploadError: errorMessage } : upload
+  );
+
+const confirmExtractedProjectDocument = async ({ projectId, upload }) => {
+  const token = await getValidAccessToken();
+  const baseUrl = getBackendBaseUrl();
+  const response = await fetch(
+    `${baseUrl}/api/v1/ar/projects/${projectId}/documents/${upload.savedDocId}/confirm`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ metadata: upload.extractedMetadata ?? {} }),
+    }
+  );
+  return response.ok;
+};
+
+const shouldAutoConfirmUpload = ({ autoConfirmIds, confirmedIds, upload }) =>
+  upload.extractionStatus === 'completed' &&
+  upload.savedDocId &&
+  !confirmedIds.has(upload.id) &&
+  !autoConfirmIds.has(upload.id);
+
 function ActiveUploadExtractionPanel({
   activeUpload,
   confirmingIds,
@@ -428,31 +521,10 @@ export default function InvoiceProjectUpload() {
       if (cancelled || !records.length) return;
 
       // Only restore records that haven't already been loaded into state
-      setUploads((prev) => {
-        const existingIds = new Set(prev.map((u) => u.id));
-        const toAdd = records
-          .filter((r) => !existingIds.has(r.id))
-          .map((r) => ({
-            id: r.id,
-            file: new File([r.blob], r.fileName, { type: r.fileType }),
-            fileName: r.fileName,
-            documentType: r.documentType ?? '',
-            savedDocId: r.savedDocId ?? null,
-            extractionStatus: r.extractionStatus ?? null,
-            extractedMetadata: {},
-          }));
-        if (!toAdd.length) return prev;
-        return [...prev, ...toAdd];
-      });
+      setUploads((prev) => hydrateStoredUploads(prev, records));
 
       // Restore savedDocIds set
-      setSavedDocIds((prev) => {
-        const next = new Set(prev);
-        records.forEach((r) => {
-          if (r.savedDocId) next.add(r.id);
-        });
-        return next;
-      });
+      setSavedDocIds((prev) => addSavedDocumentRecordIds(prev, records));
     });
 
     return () => {
@@ -463,11 +535,7 @@ export default function InvoiceProjectUpload() {
   // Cleanup IndexedDB on unmount for unsaved uploads
   useEffect(() => {
     return () => {
-      uploads.forEach((upload) => {
-        if (!savedDocIds.has(upload.id)) {
-          deleteFileFromStorage(upload.id).catch(() => {});
-        }
-      });
+      cleanupUnsavedUploads(uploads, savedDocIds);
     };
   }, [uploads, savedDocIds]);
 
@@ -475,9 +543,7 @@ export default function InvoiceProjectUpload() {
   const pollRef = useRef(null);
 
   const pollExtractionStatus = useCallback(async () => {
-    const pending = uploads.filter(
-      (u) => u.savedDocId && ['pending', 'extracting', 'processing'].includes(u.extractionStatus)
-    );
+    const pending = uploads.filter(isPendingExtractionUpload);
     if (pending.length === 0) return;
 
     let token;
@@ -504,22 +570,7 @@ export default function InvoiceProjectUpload() {
 
           if (newStatus !== u.extractionStatus) {
             setUploads((prev) =>
-              prev.map((item) =>
-                item.id === u.id
-                  ? {
-                      ...item,
-                      extractionStatus: newStatus,
-                      extractedMetadata: newMetadata,
-                      // capture extra doc fields for metadata viewer
-                      docVersion: doc.version,
-                      fileSize: doc.file_size,
-                      mimeType: doc.mime_type,
-                      azironCollectionId: doc.aziron_collection_id,
-                      azironFileMetadataId: doc.aziron_file_metadata_id,
-                      createdAt: doc.created_at,
-                    }
-                  : item
-              )
+              applyExtractionDocumentUpdate(prev, u.id, doc, newStatus, newMetadata)
             );
             // B9: keep IDB in sync; clear the record once extraction reaches a terminal state
             if (newStatus === 'completed' || newStatus === 'failed') {
@@ -536,9 +587,7 @@ export default function InvoiceProjectUpload() {
   }, [uploads, projectId]);
 
   useEffect(() => {
-    const hasPending = uploads.some(
-      (u) => u.savedDocId && ['pending', 'extracting', 'processing'].includes(u.extractionStatus)
-    );
+    const hasPending = uploads.some(isPendingExtractionUpload);
     if (hasPending) {
       pollRef.current = window.setInterval(pollExtractionStatus, 3000);
     } else {
@@ -551,33 +600,20 @@ export default function InvoiceProjectUpload() {
   useEffect(() => {
     uploads.forEach((upload) => {
       if (
-        upload.extractionStatus === 'completed' &&
-        upload.savedDocId &&
-        !confirmedIds.has(upload.id) &&
-        !autoConfirmRef.current.has(upload.id)
+        shouldAutoConfirmUpload({ autoConfirmIds: autoConfirmRef.current, confirmedIds, upload })
       ) {
         autoConfirmRef.current.add(upload.id);
-        (async () => {
-          try {
-            const token = await getValidAccessToken();
-            const baseUrl = getBackendBaseUrl();
-            const res = await fetch(
-              `${baseUrl}/api/v1/ar/projects/${projectId}/documents/${upload.savedDocId}/confirm`,
-              {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                body: JSON.stringify({ metadata: upload.extractedMetadata ?? {} }),
-              }
-            );
-            if (res.ok) {
-              setConfirmedIds((prev) => new Set([...prev, upload.id]));
+        confirmExtractedProjectDocument({ projectId, upload })
+          .then((confirmed) => {
+            if (confirmed) {
+              setConfirmedIds((prev) => addIdToSet(prev, upload.id));
             } else {
               autoConfirmRef.current.delete(upload.id);
             }
-          } catch {
+          })
+          .catch(() => {
             autoConfirmRef.current.delete(upload.id);
-          }
-        })();
+          });
       }
     });
   }, [uploads, confirmedIds, projectId]);
@@ -641,29 +677,19 @@ export default function InvoiceProjectUpload() {
 
     // Immediately start backend upload after staging commit
     const startBackendUpload = async () => {
-      setSavingIds((prev) => new Set([...prev, uploadId]));
+      setSavingIds((prev) => addIdToSet(prev, uploadId));
       try {
         const serverDocId = await uploadProjectDocument({ capturedFile, capturedType, projectId });
-        setUploads((prev) =>
-          prev.map((upload) => applyPendingDocumentState(upload, uploadId, serverDocId))
-        );
+        setUploads((prev) => applyPendingDocumentUpdate(prev, uploadId, serverDocId));
         // B10: persist savedDocId back to IDB so a refresh can resume polling
         updateFileRecord(uploadId, { savedDocId: serverDocId, extractionStatus: 'pending' });
-        setSavedDocIds((prev) => new Set([...prev, uploadId]));
+        setSavedDocIds((prev) => addIdToSet(prev, uploadId));
         toast.success(`${getProjectDocumentTypeLabel(capturedType)} submitted for extraction.`);
       } catch (err) {
-        setUploads((prev) =>
-          prev.map((upload) =>
-            upload.id === uploadId ? { ...upload, uploadError: err.message } : upload
-          )
-        );
+        setUploads((prev) => applyUploadErrorState(prev, uploadId, err.message));
         toast.error(`Upload failed: ${err.message}`);
       } finally {
-        setSavingIds((prev) => {
-          const next = new Set(prev);
-          next.delete(uploadId);
-          return next;
-        });
+        setSavingIds((prev) => removeIdFromSet(prev, uploadId));
       }
     };
 
