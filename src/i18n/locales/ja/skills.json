@@ -81,6 +81,21 @@
       "unreadableFile": "{{path}} を読み込めないためスキップしました。"
     }
   },
+  "bulkDelete": {
+    "selectionLabel": "{{count}} 件選択中",
+    "visibleCount": "{{count}} 件の表示中スキルを選択できます",
+    "selectVisible": "表示中を選択",
+    "unselectVisible": "表示中を解除",
+    "clearSelection": "選択をクリア",
+    "deleteSelected": "選択を削除",
+    "selectSkill": "{{name}} を選択",
+    "title": "選択した {{count}} 件のスキルを削除しますか？",
+    "description": "選択したスキル、下書きファイル、リリース済みバージョンが完全に削除されます。この操作は元に戻せません。",
+    "confirm": "選択を削除",
+    "success": "{{count}} 件のスキルを削除しました。",
+    "partial": "{{deleted}} 件のスキルを削除しました。{{failed}} 件は失敗しました。",
+    "noneSelected": "削除するスキルを 1 件以上選択してください。"
+  },
   "card": {
     "untitled": "無題のスキル",
     "noDescription": "説明はありません。",

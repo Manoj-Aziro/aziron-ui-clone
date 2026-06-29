@@ -81,6 +81,21 @@
       "unreadableFile": "Skipped because {{path}} could not be read."
     }
   },
+  "bulkDelete": {
+    "selectionLabel": "{{count}} selected",
+    "visibleCount": "{{count}} visible skills can be selected",
+    "selectVisible": "Select visible",
+    "unselectVisible": "Unselect visible",
+    "clearSelection": "Clear selection",
+    "deleteSelected": "Delete selected",
+    "selectSkill": "Select {{name}}",
+    "title": "Delete {{count}} selected skills?",
+    "description": "This will permanently delete the selected skills, their draft files, and released versions. This action cannot be undone.",
+    "confirm": "Delete selected",
+    "success": "Deleted {{count}} skills.",
+    "partial": "Deleted {{deleted}} skills. {{failed}} failed.",
+    "noneSelected": "Select at least one skill to delete."
+  },
   "card": {
     "untitled": "Untitled skill",
     "noDescription": "No description provided.",

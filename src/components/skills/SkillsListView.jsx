@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import noDataFound from '@/assets/svg/noDataFound.svg';
+import { SkillBulkDeleteToolbar } from './SkillBulkDeleteToolbar';
 import { SkillCard } from './SkillCard';
 import { SkillFilterChips } from './SkillFilterChips';
 import { SkillListToolbar } from './SkillListToolbar';
@@ -39,9 +40,18 @@ export function SkillsListView({
   setPageIndex,
   setPageSize,
   onBulkUpload,
+  onBulkDeleteSelected,
+  onClearSelection,
   onCreateSkill,
   onEditSkill,
   onDeleteSkill,
+  onToggleSkillSelection,
+  onToggleVisibleSelection,
+  selectedSkillIds,
+  selectedSkillsCount,
+  allVisibleSelected,
+  visibleSelectableCount,
+  bulkDeleting,
 }) {
   const { t } = useTranslation('skills');
 
@@ -56,6 +66,18 @@ export function SkillsListView({
 
       {!loading && !error && hasSkills && (
         <SkillFilterChips counts={counts} statFilter={statFilter} onFilterChange={setStatFilter} />
+      )}
+
+      {!loading && !error && hasSkills && filteredSkills.length > 0 && (
+        <SkillBulkDeleteToolbar
+          allVisibleSelected={allVisibleSelected}
+          deleting={bulkDeleting}
+          onClearSelection={onClearSelection}
+          onDeleteSelected={onBulkDeleteSelected}
+          onToggleVisibleSelection={onToggleVisibleSelection}
+          selectedCount={selectedSkillsCount}
+          visibleSelectableCount={visibleSelectableCount}
+        />
       )}
 
       {loading && (
@@ -116,6 +138,9 @@ export function SkillsListView({
               skill={skill}
               onEditSkill={onEditSkill}
               onDeleteSkill={onDeleteSkill}
+              onSelectionChange={onToggleSkillSelection}
+              selectable
+              selected={selectedSkillIds.has(String(skill.id ?? ''))}
             />
           ))}
         </div>
@@ -156,7 +181,16 @@ SkillsListView.propTypes = {
   setPageIndex: PropTypes.func.isRequired,
   setPageSize: PropTypes.func.isRequired,
   onBulkUpload: PropTypes.func.isRequired,
+  onBulkDeleteSelected: PropTypes.func.isRequired,
+  onClearSelection: PropTypes.func.isRequired,
   onCreateSkill: PropTypes.func.isRequired,
   onEditSkill: PropTypes.func.isRequired,
   onDeleteSkill: PropTypes.func.isRequired,
+  onToggleSkillSelection: PropTypes.func.isRequired,
+  onToggleVisibleSelection: PropTypes.func.isRequired,
+  selectedSkillIds: PropTypes.instanceOf(Set).isRequired,
+  selectedSkillsCount: PropTypes.number.isRequired,
+  allVisibleSelected: PropTypes.bool.isRequired,
+  visibleSelectableCount: PropTypes.number.isRequired,
+  bulkDeleting: PropTypes.bool.isRequired,
 };

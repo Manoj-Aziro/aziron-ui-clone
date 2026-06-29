@@ -5,11 +5,19 @@ import { useTranslation } from 'react-i18next';
 
 import { Badge } from '@/components/ui/badge';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
 
-export function SkillCard({ skill, onEditSkill, onDeleteSkill }) {
+export function SkillCard({
+  skill,
+  onEditSkill,
+  onDeleteSkill,
+  onSelectionChange,
+  selectable = false,
+  selected = false,
+}) {
   const { t } = useTranslation('skills');
   const [actionsOpen, setActionsOpen] = useState(false);
   const name = skill.name || t('card.untitled');
@@ -17,6 +25,7 @@ export function SkillCard({ skill, onEditSkill, onDeleteSkill }) {
   const isPublic = skill.visibility === 'public';
   const latestVersion = skill.latest_version ?? skill.latestVersion;
   const canMutate = !skill.read_only;
+  const canSelect = selectable && canMutate && Boolean(skill.id);
   const fileCount = Array.isArray(skill.files) ? skill.files.length : Number(skill.file_count || 0);
 
   return (
@@ -35,11 +44,24 @@ export function SkillCard({ skill, onEditSkill, onDeleteSkill }) {
       className={cn(
         'group/card relative flex min-h-[11rem] cursor-pointer flex-col overflow-hidden rounded-xl border-border bg-card p-4 shadow-sm',
         'transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-[2px] hover:border-primary/40 hover:shadow-md',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2'
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+        selected && 'border-primary/60 bg-primary/[0.03] ring-1 ring-primary/25'
       )}
     >
       <CardHeader className="flex h-full flex-col gap-3 p-0">
         <div className="flex items-start gap-3">
+          {canSelect && (
+            <Checkbox
+              checked={selected}
+              aria-label={t('bulkDelete.selectSkill', { name })}
+              onClick={(event) => event.stopPropagation()}
+              onCheckedChange={(checked) => {
+                onSelectionChange?.(skill, checked === true);
+              }}
+              className="mt-3"
+            />
+          )}
+
           <span
             aria-hidden
             className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/15"
@@ -148,4 +170,7 @@ SkillCard.propTypes = {
   skill: PropTypes.object.isRequired,
   onEditSkill: PropTypes.func.isRequired,
   onDeleteSkill: PropTypes.func.isRequired,
+  onSelectionChange: PropTypes.func,
+  selectable: PropTypes.bool,
+  selected: PropTypes.bool,
 };

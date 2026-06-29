@@ -30,9 +30,18 @@ export default function Skills() {
         setPageIndex={skillsPage.setPageIndex}
         setPageSize={skillsPage.setPageSize}
         onBulkUpload={skillsPage.onBulkUpload}
+        onBulkDeleteSelected={skillsPage.openBulkDelete}
+        onClearSelection={skillsPage.clearSkillSelection}
         onCreateSkill={skillsPage.onCreateSkill}
         onEditSkill={skillsPage.onEditSkill}
         onDeleteSkill={skillsPage.setPendingDelete}
+        onToggleSkillSelection={skillsPage.toggleSkillSelection}
+        onToggleVisibleSelection={skillsPage.toggleVisibleSkillSelection}
+        selectedSkillIds={skillsPage.selectedSkillIds}
+        selectedSkillsCount={skillsPage.selectedSkillsCount}
+        allVisibleSelected={skillsPage.allVisibleSelected}
+        visibleSelectableCount={skillsPage.visibleSelectableCount}
+        bulkDeleting={skillsPage.bulkDeleting}
       />
 
       <SkillBulkUploadDialog {...skillsPage.bulkUpload} />
@@ -51,6 +60,21 @@ export default function Skills() {
         description={t('card.deleteDescription')}
         confirmText={t('card.deleteConfirm')}
         loading={skillsPage.deleting}
+      />
+
+      <ConfirmDialog
+        open={skillsPage.bulkDeleteOpen}
+        onClose={(open) => {
+          if (!open && !skillsPage.bulkDeleting) {
+            skillsPage.setBulkDeleteOpen(false);
+          }
+        }}
+        onConfirm={skillsPage.confirmBulkDelete}
+        title={t('bulkDelete.title', { count: skillsPage.selectedSkillsCount })}
+        description={t('bulkDelete.description', { count: skillsPage.selectedSkillsCount })}
+        confirmText={t('bulkDelete.confirm')}
+        loading={skillsPage.bulkDeleting}
+        size="md"
       />
     </>
   );
