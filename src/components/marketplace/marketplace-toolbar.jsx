@@ -1,4 +1,4 @@
-import { LayoutGrid, Bot } from 'lucide-react';
+import { LayoutGrid, Bot, Sparkles } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { useTranslation } from 'react-i18next';
 
@@ -12,6 +12,7 @@ export function MarketplaceToolbar({ mode, onModeChange }) {
     { id: 'all', label: t('toolbar.all'), icon: LayoutGrid },
     { id: 'agent', label: t('toolbar.agents'), icon: Bot },
     { id: 'flows', label: t('toolbar.flows'), icon: FlowTileIcon },
+    { id: 'skills', label: t('toolbar.skills'), icon: Sparkles },
   ];
 
   return (
@@ -44,6 +45,6 @@ export function MarketplaceToolbar({ mode, onModeChange }) {
 }
 
 MarketplaceToolbar.propTypes = {
-  mode: PropTypes.oneOf(['all', 'agent', 'flows']).isRequired,
+  mode: PropTypes.oneOf(['all', 'agent', 'flows', 'skills']).isRequired,
   onModeChange: PropTypes.func.isRequired,
 };

@@ -6,14 +6,18 @@
     "jumpToSearch": "anywhere to jump to search"
   },
   "search": {
-    "placeholder": "Search agents, flows, tags...",
+    "placeholder": "Search agents, flows, skills...",
     "aria": "Search marketplace",
     "clear": "Clear search"
   },
   "toolbar": {
     "all": "All",
     "agents": "Agents",
-    "flows": "Flows"
+    "flows": "Flows",
+    "skills": "Skills"
+  },
+  "skillFilters": {
+    "aria": "Skill categories"
   },
   "filters": {
     "remove": "Remove filter: {{label}}",
@@ -26,6 +30,7 @@
     "assets": "assets",
     "agents": "agents",
     "flows": "flows",
+    "skills": "skills",
     "noneFound": "No {{type}} found.",
     "summary": "{{start}}-{{end}} of {{total}} {{type}}",
     "loadMore": "Load more",
@@ -51,6 +56,22 @@
     "uses": "{{count}} uses",
     "steps": "{{count}} steps",
     "openActions": "Open actions for {{name}}"
+  },
+  "skillCard": {
+    "skill": "Skill",
+    "untitled": "Untitled Skill",
+    "source": "Aziron-owned skill",
+    "noDescription": "No description provided.",
+    "noPrompt": "No system prompt stored.",
+    "unknownCategory": "Uncategorized",
+    "popularity": "{{label}}",
+    "promptPreview": "System prompt",
+    "copyPrompt": "Copy system prompt",
+    "rank": "Rank #{{rank}}",
+    "directory": "Skills directory",
+    "skillUpdated": "Updated {{date}}",
+    "updatedAt": "Catalog updated {{date}}.",
+    "attribution": "Aziron Skill Library."
   },
   "forkModal": {
     "assetAgent": "Agent",
