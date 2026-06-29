@@ -57,6 +57,7 @@ describe('skills api service', () => {
 
   it('calls release, version, resolve, and download endpoints', () => {
     releaseSkill('sk-1', { version: '1.0.0', release_notes: '' });
+    releaseSkill('sk-1', { release_notes: '' });
     listSkillVersions('sk-1');
     getSkillVersion('sk-1', '1.0.0');
     resolveSkill('playwright', { version: 'latest' });
@@ -64,6 +65,9 @@ describe('skills api service', () => {
 
     expect(apiClient.post).toHaveBeenCalledWith('/api/v1/skills/sk-1/release', {
       version: '1.0.0',
+      release_notes: '',
+    });
+    expect(apiClient.post).toHaveBeenCalledWith('/api/v1/skills/sk-1/release', {
       release_notes: '',
     });
     expect(apiClient.get).toHaveBeenCalledWith('/api/v1/skills/sk-1/versions');

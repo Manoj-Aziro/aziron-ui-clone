@@ -4,7 +4,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SkillBulkUploadDialog } from '@/components/skills/SkillBulkUploadDialog';
 import { useSkillBulkUpload } from '@/components/skills/hooks/useSkillBulkUpload';
-import { createSkill, releaseSkill } from '@/services/apiService';
+import {
+  createSkill,
+  getSkill,
+  releaseSkill,
+  resolveSkill,
+  updateSkillFiles,
+  updateSkillMetadata,
+} from '@/services/apiService';
 
 const toast = vi.hoisted(() => ({
   error: vi.fn(),
@@ -19,6 +26,7 @@ vi.mock('react-i18next', () => ({
       if (values.slug) return `${key} ${values.slug}`;
       if (values.version) return `${key} ${values.version}`;
       if (values.message) return `${key} ${values.message}`;
+      if (values.name) return `${key} ${values.name}`;
       return key;
     },
   }),
@@ -30,7 +38,11 @@ vi.mock('sonner', () => ({
 
 vi.mock('@/services/apiService', () => ({
   createSkill: vi.fn(),
+  getSkill: vi.fn(),
   releaseSkill: vi.fn(),
+  resolveSkill: vi.fn(),
+  updateSkillFiles: vi.fn(),
+  updateSkillMetadata: vi.fn(),
 }));
 
 const fileWithPath = (path, content = 'content') => {
@@ -74,7 +86,11 @@ describe('SkillBulkUploadDialog', () => {
     });
     vi.spyOn(queryClient, 'invalidateQueries');
     vi.clearAllMocks();
+    getSkill.mockResolvedValue({ data: { id: 'skill-existing', slug: 'existing' } });
     releaseSkill.mockResolvedValue({ data: { version: '0.0.1' } });
+    resolveSkill.mockResolvedValue({ data: { id: 'skill-existing', slug: 'existing' } });
+    updateSkillFiles.mockResolvedValue({ data: {} });
+    updateSkillMetadata.mockResolvedValue({ data: {} });
   });
 
   it('previews selected skill folders and uploads valid folders sequentially', async () => {
@@ -205,5 +221,125 @@ description: Second skill.
     expect(await screen.findByText('bulk.releaseFailed Release conflict')).toBeInTheDocument();
     expect(screen.getByText('bulk.releaseVersion 0.0.1')).toBeInTheDocument();
     expect(toast.warning).toHaveBeenCalledWith('bulk.summary');
+  });
+
+  it('blocks slug conflicts and lets the user skip the existing skill', async () => {
+    createSkill.mockRejectedValueOnce({
+      response: {
+        status: 409,
+        data: { error: 'slug already taken in this organization' },
+      },
+    });
+    resolveSkill.mockResolvedValueOnce({
+      data: { id: 'skill-existing', slug: 'conflict-skill', visibility: 'public' },
+    });
+
+    renderHarness(queryClient);
+
+    fireEvent.click(screen.getByRole('button', { name: 'open bulk uploader' }));
+    fireEvent.change(screen.getByTestId('skill-bulk-upload-input'), {
+      target: {
+        files: [
+          fileWithPath(
+            'skills/conflict-skill/SKILL.md',
+            `---
+name: conflict-skill
+description: Existing skill upload.
+---`
+          ),
+        ],
+      },
+    });
+
+    await screen.findByRole('heading', { name: 'conflict-skill' });
+    fireEvent.click(screen.getByRole('button', { name: /bulk.upload$/ }));
+
+    expect(await screen.findByText('bulk.conflictDetail conflict-skill')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /bulk.updateExisting/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /bulk.skipExisting/ }));
+
+    expect(
+      await screen.findByText('bulk.reasons.userSkippedConflict conflict-skill')
+    ).toBeInTheDocument();
+    expect(updateSkillMetadata).not.toHaveBeenCalled();
+    expect(updateSkillFiles).not.toHaveBeenCalled();
+    expect(releaseSkill).not.toHaveBeenCalled();
+  });
+
+  it('updates a blocked skill with exact-replace files and releases without a version', async () => {
+    createSkill.mockRejectedValueOnce({
+      response: {
+        status: 409,
+        data: { error: 'slug already taken in this organization' },
+      },
+    });
+    resolveSkill.mockResolvedValueOnce({
+      data: { id: 'skill-existing', slug: 'conflict-skill', visibility: 'public' },
+    });
+    getSkill.mockResolvedValueOnce({
+      data: {
+        id: 'skill-existing',
+        slug: 'conflict-skill',
+        name: 'conflict-skill',
+        description: 'Old description',
+        visibility: 'public',
+        files: [
+          { file_path: 'conflict-skill/SKILL.md', content: 'old' },
+          { file_path: 'conflict-skill/old.js', content: 'old file' },
+        ],
+      },
+    });
+    releaseSkill.mockResolvedValueOnce({ data: { version: '2.0.0' } });
+
+    renderHarness(queryClient);
+
+    fireEvent.click(screen.getByRole('button', { name: 'open bulk uploader' }));
+    fireEvent.change(screen.getByTestId('skill-bulk-upload-input'), {
+      target: {
+        files: [
+          fileWithPath(
+            'skills/conflict-skill/SKILL.md',
+            `---
+name: conflict-skill
+description: Uploaded description.
+---`
+          ),
+          fileWithPath('skills/conflict-skill/new.js', 'console.log("new");'),
+        ],
+      },
+    });
+
+    await screen.findByRole('heading', { name: 'conflict-skill' });
+    fireEvent.click(screen.getByRole('button', { name: /bulk.upload$/ }));
+    await screen.findByText('bulk.conflictDetail conflict-skill');
+    fireEvent.click(screen.getByRole('button', { name: /bulk.updateExisting/ }));
+
+    await waitFor(() => {
+      expect(updateSkillMetadata).toHaveBeenCalledWith('skill-existing', {
+        name: 'conflict-skill',
+        description: 'Uploaded description.',
+        visibility: 'public',
+      });
+    });
+
+    expect(updateSkillFiles).toHaveBeenCalledWith('skill-existing', {
+      files: expect.arrayContaining([
+        expect.objectContaining({
+          file_path: 'conflict-skill/SKILL.md',
+          is_executable: false,
+        }),
+        expect.objectContaining({
+          file_path: 'conflict-skill/new.js',
+          is_executable: false,
+        }),
+      ]),
+      deleted_files: ['conflict-skill/old.js'],
+    });
+    expect(releaseSkill).toHaveBeenCalledWith('skill-existing', {
+      release_notes: '',
+    });
+    expect(releaseSkill.mock.calls[0][1]).not.toHaveProperty('version');
+    expect(await screen.findByText('bulk.releaseVersion 2.0.0')).toBeInTheDocument();
+    expect(toast.success).toHaveBeenCalledWith('bulk.updateSuccess conflict-skill');
   });
 });

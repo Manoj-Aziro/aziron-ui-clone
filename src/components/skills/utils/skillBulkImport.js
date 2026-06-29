@@ -11,6 +11,9 @@ export const SKILL_BULK_IMPORT_STATUS = Object.freeze({
   SKIPPED: 'skipped',
   UPLOADING: 'uploading',
   RELEASING: 'releasing',
+  BLOCKED: 'blocked',
+  UPDATING: 'updating',
+  UPDATED: 'updated',
   CREATED: 'created',
   FAILED: 'failed',
 });
@@ -27,6 +30,7 @@ export const SKILL_BULK_IMPORT_REASON = Object.freeze({
   MISSING_NAME: 'missingName',
   MISSING_SKILL_MD: 'missingSkillMd',
   UNREADABLE_FILE: 'unreadableFile',
+  USER_SKIPPED_CONFLICT: 'userSkippedConflict',
 });
 
 const FRONTMATTER_BOUNDARY = /^---\s*$/;
@@ -46,6 +50,18 @@ const IGNORED_DIRECTORIES = new Set([
 const IGNORED_FILES = new Set(['.DS_Store', 'Thumbs.db']);
 
 const sortByPath = (a, b) => a.relativePath.localeCompare(b.relativePath);
+
+export const isRecoverableSkillSlugConflict = (error) => {
+  const status = Number(error?.response?.status);
+  const responseData = error?.response?.data ?? {};
+  const message = String(
+    responseData.error ?? responseData.message ?? responseData.detail ?? error?.message ?? ''
+  )
+    .trim()
+    .toLowerCase();
+
+  return status === 409 && message === 'slug already taken in this organization';
+};
 
 const stripYamlScalar = (value = '') => {
   const trimmed = String(value).trim();
@@ -205,8 +221,11 @@ export const groupSkillImportFiles = (files = []) => {
 
   const [firstRoot] = entries[0].segments;
   const hasCommonRoot = entries.every(({ segments }) => segments[0] === firstRoot);
+  const selectedRootHasSkillMd =
+    hasCommonRoot &&
+    entries.some(({ segments }) => segments.length === 2 && segments[1] === DEFAULT_SKILL_FILE);
   const shouldDropSelectedRoot =
-    hasCommonRoot && entries.some(({ segments }) => segments.length > 2);
+    hasCommonRoot && !selectedRootHasSkillMd && entries.some(({ segments }) => segments.length > 2);
   const groups = new Map();
 
   for (const entry of entries) {

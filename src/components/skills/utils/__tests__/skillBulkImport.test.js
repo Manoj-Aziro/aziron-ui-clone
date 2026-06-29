@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   groupSkillImportFiles,
+  isRecoverableSkillSlugConflict,
   parseSkillMarkdownFrontmatter,
   prepareSkillImportItems,
   SKILL_BULK_IMPORT_REASON,
@@ -37,6 +38,24 @@ describe('skill bulk import utilities', () => {
         files: [expect.objectContaining({ relativePath: 'SKILL.md' })],
       },
     ]);
+  });
+
+  it('treats a directly selected skill folder as one skill', () => {
+    const groups = groupSkillImportFiles([
+      fileWithPath('a11y-audit-to-pr/SKILL.md'),
+      fileWithPath('a11y-audit-to-pr/scripts/run.sh'),
+      fileWithPath('a11y-audit-to-pr/references/checklist.md'),
+    ]);
+
+    expect(groups).toHaveLength(1);
+    expect(groups[0].folderName).toBe('a11y-audit-to-pr');
+    expect(groups[0].files).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ relativePath: 'SKILL.md' }),
+        expect.objectContaining({ relativePath: 'scripts/run.sh' }),
+        expect.objectContaining({ relativePath: 'references/checklist.md' }),
+      ])
+    );
   });
 
   it('parses only name and description from top-level SKILL.md frontmatter', () => {
@@ -88,7 +107,7 @@ name: bad-skill
   it('builds create payloads for valid text skill folders', async () => {
     const items = await prepareSkillImportItems([
       fileWithPath(
-        'skills/a11y-audit-to-pr/SKILL.md',
+        'a11y-audit-to-pr/SKILL.md',
         `---
 name: a11y-audit-to-pr
 description: Use for accessibility audits.
@@ -96,7 +115,7 @@ description: Use for accessibility audits.
 
 # A11y Audit`
       ),
-      fileWithPath('skills/a11y-audit-to-pr/scripts/run.sh', '#!/usr/bin/env bash\nnpm test\n'),
+      fileWithPath('a11y-audit-to-pr/scripts/run.sh', '#!/usr/bin/env bash\nnpm test\n'),
     ]);
 
     expect(items).toEqual([
@@ -170,5 +189,34 @@ description: Includes a binary file.
         status: SKILL_BULK_IMPORT_STATUS.SKIPPED,
       }),
     ]);
+  });
+
+  it('only treats the documented slug conflict response as recoverable', () => {
+    expect(
+      isRecoverableSkillSlugConflict({
+        response: {
+          status: 409,
+          data: { error: 'slug already taken in this organization' },
+        },
+      })
+    ).toBe(true);
+
+    expect(
+      isRecoverableSkillSlugConflict({
+        response: {
+          status: 409,
+          data: { error: 'another conflict' },
+        },
+      })
+    ).toBe(false);
+
+    expect(
+      isRecoverableSkillSlugConflict({
+        response: {
+          status: 500,
+          data: { error: 'slug already taken in this organization' },
+        },
+      })
+    ).toBe(false);
   });
 });

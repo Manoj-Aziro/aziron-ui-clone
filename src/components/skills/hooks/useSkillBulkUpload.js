@@ -7,13 +7,25 @@ import { SKILLS_QUERY_KEY } from '@/components/skills/constants';
 import {
   SKILL_BULK_INITIAL_RELEASE_VERSION,
   prepareSkillImportItems,
+  isRecoverableSkillSlugConflict,
+  SKILL_BULK_IMPORT_REASON,
   SKILL_BULK_IMPORT_STATUS,
 } from '@/components/skills/utils/skillBulkImport';
-import { createSkill, releaseSkill } from '@/services/apiService';
+import { normalizeSkill } from '@/components/skills/utils/skillNormalizers';
+import { toApiFilePath } from '@/components/skills/utils/skillPaths';
+import {
+  createSkill,
+  getSkill,
+  releaseSkill,
+  resolveSkill,
+  updateSkillFiles,
+  updateSkillMetadata,
+} from '@/services/apiService';
 
 const getApiErrorMessage = (error) =>
   error?.response?.data?.detail ||
   error?.response?.data?.message ||
+  error?.response?.data?.error ||
   error?.message ||
   'Upload failed';
 
@@ -25,12 +37,15 @@ const countItems = (items) =>
       return counts;
     },
     {
+      blocked: 0,
       created: 0,
       failed: 0,
       ready: 0,
       releasing: 0,
       skipped: 0,
       total: 0,
+      updated: 0,
+      updating: 0,
       uploading: 0,
     }
   );
@@ -51,6 +66,36 @@ const getCreatedSkillId = (response) => {
   );
 };
 
+const getReleaseVersion = (response) => {
+  const payload = response?.data ?? response;
+
+  return (
+    payload?.version ??
+    payload?.version_number ??
+    payload?.versionNumber ??
+    payload?.data?.version ??
+    payload?.data?.version_number ??
+    payload?.release?.version ??
+    ''
+  );
+};
+
+const toUploadedApiFiles = (item, slug = item?.slug) =>
+  (item?.files || []).map((file) => ({
+    content: file.content,
+    file_path: toApiFilePath(file.path, slug),
+    is_executable: Boolean(file.is_executable),
+  }));
+
+const toDeletedApiFiles = ({ existingSkill, item, slug }) => {
+  const uploadedPaths = new Set((item?.files || []).map((file) => file.path));
+  const existingFiles = Array.isArray(existingSkill?.files) ? existingSkill.files : [];
+
+  return existingFiles
+    .filter((file) => file.path && !uploadedPaths.has(file.path))
+    .map((file) => toApiFilePath(file.path, slug));
+};
+
 export function useSkillBulkUpload() {
   const { t } = useTranslation('skills');
   const queryClient = useQueryClient();
@@ -62,8 +107,10 @@ export function useSkillBulkUpload() {
 
   const counts = useMemo(() => countItems(items), [items]);
   const uploadableCount = counts.ready;
-  const completedCount = counts.created + counts.failed + counts.skipped;
-  const canUpload = uploadableCount > 0 && !reading && !uploading;
+  const hasBlockedConflicts = counts.blocked > 0 || counts.updating > 0;
+  const completedCount =
+    counts.created + counts.updated + counts.failed + counts.skipped + counts.blocked;
+  const canUpload = uploadableCount > 0 && !reading && !uploading && counts.updating === 0;
 
   const updateItem = useCallback((id, patch) => {
     setItems((current) => current.map((item) => (item.id === id ? { ...item, ...patch } : item)));
@@ -75,13 +122,13 @@ export function useSkillBulkUpload() {
 
   const closeDialog = useCallback(
     (nextOpen) => {
-      if (uploading) {
+      if (!nextOpen && (uploading || hasBlockedConflicts)) {
         return;
       }
 
       setOpen(nextOpen);
     },
-    [uploading]
+    [hasBlockedConflicts, uploading]
   );
 
   const reset = useCallback(() => {
@@ -138,6 +185,7 @@ export function useSkillBulkUpload() {
     const snapshot = items.filter((item) => item.status === SKILL_BULK_IMPORT_STATUS.READY);
     let created = 0;
     let failed = 0;
+    let blocked = 0;
 
     for (const item of snapshot) {
       updateItem(item.id, { status: SKILL_BULK_IMPORT_STATUS.UPLOADING });
@@ -174,6 +222,32 @@ export function useSkillBulkUpload() {
         });
         created += 1;
       } catch (error) {
+        if (isRecoverableSkillSlugConflict(error)) {
+          try {
+            const resolved = normalizeSkill(await resolveSkill(item.slug));
+            const existingSkillId = resolved.id;
+
+            if (!existingSkillId) {
+              throw new Error(t('bulk.missingExistingSkillId'));
+            }
+
+            updateItem(item.id, {
+              errorMessage: t('bulk.conflictDetail', { slug: item.slug }),
+              existingSkillId,
+              existingSkill: resolved,
+              status: SKILL_BULK_IMPORT_STATUS.BLOCKED,
+            });
+            blocked += 1;
+          } catch (resolveError) {
+            updateItem(item.id, {
+              errorMessage: getApiErrorMessage(resolveError),
+              status: SKILL_BULK_IMPORT_STATUS.FAILED,
+            });
+            failed += 1;
+          }
+          continue;
+        }
+
         updateItem(item.id, {
           errorMessage: getApiErrorMessage(error),
           status: SKILL_BULK_IMPORT_STATUS.FAILED,
@@ -188,15 +262,83 @@ export function useSkillBulkUpload() {
     const toastMessage = t('bulk.summary', {
       created,
       failed,
+      blocked,
       skipped: counts.skipped,
+      updated: counts.updated,
     });
 
-    if (failed > 0) {
+    if (failed > 0 || blocked > 0) {
       toast.warning(toastMessage);
     } else {
       toast.success(toastMessage);
     }
-  }, [canUpload, counts.skipped, items, queryClient, t, updateItem]);
+  }, [canUpload, counts.skipped, counts.updated, items, queryClient, t, updateItem]);
+
+  const skipConflict = useCallback(
+    (item) => {
+      if (item?.status !== SKILL_BULK_IMPORT_STATUS.BLOCKED) {
+        return;
+      }
+
+      updateItem(item.id, {
+        errorMessage: '',
+        reason: SKILL_BULK_IMPORT_REASON.USER_SKIPPED_CONFLICT,
+        status: SKILL_BULK_IMPORT_STATUS.SKIPPED,
+      });
+    },
+    [updateItem]
+  );
+
+  const updateConflict = useCallback(
+    async (item) => {
+      if (uploading || !item?.existingSkillId || item.status !== SKILL_BULK_IMPORT_STATUS.BLOCKED) {
+        return;
+      }
+
+      updateItem(item.id, {
+        errorMessage: '',
+        status: SKILL_BULK_IMPORT_STATUS.UPDATING,
+      });
+
+      try {
+        const existingSkill = normalizeSkill(await getSkill(item.existingSkillId));
+        const slug = existingSkill.slug || item.slug;
+        const releaseResponse = await (async () => {
+          await updateSkillMetadata(item.existingSkillId, {
+            name: item.name.trim(),
+            description: item.description.trim(),
+            visibility: existingSkill.visibility || item.payload?.visibility || 'private',
+          });
+
+          await updateSkillFiles(item.existingSkillId, {
+            files: toUploadedApiFiles(item, slug),
+            deleted_files: toDeletedApiFiles({ existingSkill, item, slug }),
+          });
+
+          return releaseSkill(item.existingSkillId, {
+            release_notes: '',
+          });
+        })();
+
+        updateItem(item.id, {
+          existingSkill,
+          releaseVersion: getReleaseVersion(releaseResponse),
+          status: SKILL_BULK_IMPORT_STATUS.UPDATED,
+        });
+        queryClient.invalidateQueries({ queryKey: [SKILLS_QUERY_KEY] });
+        toast.success(t('bulk.updateSuccess', { name: item.name }));
+      } catch (error) {
+        updateItem(item.id, {
+          errorMessage: t('bulk.updateFailed', {
+            message: getApiErrorMessage(error),
+          }),
+          status: SKILL_BULK_IMPORT_STATUS.FAILED,
+        });
+        toast.error(t('bulk.updateFailed', { message: getApiErrorMessage(error) }));
+      }
+    },
+    [queryClient, t, updateItem, uploading]
+  );
 
   return {
     browse,
@@ -205,6 +347,7 @@ export function useSkillBulkUpload() {
     completedCount,
     counts,
     handleFilesSelected,
+    hasBlockedConflicts,
     inputRef,
     items,
     open,
@@ -212,6 +355,8 @@ export function useSkillBulkUpload() {
     reading,
     reset,
     setOpen: closeDialog,
+    skipConflict,
+    updateConflict,
     upload,
     uploading,
   };

@@ -21,16 +21,20 @@ export function SkillBulkUploadDialog({
   completedCount,
   counts,
   handleFilesSelected,
+  hasBlockedConflicts,
   inputRef,
   items,
   open,
   reading,
   reset,
+  skipConflict,
+  updateConflict,
   upload,
   uploading,
 }) {
   const { t } = useTranslation('skills');
   const hasItems = items.length > 0;
+  const actionBusy = uploading || counts.updating > 0;
   const progressValue = hasItems ? Math.round((completedCount / items.length) * 100) : 0;
 
   return (
@@ -53,7 +57,7 @@ export function SkillBulkUploadDialog({
             type="button"
             className="flex w-full flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border/80 bg-muted/20 px-4 py-8 text-center transition-colors hover:border-primary/60 hover:bg-primary/5 disabled:cursor-not-allowed disabled:opacity-60"
             onClick={() => inputRef.current?.click()}
-            disabled={reading || uploading}
+            disabled={reading || actionBusy || hasBlockedConflicts}
           >
             {reading ? (
               <Loader2 className="size-8 animate-spin text-primary" />
@@ -89,12 +93,14 @@ export function SkillBulkUploadDialog({
               <p className="mt-1 text-xl font-semibold">{counts.ready}</p>
             </div>
             <div className="rounded-lg border border-border/70 bg-card/60 p-3">
-              <p className="text-xs text-muted-foreground">{t('bulk.created')}</p>
-              <p className="mt-1 text-xl font-semibold">{counts.created}</p>
+              <p className="text-xs text-muted-foreground">{t('bulk.releasedUpdated')}</p>
+              <p className="mt-1 text-xl font-semibold">{counts.created + counts.updated}</p>
             </div>
             <div className="rounded-lg border border-border/70 bg-card/60 p-3">
-              <p className="text-xs text-muted-foreground">{t('bulk.failedSkipped')}</p>
-              <p className="mt-1 text-xl font-semibold">{counts.failed + counts.skipped}</p>
+              <p className="text-xs text-muted-foreground">{t('bulk.needsAttention')}</p>
+              <p className="mt-1 text-xl font-semibold">
+                {counts.blocked + counts.failed + counts.skipped}
+              </p>
             </div>
           </div>
 
@@ -116,7 +122,13 @@ export function SkillBulkUploadDialog({
           {hasItems ? (
             <div className="max-h-[360px] space-y-2 overflow-y-auto pr-1">
               {items.map((item) => (
-                <SkillBulkUploadRow key={item.id} item={item} />
+                <SkillBulkUploadRow
+                  key={item.id}
+                  item={item}
+                  onSkipConflict={skipConflict}
+                  onUpdateConflict={updateConflict}
+                  actionsDisabled={actionBusy}
+                />
               ))}
             </div>
           ) : (
@@ -129,10 +141,22 @@ export function SkillBulkUploadDialog({
         </div>
 
         <DialogFooter className="border-t pt-3">
-          <Button variant="ghost" onClick={() => closeDialog(false)} disabled={uploading}>
-            {uploading ? t('bulk.keepOpen') : t('bulk.close')}
+          <Button
+            variant="ghost"
+            onClick={() => closeDialog(false)}
+            disabled={actionBusy || hasBlockedConflicts}
+          >
+            {uploading
+              ? t('bulk.keepOpen')
+              : hasBlockedConflicts
+                ? t('bulk.resolveConflicts')
+                : t('bulk.close')}
           </Button>
-          <Button variant="outline" onClick={reset} disabled={reading || uploading || !hasItems}>
+          <Button
+            variant="outline"
+            onClick={reset}
+            disabled={reading || actionBusy || hasBlockedConflicts || !hasItems}
+          >
             <RotateCcw className="size-4" />
             {t('bulk.clear')}
           </Button>
@@ -155,19 +179,25 @@ SkillBulkUploadDialog.propTypes = {
   closeDialog: PropTypes.func.isRequired,
   completedCount: PropTypes.number.isRequired,
   counts: PropTypes.shape({
+    blocked: PropTypes.number,
     created: PropTypes.number.isRequired,
     failed: PropTypes.number.isRequired,
     ready: PropTypes.number.isRequired,
     releasing: PropTypes.number,
     skipped: PropTypes.number.isRequired,
     total: PropTypes.number.isRequired,
+    updated: PropTypes.number,
+    updating: PropTypes.number,
   }).isRequired,
   handleFilesSelected: PropTypes.func.isRequired,
+  hasBlockedConflicts: PropTypes.bool,
   inputRef: PropTypes.shape({ current: PropTypes.any }),
   items: PropTypes.arrayOf(PropTypes.object).isRequired,
   open: PropTypes.bool.isRequired,
   reading: PropTypes.bool.isRequired,
   reset: PropTypes.func.isRequired,
+  skipConflict: PropTypes.func.isRequired,
+  updateConflict: PropTypes.func.isRequired,
   upload: PropTypes.func.isRequired,
   uploading: PropTypes.bool.isRequired,
 };
