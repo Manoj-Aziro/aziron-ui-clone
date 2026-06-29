@@ -316,6 +316,12 @@ function getMentionTextContentAsApiFormat() {
   return `{{${value}}}`;
 }
 
+function createCustomMentionNodeConfig() {
+  const [CustomMentionNode, replacement] = createBeautifulMentionNode(CustomVaultMentionComponent);
+  CustomMentionNode.prototype.getTextContent = getMentionTextContentAsApiFormat;
+  return [CustomMentionNode, replacement];
+}
+
 // ---------------------------------------------------------------------------
 // UserMentionNode — inline decorator that shows @Name but serializes @email
 // ---------------------------------------------------------------------------
@@ -1672,13 +1678,7 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
 
   // Initial editor configuration with custom mention node
   const initialConfig = useMemo(() => {
-    const [CustomMentionNode, replacement] = createBeautifulMentionNode(
-      CustomVaultMentionComponent
-    );
-
-    // Ensure serialized mention text always outputs "{{VALUE}}" format
-    // regardless of whether the user triggered via "/" or "{{"
-    CustomMentionNode.prototype.getTextContent = getMentionTextContentAsApiFormat;
+    const [CustomMentionNode, replacement] = createCustomMentionNodeConfig();
 
     return {
       namespace: 'CustomMentionsEditor',
