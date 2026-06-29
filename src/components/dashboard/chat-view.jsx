@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { ChevronDown, Download, Loader2, Paperclip, Send, Square, X } from 'lucide-react';
-// import { Loader2, Send, Square } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
@@ -64,6 +63,113 @@ function processMessagesForRender(messages) {
   return result;
 }
 
+const createThinkingEventsGroup = (thinkingEvents) => ({
+  type: `${VITAL_EVENTS_GROUPS.REASONING}-group`,
+  eventType: VITAL_EVENTS_GROUPS.REASONING,
+  id: `${VITAL_EVENTS_GROUPS.REASONING}-group-${thinkingEvents[0].id}`,
+  eventGroupSteps: thinkingEvents.map((event) => ({
+    id: event.id,
+    content: event.content,
+    timestamp: event.timestamp,
+  })),
+});
+
+const flushCurrentToolGroup = (consecutiveToolGroups, currentGroup) => {
+  if (currentGroup) {
+    consecutiveToolGroups.push(currentGroup);
+  }
+};
+
+const collectConsecutiveToolGroups = (streamEvents) => {
+  const consecutiveToolGroups = [];
+  let currentGroup = null;
+
+  streamEvents.forEach((event) => {
+    if (event.eventType !== 'tool_execution_complete') {
+      flushCurrentToolGroup(consecutiveToolGroups, currentGroup);
+      currentGroup = null;
+      return;
+    }
+
+    const toolName = event.tool_name || 'tool';
+    if (currentGroup?.toolName === toolName) {
+      currentGroup.steps.push(event);
+      return;
+    }
+
+    flushCurrentToolGroup(consecutiveToolGroups, currentGroup);
+    currentGroup = { toolName, steps: [event] };
+  });
+
+  flushCurrentToolGroup(consecutiveToolGroups, currentGroup);
+  return consecutiveToolGroups;
+};
+
+const stringifyToolStepContent = (content) =>
+  typeof content === 'string' ? content : JSON.stringify(content ?? '');
+
+const unwrapFencedJsonContent = (content) => {
+  if (typeof content !== 'string' || !content.includes('```')) {
+    return content;
+  }
+
+  const match = /```(?:json)?\s*([\s\S]*?)```/.exec(content);
+  return match ? match[1].trim() : content;
+};
+
+const collectToolGroupContent = (steps) => {
+  const combinedData = [];
+  let hasNonJsonContent = false;
+  const allContents = [];
+
+  steps.forEach((step) => {
+    allContents.push(stringifyToolStepContent(step.content));
+    try {
+      combinedData.push(JSON.parse(unwrapFencedJsonContent(step.content)));
+    } catch {
+      hasNonJsonContent = true;
+    }
+  });
+
+  return {
+    allContents,
+    combinedData,
+    hasNonJsonContent,
+  };
+};
+
+const formatToolGroupContent = ({ allContents, combinedData, hasNonJsonContent }) => {
+  if (hasNonJsonContent) {
+    return allContents.join('\n\n---\n\n');
+  }
+
+  const formattedJson = JSON.stringify(
+    combinedData.length === 1 ? combinedData[0] : combinedData,
+    null,
+    2
+  );
+  return `\`\`\`json\n${formattedJson}\n\`\`\``;
+};
+
+const createToolCallGroup = (group, groupIndex) => {
+  const content = formatToolGroupContent(collectToolGroupContent(group.steps));
+  const firstStep = group.steps[0];
+
+  return {
+    type: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group`,
+    eventType: VITAL_EVENTS_GROUPS.TOOL_CALL,
+    id: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group-${groupIndex}-${firstStep.id}`,
+    eventGroupSteps: [
+      {
+        id: firstStep.id,
+        title: `${group.toolName} executed`,
+        content,
+        timestamp: firstStep.timestamp,
+      },
+    ],
+  };
+};
+
 // Groups dashboard stream events into REASONING and TOOL_CALL accordion items,
 // mirroring the groupImportantEvents logic used in AgentChatSidebar.
 function groupStreamEvents(streamEvents) {
@@ -72,100 +178,14 @@ function groupStreamEvents(streamEvents) {
   }
 
   const result = [];
+  const thinkingEvents = streamEvents.filter((event) => event.eventType === 'thinking');
 
-  // Thinking events → single REASONING accordion
-  const thinkingEvents = streamEvents.filter((e) => e.eventType === 'thinking');
   if (thinkingEvents.length > 0) {
-    result.push({
-      type: `${VITAL_EVENTS_GROUPS.REASONING}-group`,
-      eventType: VITAL_EVENTS_GROUPS.REASONING,
-      id: `${VITAL_EVENTS_GROUPS.REASONING}-group-${thinkingEvents[0].id}`,
-      eventGroupSteps: thinkingEvents.map((e) => ({
-        id: e.id,
-        content: e.content,
-        timestamp: e.timestamp,
-      })),
-    });
+    result.push(createThinkingEventsGroup(thinkingEvents));
   }
 
-  // tool_execution_complete events → one TOOL_CALL accordion per consecutive run of the same tool_name,
-  // preserving stream order (A→B→A produces three groups, not two).
-  const consecutiveToolGroups = [];
-  let currentGroup = null;
-
-  streamEvents.forEach((e) => {
-    if (e.eventType === 'tool_execution_complete') {
-      const toolName = e.tool_name || 'tool';
-      if (currentGroup && currentGroup.toolName === toolName) {
-        currentGroup.steps.push(e);
-      } else {
-        if (currentGroup) {
-          consecutiveToolGroups.push(currentGroup);
-        }
-        currentGroup = { toolName, steps: [e] };
-      }
-      return;
-    }
-
-    if (currentGroup) {
-      consecutiveToolGroups.push(currentGroup);
-      currentGroup = null;
-    }
-  });
-  if (currentGroup) {
-    consecutiveToolGroups.push(currentGroup);
-  }
-
-  consecutiveToolGroups.forEach((group, groupIndex) => {
-    const toolName = group.toolName;
-    const steps = group.steps;
-    const combinedData = [];
-    let hasNonJsonContent = false;
-    const allContents = [];
-
-    steps.forEach((step) => {
-      allContents.push(
-        typeof step.content === 'string' ? step.content : JSON.stringify(step.content ?? '')
-      );
-      try {
-        let contentToParse = step.content;
-        if (typeof contentToParse === 'string' && contentToParse.includes('```')) {
-          const match = contentToParse.match(/```(?:json)?\s*([\s\S]*?)```/);
-          if (match) {
-            contentToParse = match[1].trim();
-          }
-        }
-        combinedData.push(JSON.parse(contentToParse));
-      } catch {
-        hasNonJsonContent = true;
-      }
-    });
-
-    let content;
-    if (hasNonJsonContent) {
-      content = allContents.join('\n\n---\n\n');
-    } else {
-      const formattedJson = JSON.stringify(
-        combinedData.length === 1 ? combinedData[0] : combinedData,
-        null,
-        2
-      );
-      content = `\`\`\`json\n${formattedJson}\n\`\`\``;
-    }
-
-    result.push({
-      type: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group`,
-      eventType: VITAL_EVENTS_GROUPS.TOOL_CALL,
-      id: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group-${groupIndex}-${steps[0].id}`,
-      eventGroupSteps: [
-        {
-          id: steps[0].id,
-          title: `${toolName} executed`,
-          content,
-          timestamp: steps[0].timestamp,
-        },
-      ],
-    });
+  collectConsecutiveToolGroups(streamEvents).forEach((group, groupIndex) => {
+    result.push(createToolCallGroup(group, groupIndex));
   });
 
   return result;
@@ -179,8 +199,47 @@ function getPreviewTitle(isPreviewLoading, previewData) {
   return previewData?.showOriginal ? 'Original Document' : 'Converted Document';
 }
 
+function PreviewPanelBody({ isPreviewLoading, previewData }) {
+  if (isPreviewLoading) {
+    return (
+      <div
+        className="flex h-full min-h-[280px] flex-col items-center justify-center gap-3 px-6 text-center text-muted-foreground"
+        role="status"
+        aria-live="polite"
+      >
+        <Loader2 className="h-7 w-7 animate-spin text-primary" />
+        <div className="space-y-1">
+          <p className="text-sm font-semibold text-foreground">Opening your document...</p>
+          <p className="text-xs text-muted-foreground">Preparing a crisp preview for you.</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <DocumentViewer
+      file={previewData?.originalFile}
+      convertedData={previewData?.convertedData}
+      showOriginal={previewData?.showOriginal}
+      documentType={previewData?.documentType}
+      documentTemplate={previewData?.documentTemplate}
+    />
+  );
+}
+
+PreviewPanelBody.propTypes = {
+  isPreviewLoading: PropTypes.bool.isRequired,
+  previewData: PropTypes.shape({
+    convertedData: PropTypes.oneOfType([PropTypes.string, PropTypes.object]),
+    documentTemplate: PropTypes.oneOfType([PropTypes.string, PropTypes.object]),
+    documentType: PropTypes.string,
+    originalFile: PropTypes.object,
+    showOriginal: PropTypes.bool,
+  }),
+};
+
 function hasActiveStreamingEventGroup(renderMessages, conversationStatus) {
-  if (conversationStatus !== 'loading' || renderMessages.length === 0) {
+  if (conversationStatus !== 'loading') {
     return false;
   }
 
@@ -369,29 +428,7 @@ function ChatView({
             </Button>
           </div>
           <div className="min-h-0 flex-1 overflow-hidden">
-            {isPreviewLoading ? (
-              <div
-                className="flex h-full min-h-[280px] flex-col items-center justify-center gap-3 px-6 text-center text-muted-foreground"
-                role="status"
-                aria-live="polite"
-              >
-                <Loader2 className="h-7 w-7 animate-spin text-primary" />
-                <div className="space-y-1">
-                  <p className="text-sm font-semibold text-foreground">Opening your document...</p>
-                  <p className="text-xs text-muted-foreground">
-                    Preparing a crisp preview for you.
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <DocumentViewer
-                file={previewData?.originalFile}
-                convertedData={previewData?.convertedData}
-                showOriginal={previewData?.showOriginal}
-                documentType={previewData?.documentType}
-                documentTemplate={previewData?.documentTemplate}
-              />
-            )}
+            <PreviewPanelBody isPreviewLoading={isPreviewLoading} previewData={previewData} />
           </div>
         </aside>
       )}
@@ -413,7 +450,7 @@ function ChatView({
             {renderMessages.map((item, index, arr) => {
               const isLastItem = index === arr.length - 1;
               const isActivelyStreaming = conversation.status === 'loading' && isLastItem;
-              if (item.type && item.type.endsWith('-group')) {
+              if (item.type?.endsWith('-group')) {
                 return (
                   <div
                     key={item.id}
