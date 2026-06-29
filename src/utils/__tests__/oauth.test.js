@@ -15,6 +15,10 @@ describe('oauth — isVscodeRedirect', () => {
     expect(isVscodeRedirect('vscode://ext/auth')).toBe(true);
   });
 
+  it('recognises Cursor editor targets', () => {
+    expect(isVscodeRedirect('cursor://aziron.aziron-pulse-review/auth/callback')).toBe(true);
+  });
+
   it('rejects non-vscode and empty values', () => {
     expect(isVscodeRedirect('https://app')).toBe(false);
     expect(isVscodeRedirect('')).toBe(false);
@@ -47,6 +51,14 @@ describe('oauth — extractRedirectUriFromSearch', () => {
 
   it('accepts a raw (already-decoded) vscode value', () => {
     expect(extractRedirectUriFromSearch('?redirectUri=vscode://abc/cb')).toBe('vscode://abc/cb');
+  });
+
+  it('accepts a cursor editor callback value', () => {
+    expect(
+      extractRedirectUriFromSearch(
+        '?redirect_uri=cursor%3A%2F%2Faziron.aziron-pulse-review%2Fauth%2Fcallback'
+      )
+    ).toBe('cursor://aziron.aziron-pulse-review/auth/callback');
   });
 
   it('reads from alternate query keys', () => {

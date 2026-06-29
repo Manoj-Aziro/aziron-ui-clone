@@ -2,8 +2,10 @@
 const DEFAULT_VSCODE_CALLBACK_URI = 'vscode://RooVeterinaryInc.roo-cline/auth/callback';
 
 const REDIRECT_QUERY_KEYS = ['redirect_uri', 'redirectUri', 'return_uri', 'state'];
+const EDITOR_REDIRECT_SCHEMES = ['vscode://', 'vscode-insiders://', 'cursor://'];
 
-export const isVscodeRedirect = (candidate) => Boolean(candidate?.startsWith('vscode://'));
+export const isVscodeRedirect = (candidate) =>
+  EDITOR_REDIRECT_SCHEMES.some((scheme) => candidate?.startsWith(scheme));
 
 export const getVscodeCallbackUri = () =>
   import.meta.env?.VITE_VSCODE_CALLBACK_URI || DEFAULT_VSCODE_CALLBACK_URI;

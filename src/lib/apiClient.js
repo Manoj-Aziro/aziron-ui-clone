@@ -132,12 +132,38 @@ const resolveAuthHeaders = async (headers) => {
 };
 
 export const authFetch = async (input, init = {}) => {
-  const { headers, ...restInit } = init;
+  const { headers, skipAuth, ...restInit } = init;
+  const store = getStore();
+  const resolvedHeaders = await resolveAuthHeaders(headers);
 
-  return fetch(input, {
+  const response = await fetch(input, {
     ...restInit,
-    headers: await resolveAuthHeaders(headers),
+    headers: resolvedHeaders,
   });
+
+  if (response.status !== 401 || skipAuth || !store?.getState()?.auth?.refreshToken) {
+    return response;
+  }
+
+  try {
+    const refreshedSession = await requestTokenRefresh(store);
+    const retryHeaders = new globalThis.Headers(resolvedHeaders);
+    retryHeaders.set('Authorization', `Bearer ${refreshedSession.token}`);
+
+    const retryResponse = await fetch(input, {
+      ...restInit,
+      headers: retryHeaders,
+    });
+
+    if (retryResponse.status === 401) {
+      store?.dispatch(logout());
+      redirectToLogin();
+    }
+
+    return retryResponse;
+  } catch {
+    return response;
+  }
 };
 
 const finishResponseSpan = (response) => {
