@@ -102,6 +102,12 @@ export const pulseApi = {
       method: 'POST',
       body: JSON.stringify(data),
     }),
+  // Auto-link the caller's accessible GitHub-App repos (per-user connections); not admin-gated.
+  syncGitConnectionsFromGitHubApp: (repositories) =>
+    request('/api/v1/pulse/git-connections/sync-github-app', {
+      method: 'POST',
+      body: JSON.stringify({ repositories }),
+    }),
   rotateGitToken: (id, token) =>
     request(`/api/v1/pulse/git-connections/${id}/rotate-token`, {
       method: 'POST',

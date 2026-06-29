@@ -26,6 +26,7 @@ import { toast } from 'sonner';
 import oneDriveIcon from '@/assets/svg/onedrive-icon.svg';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import GitHubAppCard from '@/components/setting/GitHubAppCard';
+import { isAdminUser, useAuthUser } from '@/hooks/use-auth';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -1016,6 +1017,8 @@ function LoadingRows() {
 
 export default function AppConnectSection() {
   const { t } = useTranslation('settings', { keyPrefix: 'integration' });
+  // GitHub App management is admin-only; non-admins never see the org-wide app card.
+  const isAdmin = isAdminUser(useAuthUser());
   const [providers, setProviders] = useState([]);
   const [connections, setConnections] = useState([]);
   const [selectedAppId, setSelectedAppId] = useState(getInitialAppId);
@@ -1543,7 +1546,7 @@ export default function AppConnectSection() {
               {/* GitHub App (org-wide) management — separate section below the per-user OAuth
                   connections so a connected OAuth account is never shown under the GitHub App card.
                   Only rendered within the GitHub provider detail. */}
-              {selectedApp.provider === 'github' && (
+              {selectedApp.provider === 'github' && isAdmin && (
                 <div className="mt-6 border-t border-border/70 pt-4">
                   <GitHubAppCard />
                 </div>

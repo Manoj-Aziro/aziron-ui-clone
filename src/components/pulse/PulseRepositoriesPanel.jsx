@@ -33,6 +33,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { isAdminUser, useAuthUser } from '@/hooks/use-auth';
 import { startGitHubConnection } from '@/lib/appConnections';
 import { cn } from '@/lib/utils';
 import { pulseApi } from '@/services/pulseApiService';
@@ -281,7 +282,7 @@ function CapabilityChip({ connection, capKey, label, onToggled }) {
   );
 }
 
-function LinkedRepoRow({ repo, intel, indexEvent, busy, actions }) {
+function LinkedRepoRow({ repo, intel, indexEvent, busy, actions, isAdmin }) {
   const status = busy.indexing === repo.id ? 'indexing' : intel?.status || 'pending';
   const style = STATUS_STYLE[status] || STATUS_STYLE.pending;
   const stats = [
@@ -361,19 +362,23 @@ function LinkedRepoRow({ repo, intel, indexEvent, busy, actions }) {
                 )}
                 <span>{indexing ? 'Re-indexing…' : 'Re-index'}</span>
               </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                disabled={unlinking || indexing}
-                onSelect={() => actions.requestUnlink(repo)}
-                className="text-destructive focus:text-destructive"
-              >
-                {unlinking ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Unlink2 className="h-4 w-4" />
-                )}
-                <span>{unlinking ? 'Unlinking…' : 'Unlink'}</span>
-              </DropdownMenuItem>
+              {isAdmin && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    disabled={unlinking || indexing}
+                    onSelect={() => actions.requestUnlink(repo)}
+                    className="text-destructive focus:text-destructive"
+                  >
+                    {unlinking ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Unlink2 className="h-4 w-4" />
+                    )}
+                    <span>{unlinking ? 'Unlinking…' : 'Unlink'}</span>
+                  </DropdownMenuItem>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -425,6 +430,9 @@ export default function PulseRepositoriesPanel() {
   const [unlinkTarget, setUnlinkTarget] = useState(null);
   const [connecting, setConnecting] = useState(false);
   const { actions, busy, counts, githubAccounts, loading, errors } = repos;
+  // Only admins link/unlink by hand; everyone else's repos auto-link (per-user sync). Admins also
+  // don't use the per-user GitHub OAuth connect — they see every installation repo already.
+  const isAdmin = isAdminUser(useAuthUser());
 
   const connectGitHub = async () => {
     setConnecting(true);
@@ -502,7 +510,7 @@ export default function PulseRepositoriesPanel() {
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <Segmented tab={tab} setTab={setTab} counts={counts} />
-        {githubAccounts.length === 0 ? (
+        {!isAdmin && githubAccounts.length === 0 ? (
           <Button
             size="sm"
             onClick={connectGitHub}
@@ -549,6 +557,7 @@ export default function PulseRepositoriesPanel() {
                 indexEvent={repos.indexLog[connection.id]}
                 busy={busy}
                 actions={{ ...actions, requestUnlink: setUnlinkTarget }}
+                isAdmin={isAdmin}
               />
             ))}
           </div>
@@ -566,7 +575,7 @@ export default function PulseRepositoriesPanel() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={`Search ${repos.githubRepos.length} repositories…`}
-                disabled={githubAccounts.length === 0}
+                disabled={repos.githubRepos.length === 0}
               />
             </div>
           </div>
@@ -574,11 +583,25 @@ export default function PulseRepositoriesPanel() {
             {loading ? (
               Array.from({ length: 4 }).map((_, index) => <RepositoryCardSkeleton key={index} />)
             ) : filteredRepos.length === 0 ? (
-              <div className="p-8 text-center text-sm text-muted-foreground">
-                {githubAccounts.length === 0
-                  ? 'Connect a GitHub account to browse repositories.'
-                  : 'No repositories match.'}
-              </div>
+              (repos.githubConnectionRequired || githubAccounts.length === 0) && !isAdmin ? (
+                <div className="flex flex-col items-center gap-3 p-8 text-center">
+                  <p className="text-sm text-muted-foreground">
+                    Connect your GitHub account to see the repositories you have access to.
+                  </p>
+                  <Button size="sm" onClick={connectGitHub} disabled={connecting}>
+                    {connecting ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Github className="h-4 w-4" />
+                    )}
+                    Connect GitHub
+                  </Button>
+                </div>
+              ) : (
+                <div className="p-8 text-center text-sm text-muted-foreground">
+                  No repositories match.
+                </div>
+              )
             ) : (
               filteredRepos.map((repo) => {
                 const connected = connectedNames.has(repo.full_name?.toLowerCase());
@@ -632,7 +655,7 @@ export default function PulseRepositoriesPanel() {
                         <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
                         Linked
                       </Badge>
-                    ) : (
+                    ) : isAdmin ? (
                       <Button
                         size="sm"
                         disabled={importing}
@@ -646,6 +669,10 @@ export default function PulseRepositoriesPanel() {
                         )}
                         Add
                       </Button>
+                    ) : (
+                      <span className="ml-auto shrink-0 whitespace-nowrap text-xs text-muted-foreground">
+                        Links automatically
+                      </span>
                     )}
                   </div>
                 );

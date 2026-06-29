@@ -14,6 +14,7 @@ import { toast } from 'sonner';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { isAdminUser, useAuthUser } from '@/hooks/use-auth';
 import {
   fetchGitHubAppRepositories,
   getGitHubAppConfigs,
@@ -61,6 +62,7 @@ function GitHubAppList({ apps, loading, onRemoved }) {
 function GitHubAppRow({ app, onRemoved }) {
   const [busy, setBusy] = useState(false);
   const [repos, setRepos] = useState(null);
+  const [connectRequired, setConnectRequired] = useState(false);
   const [reposLoading, setReposLoading] = useState(false);
   const [reposError, setReposError] = useState('');
 
@@ -69,9 +71,16 @@ function GitHubAppRow({ app, onRemoved }) {
     setReposLoading(true);
     setReposError('');
     try {
-      setRepos(await fetchGitHubAppRepositories(app.app_id));
+      // The endpoint now returns the repos already filtered to the current user (admins see all)
+      // plus a flag asking the user to connect GitHub when their access can't be determined.
+      const { repositories, githubConnectionRequired } = await fetchGitHubAppRepositories(
+        app.app_id
+      );
+      setRepos(repositories);
+      setConnectRequired(githubConnectionRequired);
     } catch (err) {
       setRepos([]);
+      setConnectRequired(false);
       setReposError(err?.response?.data?.error || err?.message || 'Could not list repositories');
     } finally {
       setReposLoading(false);
@@ -164,7 +173,9 @@ function GitHubAppRow({ app, onRemoved }) {
             <p className="text-xs text-muted-foreground">Loading repositories…</p>
           ) : Array.isArray(repos) && repos.length === 0 ? (
             <p className="text-xs text-muted-foreground">
-              No repositories yet — open “Install” and grant the app access to repositories.
+              {connectRequired
+                ? 'Connect your GitHub account to see the repositories you have access to.'
+                : 'No repositories yet — open “Install” and grant the app access to repositories.'}
             </p>
           ) : (
             <ul className="max-h-48 space-y-1 overflow-auto pr-1">
@@ -196,7 +207,10 @@ function GitHubAppRow({ app, onRemoved }) {
 }
 
 // GitHub App (org-wide) management — supports MULTIPLE apps. Independent of the per-user OAuth App.
+// Only administrators can manage GitHub Apps; regular users never see an admin-installed app here
+// (they reach repositories they can access through the per-user repo picker in Pulse → Repositories).
 export default function GitHubAppCard() {
+  const user = useAuthUser();
   const [apps, setApps] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -231,6 +245,10 @@ export default function GitHubAppCard() {
       setBusy(false);
     }
   }, []);
+
+  // Hide GitHub App management entirely from non-admins (defense-in-depth; the backend also
+  // restricts /github-app/config to admins + the app's installer).
+  if (!isAdminUser(user)) return null;
 
   return (
     <div className="rounded-lg border border-border/70 bg-muted/30 p-4">

@@ -58,6 +58,7 @@ import { pulseApi } from '@/services/pulseApiService';
 import { usePulseRepos } from '@/components/pulse/usePulseRepos';
 import PulseRepositoriesPanel from '@/components/pulse/PulseRepositoriesPanel';
 import GitHubAppCard from '@/components/setting/GitHubAppCard';
+import { isAdminUser, useAuthUser } from '@/hooks/use-auth';
 
 const TABS = [
   { id: 'connections', label: 'Connections', icon: Plug },
@@ -303,6 +304,8 @@ function ConnectionsPanel() {
   const [connecting, setConnecting] = useState(false);
   const githubConnected = githubAccounts.length > 0;
   const githubAccount = githubAccounts[0];
+  // GitHub App management is admin-only; non-admins never see the org-wide app panel.
+  const isAdmin = isAdminUser(useAuthUser());
 
   const connectGitHub = async () => {
     setConnecting(true);
@@ -326,7 +329,7 @@ function ConnectionsPanel() {
         ? `${counts.linked} repo${counts.linked === 1 ? '' : 's'} linked · ${counts.indexed} indexed · ${counts.available} available`
         : 'Connect a GitHub account via App Connect to link repositories',
       meta: githubConnected
-        ? `${githubAccount?.account_email || 'github'} · App Connect connected-app · no PAT · OAuth auto-refresh`
+        ? `${githubAccount?.account_email || 'github'} · App Connect OAuth · per-user repo access`
         : 'optional · org source of truth',
       action: githubConnected ? 'manage' : 'connect',
     },
@@ -339,19 +342,22 @@ function ConnectionsPanel() {
         icon={Plug}
         title="Connections"
         action={
-          <Button
-            size="sm"
-            onClick={connectGitHub}
-            disabled={connecting}
-            className="h-8 px-2.5 text-xs"
-          >
-            {connecting ? (
-              <RefreshCw className="h-4 w-4 animate-spin" />
-            ) : (
-              <Plus className="h-4 w-4" />
-            )}
-            Add connection
-          </Button>
+          // Admins connect repositories via the GitHub App (below), not the per-user OAuth flow.
+          !isAdmin ? (
+            <Button
+              size="sm"
+              onClick={connectGitHub}
+              disabled={connecting}
+              className="h-8 px-2.5 text-xs"
+            >
+              {connecting ? (
+                <RefreshCw className="h-4 w-4 animate-spin" />
+              ) : (
+                <Plus className="h-4 w-4" />
+              )}
+              Add connection
+            </Button>
+          ) : null
         }
       >
         <div className="border-b px-4 py-3 text-xs leading-relaxed text-muted-foreground">
@@ -379,7 +385,7 @@ function ConnectionsPanel() {
                     >
                       Manage repos
                     </Button>
-                  ) : (
+                  ) : !isAdmin ? (
                     <Button
                       variant="outline"
                       size="sm"
@@ -389,6 +395,8 @@ function ConnectionsPanel() {
                     >
                       Connect
                     </Button>
+                  ) : (
+                    <span className="text-[11px] text-muted-foreground">via GitHub App</span>
                   )
                 ) : (
                   <DisabledAction
@@ -445,27 +453,29 @@ function ConnectionsPanel() {
         </div>
       </PanelCard>
 
-      {/* GitHub App (org-wide, installation-token) connect — surfaced alongside the per-user
-          OAuth "Add connection" above. Self-contained: create/install/remove apps and list their
-          repos. The OAuth flow above is untouched. */}
-      <PanelCard
-        icon={Github}
-        title="GitHub App"
-        action={
-          <Badge variant="outline" className="gap-1 text-[10px]">
-            installation token
-          </Badge>
-        }
-      >
-        <div className="border-b px-4 py-3 text-xs leading-relaxed text-muted-foreground">
-          Connect an organization-wide GitHub App for webhooks, PR reviews and installation-token
-          automation — no per-user PAT or OAuth login required. This is independent of the per-user
-          GitHub App Connect above; you can use either or both.
-        </div>
-        <div className="p-4">
-          <GitHubAppCard />
-        </div>
-      </PanelCard>
+      {/* GitHub App (org-wide, installation-token) management — admin-only. Self-contained:
+          create/install/remove apps and list their repos. The per-user OAuth flow above is
+          untouched and remains available to everyone. */}
+      {isAdmin ? (
+        <PanelCard
+          icon={Github}
+          title="GitHub App"
+          action={
+            <Badge variant="outline" className="gap-1 text-[10px]">
+              installation token
+            </Badge>
+          }
+        >
+          <div className="border-b px-4 py-3 text-xs leading-relaxed text-muted-foreground">
+            Connect an organization-wide GitHub App for webhooks, PR reviews and installation-token
+            automation — no per-user PAT or OAuth login required. This is independent of the
+            per-user GitHub App Connect above; you can use either or both.
+          </div>
+          <div className="p-4">
+            <GitHubAppCard />
+          </div>
+        </PanelCard>
+      ) : null}
 
       <PanelCard
         icon={GitCompare}

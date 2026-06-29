@@ -1,12 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
-import {
-  fetchAppConnections,
-  fetchGitHubAppRepositories,
-  fetchGitHubRepositories,
-  getGitHubAppConfigs,
-} from '@/lib/appConnections';
+import { fetchAccessibleRepositories, fetchAppConnections } from '@/lib/appConnections';
 import { pulseApi, pulseIndexEventsUrl } from '@/services/pulseApiService';
 
 // usePulseRepos is the single source of truth for Pulse repository management — linked git
@@ -21,6 +16,9 @@ export function usePulseRepos() {
   const [packageDependencies, setPackageDependencies] = useState([]);
   const [githubAccounts, setGithubAccounts] = useState([]);
   const [githubRepos, setGithubRepos] = useState([]);
+  // True when the GitHub App repo picker came back empty because the (non-admin) user has not
+  // connected a GitHub account, so we can't tell which repos they may see. Drives the connect prompt.
+  const [githubConnectionRequired, setGithubConnectionRequired] = useState(false);
   const [githubError, setGithubError] = useState('');
   const [pulseError, setPulseError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -68,48 +66,47 @@ export function usePulseRepos() {
       setPackageDependencies(dependenciesRes?.dependencies || []);
       setGithubAccounts(githubOnly);
 
-      // Repos come from two sources: per-user OAuth connections AND installed GitHub Apps (many).
-      // GitHub App repos work without any OAuth account (installation-token based); each is tagged
-      // with the app it belongs to so linking can pick the right installation.
-      const appReposPromise = getGitHubAppConfigs()
-        .then((appList) =>
-          Promise.all(
-            (appList || [])
-              .filter((a) => a.installed)
-              .map((a) =>
-                fetchGitHubAppRepositories(a.app_id)
-                  .then((repos) =>
-                    (repos || []).map((r) => ({
-                      ...r,
-                      source: 'github_app',
-                      github_app_id: a.app_id,
-                      github_app_name: a.app_name || a.app_slug,
-                    }))
-                  )
-                  .catch(() => [])
-              )
-          ).then((lists) => lists.flat())
-        )
-        .catch(() => []);
-
-      let oauthRepos = [];
-      if (githubOnly.length > 0) {
-        try {
-          const results = await Promise.all(
-            githubOnly.map((c) => fetchGitHubRepositories(c.id).catch(() => []))
-          );
-          oauthRepos = results.flat().map((r) => ({ ...r, source: 'oauth' }));
-        } catch (error) {
+      // The ONLY repo source is the GitHub App installation repos the admin selected, filtered
+      // server-side to the ones this user can access. A user's other GitHub repos are never shown —
+      // if a repo wasn't selected during app install, it isn't linkable here.
+      const { repositories, githubConnectionRequired: required } =
+        await fetchAccessibleRepositories().catch((error) => {
           setGithubError(error.message || 'Failed to load repositories from GitHub');
+          return { repositories: [], githubConnectionRequired: false };
+        });
+      const accessibleRepos = (repositories || []).map((r) => ({
+        ...r,
+        source: 'github_app',
+        github_app_id: r.github_app_id,
+      }));
+      setGithubRepos(accessibleRepos);
+      setGithubConnectionRequired(required && accessibleRepos.length === 0);
+
+      // Auto-sync: a user's accessible repos are linked automatically (their own per-user
+      // connections) — no manual "add" needed. Only sync repos not already linked, so this is a
+      // no-op on subsequent loads. Best-effort: failures here don't disrupt the page.
+      const linkedNames = new Set(
+        (response?.connections || []).map((c) => c.repo_full_name?.toLowerCase())
+      );
+      const toSync = accessibleRepos.filter(
+        (r) => r.full_name && !linkedNames.has(r.full_name.toLowerCase())
+      );
+      if (toSync.length > 0) {
+        try {
+          await pulseApi.syncGitConnectionsFromGitHubApp(
+            toSync.map((r) => ({
+              github_app_id: r.github_app_id,
+              repo_full_name: r.full_name,
+              repo_url: r.clone_url,
+              default_branch: r.default_branch || 'main',
+            }))
+          );
+          const refreshed = await pulseApi.gitConnections().catch(() => null);
+          if (refreshed?.connections) setConnections(refreshed.connections);
+        } catch {
+          /* auto-sync is best-effort; manual refresh still works */
         }
       }
-      const appRepos = await appReposPromise;
-      // De-dupe by full_name; prefer the OAuth entry when a repo is reachable both ways.
-      const seen = new Set(oauthRepos.map((r) => r.full_name?.toLowerCase()));
-      setGithubRepos([
-        ...oauthRepos,
-        ...appRepos.filter((r) => !seen.has(r.full_name?.toLowerCase())),
-      ]);
     } catch (error) {
       toast.error(error.message || 'Failed to load repositories');
     } finally {
@@ -312,6 +309,7 @@ export function usePulseRepos() {
     connections,
     githubAccounts,
     githubRepos,
+    githubConnectionRequired,
     repoIntelligence,
     suggestions,
     packageDependencies,
