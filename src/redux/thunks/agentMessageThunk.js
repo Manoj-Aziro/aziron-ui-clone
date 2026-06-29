@@ -52,6 +52,272 @@ const resolveVectorDbCollections = async ({ token, databaseIds, vectordbCollecti
   return Array.from(collectionIds);
 };
 
+const getAgentStreamEndpoint = ({ agentId, isKHub, existingConversationId }) => {
+  const baseStreamPath = `/api/v1/agents/${agentId}/stream`;
+  if (isKHub) {
+    return joinBackendUrl(`/api/v1/vectordb/${agentId}/chat`);
+  }
+
+  return existingConversationId
+    ? joinBackendUrl(`${baseStreamPath}/${existingConversationId}`)
+    : joinBackendUrl(baseStreamPath);
+};
+
+const buildAgentStreamRequestBody = ({
+  isKHub,
+  apiMessage,
+  existingConversationId,
+  agent,
+  hasFileMetadata,
+  fileMetadataIds,
+  voiceMode,
+  webSearchEnabled,
+  databaseIds,
+  resolvedVectorDbCollections,
+}) =>
+  isKHub
+    ? JSON.stringify({
+        message: apiMessage,
+        ...(existingConversationId && { conversation_id: existingConversationId }),
+        ...(agent?.collectionId && { collection_id: agent.collectionId }),
+        ...(agent?.fileId && { file_ids: [agent.fileId] }),
+      })
+    : JSON.stringify({
+        message: apiMessage,
+        ...(hasFileMetadata && { file_metadata_ids: fileMetadataIds }),
+        stream: true,
+        ...(voiceMode && { voice_mode: true }),
+        ...(typeof webSearchEnabled === 'boolean' && {
+          web_search_enabled: webSearchEnabled,
+        }),
+        ...(Array.isArray(databaseIds) && databaseIds.length > 0 && { database_ids: databaseIds }),
+        ...(Array.isArray(resolvedVectorDbCollections) &&
+          resolvedVectorDbCollections.length > 0 && {
+            vectordb_collections: resolvedVectorDbCollections,
+          }),
+      });
+
+const AGENT_STREAM_EVENT_TYPES = new Set([
+  'thinking',
+  'agent_thinking',
+  'tool_execution_start',
+  'tool_start',
+  'tool_complete',
+  'tool_execution_complete',
+  'vector_search_start',
+  'vector_search_progress',
+  'vector_search_complete',
+]);
+
+const getAgentStreamLineData = (line) => {
+  if (!line.trim() || line.startsWith(':')) {
+    return { shouldSkip: true, shouldBreak: false, data: '' };
+  }
+
+  const trimmedLine = line.trim();
+  if (line.startsWith('data:')) {
+    return { shouldSkip: false, shouldBreak: false, data: line.substring(5).trim() };
+  }
+
+  if (trimmedLine === '[DONE]') {
+    return { shouldSkip: true, shouldBreak: true, data: '' };
+  }
+
+  if (!trimmedLine.startsWith('{')) {
+    console.warn('Skipping non-JSON line in agent stream:', trimmedLine);
+    return { shouldSkip: true, shouldBreak: false, data: '' };
+  }
+
+  return { shouldSkip: false, shouldBreak: false, data: trimmedLine };
+};
+
+const updateAgentStreamState = ({ streamState, parsed, chunkPayload }) => {
+  const streamConversationId =
+    chunkPayload?.conversation_id ||
+    parsed?.conversation_id ||
+    parsed?.metadata?.conversation_id ||
+    null;
+
+  if (streamConversationId) {
+    streamState.newConversationId = streamConversationId;
+  }
+  if (chunkPayload?.id || parsed?.id) {
+    streamState.lastMessageId = chunkPayload?.id || parsed.id;
+  }
+  if (chunkPayload?.model || parsed?.model) {
+    streamState.lastModel = chunkPayload?.model || parsed.model;
+  }
+  if (chunkPayload?.usage || parsed?.usage) {
+    streamState.usageData = chunkPayload?.usage || parsed.usage;
+  }
+
+  const chunkGeneratedImage =
+    parsed?.metadata?.generated_image || chunkPayload?.metadata?.generated_image;
+  if (chunkGeneratedImage) {
+    streamState.generatedImage = chunkGeneratedImage;
+  }
+
+  return streamConversationId;
+};
+
+const createAgentPreviewResponse = ({ agentId, documentData, streamState }) => {
+  const metadata = documentData?.metadata || {};
+  const previewPayload = buildDocumentPreviewPayload({
+    documentData,
+    metadata,
+    fileName: metadata?.title,
+    fileType: metadata?.type,
+    fileSize: metadata?.size,
+  });
+
+  return {
+    agentId,
+    response: {
+      id: streamState.lastMessageId ?? generateId(),
+      content: JSON.stringify(previewPayload),
+      model: streamState.lastModel || 'document-processor',
+      usage: streamState.usageData,
+    },
+    conversationId: streamState.newConversationId,
+  };
+};
+
+const createAgentStreamResponse = ({ agentId, streamState, content }) => ({
+  agentId,
+  response: {
+    id: streamState.lastMessageId ?? generateId(),
+    content,
+    model: streamState.lastModel,
+    usage: streamState.usageData,
+    ...(streamState.generatedImage && {
+      metadata: { generated_image: streamState.generatedImage },
+    }),
+  },
+  conversationId: streamState.newConversationId,
+});
+
+const createAgentFinalStreamResponse = ({ agentId, streamState, fallbackContent }) => {
+  streamState.fullResponse = streamState.fullResponse
+    .replace(/<FINAL_RESPONSE>[\s\S]*?<\/FINAL_RESPONSE>/gi, '')
+    .trim();
+  const { documentData } = normalizePreviewContent(streamState.fullResponse);
+
+  if (documentData?.metadata?.viewType === 'preview') {
+    return createAgentPreviewResponse({ agentId, documentData, streamState });
+  }
+
+  return createAgentStreamResponse({
+    agentId,
+    streamState,
+    content: streamState.fullResponse || fallbackContent || EMPTY_RESPONSE_FALLBACK,
+  });
+};
+
+const dispatchAgentStreamEvent = ({ dispatch, agentId, activeRequestId, parsed, eventType }) => {
+  dispatch(
+    addAgentStreamEvent({
+      agentId,
+      requestId: activeRequestId,
+      event: {
+        ...parsed,
+        eventType,
+      },
+    })
+  );
+};
+
+const handleAgentStreamData = ({ data, dispatch, agentId, activeRequestId, streamState }) => {
+  try {
+    const parsed = JSON.parse(data);
+    const chunkPayload = resolveAgentStreamPayload(parsed);
+    const eventType = resolveAgentStreamEventType(parsed, chunkPayload);
+    const streamConversationId = updateAgentStreamState({ streamState, parsed, chunkPayload });
+
+    if (eventType === 'create_conversation' && streamConversationId) {
+      return null;
+    }
+    if (eventType === 'stream_complete' && streamConversationId) {
+      return null;
+    }
+
+    const chunkContent = resolveAgentStreamContent(parsed, chunkPayload);
+
+    if (eventType === 'voice_summary' && chunkContent) {
+      dispatch(setVoiceSummary({ agentId, summary: chunkContent }));
+      return null;
+    }
+
+    if (AGENT_STREAM_EVENT_TYPES.has(eventType)) {
+      dispatchAgentStreamEvent({ dispatch, agentId, activeRequestId, parsed, eventType });
+      return null;
+    }
+
+    streamState.fullResponse = mergeStreamText(streamState.fullResponse, chunkContent);
+
+    if (
+      eventType === 'agent_response_complete' ||
+      eventType === 'final_response' ||
+      parsed.done === true
+    ) {
+      return createAgentFinalStreamResponse({
+        agentId,
+        streamState,
+        fallbackContent: chunkContent || resolveAgentStreamContent(parsed, chunkPayload),
+      });
+    }
+
+    if (eventType === 'error' || parsed.error) {
+      throw new Error(parsed.error || chunkContent || 'Agent streaming failed');
+    }
+  } catch (parseError) {
+    console.error('Failed to parse agent stream data:', parseError, data);
+  }
+
+  return null;
+};
+
+const processAgentStream = async ({ reader, dispatch, agentId, activeRequestId, streamState }) => {
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';
+
+      for (const line of lines) {
+        const { shouldSkip, shouldBreak, data } = getAgentStreamLineData(line);
+        if (shouldBreak) {
+          break;
+        }
+        if (shouldSkip) {
+          continue;
+        }
+
+        const response = handleAgentStreamData({
+          data,
+          dispatch,
+          agentId,
+          activeRequestId,
+          streamState,
+        });
+        if (response) {
+          return response;
+        }
+      }
+    }
+
+    return createAgentFinalStreamResponse({ agentId, streamState, fallbackContent: null });
+  } catch (error) {
+    console.error('Agent stream processing error:', error);
+    throw error;
+  }
+};
+
 export const sendAgentMessage = createAsyncThunk(
   'chat/sendAgentMessage',
   async (
@@ -80,12 +346,7 @@ export const sendAgentMessage = createAsyncThunk(
       const activeRequestId = chatRoot?.activeRequestId ?? null;
 
       const isKHub = Boolean(agent?.isKnowledgeHub);
-      const baseStreamPath = `/api/v1/agents/${agentId}/stream`;
-      const streamEndpoint = isKHub
-        ? joinBackendUrl(`/api/v1/vectordb/${agentId}/chat`)
-        : existingConversationId
-          ? joinBackendUrl(`${baseStreamPath}/${existingConversationId}`)
-          : joinBackendUrl(baseStreamPath);
+      const streamEndpoint = getAgentStreamEndpoint({ agentId, isKHub, existingConversationId });
 
       const hasFileMetadata = Boolean(fileMetadataIds && fileMetadataIds.length > 0);
 
@@ -102,28 +363,18 @@ export const sendAgentMessage = createAsyncThunk(
             signal,
           });
 
-      const requestBody = isKHub
-        ? JSON.stringify({
-            message: apiMessage,
-            ...(existingConversationId && { conversation_id: existingConversationId }),
-            ...(agent?.collectionId && { collection_id: agent.collectionId }),
-            ...(agent?.fileId && { file_ids: [agent.fileId] }),
-          })
-        : JSON.stringify({
-            message: apiMessage,
-            ...(hasFileMetadata && { file_metadata_ids: fileMetadataIds }),
-            stream: true,
-            ...(voiceMode && { voice_mode: true }),
-            ...(typeof webSearchEnabled === 'boolean' && {
-              web_search_enabled: webSearchEnabled,
-            }),
-            ...(Array.isArray(databaseIds) &&
-              databaseIds.length > 0 && { database_ids: databaseIds }),
-            ...(Array.isArray(resolvedVectorDbCollections) &&
-              resolvedVectorDbCollections.length > 0 && {
-                vectordb_collections: resolvedVectorDbCollections,
-              }),
-          });
+      const requestBody = buildAgentStreamRequestBody({
+        isKHub,
+        apiMessage,
+        existingConversationId,
+        agent,
+        hasFileMetadata,
+        fileMetadataIds,
+        voiceMode,
+        webSearchEnabled,
+        databaseIds,
+        resolvedVectorDbCollections,
+      });
 
       const response = await fetch(streamEndpoint, {
         method: 'POST',
@@ -136,211 +387,20 @@ export const sendAgentMessage = createAsyncThunk(
         throw new Error(`Agent streaming failed: ${response.statusText}`);
       }
 
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-      let fullResponse = '';
-      let lastMessageId = null;
-      let lastModel = null;
-      let usageData = null;
-      let generatedImage = null;
-      let newConversationId = existingConversationId;
-
-      const processAgentStream = async () => {
-        try {
-          while (true) {
-            const { done, value } = await reader.read();
-
-            if (done) break;
-
-            buffer += decoder.decode(value, { stream: true });
-            const lines = buffer.split('\n');
-            buffer = lines.pop() || '';
-
-            for (const line of lines) {
-              if (!line.trim() || line.startsWith(':')) continue;
-
-              let data = line.trim();
-              if (line.startsWith('data:')) {
-                data = line.substring(5).trim();
-              } else if (data === '[DONE]') {
-                break;
-              } else if (!data.startsWith('{')) {
-                console.warn('Skipping non-JSON line in agent stream:', data);
-                continue;
-              }
-
-              try {
-                const parsed = JSON.parse(data);
-                const chunkPayload = resolveAgentStreamPayload(parsed);
-                const eventType = resolveAgentStreamEventType(parsed, chunkPayload);
-
-                const streamConversationId =
-                  chunkPayload?.conversation_id ||
-                  parsed?.conversation_id ||
-                  parsed?.metadata?.conversation_id ||
-                  null;
-
-                if (streamConversationId) {
-                  newConversationId = streamConversationId;
-                }
-
-                if (eventType === 'create_conversation' && streamConversationId) {
-                  continue;
-                }
-                if (eventType === 'stream_complete' && streamConversationId) {
-                  continue;
-                }
-
-                if (chunkPayload?.id || parsed?.id) {
-                  lastMessageId = chunkPayload?.id || parsed.id;
-                }
-                if (chunkPayload?.model || parsed?.model) {
-                  lastModel = chunkPayload?.model || parsed.model;
-                }
-                if (chunkPayload?.usage || parsed?.usage) {
-                  usageData = chunkPayload?.usage || parsed.usage;
-                }
-                const chunkGeneratedImage =
-                  parsed?.metadata?.generated_image || chunkPayload?.metadata?.generated_image;
-                if (chunkGeneratedImage) {
-                  generatedImage = chunkGeneratedImage;
-                }
-
-                const chunkContent = resolveAgentStreamContent(parsed, chunkPayload);
-
-                if (eventType === 'voice_summary' && chunkContent) {
-                  dispatch(setVoiceSummary({ agentId, summary: chunkContent }));
-                  continue;
-                }
-
-                if (
-                  eventType === 'thinking' ||
-                  eventType === 'agent_thinking' ||
-                  eventType === 'tool_execution_start' ||
-                  eventType === 'tool_start' ||
-                  eventType === 'tool_complete' ||
-                  eventType === 'tool_execution_complete' ||
-                  eventType === 'vector_search_start' ||
-                  eventType === 'vector_search_progress' ||
-                  eventType === 'vector_search_complete'
-                ) {
-                  dispatch(
-                    addAgentStreamEvent({
-                      agentId,
-                      requestId: activeRequestId,
-                      event: {
-                        ...parsed,
-                        eventType,
-                      },
-                    })
-                  );
-                  continue;
-                }
-
-                fullResponse = mergeStreamText(fullResponse, chunkContent);
-
-                if (
-                  eventType === 'agent_response_complete' ||
-                  eventType === 'final_response' ||
-                  parsed.done === true
-                ) {
-                  fullResponse = fullResponse
-                    .replace(/<FINAL_RESPONSE>[\s\S]*?<\/FINAL_RESPONSE>/gi, '')
-                    .trim();
-                  const { documentData } = normalizePreviewContent(fullResponse);
-                  if (documentData?.metadata?.viewType === 'preview') {
-                    const metadata = documentData?.metadata || {};
-                    const previewPayload = buildDocumentPreviewPayload({
-                      documentData,
-                      metadata,
-                      fileName: metadata?.title,
-                      fileType: metadata?.type,
-                      fileSize: metadata?.size,
-                    });
-
-                    return {
-                      agentId,
-                      response: {
-                        id: lastMessageId ?? generateId(),
-                        content: JSON.stringify(previewPayload),
-                        model: lastModel || 'document-processor',
-                        usage: usageData,
-                      },
-                      conversationId: newConversationId,
-                    };
-                  }
-
-                  return {
-                    agentId,
-                    response: {
-                      id: lastMessageId ?? generateId(),
-                      content:
-                        fullResponse ||
-                        chunkContent ||
-                        resolveAgentStreamContent(parsed, chunkPayload) ||
-                        EMPTY_RESPONSE_FALLBACK,
-                      model: lastModel,
-                      usage: usageData,
-                      ...(generatedImage && { metadata: { generated_image: generatedImage } }),
-                    },
-                    conversationId: newConversationId,
-                  };
-                }
-
-                if (eventType === 'error' || parsed.error) {
-                  throw new Error(parsed.error || chunkContent || 'Agent streaming failed');
-                }
-              } catch (parseError) {
-                console.error('Failed to parse agent stream data:', parseError, data);
-              }
-            }
-          }
-
-          fullResponse = fullResponse
-            .replace(/<FINAL_RESPONSE>[\s\S]*?<\/FINAL_RESPONSE>/gi, '')
-            .trim();
-          const { documentData } = normalizePreviewContent(fullResponse);
-          if (documentData?.metadata?.viewType === 'preview') {
-            const metadata = documentData?.metadata || {};
-            const previewPayload = buildDocumentPreviewPayload({
-              documentData,
-              metadata,
-              fileName: metadata?.title,
-              fileType: metadata?.type,
-              fileSize: metadata?.size,
-            });
-
-            return {
-              agentId,
-              response: {
-                id: lastMessageId ?? generateId(),
-                content: JSON.stringify(previewPayload),
-                model: lastModel || 'document-processor',
-                usage: usageData,
-              },
-              conversationId: newConversationId,
-            };
-          }
-
-          return {
-            agentId,
-            response: {
-              id: lastMessageId ?? generateId(),
-              content: fullResponse || EMPTY_RESPONSE_FALLBACK,
-              model: lastModel,
-              usage: usageData,
-              ...(generatedImage && { metadata: { generated_image: generatedImage } }),
-            },
-            conversationId: newConversationId,
-          };
-        } catch (error) {
-          console.error('Agent stream processing error:', error);
-          throw error;
-        }
-      };
-
-      return await processAgentStream();
+      return await processAgentStream({
+        reader: response.body.getReader(),
+        dispatch,
+        agentId,
+        activeRequestId,
+        streamState: {
+          fullResponse: '',
+          lastMessageId: null,
+          lastModel: null,
+          usageData: null,
+          generatedImage: null,
+          newConversationId: existingConversationId,
+        },
+      });
     } catch (error) {
       if (isAbortError(error)) {
         return rejectWithValue({ agentId, error: null });
