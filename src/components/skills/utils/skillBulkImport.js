@@ -10,9 +10,12 @@ export const SKILL_BULK_IMPORT_STATUS = Object.freeze({
   READY: 'ready',
   SKIPPED: 'skipped',
   UPLOADING: 'uploading',
+  RELEASING: 'releasing',
   CREATED: 'created',
   FAILED: 'failed',
 });
+
+export const SKILL_BULK_INITIAL_RELEASE_VERSION = '0.0.1';
 
 export const SKILL_BULK_IMPORT_REASON = Object.freeze({
   BINARY_FILE: 'binaryFile',

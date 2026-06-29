@@ -13,6 +13,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { SkillBulkUploadRow } from '@/components/skills/SkillBulkUploadRow';
+import { SKILL_BULK_INITIAL_RELEASE_VERSION } from '@/components/skills/utils/skillBulkImport';
 
 export function SkillBulkUploadDialog({
   canUpload,
@@ -37,7 +38,14 @@ export function SkillBulkUploadDialog({
       <DialogContent className="sm:max-w-4xl">
         <DialogHeader>
           <DialogTitle>{t('bulk.title')}</DialogTitle>
-          <DialogDescription>{t('bulk.description')}</DialogDescription>
+          <DialogDescription>
+            <span className="block">{t('bulk.description')}</span>
+            <span className="mt-1 block">
+              {t('bulk.initialReleaseHint', {
+                version: SKILL_BULK_INITIAL_RELEASE_VERSION,
+              })}
+            </span>
+          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
@@ -150,6 +158,7 @@ SkillBulkUploadDialog.propTypes = {
     created: PropTypes.number.isRequired,
     failed: PropTypes.number.isRequired,
     ready: PropTypes.number.isRequired,
+    releasing: PropTypes.number,
     skipped: PropTypes.number.isRequired,
     total: PropTypes.number.isRequired,
   }).isRequired,

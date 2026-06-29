@@ -19,6 +19,10 @@ const STATUS_META = {
     icon: Circle,
     className: 'border-sky-500/30 bg-sky-500/10 text-sky-700',
   },
+  [SKILL_BULK_IMPORT_STATUS.RELEASING]: {
+    icon: Loader2,
+    className: 'border-primary/30 bg-primary/10 text-primary',
+  },
   [SKILL_BULK_IMPORT_STATUS.SKIPPED]: {
     icon: AlertTriangle,
     className: 'border-amber-500/30 bg-amber-500/10 text-amber-700',
@@ -53,7 +57,9 @@ export function SkillBulkUploadRow({ item }) {
           <StatusIcon
             className={cn(
               'size-4',
-              item.status === SKILL_BULK_IMPORT_STATUS.UPLOADING && 'animate-spin'
+              (item.status === SKILL_BULK_IMPORT_STATUS.UPLOADING ||
+                item.status === SKILL_BULK_IMPORT_STATUS.RELEASING) &&
+                'animate-spin'
             )}
           />
         </span>
@@ -75,6 +81,9 @@ export function SkillBulkUploadRow({ item }) {
           <div className="flex flex-wrap gap-2 text-[11px] text-muted-foreground">
             <span>{item.folderName}</span>
             {item.slug && <span>{t('bulk.slug', { slug: item.slug })}</span>}
+            {item.releaseVersion && (
+              <span>{t('bulk.releaseVersion', { version: item.releaseVersion })}</span>
+            )}
             <span>{t('bulk.files', { count: item.fileCount })}</span>
           </div>
 
@@ -93,6 +102,7 @@ SkillBulkUploadRow.propTypes = {
     folderName: PropTypes.string.isRequired,
     name: PropTypes.string,
     problemPath: PropTypes.string,
+    releaseVersion: PropTypes.string,
     reason: PropTypes.string,
     slug: PropTypes.string,
     status: PropTypes.string.isRequired,

@@ -5,10 +5,11 @@ import { toast } from 'sonner';
 
 import { SKILLS_QUERY_KEY } from '@/components/skills/constants';
 import {
+  SKILL_BULK_INITIAL_RELEASE_VERSION,
   prepareSkillImportItems,
   SKILL_BULK_IMPORT_STATUS,
 } from '@/components/skills/utils/skillBulkImport';
-import { createSkill } from '@/services/apiService';
+import { createSkill, releaseSkill } from '@/services/apiService';
 
 const getApiErrorMessage = (error) =>
   error?.response?.data?.detail ||
@@ -27,11 +28,28 @@ const countItems = (items) =>
       created: 0,
       failed: 0,
       ready: 0,
+      releasing: 0,
       skipped: 0,
       total: 0,
       uploading: 0,
     }
   );
+
+const getCreatedSkillId = (response) => {
+  const payload = response?.data ?? response;
+
+  return (
+    payload?.id ??
+    payload?.skill_id ??
+    payload?.uuid ??
+    payload?.skill?.id ??
+    payload?.skill?.skill_id ??
+    payload?.data?.id ??
+    payload?.data?.skill_id ??
+    payload?.data?.skill?.id ??
+    ''
+  );
+};
 
 export function useSkillBulkUpload() {
   const { t } = useTranslation('skills');
@@ -125,8 +143,35 @@ export function useSkillBulkUpload() {
       updateItem(item.id, { status: SKILL_BULK_IMPORT_STATUS.UPLOADING });
 
       try {
-        await createSkill(item.payload);
-        updateItem(item.id, { status: SKILL_BULK_IMPORT_STATUS.CREATED });
+        const response = await createSkill(item.payload);
+        const skillId = getCreatedSkillId(response);
+
+        if (!skillId) {
+          throw new Error(t('bulk.missingCreatedSkillId'));
+        }
+
+        updateItem(item.id, {
+          createdSkillId: skillId,
+          status: SKILL_BULK_IMPORT_STATUS.RELEASING,
+        });
+
+        try {
+          await releaseSkill(skillId, {
+            version: SKILL_BULK_INITIAL_RELEASE_VERSION,
+            release_notes: '',
+          });
+        } catch (releaseError) {
+          throw new Error(
+            t('bulk.releaseFailed', {
+              message: getApiErrorMessage(releaseError),
+            })
+          );
+        }
+
+        updateItem(item.id, {
+          releaseVersion: SKILL_BULK_INITIAL_RELEASE_VERSION,
+          status: SKILL_BULK_IMPORT_STATUS.CREATED,
+        });
         created += 1;
       } catch (error) {
         updateItem(item.id, {

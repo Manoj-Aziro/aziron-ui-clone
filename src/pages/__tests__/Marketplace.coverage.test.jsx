@@ -42,6 +42,7 @@ const mocks = vi.hoisted(() => ({
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
   toastInfo: vi.fn(),
+  useMarketplaceSkills: vi.fn(),
 }));
 
 vi.mock('react-router-dom', async () => {
@@ -66,6 +67,10 @@ vi.mock('@/services/apiService', () => ({
 
 vi.mock('@/components/app-layout/useAgentSidebar', () => ({
   useAgentSidebar: () => mocks.sidebarState,
+}));
+
+vi.mock('@/components/marketplace/hooks/useMarketplaceSkills', () => ({
+  useMarketplaceSkills: (...args) => mocks.useMarketplaceSkills(...args),
 }));
 
 vi.mock('@/hooks/use-slash-focus', () => ({
@@ -229,6 +234,7 @@ beforeEach(() => {
     clearAgentSelection: vi.fn(),
   };
   mocks.getMarketplaceAssets.mockResolvedValue(listResponse({ agents: [AGENT], flows: [FLOW] }));
+  mocks.useMarketplaceSkills.mockReturnValue({ skills: [], loading: false, error: null });
 });
 
 describe('Marketplace coverage (helpers and message resolvers)', () => {
@@ -904,5 +910,35 @@ describe('Marketplace coverage (search debounce, scroll load-more, id guards)', 
 
     await waitFor(() => expect(screen.queryByTestId('precheck-modal')).not.toBeInTheDocument());
     expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+});
+
+describe('Marketplace coverage (skills API mode)', () => {
+  it('uses useMarketplaceSkills hook and not getMarketplaceAssets when in skills mode', async () => {
+    mocks.useMarketplaceSkills.mockReturnValue({
+      skills: [{ id: 's-1', name: 'My Skill', description: 'A skill.' }],
+      loading: false,
+      error: null,
+    });
+
+    renderMarketplace('/marketplace?only=skills');
+
+    await waitFor(() => expect(screen.getByText('My Skill')).toBeInTheDocument());
+    expect(mocks.getMarketplaceAssets).not.toHaveBeenCalled();
+    expect(mocks.useMarketplaceSkills).toHaveBeenCalledWith(
+      expect.objectContaining({ enabled: true })
+    );
+  });
+
+  it('shows an error alert when the skills API fails', async () => {
+    mocks.useMarketplaceSkills.mockReturnValue({
+      skills: [],
+      loading: false,
+      error: { response: { status: 404 } },
+    });
+
+    renderMarketplace('/marketplace?only=skills');
+
+    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
   });
 });

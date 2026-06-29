@@ -121,6 +121,7 @@ const mocks = vi.hoisted(() => ({
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
   toastInfo: vi.fn(),
+  useMarketplaceSkills: vi.fn(),
 }));
 
 vi.mock('react-router-dom', async () => {
@@ -148,6 +149,10 @@ vi.mock('@/services/apiService', () => ({
 
 vi.mock('@/components/app-layout/useAgentSidebar', () => ({
   useAgentSidebar: () => mocks.sidebarState,
+}));
+
+vi.mock('@/components/marketplace/hooks/useMarketplaceSkills', () => ({
+  useMarketplaceSkills: (...args) => mocks.useMarketplaceSkills(...args),
 }));
 
 vi.mock('@/components/agent/AgentChatSidebar', () => ({
@@ -238,6 +243,7 @@ describe('Marketplace page', () => {
     mocks.toastInfo.mockReset();
     mocks.toast.mockReset();
     mocks.toastError.mockReset();
+    mocks.useMarketplaceSkills.mockReturnValue({ skills: [], loading: false, error: null });
 
     mocks.precheckMarketplaceAgent.mockResolvedValue({
       data: {
@@ -329,49 +335,38 @@ describe('Marketplace page', () => {
     });
   });
 
-  it('renders Aziron skills from the local catalog without calling the marketplace API', async () => {
+  it('loads skills from the API without calling the marketplace assets API', async () => {
+    mocks.useMarketplaceSkills.mockReturnValue({
+      skills: [
+        {
+          id: 's-1',
+          name: 'Agent Runbook Orchestrator',
+          description: 'Orchestrates agent runbooks.',
+        },
+        { id: 's-2', name: 'React Feature Builder', description: 'Builds React features.' },
+      ],
+      loading: false,
+      error: null,
+    });
+
     renderMarketplace('/marketplace?only=skills');
 
     expect(await screen.findByText('Agent Runbook Orchestrator')).toBeInTheDocument();
     expect(screen.getByText('React Feature Builder')).toBeInTheDocument();
-    expect(screen.getByText(/Aziron Skill Library/)).toBeInTheDocument();
     expect(mocks.getMarketplaceAssets).not.toHaveBeenCalled();
   });
 
-  it('filters Aziron skills through the marketplace search box', async () => {
-    renderMarketplace('/marketplace?only=skills');
-
-    expect(await screen.findByText('Agent Runbook Orchestrator')).toBeInTheDocument();
-
-    fireEvent.change(screen.getByRole('searchbox', { name: t('search.aria') }), {
-      target: { value: 'secret' },
-    });
-
-    await waitFor(
-      () => {
-        expect(screen.getByText('Secret Leak Scanner')).toBeInTheDocument();
-        expect(screen.queryByText('Agent Runbook Orchestrator')).not.toBeInTheDocument();
-      },
-      { timeout: 2000 }
-    );
-  });
-
-  it('filters Aziron skills by category chips', async () => {
-    const user = userEvent.setup();
-    renderMarketplace('/marketplace?only=skills');
-
-    expect(await screen.findByText('Agent Runbook Orchestrator')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Testing & Quality' }));
+  it('passes the search query to useMarketplaceSkills when in skills mode', async () => {
+    renderMarketplace('/marketplace?only=skills&search=secret');
 
     await waitFor(() => {
-      expect(screen.getByText('Playwright Journey Builder')).toBeInTheDocument();
-      expect(screen.getByText('Accessibility Auditor')).toBeInTheDocument();
-      expect(screen.queryByText('Agent Runbook Orchestrator')).not.toBeInTheDocument();
+      expect(mocks.useMarketplaceSkills).toHaveBeenCalledWith(
+        expect.objectContaining({ q: 'secret', enabled: true })
+      );
     });
   });
 
-  it('copies the stored Aziron skill system prompt', async () => {
+  it('copies the stored skill system prompt', async () => {
     const user = userEvent.setup();
     const writeText = vi.fn().mockResolvedValue();
     Object.defineProperty(navigator, 'clipboard', {
@@ -379,11 +374,23 @@ describe('Marketplace page', () => {
       value: { writeText },
     });
 
-    renderMarketplace('/marketplace?only=skills&search=react');
+    mocks.useMarketplaceSkills.mockReturnValue({
+      skills: [
+        {
+          id: 's-react',
+          name: 'React Feature Builder',
+          description: 'Builds React features.',
+          systemPrompt: 'You are the React Feature Builder. Build React features.',
+        },
+      ],
+      loading: false,
+      error: null,
+    });
+
+    renderMarketplace('/marketplace?only=skills');
 
     expect(await screen.findByText('React Feature Builder')).toBeInTheDocument();
     expect(screen.getAllByText(t('skillCard.promptPreview'))[0]).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /mcp market/i })).not.toBeInTheDocument();
 
     await user.click(screen.getAllByRole('button', { name: t('skillCard.copyPrompt') })[0]);
     expect(writeText).toHaveBeenCalledWith(

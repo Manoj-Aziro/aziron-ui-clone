@@ -13,7 +13,7 @@ import { MarketplaceAgentCard } from '@/components/marketplace/marketplace-agent
 import { MarketplaceFlowCard } from '@/components/marketplace/marketplace-flow-card';
 import { MarketplaceSkillCard } from '@/components/marketplace/marketplace-skill-card';
 import { MarketplaceToolbar } from '@/components/marketplace/marketplace-toolbar';
-import azironSkills from '@/data/aziron-skills.json';
+import { useMarketplaceSkills } from '@/components/marketplace/hooks/useMarketplaceSkills';
 import StickToBottom from '@/components/stick-to-bottom';
 import { useSlashFocus } from '@/hooks/use-slash-focus';
 import { ResizableLayout } from '@/layouts/resize-layout';
@@ -54,18 +54,6 @@ function normalizeOnly(value) {
 
 function normalizeCategory(value) {
   return String(value || '').trim();
-}
-
-function matchesSkill(skill, query) {
-  const normalizedQuery = query.trim().toLowerCase();
-
-  if (!normalizedQuery) {
-    return true;
-  }
-
-  return [skill?.name, skill?.description, skill?.category, skill?.id]
-    .filter(Boolean)
-    .some((value) => String(value).toLowerCase().includes(normalizedQuery));
 }
 
 function resolveListApiMessage(error, t) {
@@ -216,6 +204,12 @@ export default function Marketplace() {
 
   const querySignature = `${urlOnly}|${urlSearch}|${urlLimit}`;
 
+  const {
+    skills: marketplaceSkills,
+    loading: skillsLoading,
+    error: skillsError,
+  } = useMarketplaceSkills({ q: urlSearch, enabled: urlOnly === 'skills' });
+
   useEffect(() => {
     setSearchInput(urlSearch);
   }, [urlSearch]);
@@ -320,39 +314,17 @@ export default function Marketplace() {
     };
   }, [querySignature, t, urlLimit, urlOffset, urlOnly, urlSearch]);
 
-  const skillCategories = useMemo(
-    () => (Array.isArray(azironSkills.categories) ? azironSkills.categories : []),
-    []
+  const displayedSkills = useMemo(
+    () => (urlOnly === 'skills' ? marketplaceSkills : []),
+    [marketplaceSkills, urlOnly]
   );
-
-  const filteredSkills = useMemo(() => {
-    if (urlOnly !== 'skills') {
-      return [];
-    }
-
-    const skills = Array.isArray(azironSkills.skills) ? azironSkills.skills : [];
-    const category = urlCategory.toLowerCase();
-
-    return skills.filter((skill) => {
-      const categoryMatches = !category || String(skill?.category || '').toLowerCase() === category;
-      return categoryMatches && matchesSkill(skill, urlSearch);
-    });
-  }, [urlCategory, urlOnly, urlSearch]);
-
-  const displayedSkills = useMemo(() => {
-    if (urlOnly !== 'skills') {
-      return [];
-    }
-
-    return filteredSkills;
-  }, [filteredSkills, urlOnly]);
 
   const totalCombined = useMemo(
     () =>
       urlOnly === 'skills'
-        ? filteredSkills.length
+        ? displayedSkills.length
         : getCombinedCount(metadata?.totals, agents.length, flows.length),
-    [agents.length, filteredSkills.length, flows.length, metadata?.totals, urlOnly]
+    [agents.length, displayedSkills.length, flows.length, metadata?.totals, urlOnly]
   );
 
   const loadedCombined = useMemo(
@@ -369,6 +341,10 @@ export default function Marketplace() {
   );
 
   const hasNext = urlOnly !== 'skills' && loadedCombined < totalCombined;
+
+  const effectiveLoading = urlOnly === 'skills' ? skillsLoading : isLoading;
+  const effectiveError =
+    urlOnly === 'skills' ? (skillsError ? resolveListApiMessage(skillsError, t) : '') : error;
 
   const loadMore = useCallback(() => {
     if (isLoading || !hasNext) {
@@ -396,7 +372,7 @@ export default function Marketplace() {
   );
 
   const summaryText = useMemo(() => {
-    if (isLoading) {
+    if (effectiveLoading) {
       return t('results.loading');
     }
 
@@ -422,7 +398,7 @@ export default function Marketplace() {
       total: totalCombined,
       type: visibleTypeLabel,
     });
-  }, [isLoading, loadedCombined, t, totalCombined, urlOnly]);
+  }, [effectiveLoading, loadedCombined, t, totalCombined, urlOnly]);
 
   const displayedItems = useMemo(() => {
     const mode = normalizeOnly(urlOnly);
@@ -466,16 +442,8 @@ export default function Marketplace() {
       });
     }
 
-    if (urlOnly === 'skills' && urlCategory) {
-      chips.push({
-        id: 'category',
-        label: urlCategory,
-        onRemove: () => updateQuery({ category: '', offset: 0 }),
-      });
-    }
-
     return chips;
-  }, [setSearchInput, t, updateQuery, urlCategory, urlOnly, urlSearch]);
+  }, [setSearchInput, t, updateQuery, urlOnly, urlSearch]);
 
   const hasFilters = activeChips.length > 0;
 
@@ -740,40 +708,6 @@ export default function Marketplace() {
                   updateQuery({ only: nextMode, category: '', offset: 0 })
                 }
               />
-
-              {urlOnly === 'skills' ? (
-                <div
-                  className="flex w-full max-w-5xl flex-wrap items-center justify-center gap-2"
-                  aria-label={t('skillFilters.aria')}
-                >
-                  {skillCategories.map((category) => {
-                    const isAll = category === 'All';
-                    const active = isAll ? !urlCategory : urlCategory === category;
-
-                    return (
-                      <button
-                        key={category}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() =>
-                          updateQuery({
-                            category: isAll ? '' : category,
-                            offset: 0,
-                          })
-                        }
-                        className={[
-                          'inline-flex min-h-8 items-center rounded-full border px-3 py-1 text-[11px] font-medium transition-colors',
-                          active
-                            ? 'border-amber-600 bg-amber-600 text-white'
-                            : 'border-border bg-background/80 text-muted-foreground hover:bg-muted hover:text-foreground',
-                        ].join(' ')}
-                      >
-                        {category}
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : null}
             </div>
           </header>
 
@@ -789,16 +723,16 @@ export default function Marketplace() {
                 data-testid="marketplace-scroll-container"
               >
                 <div className="mx-auto max-w-6xl px-4 py-5 pb-20 md:px-5">
-                  {error ? (
+                  {effectiveError ? (
                     <div
                       role="alert"
                       className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
                     >
-                      {error}
+                      {effectiveError}
                     </div>
                   ) : null}
 
-                  {!error ? (
+                  {!effectiveError ? (
                     <div className="flex flex-wrap items-center gap-2 py-3">
                       <span
                         className="text-xs text-muted-foreground"
@@ -836,7 +770,7 @@ export default function Marketplace() {
                     </div>
                   ) : null}
 
-                  {!error && !isLoading && loadedCombined === 0 ? (
+                  {!effectiveError && !effectiveLoading && loadedCombined === 0 ? (
                     <div
                       className="mt-10 flex flex-col items-center gap-4 rounded-xl border border-dashed border-border bg-card px-6 py-14 text-center"
                       role="status"
@@ -853,12 +787,12 @@ export default function Marketplace() {
                     </div>
                   ) : null}
 
-                  {!error && (isLoading || loadedCombined > 0) ? (
+                  {!effectiveError && (effectiveLoading || loadedCombined > 0) ? (
                     <ul
                       className="grid list-none items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-3"
                       role="list"
                     >
-                      {isLoading && urlOffset === 0
+                      {effectiveLoading && urlOffset === 0
                         ? Array.from({ length: 9 }).map((_, index) => (
                             <li key={`marketplace-skeleton-${index}`} className="min-h-0 h-full">
                               <div className="h-[17.5rem] animate-pulse rounded-xl border border-border bg-muted/50" />
@@ -885,7 +819,7 @@ export default function Marketplace() {
                               )}
                             </li>
                           ))}
-                      {isLoading && urlOffset > 0
+                      {effectiveLoading && urlOffset > 0
                         ? Array.from({ length: 3 }).map((_, index) => (
                             <li
                               key={`marketplace-load-more-skeleton-${index}`}
@@ -898,20 +832,12 @@ export default function Marketplace() {
                     </ul>
                   ) : null}
 
-                  {!error && totalCombined > 0 ? (
+                  {!effectiveError && totalCombined > 0 ? (
                     <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
                       <div className="space-y-1">
                         <p className="text-xs text-muted-foreground">{summaryText}</p>
-                        {urlOnly === 'skills' ? (
-                          <p className="text-[11px] text-muted-foreground">
-                            {t('skillCard.updatedAt', {
-                              date: new Date(azironSkills.meta?.updatedAt).toLocaleDateString(),
-                            })}{' '}
-                            {t('skillCard.attribution')}
-                          </p>
-                        ) : null}
                       </div>
-                      {!isLoading && hasNext ? (
+                      {!effectiveLoading && hasNext ? (
                         <button
                           type="button"
                           onClick={loadMore}
@@ -920,7 +846,7 @@ export default function Marketplace() {
                           {t('results.loadMore')}
                         </button>
                       ) : null}
-                      {!isLoading && !hasNext ? (
+                      {!effectiveLoading && !hasNext ? (
                         <p className="text-xs text-muted-foreground">{t('results.endReached')}</p>
                       ) : null}
                     </div>
