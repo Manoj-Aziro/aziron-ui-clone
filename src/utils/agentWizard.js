@@ -13,7 +13,7 @@ export const DEFAULT_TEMPERATURE = 0.7;
 export const initialWizardState = {
   'agent-details': {
     name: '',
-    description: '',
+    description: ''
     systemPrompt: '',
     llmProvider: '',
     llmModel: '',
