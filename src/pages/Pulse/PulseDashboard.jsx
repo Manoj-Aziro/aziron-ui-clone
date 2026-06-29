@@ -35,6 +35,7 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
   Sheet,
@@ -54,7 +55,13 @@ import { useHeaderActions } from '@/components/app-layout';
 import { cn } from '@/lib/utils';
 import { pulseApi } from '@/services/pulseApiService';
 import { filterInbox, groupByRepo, inboxOwner, relativeTime, sortInbox } from '@/lib/pulse/format';
-import { ItemOwnerAvatar, LiveDot, SeverityChip, StatusPill } from '@/components/pulse/atoms';
+import {
+  EmptyState,
+  ItemOwnerAvatar,
+  LiveDot,
+  SeverityChip,
+  StatusPill,
+} from '@/components/pulse/atoms';
 import PulseFilterBar from '@/components/pulse/PulseFilterBar';
 import PulseRepoBoard from '@/components/pulse/PulseRepoBoard';
 import PulseWorkbench from '@/components/pulse/PulseWorkbench';
@@ -379,6 +386,176 @@ function FleetPulseCard({
   }
 
   return <div className={className}>{content}</div>;
+}
+
+function PulseSkeleton({ className, ...props }) {
+  return <Skeleton className={cn('pulse-skeleton bg-muted/70', className)} {...props} />;
+}
+
+function FleetPulseSkeleton() {
+  return (
+    <section aria-label="Loading fleet pulse">
+      <div className="grid overflow-hidden rounded-xl border border-border bg-card sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
+        {Array.from({ length: 5 }).map((_, index) => (
+          <div
+            key={index}
+            className="min-h-[9.5rem] border-b border-r border-border p-4 md:last:border-r-0 xl:border-b-0 xl:last:border-r-0"
+          >
+            <div className="flex items-center gap-2">
+              <PulseSkeleton className="h-3.5 w-3.5 rounded" />
+              <PulseSkeleton className="h-3 w-20" />
+            </div>
+            <div className="mt-3 flex items-baseline gap-2">
+              <PulseSkeleton className="h-8 w-16" />
+              <PulseSkeleton className="h-3 w-14" />
+            </div>
+            <div className="mt-4 flex h-6 items-end gap-[3px]">
+              {[35, 62, 48, 76, 54, 42].map((height, barIndex) => (
+                <PulseSkeleton
+                  key={barIndex}
+                  className="w-full rounded-sm"
+                  style={{ height: `${height}%` }}
+                />
+              ))}
+            </div>
+            <PulseSkeleton className="mt-3 h-3 w-28" />
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function AttentionSkeleton() {
+  return (
+    <section
+      aria-label="Loading needs attention"
+      className="pulse-grid overflow-hidden rounded-xl border border-border bg-card"
+    >
+      <div className="flex items-center justify-between border-b border-border bg-card/60 px-4 py-3 backdrop-blur">
+        <div className="flex items-center gap-2.5">
+          <PulseSkeleton className="h-4 w-4 rounded-full" />
+          <PulseSkeleton className="h-4 w-32" />
+          <PulseSkeleton className="h-5 w-7 rounded" />
+        </div>
+        <PulseSkeleton className="hidden h-6 w-16 sm:block" />
+      </div>
+      <div className="divide-y divide-border">
+        {Array.from({ length: 3 }).map((_, index) => (
+          <div key={index} className="flex items-center gap-3 px-4 py-3">
+            <PulseSkeleton className="h-12 w-1 rounded-full" />
+            <PulseSkeleton className="h-8 w-8 rounded-lg" />
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="flex items-center gap-2">
+                <PulseSkeleton className="h-5 w-16" />
+                <PulseSkeleton className="h-4 w-2/5" />
+              </div>
+              <PulseSkeleton className="h-3 w-3/5" />
+            </div>
+            <PulseSkeleton className="hidden h-8 w-24 rounded-lg sm:block" />
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function InboxSkeleton() {
+  return (
+    <section
+      aria-label="Loading Pulse inbox"
+      className="flex min-h-[60vh] flex-col overflow-hidden rounded-xl border border-border bg-card"
+    >
+      <div className="shrink-0 space-y-3 border-b border-border px-4 py-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2">
+            <PulseSkeleton className="h-4 w-4 rounded" />
+            <PulseSkeleton className="h-4 w-14" />
+            <PulseSkeleton className="h-3 w-40" />
+          </div>
+          <div className="ml-auto hidden items-center gap-2 md:flex">
+            <PulseSkeleton className="h-8 w-24 rounded-md" />
+            <PulseSkeleton className="h-8 w-28 rounded-md" />
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <PulseSkeleton className="h-8 w-40 rounded-lg" />
+          <PulseSkeleton className="h-8 w-28 rounded-lg" />
+          <PulseSkeleton className="h-8 w-24 rounded-lg" />
+          <PulseSkeleton className="ml-auto h-8 w-32 rounded-lg" />
+        </div>
+      </div>
+      <div className="grid gap-3 p-3 md:grid-cols-2 xl:grid-cols-3">
+        {Array.from({ length: 6 }).map((_, index) => (
+          <div key={index} className="rounded-xl border border-border bg-card p-3">
+            <div className="mb-3 flex items-center gap-2">
+              <PulseSkeleton className="h-5 w-14 rounded-md" />
+              <PulseSkeleton className="h-5 w-16 rounded-full" />
+            </div>
+            <PulseSkeleton className="h-4 w-4/5" />
+            <PulseSkeleton className="mt-2 h-3 w-2/3" />
+            <div className="mt-4 flex gap-2">
+              <PulseSkeleton className="h-8 flex-1 rounded-md" />
+              <PulseSkeleton className="h-8 flex-1 rounded-md" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function LiveStreamSkeleton() {
+  return (
+    <aside className="min-w-0" aria-label="Loading live stream">
+      <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card xl:sticky xl:top-0 xl:h-[calc(100vh-6rem)]">
+        <div className="flex items-center justify-between border-b border-border px-4 py-3">
+          <div className="flex items-center gap-2">
+            <PulseSkeleton className="h-4 w-4 rounded" />
+            <PulseSkeleton className="h-4 w-24" />
+          </div>
+          <PulseSkeleton className="h-5 w-14 rounded-full" />
+        </div>
+        <div className="flex items-center gap-1 border-b border-border px-3 py-2">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <PulseSkeleton key={index} className="h-7 w-16 rounded-md" />
+          ))}
+        </div>
+        <div className="flex-1 space-y-5 px-4 py-3">
+          {Array.from({ length: 6 }).map((_, index) => (
+            <div key={index} className="relative pl-6">
+              <PulseSkeleton className="absolute left-0 top-1 h-4 w-4 rounded-full" />
+              <div className="flex items-center gap-1.5">
+                <PulseSkeleton className="h-5 w-16 rounded" />
+                <PulseSkeleton className="h-5 w-14 rounded-full" />
+              </div>
+              <PulseSkeleton className="mt-2 h-4 w-4/5" />
+              <PulseSkeleton className="mt-2 h-3 w-3/5" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+function PulseDashboardSkeleton() {
+  return (
+    <div
+      className="pulse-grid flex-1 overflow-y-auto px-5 py-5"
+      role="status"
+      aria-label="Loading Pulse overview"
+    >
+      <div className="mx-auto grid w-full max-w-[1500px] grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0 space-y-5">
+          <FleetPulseSkeleton />
+          <AttentionSkeleton />
+          <InboxSkeleton />
+        </div>
+        <LiveStreamSkeleton />
+      </div>
+    </div>
+  );
 }
 
 function AttentionRow({ item }) {
@@ -1315,6 +1492,8 @@ export default function PulseDashboard() {
     });
   }
 
+  const isInitialLoading = loading && !lastUpdated;
+
   return (
     <div className="pulse-root flex min-h-full flex-col bg-background text-foreground">
       <header className="sticky top-0 z-30 border-b border-border bg-background/85 backdrop-blur">
@@ -1420,196 +1599,222 @@ export default function PulseDashboard() {
         </div>
       </header>
 
-      <div className="pulse-grid flex-1 overflow-y-auto px-5 py-5">
-        <div className="mx-auto grid w-full max-w-[1500px] grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
-          <div className="min-w-0 space-y-5">
-            <section aria-label="Fleet pulse">
-              <div className="grid overflow-hidden rounded-xl border border-border bg-card sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
-                {fleetStats.map((stat) => (
-                  <FleetPulseCard key={stat.label} {...stat} />
-                ))}
-              </div>
-            </section>
-
-            <section
-              aria-label="Needs attention"
-              className="pulse-grid overflow-hidden rounded-xl border border-border bg-card"
-            >
-              <div className="flex items-center justify-between border-b border-border bg-card/60 px-4 py-3 backdrop-blur">
-                <div className="flex items-center gap-2.5">
-                  <CircleDot className="h-4 w-4 text-primary" />
-                  <h2 className="text-sm font-semibold">Needs attention</h2>
-                  <span className="rounded bg-primary/15 px-1.5 py-0.5 font-mono text-[11px] text-primary">
-                    {attentionItems.length}
-                  </span>
+      {isInitialLoading ? (
+        <PulseDashboardSkeleton />
+      ) : (
+        <div className="pulse-grid flex-1 overflow-y-auto px-5 py-5">
+          <div className="mx-auto grid w-full max-w-[1500px] grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+            <div className="min-w-0 space-y-5">
+              <section aria-label="Fleet pulse">
+                <div className="grid overflow-hidden rounded-xl border border-border bg-card sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
+                  {fleetStats.map((stat) => (
+                    <FleetPulseCard key={stat.label} {...stat} />
+                  ))}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => openDrilldown('open_inbox')}
-                  className="hidden rounded-md px-2 py-1 text-[11px] font-medium hover:bg-accent sm:inline-flex"
-                >
-                  severity
-                </button>
-              </div>
-              <ul className="divide-y divide-border">
-                {attentionItems.map((item) => (
-                  <AttentionRow key={item.key} item={item} />
-                ))}
-              </ul>
-            </section>
+              </section>
 
-            <section
-              aria-label="Pulse inbox"
-              className="flex min-h-[60vh] flex-col overflow-hidden rounded-xl border border-border bg-card"
-            >
-              <div className="relative flex shrink-0 flex-col gap-3 border-b border-border px-4 py-3">
-                <div className="flex flex-wrap items-center gap-3">
-                  <div className="flex items-center gap-2">
-                    <InboxIcon className="h-4 w-4 text-muted-foreground" />
-                    <h2 className="text-sm font-semibold">Inbox</h2>
-                    <span className="font-mono text-[11px] text-muted-foreground">
-                      {formatNumber(inbox.length)} items · across linked repos
+              <section
+                aria-label="Needs attention"
+                className="pulse-grid overflow-hidden rounded-xl border border-border bg-card"
+              >
+                <div className="flex items-center justify-between border-b border-border bg-card/60 px-4 py-3 backdrop-blur">
+                  <div className="flex items-center gap-2.5">
+                    <CircleDot className="h-4 w-4 text-primary" />
+                    <h2 className="text-sm font-semibold">Needs attention</h2>
+                    <span className="rounded bg-primary/15 px-1.5 py-0.5 font-mono text-[11px] text-primary">
+                      {attentionItems.length}
                     </span>
                   </div>
-                  <div className="ml-auto flex items-center gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={syncInbox}
-                      disabled={syncingInbox || connections.length === 0}
-                      className="hidden h-8 gap-1.5 text-xs md:inline-flex"
-                    >
-                      <DownloadCloud
-                        className={cn('h-3.5 w-3.5', syncingInbox && 'animate-pulse')}
-                      />
-                      {syncingInbox ? 'Syncing inbox...' : 'Sync inbox'}
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => navigate('/pulse/settings/repositories')}
-                      className="hidden h-8 gap-1.5 text-xs md:inline-flex"
-                    >
-                      <SlidersHorizontal className="h-3.5 w-3.5" />
-                      Manage Repos
-                    </Button>
-                  </div>
-                </div>
-                <PulseFilterBar
-                  filters={filters}
-                  setFilters={setFilters}
-                  repoOptions={repoFilterOptions}
-                  view={view}
-                  onViewChange={setView}
-                  shown={filteredInbox.length}
-                  total={inbox.length}
-                />
-              </div>
-              <div className="min-h-0 flex-1 overflow-x-auto overflow-y-auto p-3">
-                {view === 'board' && groups.length > 0 ? (
-                  <PulseRepoBoard
-                    groups={groups}
-                    startingItem={startingItem}
-                    onStart={startFromInbox}
-                    repoStatusByName={repoStatusByName}
-                    sessionByItemId={sessionByItemId}
-                    onViewSession={(s) => navigate(`/pulse/sessions/${s.id}`)}
-                  />
-                ) : filteredInbox.length === 0 ? (
-                  <div className="rounded-lg border bg-card p-10 text-center text-sm text-muted-foreground">
-                    {inbox.length === 0
-                      ? 'Inbox is clear - new GitHub PRs, issues, and incidents land here.'
-                      : 'No items match your filters.'}
-                  </div>
-                ) : (
-                  <div className="min-w-[52rem] divide-y rounded-lg border bg-card">
-                    {sortedFiltered.map((item) => (
-                      <InboxItemRow
-                        key={item.id}
-                        item={item}
-                        startingItem={startingItem}
-                        onStart={startFromInbox}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-            </section>
-          </div>
-
-          <aside className="min-w-0">
-            <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card xl:sticky xl:top-0 xl:h-[calc(100vh-6rem)]">
-              <div className="flex items-center justify-between border-b border-border px-4 py-3">
-                <div className="flex items-center gap-2">
-                  <Radio className="h-4 w-4 text-muted-foreground" />
-                  <h2 className="text-sm font-semibold">Live stream</h2>
-                </div>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-300">
-                  <LiveDot size="h-1.5 w-1.5" />
-                  live
-                </span>
-              </div>
-              <div className="flex items-center gap-1 border-b border-border px-3 py-2 text-[11px]">
-                {activityFilterChips.map((chip) => (
                   <button
-                    key={chip.id}
                     type="button"
-                    onClick={() => setActivityFilter(chip.id)}
-                    title={chip.id === 'cancelled' ? 'Cancelled + failed' : undefined}
-                    className={cn(
-                      'rounded-md px-2 py-1 transition-colors hover:bg-accent',
-                      activityFilter === chip.id
-                        ? 'bg-accent font-medium text-accent-foreground'
-                        : 'text-muted-foreground'
-                    )}
+                    onClick={() => openDrilldown('open_inbox')}
+                    className="hidden rounded-md px-2 py-1 text-[11px] font-medium hover:bg-accent sm:inline-flex"
                   >
-                    {chip.label} <span className="font-mono">{chip.count}</span>
+                    severity
                   </button>
-                ))}
-                {hasRunningSessions ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="ml-auto h-7 gap-1 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
-                    onClick={stopAllSessions}
-                    disabled={stoppingAll}
-                    title="Stop all running and queued sessions"
-                  >
-                    <StopCircle className="h-3.5 w-3.5" />
-                    {stoppingAll ? 'Stopping...' : 'Stop all'}
-                  </Button>
-                ) : null}
-              </div>
-              <ol className="relative max-h-[560px] flex-1 space-y-4 overflow-y-auto px-4 py-3 xl:max-h-none xl:min-h-0">
-                {visibleActivityRows.length === 0 ? (
-                  <li className="p-3 text-sm text-muted-foreground">
-                    {activityRows.length === 0
-                      ? 'No sessions yet - start one from an inbox item.'
-                      : `No ${activityFilter} jobs right now.`}
-                  </li>
-                ) : (
-                  visibleActivityRows.map((row, index) => (
-                    <ActivityTimelineRow
-                      key={row.key}
-                      row={row}
-                      isLast={index === visibleActivityRows.length - 1}
+                </div>
+                <ul className="divide-y divide-border">
+                  {attentionItems.map((item) => (
+                    <AttentionRow key={item.key} item={item} />
+                  ))}
+                </ul>
+              </section>
+
+              <section
+                aria-label="Pulse inbox"
+                className="flex min-h-[60vh] flex-col overflow-hidden rounded-xl border border-border bg-card"
+              >
+                <div className="relative flex shrink-0 flex-col gap-3 border-b border-border px-4 py-3">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex items-center gap-2">
+                      <InboxIcon className="h-4 w-4 text-muted-foreground" />
+                      <h2 className="text-sm font-semibold">Inbox</h2>
+                      <span className="font-mono text-[11px] text-muted-foreground">
+                        {formatNumber(inbox.length)} items · across linked repos
+                      </span>
+                    </div>
+                    <div className="ml-auto flex items-center gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={syncInbox}
+                        disabled={syncingInbox || connections.length === 0}
+                        className="hidden h-8 gap-1.5 text-xs md:inline-flex"
+                      >
+                        <DownloadCloud
+                          className={cn('h-3.5 w-3.5', syncingInbox && 'animate-pulse')}
+                        />
+                        {syncingInbox ? 'Syncing inbox...' : 'Sync inbox'}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => navigate('/pulse/settings/repositories')}
+                        className="hidden h-8 gap-1.5 text-xs md:inline-flex"
+                      >
+                        <SlidersHorizontal className="h-3.5 w-3.5" />
+                        Manage Repos
+                      </Button>
+                    </div>
+                  </div>
+                  <PulseFilterBar
+                    filters={filters}
+                    setFilters={setFilters}
+                    repoOptions={repoFilterOptions}
+                    view={view}
+                    onViewChange={setView}
+                    shown={filteredInbox.length}
+                    total={inbox.length}
+                  />
+                </div>
+                <div className="min-h-0 flex-1 overflow-x-auto overflow-y-auto p-3">
+                  {view === 'board' && groups.length > 0 ? (
+                    <PulseRepoBoard
+                      groups={groups}
+                      startingItem={startingItem}
+                      onStart={startFromInbox}
+                      repoStatusByName={repoStatusByName}
+                      sessionByItemId={sessionByItemId}
+                      onViewSession={(s) => navigate(`/pulse/sessions/${s.id}`)}
                     />
-                  ))
-                )}
-              </ol>
-              <div className="border-t border-border px-4 py-2.5">
-                <Link
-                  to="/pulse/runs"
-                  className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg text-xs text-muted-foreground transition-colors hover:bg-accent"
-                >
-                  View all activity
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </Link>
-              </div>
+                  ) : filteredInbox.length === 0 ? (
+                    <div className="rounded-lg border bg-card">
+                      {inbox.length === 0 ? (
+                        <EmptyState icon={InboxIcon} title="Inbox is clear" className="py-12">
+                          New GitHub PRs, issues, and incidents land here after repositories are
+                          linked and synced.
+                        </EmptyState>
+                      ) : (
+                        <EmptyState
+                          icon={Search}
+                          title="No items match your filters"
+                          className="py-12"
+                        >
+                          Adjust the repo, status, severity, or owner filters to bring matching
+                          inbox items back into view.
+                        </EmptyState>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="min-w-[52rem] divide-y rounded-lg border bg-card">
+                      {sortedFiltered.map((item) => (
+                        <InboxItemRow
+                          key={item.id}
+                          item={item}
+                          startingItem={startingItem}
+                          onStart={startFromInbox}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </section>
             </div>
-          </aside>
+
+            <aside className="min-w-0">
+              <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card xl:sticky xl:top-0 xl:h-[calc(100vh-6rem)]">
+                <div className="flex items-center justify-between border-b border-border px-4 py-3">
+                  <div className="flex items-center gap-2">
+                    <Radio className="h-4 w-4 text-muted-foreground" />
+                    <h2 className="text-sm font-semibold">Live stream</h2>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-300">
+                    <LiveDot size="h-1.5 w-1.5" />
+                    live
+                  </span>
+                </div>
+                <div className="flex items-center gap-1 border-b border-border px-3 py-2 text-[11px]">
+                  {activityFilterChips.map((chip) => (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      onClick={() => setActivityFilter(chip.id)}
+                      title={chip.id === 'cancelled' ? 'Cancelled + failed' : undefined}
+                      className={cn(
+                        'rounded-md px-2 py-1 transition-colors hover:bg-accent',
+                        activityFilter === chip.id
+                          ? 'bg-accent font-medium text-accent-foreground'
+                          : 'text-muted-foreground'
+                      )}
+                    >
+                      {chip.label} <span className="font-mono">{chip.count}</span>
+                    </button>
+                  ))}
+                  {hasRunningSessions ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="ml-auto h-7 gap-1 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      onClick={stopAllSessions}
+                      disabled={stoppingAll}
+                      title="Stop all running and queued sessions"
+                    >
+                      <StopCircle className="h-3.5 w-3.5" />
+                      {stoppingAll ? 'Stopping...' : 'Stop all'}
+                    </Button>
+                  ) : null}
+                </div>
+                <ol className="relative max-h-[560px] flex-1 space-y-4 overflow-y-auto px-4 py-3 xl:max-h-none xl:min-h-0">
+                  {visibleActivityRows.length === 0 ? (
+                    <li>
+                      {activityRows.length === 0 ? (
+                        <EmptyState icon={Radio} title="No sessions yet" className="py-10">
+                          Start a run from an inbox item and live activity will appear here.
+                        </EmptyState>
+                      ) : (
+                        <EmptyState
+                          icon={Search}
+                          title={`No ${activityFilter} jobs`}
+                          className="py-10"
+                        >
+                          Switch the activity filter to see other recent Pulse work.
+                        </EmptyState>
+                      )}
+                    </li>
+                  ) : (
+                    visibleActivityRows.map((row, index) => (
+                      <ActivityTimelineRow
+                        key={row.key}
+                        row={row}
+                        isLast={index === visibleActivityRows.length - 1}
+                      />
+                    ))
+                  )}
+                </ol>
+                <div className="border-t border-border px-4 py-2.5">
+                  <Link
+                    to="/pulse/runs"
+                    className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg text-xs text-muted-foreground transition-colors hover:bg-accent"
+                  >
+                    View all activity
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+              </div>
+            </aside>
+          </div>
         </div>
-      </div>
+      )}
 
       <Sheet open={incidentSheetOpen} onOpenChange={setIncidentSheetOpen}>
         <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
