@@ -334,6 +334,28 @@ const getFlowNodeMetadataRows = (nodeOutput) => {
     .map(([key, label]) => ({ label, value: nodeOutput[key] }));
 };
 
+const hasAdaptiveCardBody = (adaptiveCard) =>
+  !!adaptiveCard && Array.isArray(adaptiveCard.body) && adaptiveCard.body.length > 0;
+
+const getFlowNodeMediaState = ({ artifactPath, fallbackArtifactUrl, declaredMediaType, token }) => {
+  const artifactUrl = artifactPath
+    ? buildArtifactUrl(artifactPath, token)
+    : fallbackArtifactUrl || null;
+  const showVideo =
+    artifactUrl &&
+    (isVideoPath(artifactPath) || (isDataUri(artifactPath) && declaredMediaType === 'video'));
+  const showImage =
+    artifactUrl &&
+    (isImagePath(artifactPath) || (isDataUri(artifactPath) && declaredMediaType === 'image'));
+
+  return {
+    artifactUrl,
+    showVideo,
+    showImage,
+    hasMedia: showVideo || showImage,
+  };
+};
+
 export function FlowNodeResultCard({ nodeOutput, nodeName, nodeType, executionId }) {
   const [mediaExpanded, setMediaExpanded] = useState(true);
   const token = useSelector((state) => state.auth?.token);
@@ -347,24 +369,19 @@ export function FlowNodeResultCard({ nodeOutput, nodeName, nodeType, executionId
   const isSuccess = nodeOutput?.success !== false && status !== 'error' && status !== 'failed';
   const adaptiveCard = nodeOutput?.adaptive_card || null;
 
-  const artifactUrl = artifactPath
-    ? buildArtifactUrl(artifactPath, token)
-    : fallbackArtifactUrl || null;
   // For data:// URIs the path has no extension, so fall back to nodeOutput.media_type
   // to decide between <video> and <img>. The display_media node always emits
   // a concrete media_type ("video" | "image" | "auto") for data:// inputs.
   const declaredMediaType = (nodeOutput?.media_type || '').toLowerCase();
-  const showVideo =
-    artifactUrl &&
-    (isVideoPath(artifactPath) || (isDataUri(artifactPath) && declaredMediaType === 'video'));
-  const showImage =
-    artifactUrl &&
-    (isImagePath(artifactPath) || (isDataUri(artifactPath) && declaredMediaType === 'image'));
-  const hasMedia = showVideo || showImage;
+  const { artifactUrl, showVideo, hasMedia } = getFlowNodeMediaState({
+    artifactPath,
+    fallbackArtifactUrl,
+    declaredMediaType,
+    token,
+  });
 
   const hasMetrics = Object.keys(metrics).length > 0;
-  const hasAdaptiveCard =
-    !!adaptiveCard && Array.isArray(adaptiveCard.body) && adaptiveCard.body.length > 0;
+  const hasAdaptiveCard = hasAdaptiveCardBody(adaptiveCard);
   const panels = Array.isArray(nodeOutput?.panels) ? nodeOutput.panels : [];
   const hasPanels = panels.length > 0;
 

@@ -125,6 +125,176 @@ const hasMissingRequiredFlowVariables = (variables) =>
     return value === undefined || value === null || (typeof value === 'string' && !value.trim());
   });
 
+const getImportantEventType = (msg) => {
+  const isStreamEvent = msg.sender === 'agent' && msg.model === 'stream-event';
+  const metadataEventType = msg.metadata?.eventType;
+
+  if (
+    isStreamEvent &&
+    (metadataEventType === 'thinking' || metadataEventType === 'agent_thinking')
+  ) {
+    return VITAL_EVENTS_GROUPS.REASONING;
+  }
+
+  if (
+    isStreamEvent &&
+    (metadataEventType === 'tool_execution_start' ||
+      metadataEventType === 'tool_execution_complete')
+  ) {
+    return VITAL_EVENTS_GROUPS.TOOL_CALL;
+  }
+
+  return VITAL_EVENTS_GROUPS.AGENT_ANSWER;
+};
+
+const addEventGroupEntry = (eventGroupsByMessage, messageIndex, eventType, msg) => {
+  if (!eventGroupsByMessage[messageIndex]) {
+    eventGroupsByMessage[messageIndex] = {};
+  }
+  if (!eventGroupsByMessage[messageIndex][eventType]) {
+    eventGroupsByMessage[messageIndex][eventType] = [];
+  }
+  eventGroupsByMessage[messageIndex][eventType].push(msg);
+};
+
+const createReasoningEventGroup = (messageIndex, thinkingEvents) => ({
+  type: `${VITAL_EVENTS_GROUPS.REASONING}-group`,
+  eventType: VITAL_EVENTS_GROUPS.REASONING,
+  id: `${VITAL_EVENTS_GROUPS.REASONING}-group-${messageIndex}-${thinkingEvents[0].id}`,
+  eventGroupSteps: thinkingEvents.map((step) => ({
+    id: step.id,
+    content: extractReasoning(step.data),
+    timestamp: step.metadata?.timestamp,
+  })),
+});
+
+const appendToolStepGroup = (groupedByToolName, currentGroup) => {
+  if (currentGroup) {
+    groupedByToolName.push(currentGroup);
+  }
+};
+
+const getNextToolStepGroup = ({ groupedByToolName, currentGroup, toolName, step }) => {
+  if (currentGroup && currentGroup.toolName === toolName) {
+    currentGroup.steps.push(step);
+    return currentGroup;
+  }
+
+  appendToolStepGroup(groupedByToolName, currentGroup);
+  return { toolName, steps: [step] };
+};
+
+const groupToolEventsByName = (toolEvents) => {
+  const groupedByToolName = [];
+  let currentGroup = null;
+
+  toolEvents.forEach((step) => {
+    const eventType = step.metadata?.eventType;
+    const toolName = step.metadata?.tool_name || 'tool';
+
+    if (eventType === 'tool_execution_start' || eventType === 'tool_execution_complete') {
+      currentGroup = getNextToolStepGroup({
+        groupedByToolName,
+        currentGroup,
+        toolName,
+        step,
+      });
+      return;
+    }
+
+    appendToolStepGroup(groupedByToolName, currentGroup);
+    currentGroup = null;
+  });
+
+  appendToolStepGroup(groupedByToolName, currentGroup);
+  return groupedByToolName;
+};
+
+const getToolStepContentForParsing = (step) => {
+  let contentToParse = step.data;
+  if (typeof contentToParse === 'string' && contentToParse.includes('```')) {
+    const jsonMatch = contentToParse.match(/```(?:json)?\s*([\s\S]*?)```/);
+    if (jsonMatch && jsonMatch[1]) {
+      contentToParse = jsonMatch[1].trim();
+    }
+  }
+
+  return contentToParse;
+};
+
+const getToolCompleteContent = (completeEvents) => {
+  const combinedData = [];
+  let hasNonJsonContent = false;
+  const allContents = [];
+
+  completeEvents.forEach((step) => {
+    allContents.push(typeof step.data === 'string' ? step.data : JSON.stringify(step.data ?? ''));
+
+    try {
+      combinedData.push(JSON.parse(getToolStepContentForParsing(step)));
+    } catch {
+      hasNonJsonContent = true;
+    }
+  });
+
+  if (hasNonJsonContent) {
+    return allContents.join('\n\n---\n\n');
+  }
+
+  const formattedJson = JSON.stringify(
+    combinedData.length === 1 ? combinedData[0] : combinedData,
+    null,
+    2
+  );
+  return `\`\`\`json\n${formattedJson}\n\`\`\``;
+};
+
+const createToolEventGroupStep = (group) => {
+  const startEvents = group.steps.filter((s) => s.metadata?.eventType === 'tool_execution_start');
+  const completeEvents = group.steps.filter(
+    (s) => s.metadata?.eventType === 'tool_execution_complete'
+  );
+
+  if (completeEvents.length > 0) {
+    return {
+      id: completeEvents[0].id,
+      title: `${group.toolName} executed`,
+      content: getToolCompleteContent(completeEvents),
+      eventType: 'tool_execution_complete',
+      timestamp: completeEvents[0].metadata?.timestamp,
+    };
+  }
+
+  if (startEvents.length > 0) {
+    return {
+      id: startEvents[0].id,
+      title: group.toolName,
+      content: undefined,
+      eventType: 'tool_execution_start',
+      timestamp: startEvents[0].metadata?.timestamp,
+    };
+  }
+
+  return null;
+};
+
+const createToolEventGroup = (messageIndex, toolEvents) => {
+  const allToolSteps = groupToolEventsByName(toolEvents)
+    .map(createToolEventGroupStep)
+    .filter(Boolean);
+
+  if (allToolSteps.length === 0) {
+    return null;
+  }
+
+  return {
+    type: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group`,
+    eventType: VITAL_EVENTS_GROUPS.TOOL_CALL,
+    id: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group-${messageIndex}`,
+    eventGroupSteps: allToolSteps,
+  };
+};
+
 // Helper function to extract reasoning from thinking event content
 export function extractReasoning(content) {
   if (!content || typeof content !== 'string') {
@@ -173,38 +343,14 @@ export function groupImportantEvents(messages) {
       continue;
     }
 
-    const isThinkingEvent =
-      msg.sender === 'agent' &&
-      msg.model === 'stream-event' &&
-      (msg.metadata?.eventType === 'thinking' || msg.metadata?.eventType === 'agent_thinking');
-
-    const isToolExecutionEvent =
-      msg.sender === 'agent' &&
-      msg.model === 'stream-event' &&
-      (msg.metadata?.eventType === 'tool_execution_start' ||
-        msg.metadata?.eventType === 'tool_execution_complete');
-
-    let eventType;
-    if (isThinkingEvent) {
-      eventType = VITAL_EVENTS_GROUPS.REASONING;
-    } else if (isToolExecutionEvent) {
-      eventType = VITAL_EVENTS_GROUPS.TOOL_CALL;
-    } else {
-      eventType = VITAL_EVENTS_GROUPS.AGENT_ANSWER;
-    }
+    const eventType = getImportantEventType(msg);
 
     if (eventType === VITAL_EVENTS_GROUPS.AGENT_ANSWER) {
       result.push(msg);
       continue;
     }
 
-    if (!eventGroupsByMessage[currentUserMessageIndex]) {
-      eventGroupsByMessage[currentUserMessageIndex] = {};
-    }
-    if (!eventGroupsByMessage[currentUserMessageIndex][eventType]) {
-      eventGroupsByMessage[currentUserMessageIndex][eventType] = [];
-    }
-    eventGroupsByMessage[currentUserMessageIndex][eventType].push(msg);
+    addEventGroupEntry(eventGroupsByMessage, currentUserMessageIndex, eventType, msg);
   }
 
   const finalResult = [];
@@ -216,138 +362,15 @@ export function groupImportantEvents(messages) {
     finalResult.push(msgWithoutIndex);
 
     if (currentMsg.sender === 'user' && eventGroupsByMessage[messageIndex]) {
-      if (eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.REASONING]) {
-        const thinkingEvents = eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.REASONING];
-        finalResult.push({
-          type: `${VITAL_EVENTS_GROUPS.REASONING}-group`,
-          eventType: VITAL_EVENTS_GROUPS.REASONING,
-          id: `${VITAL_EVENTS_GROUPS.REASONING}-group-${messageIndex}-${thinkingEvents[0].id}`,
-          eventGroupSteps: thinkingEvents.map((step) => ({
-            id: step.id,
-            content: extractReasoning(step.data),
-            timestamp: step.metadata?.timestamp,
-          })),
-        });
+      const thinkingEvents = eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.REASONING];
+      if (thinkingEvents) {
+        finalResult.push(createReasoningEventGroup(messageIndex, thinkingEvents));
       }
 
-      if (eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.TOOL_CALL]) {
-        const toolEvents = eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.TOOL_CALL];
-
-        const groupedByToolName = [];
-        let currentGroup = null;
-
-        toolEvents.forEach((step) => {
-          const eventType = step.metadata?.eventType;
-          const toolName = step.metadata?.tool_name || 'tool';
-
-          if (eventType === 'tool_execution_start') {
-            if (currentGroup && currentGroup.toolName === toolName) {
-              currentGroup.steps.push(step);
-            } else {
-              if (currentGroup) {
-                groupedByToolName.push(currentGroup);
-              }
-              currentGroup = { toolName, steps: [step] };
-            }
-            return;
-          }
-
-          if (eventType === 'tool_execution_complete') {
-            if (currentGroup && currentGroup.toolName === toolName) {
-              currentGroup.steps.push(step);
-            } else {
-              if (currentGroup) {
-                groupedByToolName.push(currentGroup);
-              }
-              currentGroup = { toolName, steps: [step] };
-            }
-            return;
-          }
-
-          if (currentGroup) {
-            groupedByToolName.push(currentGroup);
-            currentGroup = null;
-          }
-        });
-
-        if (currentGroup) {
-          groupedByToolName.push(currentGroup);
-        }
-
-        const allToolSteps = [];
-
-        groupedByToolName.forEach((group) => {
-          const startEvents = group.steps.filter(
-            (s) => s.metadata?.eventType === 'tool_execution_start'
-          );
-          const completeEvents = group.steps.filter(
-            (s) => s.metadata?.eventType === 'tool_execution_complete'
-          );
-
-          if (completeEvents.length > 0) {
-            const combinedData = [];
-            let hasNonJsonContent = false;
-            const allContents = [];
-
-            completeEvents.forEach((step) => {
-              allContents.push(
-                typeof step.data === 'string' ? step.data : JSON.stringify(step.data ?? '')
-              );
-
-              try {
-                let contentToParse = step.data;
-                if (typeof contentToParse === 'string' && contentToParse.includes('```')) {
-                  const jsonMatch = contentToParse.match(/```(?:json)?\s*([\s\S]*?)```/);
-                  if (jsonMatch && jsonMatch[1]) {
-                    contentToParse = jsonMatch[1].trim();
-                  }
-                }
-
-                const parsed = JSON.parse(contentToParse);
-                combinedData.push(parsed);
-              } catch {
-                hasNonJsonContent = true;
-              }
-            });
-
-            let content;
-            if (hasNonJsonContent) {
-              content = allContents.join('\n\n---\n\n');
-            } else {
-              const formattedJson = JSON.stringify(
-                combinedData.length === 1 ? combinedData[0] : combinedData,
-                null,
-                2
-              );
-              content = `\`\`\`json\n${formattedJson}\n\`\`\``;
-            }
-
-            allToolSteps.push({
-              id: completeEvents[0].id,
-              title: `${group.toolName} executed`,
-              content,
-              eventType: 'tool_execution_complete',
-              timestamp: completeEvents[0].metadata?.timestamp,
-            });
-          } else if (startEvents.length > 0) {
-            allToolSteps.push({
-              id: startEvents[0].id,
-              title: group.toolName,
-              content: undefined,
-              eventType: 'tool_execution_start',
-              timestamp: startEvents[0].metadata?.timestamp,
-            });
-          }
-        });
-
-        if (allToolSteps.length > 0) {
-          finalResult.push({
-            type: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group`,
-            eventType: VITAL_EVENTS_GROUPS.TOOL_CALL,
-            id: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group-${messageIndex}`,
-            eventGroupSteps: allToolSteps,
-          });
-        }
+      const toolEvents = eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.TOOL_CALL];
+      const toolEventGroup = toolEvents ? createToolEventGroup(messageIndex, toolEvents) : null;
+      if (toolEventGroup) {
+        finalResult.push(toolEventGroup);
       }
     }
   }
