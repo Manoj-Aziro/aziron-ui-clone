@@ -1,0 +1,145 @@
+{
+  "list": {
+    "title": "スキル",
+    "subtitle": "AIエージェント向けの再利用可能なスキルバンドルを作成、編集、リリースします。",
+    "searchPlaceholder": "スキルを検索...",
+    "clearSearch": "検索をクリア",
+    "createButton": "スキルを作成",
+    "loadFailed": "スキルを読み込めませんでした。もう一度お試しください。",
+    "emptyTitle": "スキルはまだありません",
+    "emptyDescription": "SKILL.md と関連スクリプトを含む最初のスキルバンドルを作成します。",
+    "noMatchesTitle": "スキルが見つかりません",
+    "noMatchesDescription": "検索、フィルター、またはページサイズを変更してください。",
+    "filterLabel": "スキルをフィルター",
+    "filters": {
+      "all": "スキル",
+      "public": "公開",
+      "private": "非公開",
+      "released": "リリース済み",
+      "draft": "下書き"
+    },
+    "filterTitles": {
+      "all": "すべてのスキルを表示",
+      "public": "公開スキルを表示",
+      "private": "非公開スキルを表示",
+      "released": "リリース済みスキルを表示",
+      "draft": "下書きスキルを表示"
+    },
+    "pagination": {
+      "showing": "{{total}} 件中 {{start}} - {{end}} 件を表示",
+      "itemsPerPage": "1ページあたり",
+      "previous": "前へ",
+      "next": "次へ"
+    }
+  },
+  "card": {
+    "untitled": "無題のスキル",
+    "noDescription": "説明はありません。",
+    "latest": "最新 {{version}}",
+    "draft": "下書き",
+    "files": "{{count}} ファイル",
+    "actions": "スキル操作",
+    "edit": "スキルを編集",
+    "delete": "スキルを削除",
+    "deleteTitle": "{{name}} を削除しますか？",
+    "deleteDescription": "スキル、下書きファイル、リリース済みバージョンが完全に削除されます。",
+    "deleteConfirm": "削除",
+    "deleted": "{{name}} を削除しました。"
+  },
+  "editor": {
+    "createTitle": "スキルを作成",
+    "editTitle": "スキルを編集",
+    "fallbackName": "無題のスキル",
+    "descriptionFallback": "下書きスキルバンドル",
+    "save": "保存",
+    "update": "更新",
+    "saving": "保存中...",
+    "newRelease": "新規リリース",
+    "backToSkills": "スキルに戻る",
+    "dirty": "未保存の変更",
+    "saved": "保存済み",
+    "created": "スキルを作成しました。",
+    "updated": "スキルを更新しました。",
+    "saveShortcut": "保存ショートカット {{shortcut}}",
+    "metadata": "メタデータ",
+    "visibility": "表示範囲",
+    "public": "公開",
+    "private": "非公開"
+  },
+  "overlay": {
+    "title": "スキルに名前を付ける",
+    "description": "基本情報から始めます。エディターには既に SKILL.md が作成されています。",
+    "nameLabel": "スキル名",
+    "namePlaceholder": "ブラウザー自動化",
+    "descriptionLabel": "説明",
+    "descriptionPlaceholder": "Playwright でブラウザー検証を自動化します。",
+    "continue": "編集を続ける"
+  },
+  "explorer": {
+    "title": "ファイル",
+    "searchPlaceholder": "ファイルを検索...",
+    "newFile": "新規ファイル",
+    "newFolder": "新規フォルダー",
+    "rename": "名前を変更",
+    "delete": "削除",
+    "empty": "一致するファイルはありません。",
+    "root": "スキルルート"
+  },
+  "tabs": {
+    "close": "{{name}} を閉じる"
+  },
+  "fileEditor": {
+    "edit": "編集",
+    "preview": "プレビュー",
+    "markdownPreview": "Markdownプレビュー",
+    "emptyTitle": "ファイルが選択されていません",
+    "emptyDescription": "エクスプローラーからファイルを選択するか、新規作成してください。"
+  },
+  "pathDialog": {
+    "newFileTitle": "新規ファイル",
+    "newFolderTitle": "新規フォルダー",
+    "renameTitle": "名前を変更",
+    "fileLabel": "ファイルパス",
+    "folderLabel": "フォルダーパス",
+    "pathPlaceholder": "scripts/run.sh",
+    "cancel": "キャンセル",
+    "create": "作成",
+    "rename": "名前を変更"
+  },
+  "deleteDialog": {
+    "title": "{{name}} を削除しますか？",
+    "fileDescription": "このファイルを下書きから削除します。APIへ反映するには保存してください。",
+    "folderDescription": "このフォルダーと中のファイルを下書きから削除します。",
+    "cancel": "キャンセル",
+    "confirm": "削除"
+  },
+  "releaseDialog": {
+    "title": "新しいリリースを作成",
+    "description": "現在保存済みの下書きから変更不可のバンドルを作成します。",
+    "versionLabel": "バージョン",
+    "versionPlaceholder": "1.0.0",
+    "cancel": "キャンセル",
+    "confirm": "リリースを作成",
+    "created": "リリース {{version}} を作成しました。",
+    "invalidVersion": "バージョンは MAJOR.MINOR.PATCH 形式で入力してください。"
+  },
+  "releases": {
+    "title": "リリース",
+    "collapse": "リリースを折りたたむ",
+    "expand": "リリースを展開",
+    "latest": "最新",
+    "none": "リリースはまだありません。",
+    "saveFirst": "リリースを作成する前にスキルを保存してください。",
+    "sha": "SHA-256",
+    "notes": "リリースノート",
+    "download": "バンドルをダウンロード"
+  },
+  "validation": {
+    "nameRequired": "スキル名は必須です。",
+    "descriptionRequired": "スキルの説明は必須です。",
+    "skillMdRequired": "保存またはリリースの前に SKILL.md が必要です。",
+    "pathRequired": "パスは必須です。",
+    "pathExists": "そのパスには既にファイルまたはフォルダーがあります。",
+    "cannotDeleteSkillMd": "SKILL.md は必須のため削除できません。"
+  }
+}
