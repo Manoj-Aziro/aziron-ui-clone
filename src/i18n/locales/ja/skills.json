@@ -169,7 +169,18 @@
     "rename": "名前を変更",
     "delete": "削除",
     "empty": "一致するファイルはありません。",
-    "root": "スキルルート"
+    "root": "スキルルート",
+    "contextMenu": "ファイルエクスプローラーの操作",
+    "inlineFileLabel": "ファイルパス",
+    "inlineFolderLabel": "フォルダーパス",
+    "inlineFilePlaceholder": "scripts/run.sh",
+    "inlineFolderPlaceholder": "scripts",
+    "dropHint": "ファイルまたはフォルダーをドロップして追加",
+    "dropBusy": "ドロップされたファイルを追加中...",
+    "dropAdded": "ドロップされた {{count}} 件のファイルを追加しました。",
+    "dropAdded_other": "ドロップされた {{count}} 件のファイルを追加しました。",
+    "dropSkipped": "ドロップされたファイルは既にこのスキルにあります。",
+    "dropFailed": "ドロップされたファイルを追加できませんでした。"
   },
   "tabs": {
     "close": "{{name}} を閉じる"
@@ -181,24 +192,20 @@
     "emptyTitle": "ファイルが選択されていません",
     "emptyDescription": "エクスプローラーからファイルを選択するか、新規作成してください。"
   },
-  "pathDialog": {
-    "newFileTitle": "新規ファイル",
-    "newFolderTitle": "新規フォルダー",
-    "renameTitle": "名前を変更",
-    "fileLabel": "ファイルパス",
-    "folderLabel": "フォルダーパス",
-    "filePathPlaceholder": "scripts/run.sh",
-    "folderPathPlaceholder": "scripts",
-    "cancel": "キャンセル",
-    "create": "作成",
-    "rename": "名前を変更"
-  },
   "deleteDialog": {
     "title": "{{name}} を削除しますか？",
     "fileDescription": "このファイルを下書きから削除します。APIへ反映するには保存してください。",
     "folderDescription": "このフォルダーと中のファイルを下書きから削除します。",
     "cancel": "キャンセル",
     "confirm": "削除"
+  },
+  "unsavedChanges": {
+    "title": "移動する前に変更を保存しますか？",
+    "description": "このスキルには未保存の変更があります。移動する前に保存するか、破棄するか、このページに残ることができます。",
+    "reloadWarning": "このスキルには未保存の変更があります。",
+    "save": "変更を保存",
+    "discard": "破棄",
+    "stay": "残る"
   },
   "releaseDialog": {
     "title": "新しいリリースを作成",
@@ -227,6 +234,8 @@
     "skillMdRequired": "保存またはリリースの前に SKILL.md が必要です。",
     "pathRequired": "パスは必須です。",
     "pathExists": "そのパスには既にファイルまたはフォルダーがあります。",
+    "sameFolder": "既にこのフォルダー内にあります。",
+    "cannotMoveFolderIntoSelf": "フォルダーを自身の中へ移動することはできません。",
     "cannotDeleteSkillMd": "SKILL.md は必須のため削除できません。"
   }
 }

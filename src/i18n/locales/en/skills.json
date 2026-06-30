@@ -169,7 +169,18 @@
     "rename": "Rename",
     "delete": "Delete",
     "empty": "No files match your search.",
-    "root": "Skill root"
+    "root": "Skill root",
+    "contextMenu": "File explorer actions",
+    "inlineFileLabel": "File path",
+    "inlineFolderLabel": "Folder path",
+    "inlineFilePlaceholder": "scripts/run.sh",
+    "inlineFolderPlaceholder": "scripts",
+    "dropHint": "Drop files or folders to add them",
+    "dropBusy": "Adding dropped files...",
+    "dropAdded": "Added {{count}} dropped file.",
+    "dropAdded_other": "Added {{count}} dropped files.",
+    "dropSkipped": "Dropped files were already in this skill.",
+    "dropFailed": "Unable to add the dropped files."
   },
   "tabs": {
     "close": "Close {{name}}"
@@ -181,24 +192,20 @@
     "emptyTitle": "No file selected",
     "emptyDescription": "Choose a file from the explorer or create a new one."
   },
-  "pathDialog": {
-    "newFileTitle": "New file",
-    "newFolderTitle": "New folder",
-    "renameTitle": "Rename",
-    "fileLabel": "File path",
-    "folderLabel": "Folder path",
-    "filePathPlaceholder": "scripts/run.sh",
-    "folderPathPlaceholder": "scripts",
-    "cancel": "Cancel",
-    "create": "Create",
-    "rename": "Rename"
-  },
   "deleteDialog": {
     "title": "Delete {{name}}?",
     "fileDescription": "This removes the file from the draft. Save the skill to update the API.",
     "folderDescription": "This removes the folder and all files inside it from the draft.",
     "cancel": "Cancel",
     "confirm": "Delete"
+  },
+  "unsavedChanges": {
+    "title": "Save changes before leaving?",
+    "description": "You have unsaved changes in this skill. Save them before leaving, discard them, or stay on this page.",
+    "reloadWarning": "You have unsaved changes in this skill.",
+    "save": "Save changes",
+    "discard": "Discard",
+    "stay": "Stay"
   },
   "releaseDialog": {
     "title": "Create a new release",
@@ -227,6 +234,8 @@
     "skillMdRequired": "SKILL.md must exist before saving or releasing.",
     "pathRequired": "Path is required.",
     "pathExists": "A file or folder already exists at that path.",
+    "sameFolder": "Already in this folder.",
+    "cannotMoveFolderIntoSelf": "A folder cannot be moved into itself.",
     "cannotDeleteSkillMd": "SKILL.md is required and cannot be deleted."
   }
 }
