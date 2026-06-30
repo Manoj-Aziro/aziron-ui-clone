@@ -18,7 +18,7 @@ const parseMemberAge = (value) => {
     }
   }
 
-  return NaN;
+  return Number.NaN;
 };
 
 /**

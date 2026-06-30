@@ -306,7 +306,9 @@ export default function OverdueInvoices() {
               min="0"
               placeholder="0"
               value={filters.min_days}
-              onChange={(e) => setFilters({ ...filters, min_days: parseInt(e.target.value) || 0 })}
+              onChange={(e) =>
+                setFilters({ ...filters, min_days: Number.parseInt(e.target.value) || 0 })
+              }
             />
           </div>
 

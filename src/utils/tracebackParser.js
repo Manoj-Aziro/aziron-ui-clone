@@ -16,7 +16,7 @@ export function parseTraceback(text) {
   while ((m = FRAME_RE.exec(clean)) !== null) {
     frames.push({
       file: m[1],
-      line: parseInt(m[2], 10),
+      line: Number.parseInt(m[2], 10),
       func: m[3] || null,
     });
   }
