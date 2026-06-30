@@ -87,7 +87,7 @@ export default function PremiumMatrixTable({
               rowSpan={2}
               scope="col"
               className="sticky top-0 w-10 border-l border-border/60 bg-card"
-              aria-hidden
+              aria-label="Actions"
             />
           </tr>
 

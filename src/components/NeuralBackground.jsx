@@ -253,13 +253,11 @@ export default function NeuralBackground({ className }) {
   }, []);
 
   return (
-    <div className={cn('relative h-full w-full overflow-hidden bg-[#060A14]', className)}>
-      <canvas
-        ref={canvasRef}
-        className="absolute inset-0 h-full w-full"
-        aria-hidden="true"
-        role="img"
-      />
+    <div
+      className={cn('relative h-full w-full overflow-hidden bg-[#060A14]', className)}
+      aria-hidden="true"
+    >
+      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#060A14]/60 via-transparent to-transparent" />
     </div>
   );
