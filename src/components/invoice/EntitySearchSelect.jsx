@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Check, ChevronsUpDown, Search } from 'lucide-react';
+import PropTypes from 'prop-types';
 
 import { cn } from '@/lib/utils';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -9,6 +10,8 @@ const normalize = (value) =>
   String(value ?? '')
     .trim()
     .toLowerCase();
+
+const optionValuePropType = PropTypes.oneOfType([PropTypes.string, PropTypes.number]);
 
 export function EntitySearchSelect({
   ref,
@@ -66,7 +69,7 @@ export function EntitySearchSelect({
         <button
           ref={ref}
           type="button"
-          role="combobox"
+          aria-haspopup="listbox"
           aria-expanded={open}
           disabled={disabled}
           className={cn(
@@ -123,3 +126,27 @@ export function EntitySearchSelect({
     </Popover>
   );
 }
+
+EntitySearchSelect.propTypes = {
+  className: PropTypes.string,
+  disabled: PropTypes.bool,
+  emptyText: PropTypes.string,
+  onValueChange: PropTypes.func,
+  options: PropTypes.arrayOf(
+    PropTypes.shape({
+      disabled: PropTypes.bool,
+      keywords: PropTypes.arrayOf(PropTypes.string),
+      label: PropTypes.string.isRequired,
+      value: optionValuePropType.isRequired,
+    })
+  ),
+  placeholder: PropTypes.string,
+  ref: PropTypes.oneOfType([
+    PropTypes.func,
+    PropTypes.shape({
+      current: PropTypes.any,
+    }),
+  ]),
+  searchPlaceholder: PropTypes.string,
+  value: optionValuePropType,
+};
