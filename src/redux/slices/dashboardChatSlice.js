@@ -83,7 +83,7 @@ const extractJsonFenceContent = (content) => {
     return content;
   }
 
-  const match = content.match(/```(?:json)?\s*([\s\S]*?)```/);
+  const match = /```(?:json)?\s*([\s\S]*?)```/.exec(content);
   return match ? match[1].trim() : content;
 };
 

@@ -23,7 +23,7 @@ export function parseTraceback(text) {
 
   let errorType = 'Error';
   let errorMessage = '';
-  const errMatch = clean.match(ERROR_LINE_RE);
+  const errMatch = ERROR_LINE_RE.exec(clean);
   if (errMatch) {
     errorType = errMatch[1];
     errorMessage = errMatch[2].trim();

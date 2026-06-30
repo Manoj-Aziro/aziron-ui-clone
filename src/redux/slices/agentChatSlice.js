@@ -49,7 +49,7 @@ const normalizeThinkingContent = (eventType, content) => {
     return content;
   }
 
-  const jsonMatch = content.match(/```json\n([\s\S]*?)\n```/);
+  const jsonMatch = /```json\n([\s\S]*?)\n```/.exec(content);
   if (!jsonMatch) {
     return content;
   }
@@ -65,7 +65,7 @@ const normalizeThinkingContent = (eventType, content) => {
 const parseToolEventContent = (content) => {
   let contentToParse = content;
   if (typeof contentToParse === 'string' && contentToParse.includes('```')) {
-    const jsonMatch = contentToParse.match(/```(?:json)?\s*([\s\S]*?)```/);
+    const jsonMatch = /```(?:json)?\s*([\s\S]*?)```/.exec(contentToParse);
     if (jsonMatch && jsonMatch[1]) {
       contentToParse = jsonMatch[1].trim();
     }

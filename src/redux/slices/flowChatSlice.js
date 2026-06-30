@@ -32,7 +32,7 @@ const extractJsonFenceContent = (content) => {
     return content;
   }
 
-  const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)```/);
+  const jsonMatch = /```(?:json)?\s*([\s\S]*?)```/.exec(content);
   return jsonMatch?.[1] ? jsonMatch[1].trim() : content;
 };
 
@@ -41,7 +41,7 @@ const extractThinkingJsonFenceContent = (content) => {
     return content;
   }
 
-  const jsonMatch = content.match(/```json\n([\s\S]*?)\n```/);
+  const jsonMatch = /```json\n([\s\S]*?)\n```/.exec(content);
   return jsonMatch?.[1] || content;
 };
 

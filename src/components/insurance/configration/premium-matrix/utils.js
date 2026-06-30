@@ -181,7 +181,7 @@ export function premiumMatrixCsvTemplate(matrix) {
 
 function parseAgeBandCells(cell0, cell1) {
   const combined = String(cell0 ?? '').trim();
-  const rangeMatch = combined.match(/^(\d+)\s*[-–]\s*(\d+)$/);
+  const rangeMatch = /^(\d+)\s*[-–]\s*(\d+)$/.exec(combined);
   if (rangeMatch) {
     return { ageFrom: Number(rangeMatch[1]), ageTo: Number(rangeMatch[2]) };
   }
@@ -196,7 +196,7 @@ function parseCoverageHeaderToLakh(header) {
     .trim()
     .replace(/[₹,\s]/g, '');
   if (!raw) return NaN;
-  const lakhSuffix = raw.match(/^(\d+(?:\.\d+)?)\s*l$/i);
+  const lakhSuffix = /^(\d+(?:\.\d+)?)\s*l$/i.exec(raw);
   if (lakhSuffix) return Number(lakhSuffix[1]);
   const n = Number(raw);
   if (Number.isNaN(n)) return NaN;

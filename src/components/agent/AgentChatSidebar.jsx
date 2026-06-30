@@ -208,7 +208,7 @@ const groupToolEventsByName = (toolEvents) => {
 const getToolStepContentForParsing = (step) => {
   let contentToParse = step.data;
   if (typeof contentToParse === 'string' && contentToParse.includes('```')) {
-    const jsonMatch = contentToParse.match(/```(?:json)?\s*([\s\S]*?)```/);
+    const jsonMatch = /```(?:json)?\s*([\s\S]*?)```/.exec(contentToParse);
     if (jsonMatch && jsonMatch[1]) {
       contentToParse = jsonMatch[1].trim();
     }
@@ -334,7 +334,7 @@ export function extractReasoning(content) {
 
   try {
     // Try to find JSON block in the content
-    const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)```/);
+    const jsonMatch = /```(?:json)?\s*([\s\S]*?)```/.exec(content);
     if (jsonMatch && jsonMatch[1]) {
       const parsed = JSON.parse(jsonMatch[1].trim());
       if (parsed.reasoning) {
@@ -343,7 +343,7 @@ export function extractReasoning(content) {
     }
 
     // Try to find JSON object directly
-    const objectMatch = content.match(/\{[\s\S]*\}/);
+    const objectMatch = /\{[\s\S]*\}/.exec(content);
     if (objectMatch) {
       const parsed = JSON.parse(objectMatch[0]);
       if (parsed.reasoning) {
