@@ -41,9 +41,7 @@ const IGNORABLE_VOICE_PHRASES = new Set([
 ]);
 
 const getUploadedFileMetadataIds = (uploadedFiles) =>
-  uploadedFiles
-    .map((file) => file?.fileMetadataId)
-    .filter((fileMetadataId) => Boolean(fileMetadataId));
+  uploadedFiles.map((file) => file?.fileMetadataId).filter(Boolean);
 
 const getFileMetadataPayload = (fileMetadataIds) =>
   fileMetadataIds.length > 0 ? { fileMetadataIds } : {};
@@ -101,6 +99,63 @@ const createVoiceConversationId = () =>
   typeof globalThis.crypto.randomUUID === 'function'
     ? globalThis.crypto.randomUUID()
     : `voice-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+
+const clearTimerRef = (timerRef) => {
+  clearTimeout(timerRef.current);
+  timerRef.current = null;
+};
+
+const getLastInboundAgentMessageId = (messages) => {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (messages[index]?.sender === 'agent') {
+      return messages[index]?.id ?? '';
+    }
+  }
+
+  return '';
+};
+
+const getResponseAcknowledgementKey = (chatState) => {
+  if (!chatState) {
+    return 'idle::';
+  }
+
+  const messages = Array.isArray(chatState.messages) ? chatState.messages : [];
+  return [chatState.voiceSummary ?? '', getLastInboundAgentMessageId(messages)].join('::');
+};
+
+const resolveVoiceConversationId = ({ agent, agentId, conversationId, dispatch }) => {
+  if (conversationId) {
+    return conversationId;
+  }
+
+  if (!agent?.isFlow) {
+    return null;
+  }
+
+  const nextConversationId = createVoiceConversationId();
+  dispatch(setFlowConversationId({ agentId, conversationId: nextConversationId }));
+  return nextConversationId;
+};
+
+const dispatchVoiceSessionEnded = ({ agentId, dispatch, isFlowAgent }) => {
+  const addMessageAction = isFlowAgent ? addFlowAgentMessage : addAgentMessage;
+  dispatch(
+    addMessageAction({
+      agentId,
+      response: {
+        content: 'Voice chat ended.',
+        model: 'voice-session',
+        metadata: {
+          voice_session_event: 'ended',
+        },
+      },
+    })
+  );
+
+  const setVoiceSummaryAction = isFlowAgent ? setFlowVoiceSummary : setAgentVoiceSummary;
+  dispatch(setVoiceSummaryAction({ agentId, summary: null }));
+};
 
 const shouldIgnoreTranscript = (text, { eager = false } = {}) => {
   const normalized = String(text || '')
@@ -172,21 +227,7 @@ export function useVoiceRealtime(agentId, agent, options = {}) {
 
   const responseAcknowledgementKey = useSelector((state) => {
     const chatState = getVoiceChatState(state, agentId, isFlowAgent);
-
-    if (!chatState) {
-      return 'idle::';
-    }
-
-    const messages = Array.isArray(chatState.messages) ? chatState.messages : [];
-    let lastInboundMessageId = '';
-    for (let index = messages.length - 1; index >= 0; index -= 1) {
-      if (messages[index]?.sender === 'agent') {
-        lastInboundMessageId = messages[index]?.id ?? '';
-        break;
-      }
-    }
-
-    return [chatState.voiceSummary ?? '', lastInboundMessageId].join('::');
+    return getResponseAcknowledgementKey(chatState);
   });
 
   // Ref so flushPending can stop live voice without closing the just-dispatched turn.
@@ -308,19 +349,8 @@ export function useVoiceRealtime(agentId, agent, options = {}) {
     voiceSummarySource: voiceSummary,
     responseAcknowledgementKey,
     onUserTranscript: handleUserTranscript,
-    onResolveConversationId: () => {
-      if (conversationId) {
-        return conversationId;
-      }
-
-      if (!agent?.isFlow) {
-        return null;
-      }
-
-      const nextConversationId = createVoiceConversationId();
-      dispatch(setFlowConversationId({ agentId, conversationId: nextConversationId }));
-      return nextConversationId;
-    },
+    onResolveConversationId: () =>
+      resolveVoiceConversationId({ agent, agentId, conversationId, dispatch }),
     onAssistantResponse: undefined,
     onAbortCurrentTurn: handleAbortCurrentTurn,
   });
@@ -333,40 +363,24 @@ export function useVoiceRealtime(agentId, agent, options = {}) {
 
   const deactivate = useCallback(() => {
     // Clear any pending auto-close timer
-    if (autoCloseTimerRef.current) {
-      clearTimeout(autoCloseTimerRef.current);
-      autoCloseTimerRef.current = null;
-    }
+    clearTimerRef(autoCloseTimerRef);
 
     // Flush any pending transcript to send as final message
     flushPendingRef.current?.();
 
     // Clear any pending combine timer (flush already handled the buffer)
-    clearTimeout(combineTimerRef.current);
-    combineTimerRef.current = null;
+    clearTimerRef(combineTimerRef);
 
     // Close the voice session
     deactivateLiveVoice();
 
     if (agentId) {
-      const addMessageAction = agentRef.current?.isFlow ? addFlowAgentMessage : addAgentMessage;
-      dispatch(
-        addMessageAction({
-          agentId,
-          response: {
-            content: 'Voice chat ended.',
-            model: 'voice-session',
-            metadata: {
-              voice_session_event: 'ended',
-            },
-          },
-        })
-      );
       // Dispatch to correct slice based on agent type
-      const setVoiceSummaryAction = agentRef.current?.isFlow
-        ? setFlowVoiceSummary
-        : setAgentVoiceSummary;
-      dispatch(setVoiceSummaryAction({ agentId, summary: null }));
+      dispatchVoiceSessionEnded({
+        agentId,
+        dispatch,
+        isFlowAgent: agentRef.current?.isFlow,
+      });
     }
   }, [agentId, deactivateLiveVoice, dispatch]);
 
