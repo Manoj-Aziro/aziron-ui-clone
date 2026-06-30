@@ -1,56 +1,20 @@
-import { AlertTriangle, Check, Copy, Download, FileText, Sparkles, Star, Tag } from 'lucide-react';
+import { AlertTriangle, Download, Sparkles, Star, Tag } from 'lucide-react';
 import PropTypes from 'prop-types';
-import { useState } from 'react';
+import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { TargetIconStack } from '@/components/marketplace/target-icon-stack';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
+import { getStage, stageForCategory } from '@/lib/sdlc-stages';
 
-const COPY_RESET_MS = 1800;
-
-function getCategoryClassName(category) {
-  const normalized = String(category || '').toLowerCase();
-
-  if (normalized.includes('developer') || normalized.includes('api')) {
-    return 'border-sky-500/20 bg-sky-500/10 text-sky-700 dark:text-sky-300';
-  }
-
-  if (normalized.includes('security') || normalized.includes('testing')) {
-    return 'border-emerald-500/20 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300';
-  }
-
-  if (normalized.includes('workflow') || normalized.includes('collaboration')) {
-    return 'border-violet-500/20 bg-violet-500/10 text-violet-700 dark:text-violet-300';
-  }
-
-  return 'border-border bg-muted/40 text-muted-foreground';
-}
-
-export function MarketplaceSkillCard({ skill, onSelect, onTagClick, onCategoryClick }) {
+function MarketplaceSkillCardComponent({ skill, onSelect, onTagClick, onCategoryClick }) {
   const { t } = useTranslation('marketplace');
-  const [copied, setCopied] = useState(false);
-  const systemPrompt = skill?.systemPrompt || '';
-
-  const handleCopyPrompt = async (event) => {
-    event.stopPropagation();
-
-    try {
-      if (!navigator?.clipboard?.writeText) {
-        throw new Error('Clipboard unavailable');
-      }
-
-      await navigator.clipboard.writeText(systemPrompt);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), COPY_RESET_MS);
-    } catch {
-      setCopied(false);
-    }
-  };
+  const stage = getStage(stageForCategory(skill?.category));
+  const tags = skill?.tags ?? [];
+  const extraTags = Math.max(0, tags.length - 3);
 
   return (
     <article
-      className="group relative flex h-full min-h-[17.5rem] cursor-pointer flex-col overflow-hidden rounded-xl border border-transparent bg-card shadow-sm transition-all duration-200 hover:border-amber-500/35 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+      className="group relative flex h-full min-h-[13rem] cursor-pointer flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm transition-all duration-200 hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
       role="button"
       tabIndex={0}
       data-testid="marketplace-skill-card"
@@ -63,8 +27,6 @@ export function MarketplaceSkillCard({ skill, onSelect, onTagClick, onCategoryCl
         }
       }}
     >
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] origin-left scale-x-0 bg-gradient-to-r from-amber-500/80 via-primary/60 to-sky-500/60 transition-transform duration-200 group-hover:scale-x-100" />
-
       <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -83,10 +45,12 @@ export function MarketplaceSkillCard({ skill, onSelect, onTagClick, onCategoryCl
                   {skill?.version ? `v${skill.version}` : t('skillCard.draft', 'Draft')}
                 </span>
               </div>
-              <p className="mt-0.5 text-[11px] text-muted-foreground">
+              <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
                 {skill?.author
                   ? t('skillCard.by', 'by {{author}}', { author: skill.author })
                   : t('skillCard.source')}
+                <span aria-hidden> · </span>
+                <span className="font-medium text-foreground/70">{stage.label}</span>
               </p>
             </div>
           </div>
@@ -104,14 +68,11 @@ export function MarketplaceSkillCard({ skill, onSelect, onTagClick, onCategoryCl
               event.stopPropagation();
               if (skill?.category) onCategoryClick?.(skill.category);
             }}
-            className={cn(
-              'inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors',
-              getCategoryClassName(skill?.category)
-            )}
+            className="inline-flex rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[10px] font-semibold capitalize text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
             {skill?.category || t('skillCard.unknownCategory')}
           </button>
-          {(skill?.tags ?? []).slice(0, 3).map((tag) => (
+          {tags.slice(0, 3).map((tag) => (
             <button
               key={tag}
               type="button"
@@ -119,15 +80,15 @@ export function MarketplaceSkillCard({ skill, onSelect, onTagClick, onCategoryCl
                 event.stopPropagation();
                 onTagClick?.(tag);
               }}
-              className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[10px] font-medium text-muted-foreground transition-colors hover:bg-muted"
+              className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[10px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
               <Tag className="size-2.5" aria-hidden />
               {tag}
             </button>
           ))}
-          {(skill?.tags?.length ?? 0) > 3 ? (
+          {extraTags > 0 ? (
             <span className="inline-flex rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-              +{skill.tags.length - 3}
+              +{extraTags}
             </span>
           ) : null}
           {skill?.hasPrerequisites ? (
@@ -141,41 +102,6 @@ export function MarketplaceSkillCard({ skill, onSelect, onTagClick, onCategoryCl
               {t('skillCard.tailored', 'Tailored')}
             </span>
           ) : null}
-          {skill?.popularity ? (
-            <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
-              <Star className="size-3" aria-hidden />
-              {t('skillCard.popularity', { label: skill.popularity })}
-            </span>
-          ) : null}
-        </div>
-
-        <div className="mt-auto rounded-lg border border-border bg-muted/30 px-3 py-2">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 space-y-1">
-              <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                <FileText className="size-3" aria-hidden />
-                {t('skillCard.promptPreview')}
-              </span>
-              <p className="line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">
-                {systemPrompt || t('skillCard.noPrompt')}
-              </p>
-            </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="size-7 shrink-0"
-              aria-label={t('skillCard.copyPrompt')}
-              onClick={handleCopyPrompt}
-              disabled={!systemPrompt}
-            >
-              {copied ? (
-                <Check className="size-3.5 text-emerald-600" aria-hidden />
-              ) : (
-                <Copy className="size-3.5" aria-hidden />
-              )}
-            </Button>
-          </div>
         </div>
       </div>
 
@@ -202,7 +128,7 @@ export function MarketplaceSkillCard({ skill, onSelect, onTagClick, onCategoryCl
   );
 }
 
-MarketplaceSkillCard.propTypes = {
+MarketplaceSkillCardComponent.propTypes = {
   skill: PropTypes.shape({
     id: PropTypes.string,
     name: PropTypes.string,
@@ -227,3 +153,9 @@ MarketplaceSkillCard.propTypes = {
   onTagClick: PropTypes.func,
   onCategoryClick: PropTypes.func,
 };
+
+// Memoized: in a stage-grouped browse view the same cards re-render whenever any
+// facet changes. The handlers are stable (useCallback in the parent), so a shallow
+// prop compare keeps a heavy card from re-rendering across the virtual window
+// (review must-fix #6).
+export const MarketplaceSkillCard = memo(MarketplaceSkillCardComponent);

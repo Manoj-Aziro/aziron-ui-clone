@@ -1,4 +1,4 @@
-import { Check, Copy, Package } from 'lucide-react';
+import { Check, Copy, Layers, Package } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -9,11 +9,12 @@ import { Button } from '@/components/ui/button';
 const COPY_RESET_MS = 1800;
 
 /**
- * RecommendedBundles renders role-based kits (Product Manager Kit, QA Kit, …) above
- * the skills grid. Each kit is a category-filtered view of the catalog:
+ * RecommendedBundles is the role-kit discovery rail. Rather than a stacked block
+ * of half-empty cards, kits live in one horizontal, keyboard-scrollable strip
+ * pinned above the catalog in browse mode only (the parent unmounts it once any
+ * facet/search is active). Each kit is a category-filtered slice of the catalog:
  *   - "View kit" applies the category filter so the grid shows just that kit.
- *   - "Copy install all" copies one `aziron skill install <slug>` line per member,
- *     so a user can install the whole role kit in one paste.
+ *   - "Install all" copies one `aziron skill install <slug>` line per member.
  */
 export function RecommendedBundles({ skills, onViewKit }) {
   const { t } = useTranslation('marketplace');
@@ -52,28 +53,44 @@ export function RecommendedBundles({ skills, onViewKit }) {
       data-testid="recommended-bundles"
       aria-label={t('bundles.aria', 'Recommended kits')}
     >
-      <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        {t('bundles.heading', 'Recommended kits')}
-      </h2>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="mb-2 flex items-center gap-1.5">
+        <Layers className="size-3.5 text-muted-foreground" aria-hidden />
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          {t('bundles.heading', 'Start with a role kit')}
+        </h2>
+      </div>
+      <div
+        className="-mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-2 [scrollbar-width:thin]"
+        role="list"
+      >
         {withCounts.map((c) => (
           <article
             key={c.slug}
+            role="listitem"
             data-testid={`bundle-${c.slug}`}
-            className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3 shadow-sm"
+            className="flex w-60 shrink-0 snap-start flex-col gap-2 rounded-xl border border-border bg-card p-3 shadow-sm transition-colors hover:border-primary/30"
           >
             <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-foreground">{c.name}</p>
-                <p className="mt-0.5 line-clamp-2 text-[11px] text-muted-foreground">
-                  {c.description}
-                </p>
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                  <Package className="size-4" aria-hidden />
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-foreground">{c.name}</p>
+                  {c.role ? (
+                    <p className="truncate text-[10px] uppercase tracking-wide text-muted-foreground">
+                      {c.role}
+                    </p>
+                  ) : null}
+                </div>
               </div>
               <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
-                <Package className="size-3" aria-hidden />
                 {c.members.length}
               </span>
             </div>
+            <p className="line-clamp-2 min-h-[2rem] text-[11px] text-muted-foreground">
+              {c.description}
+            </p>
             <div className="mt-auto flex items-center gap-2">
               <Button
                 type="button"

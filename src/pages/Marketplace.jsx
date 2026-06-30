@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Search, X } from 'lucide-react';
+import { Search, SlidersHorizontal, X } from 'lucide-react';
 
 import AgentChatSidebar from '@/components/agent/AgentChatSidebar';
 import { AgentUnpublishDialog } from '@/components/agent/AgentUnpublishDialog';
@@ -11,16 +11,17 @@ import { ForkAssetModal } from '@/components/marketplace/fork-asset-modal';
 import { MarketplacePrecheckModal } from '@/components/marketplace/marketplace-precheck-modal';
 import { MarketplaceAgentCard } from '@/components/marketplace/marketplace-agent-card';
 import { MarketplaceFlowCard } from '@/components/marketplace/marketplace-flow-card';
-import { MarketplaceSkillCard } from '@/components/marketplace/marketplace-skill-card';
 import { MarketplaceToolbar } from '@/components/marketplace/marketplace-toolbar';
-import { RecommendedBundles } from '@/components/marketplace/recommended-bundles';
 import { SkillDetailSheet } from '@/components/marketplace/skill-detail-sheet';
-import { SkillFilterBar } from '@/components/marketplace/skill-filter-bar';
+import { SkillFacetRail } from '@/components/marketplace/skill-facet-rail';
+import { SkillResults } from '@/components/marketplace/skill-results';
 import { useMarketplaceSkills } from '@/components/marketplace/hooks/useMarketplaceSkills';
 import StickToBottom from '@/components/stick-to-bottom';
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useSlashFocus } from '@/hooks/use-slash-focus';
 import { ResizableLayout } from '@/layouts/resize-layout';
 import { appRoutes } from '@/lib/routes';
+import { getStage, isValidStage, stageForCategory } from '@/lib/sdlc-stages';
 import {
   forkMarketplaceAgent,
   forkMarketplaceFlow,
@@ -76,6 +77,13 @@ function parseTags(value) {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+function normalizeStage(value) {
+  const v = String(value || '')
+    .trim()
+    .toLowerCase();
+  return isValidStage(v) ? v : '';
 }
 
 function resolveListApiMessage(error, t) {
@@ -165,6 +173,7 @@ function applyMarketplaceQueryParams(draft, nextValues, currentQuery) {
     toPositiveInt(nextValues.limit ?? currentQuery.limit, DEFAULT_LIMIT) || DEFAULT_LIMIT
   );
   const nextTarget = normalizeTarget(nextValues.target ?? currentQuery.target);
+  const nextStage = normalizeStage(nextValues.stage ?? currentQuery.stage);
   const nextTags = parseTags(nextValues.tags !== undefined ? nextValues.tags : currentQuery.tags);
   const nextSort = String(nextValues.sort ?? currentQuery.sort ?? '').trim();
 
@@ -190,6 +199,12 @@ function applyMarketplaceQueryParams(draft, nextValues, currentQuery) {
     draft.set('target', nextTarget);
   } else {
     draft.delete('target');
+  }
+
+  if (nextOnly === 'skills' && nextStage) {
+    draft.set('stage', nextStage);
+  } else {
+    draft.delete('stage');
   }
 
   if (nextOnly === 'skills' && nextTags.length > 0) {
@@ -227,6 +242,7 @@ export default function Marketplace() {
   const urlSearch = searchParams.get('search') || '';
   const urlCategory = normalizeCategory(searchParams.get('category'));
   const urlTarget = normalizeTarget(searchParams.get('target'));
+  const urlStage = normalizeStage(searchParams.get('stage'));
   const urlTagsCsv = searchParams.get('tags') || '';
   const urlSort = searchParams.get('sort') || '';
   const urlOffset = toPositiveInt(searchParams.get('offset'), 0);
@@ -252,9 +268,12 @@ export default function Marketplace() {
 
   const {
     skills: marketplaceSkills,
+    total: skillsTotal,
     loading: skillsLoading,
     error: skillsError,
   } = useMarketplaceSkills({ q: urlSearch, sort: urlSort, enabled: urlOnly === 'skills' });
+
+  const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false);
 
   useEffect(() => {
     setSearchInput(urlSearch);
@@ -271,6 +290,7 @@ export default function Marketplace() {
           limit: urlLimit,
           category: urlCategory,
           target: urlTarget,
+          stage: urlStage,
           tags: urlTagsCsv,
           sort: urlSort,
         });
@@ -284,6 +304,7 @@ export default function Marketplace() {
       urlOnly,
       urlSearch,
       urlTarget,
+      urlStage,
       urlTagsCsv,
       urlSort,
     ]
@@ -381,6 +402,7 @@ export default function Marketplace() {
     const tagList = parseTags(urlTagsCsv);
     return marketplaceSkills.filter((skill) => {
       if (urlCategory && String(skill.category) !== urlCategory) return false;
+      if (urlStage && stageForCategory(skill.category) !== urlStage) return false;
       if (urlTarget) {
         const skillTargets =
           Array.isArray(skill.targets) && skill.targets.length > 0 ? skill.targets : SKILL_TARGETS;
@@ -392,7 +414,16 @@ export default function Marketplace() {
       }
       return true;
     });
-  }, [marketplaceSkills, urlOnly, urlCategory, urlTarget, urlTagsCsv]);
+  }, [marketplaceSkills, urlOnly, urlCategory, urlStage, urlTarget, urlTagsCsv]);
+
+  // Browse mode (no facet/search active) shows the editorial stage-grouped
+  // catalog + kit rail; any active facet/search collapses to a flat ranked grid.
+  const isSkillQueryActive = Boolean(
+    urlSearch || urlCategory || urlStage || urlTarget || parseTags(urlTagsCsv).length
+  );
+  const skillBrowseMode = urlOnly === 'skills' && !isSkillQueryActive;
+  const activeSkillFacetCount =
+    (urlTarget ? 1 : 0) + (urlCategory ? 1 : 0) + (urlStage ? 1 : 0) + parseTags(urlTagsCsv).length;
 
   const [detailSkillId, setDetailSkillId] = useState(null);
 
@@ -541,6 +572,14 @@ export default function Marketplace() {
       });
     }
 
+    if (urlOnly === 'skills' && urlStage) {
+      chips.push({
+        id: 'stage',
+        label: getStage(urlStage).label,
+        onRemove: () => updateQuery({ stage: '', offset: 0 }),
+      });
+    }
+
     if (urlOnly === 'skills' && urlTarget) {
       chips.push({
         id: 'target',
@@ -561,7 +600,17 @@ export default function Marketplace() {
     }
 
     return chips;
-  }, [setSearchInput, t, updateQuery, urlCategory, urlOnly, urlSearch, urlTagsCsv, urlTarget]);
+  }, [
+    setSearchInput,
+    t,
+    updateQuery,
+    urlCategory,
+    urlOnly,
+    urlSearch,
+    urlStage,
+    urlTagsCsv,
+    urlTarget,
+  ]);
 
   const hasFilters = activeChips.length > 0;
 
@@ -765,17 +814,8 @@ export default function Marketplace() {
     <ResizableLayout>
       <ResizableLayout.LeftPanel>
         <section className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
-          <header className="relative shrink-0 overflow-hidden border-b border-border bg-card px-4 py-8 sm:px-6 sm:py-10">
-            <div
-              className="pointer-events-none absolute -right-20 -top-12 size-[400px] rounded-full bg-primary/10 blur-3xl"
-              aria-hidden
-            />
-            <div
-              className="pointer-events-none absolute -bottom-20 -left-12 size-[300px] rounded-full bg-cyan-500/10 blur-3xl"
-              aria-hidden
-            />
-
-            <div className="relative mx-auto flex max-w-6xl flex-col items-center gap-8 text-center">
+          <header className="shrink-0 border-b border-border bg-card px-4 py-7 sm:px-6 sm:py-8">
+            <div className="mx-auto flex max-w-6xl flex-col items-center gap-7 text-center">
               <div className="mx-auto w-full max-w-2xl space-y-3">
                 <h1 className="text-balance text-2xl font-semibold tracking-tight text-foreground sm:text-3xl lg:text-4xl">
                   {t('hero.title')}
@@ -830,6 +870,23 @@ export default function Marketplace() {
           </header>
 
           <div className="flex min-h-0 flex-1 overflow-hidden">
+            {urlOnly === 'skills' && !effectiveError && marketplaceSkills.length > 0 ? (
+              <aside
+                className="hidden w-64 shrink-0 overflow-y-auto border-r border-border lg:block"
+                aria-label={t('skillFilters.aria', 'Refine skills')}
+              >
+                <SkillFacetRail
+                  skills={marketplaceSkills}
+                  total={skillsTotal}
+                  target={urlTarget}
+                  category={urlCategory}
+                  stage={urlStage}
+                  tags={parseTags(urlTagsCsv)}
+                  onChange={(next) => updateQuery({ ...next, offset: 0 })}
+                />
+              </aside>
+            ) : null}
+
             <main
               id="marketplace-results"
               className="flex min-w-0 flex-1 flex-col overflow-hidden"
@@ -852,6 +909,23 @@ export default function Marketplace() {
 
                   {!effectiveError ? (
                     <div className="flex flex-wrap items-center gap-2 py-3">
+                      {urlOnly === 'skills' && marketplaceSkills.length > 0 ? (
+                        <button
+                          type="button"
+                          data-testid="mobile-filters-trigger"
+                          onClick={() => setIsMobileFiltersOpen(true)}
+                          className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors hover:bg-muted lg:hidden"
+                        >
+                          <SlidersHorizontal className="size-3.5" aria-hidden />
+                          {t('skillFilters.filters', 'Filters')}
+                          {activeSkillFacetCount > 0 ? (
+                            <span className="flex size-4 items-center justify-center rounded-full bg-primary text-[9px] font-semibold text-primary-foreground">
+                              {activeSkillFacetCount}
+                            </span>
+                          ) : null}
+                        </button>
+                      ) : null}
+
                       <span
                         className="text-xs text-muted-foreground"
                         aria-live="polite"
@@ -883,6 +957,7 @@ export default function Marketplace() {
                               search: '',
                               category: '',
                               target: '',
+                              stage: '',
                               tags: [],
                               offset: 0,
                             });
@@ -892,33 +967,61 @@ export default function Marketplace() {
                           {t('filters.clearAll')}
                         </button>
                       ) : null}
+
+                      {urlOnly === 'skills' && marketplaceSkills.length > 0 ? (
+                        <label className="ml-auto flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                          {t('skillFilters.sort', 'Sort')}
+                          <select
+                            value={urlSort || 'recent'}
+                            onChange={(e) => updateQuery({ sort: e.target.value, offset: 0 })}
+                            data-testid="filter-sort"
+                            className="h-7 rounded-md border border-border bg-background px-2 text-[11px] font-normal normal-case text-foreground"
+                          >
+                            {['recent', 'installs', 'rating', 'name'].map((s) => (
+                              <option key={s} value={s}>
+                                {t(`skillFilters.sortOptions.${s}`, s)}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      ) : null}
                     </div>
                   ) : null}
 
-                  {urlOnly === 'skills' &&
-                  !effectiveError &&
-                  !urlCategory &&
-                  marketplaceSkills.length > 0 ? (
-                    <RecommendedBundles
-                      skills={marketplaceSkills}
-                      onViewKit={(category) => updateQuery({ category, offset: 0 })}
-                    />
-                  ) : null}
-
-                  {urlOnly === 'skills' && !effectiveError && marketplaceSkills.length > 0 ? (
-                    <div className="py-2">
-                      <SkillFilterBar
-                        skills={marketplaceSkills}
-                        target={urlTarget}
-                        category={urlCategory}
-                        tags={parseTags(urlTagsCsv)}
-                        sort={urlSort}
-                        onChange={(next) => updateQuery({ ...next, offset: 0 })}
+                  {urlOnly === 'skills' && !effectiveError ? (
+                    <>
+                      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+                        {skillsLoading
+                          ? t('skillResults.announceLoading', 'Loading skills…')
+                          : skillBrowseMode
+                            ? t(
+                                'skillResults.announceBrowse',
+                                'Browsing {{count}} skills grouped by workflow stage.',
+                                { count: displayedSkills.length }
+                              )
+                            : t(
+                                'skillResults.announceFiltered',
+                                'Showing {{count}} skills for the active filters.',
+                                { count: displayedSkills.length }
+                              )}
+                      </div>
+                      <SkillResults
+                        skills={displayedSkills}
+                        allSkills={marketplaceSkills}
+                        browseMode={skillBrowseMode}
+                        loading={skillsLoading}
+                        onViewKit={(category) => updateQuery({ category, offset: 0 })}
+                        onSelectSkill={(s) => setDetailSkillId(s?.id || null)}
+                        onTagClick={handleSkillTagClick}
+                        onCategoryClick={handleSkillCategoryClick}
                       />
-                    </div>
+                    </>
                   ) : null}
 
-                  {!effectiveError && !effectiveLoading && loadedCombined === 0 ? (
+                  {urlOnly !== 'skills' &&
+                  !effectiveError &&
+                  !effectiveLoading &&
+                  loadedCombined === 0 ? (
                     <div
                       className="mt-10 flex flex-col items-center gap-4 rounded-xl border border-dashed border-border bg-card px-6 py-14 text-center"
                       role="status"
@@ -935,7 +1038,9 @@ export default function Marketplace() {
                     </div>
                   ) : null}
 
-                  {!effectiveError && (effectiveLoading || loadedCombined > 0) ? (
+                  {urlOnly !== 'skills' &&
+                  !effectiveError &&
+                  (effectiveLoading || loadedCombined > 0) ? (
                     <ul
                       className="grid list-none items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-3"
                       role="list"
@@ -955,19 +1060,12 @@ export default function Marketplace() {
                                   onUnpublish={handleUnpublish}
                                   onSelect={handleOpenAgentWithPrecheck}
                                 />
-                              ) : item._kind === 'flows' ? (
+                              ) : (
                                 <MarketplaceFlowCard
                                   flow={item}
                                   onFork={handleOpenFork}
                                   onUnpublish={handleUnpublish}
                                   onSelect={handleOpenFlow}
-                                />
-                              ) : (
-                                <MarketplaceSkillCard
-                                  skill={item}
-                                  onSelect={(s) => setDetailSkillId(s?.id || null)}
-                                  onTagClick={handleSkillTagClick}
-                                  onCategoryClick={handleSkillCategoryClick}
                                 />
                               )}
                             </li>
@@ -985,7 +1083,7 @@ export default function Marketplace() {
                     </ul>
                   ) : null}
 
-                  {!effectiveError && totalCombined > 0 ? (
+                  {urlOnly !== 'skills' && !effectiveError && totalCombined > 0 ? (
                     <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
                       <div className="space-y-1">
                         <p className="text-xs text-muted-foreground">{summaryText}</p>
@@ -1008,6 +1106,28 @@ export default function Marketplace() {
               </div>
             </main>
           </div>
+
+          {urlOnly === 'skills' ? (
+            <Sheet open={isMobileFiltersOpen} onOpenChange={setIsMobileFiltersOpen}>
+              <SheetContent side="left" className="w-80 overflow-y-auto p-0">
+                <SheetHeader className="border-b border-border p-4 text-left">
+                  <SheetTitle>{t('skillFilters.refine', 'Refine')}</SheetTitle>
+                </SheetHeader>
+                {marketplaceSkills.length > 0 ? (
+                  <SkillFacetRail
+                    idPrefix="mobile"
+                    skills={marketplaceSkills}
+                    total={skillsTotal}
+                    target={urlTarget}
+                    category={urlCategory}
+                    stage={urlStage}
+                    tags={parseTags(urlTagsCsv)}
+                    onChange={(next) => updateQuery({ ...next, offset: 0 })}
+                  />
+                ) : null}
+              </SheetContent>
+            </Sheet>
+          ) : null}
 
           <ForkAssetModal
             asset={forkTarget}
