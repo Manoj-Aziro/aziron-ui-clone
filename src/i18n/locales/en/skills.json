@@ -157,6 +157,8 @@
     "namePlaceholder": "Browser automation",
     "descriptionLabel": "Description",
     "descriptionPlaceholder": "Automates browser-based checks with Playwright.",
+    "back": "Back to Skills",
+    "close": "Close create skill dialog",
     "continue": "Continue editing"
   },
   "explorer": {

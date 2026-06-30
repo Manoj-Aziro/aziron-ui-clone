@@ -92,6 +92,7 @@ export function SkillEditorShell({ editor }) {
 
       <SkillCreateOverlay
         open={editor.showCreateOverlay}
+        onCancel={editor.goBack}
         onSubmit={editor.handleCreateOverlaySubmit}
       />
       {editor.releaseDialogOpen && (

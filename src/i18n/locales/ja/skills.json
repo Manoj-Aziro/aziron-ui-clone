@@ -157,6 +157,8 @@
     "namePlaceholder": "ブラウザー自動化",
     "descriptionLabel": "説明",
     "descriptionPlaceholder": "Playwright でブラウザー検証を自動化します。",
+    "back": "スキルに戻る",
+    "close": "スキル作成ダイアログを閉じる",
     "continue": "編集を続ける"
   },
   "explorer": {
