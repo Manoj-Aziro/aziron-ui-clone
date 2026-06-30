@@ -69,6 +69,166 @@ import { getErrorMessage } from '@/lib/getErrorMessage';
 
 const columnHelper = createColumnHelper();
 const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
+const ADVANCE_PAYMENT_SKELETON_KEYS = [
+  'advance-payment-skeleton-1',
+  'advance-payment-skeleton-2',
+  'advance-payment-skeleton-3',
+  'advance-payment-skeleton-4',
+  'advance-payment-skeleton-5',
+];
+
+const renderPaymentDateCell = (info) => <DateDisplay date={info.getValue()} />;
+
+const renderReferenceNumberCell = (info) => (
+  <span className="font-medium">{info.getValue() || '-'}</span>
+);
+
+const renderPaymentMethodCell = (info) => <PaymentMethodBadge method={info.getValue()} />;
+
+const renderPaymentAmountCell = (info) => (
+  <CurrencyDisplay amount={info.getValue()} currency={info.row.original.currency} />
+);
+
+const renderAllocatedAmountCell = (info) => (
+  <CurrencyDisplay amount={info.getValue() || 0} currency={info.row.original.currency} />
+);
+
+const renderAvailableAmountCell = ({ row }) => {
+  const total = row.original.payment_amount;
+  const allocated = row.original.allocated_amount || 0;
+  const available = total - allocated;
+  return <CurrencyDisplay amount={available} currency={row.original.currency} />;
+};
+
+const renderAllocateActionCell = ({ row }, handleAllocate) => {
+  const total = row.original.payment_amount;
+  const allocated = row.original.allocated_amount || 0;
+  const hasAvailable = total > allocated;
+
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={() => handleAllocate(row.original)}
+      disabled={!hasAvailable}
+    >
+      <ArrowRight className="h-4 w-4 mr-2" />
+      Allocate
+    </Button>
+  );
+};
+
+const createAdvancePaymentColumns = (handleAllocate) => [
+  columnHelper.accessor('payment_date', {
+    header: 'Date',
+    cell: renderPaymentDateCell,
+  }),
+  columnHelper.accessor('reference_number', {
+    header: 'Reference #',
+    cell: renderReferenceNumberCell,
+  }),
+  columnHelper.accessor('payment_method', {
+    header: 'Method',
+    cell: renderPaymentMethodCell,
+  }),
+  columnHelper.accessor('payment_amount', {
+    header: 'Total Amount',
+    cell: renderPaymentAmountCell,
+  }),
+  columnHelper.accessor('allocated_amount', {
+    header: 'Allocated',
+    cell: renderAllocatedAmountCell,
+  }),
+  columnHelper.display({
+    id: 'available',
+    header: 'Available',
+    cell: renderAvailableAmountCell,
+  }),
+  columnHelper.display({
+    id: 'actions',
+    header: 'Actions',
+    cell: (context) => renderAllocateActionCell(context, handleAllocate),
+  }),
+];
+
+const renderAdvancePaymentResults = ({
+  advancePayments,
+  loading,
+  navigate,
+  selectedCustomer,
+  table,
+}) => {
+  if (loading) {
+    return (
+      <div className="space-y-3">
+        {ADVANCE_PAYMENT_SKELETON_KEYS.map((key) => (
+          <Skeleton key={key} className="h-12 w-full" />
+        ))}
+      </div>
+    );
+  }
+
+  if (advancePayments.length === 0) {
+    return (
+      <Empty className="border border-dashed border-border/70 bg-card/50">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <Plus className="h-10 w-10 text-muted-foreground" />
+          </EmptyMedia>
+          <EmptyTitle>No advance payments</EmptyTitle>
+          <EmptyDescription>
+            {selectedCustomer?.name} has no advance payments available for allocation
+          </EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button onClick={() => navigate('/payments')}>Record Payment</Button>
+        </EmptyContent>
+      </Empty>
+    );
+  }
+
+  return (
+    <>
+      <div className="rounded-md border">
+        <Table>
+          <TableHeader>
+            {table.getHeaderGroups().map((headerGroup) => (
+              <TableRow key={headerGroup.id}>
+                {headerGroup.headers.map((header) => (
+                  <TableHead key={header.id}>
+                    {header.isPlaceholder
+                      ? null
+                      : flexRender(header.column.columnDef.header, header.getContext())}
+                  </TableHead>
+                ))}
+              </TableRow>
+            ))}
+          </TableHeader>
+          <TableBody>
+            {table.getRowModel().rows.map((row) => (
+              <TableRow key={row.id}>
+                {row.getVisibleCells().map((cell) => (
+                  <TableCell key={cell.id}>
+                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      <DataTablePagination table={table} />
+    </>
+  );
+};
+
+const getAllocationSubmitLabel = (isSubmitting, allocationsLength) => {
+  if (isSubmitting) {
+    return 'Allocating...';
+  }
+
+  return `Allocate to ${allocationsLength} Invoice(s)`;
+};
 
 export default function AdvancePayments() {
   const dispatch = useDispatch();
@@ -202,6 +362,7 @@ export default function AdvancePayments() {
     : 0;
   const totalAllocated = allocations.reduce((sum, a) => sum + a.amount, 0);
   const remainingAvailable = availableAmount - totalAllocated;
+  const hasSelectedCustomer = Boolean(selectedCustomerId);
 
   // Filter out already allocated invoices
   const availableInvoices = invoices.filter(
@@ -209,63 +370,7 @@ export default function AdvancePayments() {
       invoice.outstanding_amount > 0 && !allocations.some((a) => a.invoice_id === invoice.id)
   );
 
-  const columns = [
-    columnHelper.accessor('payment_date', {
-      header: 'Date',
-      cell: (info) => <DateDisplay date={info.getValue()} />,
-    }),
-    columnHelper.accessor('reference_number', {
-      header: 'Reference #',
-      cell: (info) => <span className="font-medium">{info.getValue() || '-'}</span>,
-    }),
-    columnHelper.accessor('payment_method', {
-      header: 'Method',
-      cell: (info) => <PaymentMethodBadge method={info.getValue()} />,
-    }),
-    columnHelper.accessor('payment_amount', {
-      header: 'Total Amount',
-      cell: (info) => (
-        <CurrencyDisplay amount={info.getValue()} currency={info.row.original.currency} />
-      ),
-    }),
-    columnHelper.accessor('allocated_amount', {
-      header: 'Allocated',
-      cell: (info) => (
-        <CurrencyDisplay amount={info.getValue() || 0} currency={info.row.original.currency} />
-      ),
-    }),
-    columnHelper.display({
-      id: 'available',
-      header: 'Available',
-      cell: (props) => {
-        const total = props.row.original.payment_amount;
-        const allocated = props.row.original.allocated_amount || 0;
-        const available = total - allocated;
-        return <CurrencyDisplay amount={available} currency={props.row.original.currency} />;
-      },
-    }),
-    columnHelper.display({
-      id: 'actions',
-      header: 'Actions',
-      cell: (props) => {
-        const total = props.row.original.payment_amount;
-        const allocated = props.row.original.allocated_amount || 0;
-        const hasAvailable = total > allocated;
-
-        return (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => handleAllocate(props.row.original)}
-            disabled={!hasAvailable}
-          >
-            <ArrowRight className="h-4 w-4 mr-2" />
-            Allocate
-          </Button>
-        );
-      },
-    }),
-  ];
+  const columns = createAdvancePaymentColumns(handleAllocate);
 
   const [pagination, setPagination] = useState({
     pageIndex: 0,
@@ -298,7 +403,7 @@ export default function AdvancePayments() {
       {/* Customer Selector */}
       <div className="rounded-lg border bg-card p-4">
         <div className="max-w-md">
-          <label className="text-sm font-medium mb-2 block">Select Customer</label>
+          <span className="text-sm font-medium mb-2 block">Select Customer</span>
           <EntitySearchSelect
             value={selectedCustomerId}
             onValueChange={setSelectedCustomerId}
@@ -313,7 +418,26 @@ export default function AdvancePayments() {
         </div>
       </div>
 
-      {!selectedCustomerId ? (
+      {hasSelectedCustomer ? (
+        <>
+          {error && (
+            <div className="rounded-lg border border-destructive/40 bg-destructive/5 text-destructive p-4">
+              <p className="font-medium">Error loading advance payments</p>
+              <p className="text-sm text-destructive/80">
+                {getErrorMessage(error, 'Failed to load advance payments')}
+              </p>
+            </div>
+          )}
+
+          {renderAdvancePaymentResults({
+            advancePayments,
+            loading,
+            navigate,
+            selectedCustomer,
+            table,
+          })}
+        </>
+      ) : (
         <Empty className="border border-dashed border-border/70 bg-card/50">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -325,72 +449,6 @@ export default function AdvancePayments() {
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
-      ) : (
-        <>
-          {error && (
-            <div className="rounded-lg border border-destructive/40 bg-destructive/5 text-destructive p-4">
-              <p className="font-medium">Error loading advance payments</p>
-              <p className="text-sm text-destructive/80">
-                {getErrorMessage(error, 'Failed to load advance payments')}
-              </p>
-            </div>
-          )}
-
-          {loading ? (
-            <div className="space-y-3">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <Skeleton key={i} className="h-12 w-full" />
-              ))}
-            </div>
-          ) : advancePayments.length === 0 ? (
-            <Empty className="border border-dashed border-border/70 bg-card/50">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <Plus className="h-10 w-10 text-muted-foreground" />
-                </EmptyMedia>
-                <EmptyTitle>No advance payments</EmptyTitle>
-                <EmptyDescription>
-                  {selectedCustomer?.name} has no advance payments available for allocation
-                </EmptyDescription>
-              </EmptyHeader>
-              <EmptyContent>
-                <Button onClick={() => navigate('/payments')}>Record Payment</Button>
-              </EmptyContent>
-            </Empty>
-          ) : (
-            <>
-              <div className="rounded-md border">
-                <Table>
-                  <TableHeader>
-                    {table.getHeaderGroups().map((headerGroup) => (
-                      <TableRow key={headerGroup.id}>
-                        {headerGroup.headers.map((header) => (
-                          <TableHead key={header.id}>
-                            {header.isPlaceholder
-                              ? null
-                              : flexRender(header.column.columnDef.header, header.getContext())}
-                          </TableHead>
-                        ))}
-                      </TableRow>
-                    ))}
-                  </TableHeader>
-                  <TableBody>
-                    {table.getRowModel().rows.map((row) => (
-                      <TableRow key={row.id}>
-                        {row.getVisibleCells().map((cell) => (
-                          <TableCell key={cell.id}>
-                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                          </TableCell>
-                        ))}
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-              <DataTablePagination table={table} />
-            </>
-          )}
-        </>
       )}
 
       {/* Allocation Dialog */}
@@ -548,7 +606,7 @@ export default function AdvancePayments() {
               Cancel
             </Button>
             <Button onClick={onSubmit} disabled={isSubmitting || allocations.length === 0}>
-              {isSubmitting ? 'Allocating...' : `Allocate to ${allocations.length} Invoice(s)`}
+              {getAllocationSubmitLabel(isSubmitting, allocations.length)}
             </Button>
           </DialogFooter>
         </DialogContent>
