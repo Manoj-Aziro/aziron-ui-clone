@@ -27,6 +27,23 @@ import {
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
 const SEARCH_DEBOUNCE_MS = 400;
+const DEFAULT_QUERY_OPTIONS = { replace: false };
+const INITIAL_SKELETON_KEYS = [
+  'marketplace-skeleton-1',
+  'marketplace-skeleton-2',
+  'marketplace-skeleton-3',
+  'marketplace-skeleton-4',
+  'marketplace-skeleton-5',
+  'marketplace-skeleton-6',
+  'marketplace-skeleton-7',
+  'marketplace-skeleton-8',
+  'marketplace-skeleton-9',
+];
+const LOAD_MORE_SKELETON_KEYS = [
+  'marketplace-load-more-skeleton-1',
+  'marketplace-load-more-skeleton-2',
+  'marketplace-load-more-skeleton-3',
+];
 
 function toPositiveInt(value, fallback) {
   const parsed = Number.parseInt(String(value ?? ''), 10);
@@ -159,6 +176,50 @@ function mergeMarketplaceItems(currentItems, incomingItems) {
   return [...currentItems, ...uniqueIncoming];
 }
 
+function getMarketplaceOnlyParam(urlOnly) {
+  if (urlOnly === 'all') {
+    return undefined;
+  }
+
+  if (urlOnly === 'agent') {
+    return 'flows';
+  }
+
+  return urlOnly;
+}
+
+function resolveVisibleTypeLabel(urlOnly, t) {
+  if (urlOnly === 'agent') {
+    return t('results.agents');
+  }
+
+  if (urlOnly === 'flows') {
+    return t('results.flows');
+  }
+
+  return t('results.assets');
+}
+
+function getDisplayedMarketplaceItems({ agents, flows, urlOnly }) {
+  const mode = normalizeOnly(urlOnly);
+  const taggedAgents = mode === 'all' ? agents.map((item) => ({ ...item, _kind: 'agent' })) : [];
+
+  let taggedFlows = [];
+  if (mode === 'all' || mode === 'agent' || mode === 'flows') {
+    taggedFlows = flows.map((item) => ({ ...item, _kind: 'flows' }));
+  }
+
+  return [...taggedAgents, ...taggedFlows];
+}
+
+function getEmptyStateText({ t, urlSearch }) {
+  if (urlSearch) {
+    return t('empty.noResults', { query: urlSearch });
+  }
+
+  return t('empty.noAssets');
+}
+
 export default function Marketplace() {
   const { t } = useTranslation('marketplace');
   const navigate = useNavigate();
@@ -195,7 +256,7 @@ export default function Marketplace() {
   }, [urlSearch]);
 
   const updateQuery = useCallback(
-    (nextValues, options = { replace: false }) => {
+    (nextValues, options = DEFAULT_QUERY_OPTIONS) => {
       setSearchParams((previous) => {
         const draft = new URLSearchParams(previous);
         return applyMarketplaceQueryParams(draft, nextValues, {
@@ -210,7 +271,7 @@ export default function Marketplace() {
   );
 
   useEffect(() => {
-    const handle = window.setTimeout(() => {
+    const handle = globalThis.window.setTimeout(() => {
       const trimmed = searchInput.trim();
       if (trimmed !== urlSearch) {
         updateQuery({ search: trimmed, offset: 0 }, { replace: true });
@@ -218,7 +279,7 @@ export default function Marketplace() {
     }, SEARCH_DEBOUNCE_MS);
 
     return () => {
-      window.clearTimeout(handle);
+      globalThis.window.clearTimeout(handle);
     };
   }, [searchInput, updateQuery, urlSearch]);
 
@@ -236,7 +297,7 @@ export default function Marketplace() {
           search: urlSearch,
           limit: urlLimit,
           offset: urlOffset,
-          only: urlOnly === 'all' ? undefined : urlOnly === 'agent' ? 'flows' : urlOnly,
+          only: getMarketplaceOnlyParam(urlOnly),
         });
 
         if (cancelled) {
@@ -327,12 +388,7 @@ export default function Marketplace() {
       return t('results.loading');
     }
 
-    const visibleTypeLabel =
-      urlOnly === 'agent'
-        ? t('results.agents')
-        : urlOnly === 'flows'
-          ? t('results.flows')
-          : t('results.assets');
+    const visibleTypeLabel = resolveVisibleTypeLabel(urlOnly, t);
 
     if (totalCombined === 0) {
       return t('results.noneFound', { type: visibleTypeLabel });
@@ -350,16 +406,7 @@ export default function Marketplace() {
   }, [isLoading, loadedCombined, t, totalCombined, urlOnly]);
 
   const displayedItems = useMemo(() => {
-    const mode = normalizeOnly(urlOnly);
-
-    const taggedAgents = mode === 'all' ? agents.map((item) => ({ ...item, _kind: 'agent' })) : [];
-
-    const taggedFlows =
-      mode === 'all' || mode === 'agent' || mode === 'flows'
-        ? flows.map((item) => ({ ...item, _kind: 'flows' }))
-        : [];
-
-    return [...taggedAgents, ...taggedFlows];
+    return getDisplayedMarketplaceItems({ agents, flows, urlOnly });
   }, [agents, flows, urlOnly]);
 
   const activeChips = useMemo(() => {
@@ -584,6 +631,13 @@ export default function Marketplace() {
   };
 
   const isSidebarOpen = Boolean(selectedAgent);
+  const hasError = Boolean(error);
+  const showFilterSummary = hasError === false;
+  const showEmptyState = hasError === false && isLoading === false && returnedCombined === 0;
+  const showResultsList = hasError === false && (isLoading || returnedCombined > 0);
+  const showResultsFooter = hasError === false && totalCombined > 0;
+  const showLoadMoreButton = isLoading === false && hasNext;
+  const showEndReached = isLoading === false && hasNext === false;
 
   return (
     <ResizableLayout>
@@ -672,7 +726,7 @@ export default function Marketplace() {
                     </div>
                   ) : null}
 
-                  {!error ? (
+                  {showFilterSummary ? (
                     <div className="flex flex-wrap items-center gap-2 py-3">
                       <span
                         className="text-xs text-muted-foreground"
@@ -710,59 +764,59 @@ export default function Marketplace() {
                     </div>
                   ) : null}
 
-                  {!error && !isLoading && returnedCombined === 0 ? (
-                    <div
+                  {showEmptyState ? (
+                    <output
                       className="mt-10 flex flex-col items-center gap-4 rounded-xl border border-dashed border-border bg-card px-6 py-14 text-center"
-                      role="status"
+                      aria-live="polite"
                     >
                       <div className="flex size-16 items-center justify-center rounded-full bg-muted">
                         <Search className="size-7 text-muted-foreground" aria-hidden />
                       </div>
                       <p className="text-base font-medium text-foreground">
-                        {urlSearch
-                          ? t('empty.noResults', { query: urlSearch })
-                          : t('empty.noAssets')}
+                        {getEmptyStateText({ t, urlSearch })}
                       </p>
                       <p className="max-w-sm text-sm text-muted-foreground">{t('empty.hint')}</p>
-                    </div>
+                    </output>
                   ) : null}
 
-                  {!error && (isLoading || returnedCombined > 0) ? (
-                    <ul
-                      className="grid list-none items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-3"
-                      role="list"
-                    >
+                  {showResultsList ? (
+                    <ul className="grid list-none items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-3">
                       {isLoading && urlOffset === 0
-                        ? Array.from({ length: 9 }).map((_, index) => (
-                            <li key={`marketplace-skeleton-${index}`} className="min-h-0 h-full">
+                        ? INITIAL_SKELETON_KEYS.map((skeletonKey) => (
+                            <li key={skeletonKey} className="min-h-0 h-full">
                               <div className="h-[17.5rem] animate-pulse rounded-xl border border-border bg-muted/50" />
                             </li>
                           ))
-                        : displayedItems.map((item) => (
-                            <li key={`${item._kind}-${item.id}`} className="min-h-0 h-full">
-                              {item._kind === 'agent' ? (
+                        : displayedItems.map((item) => {
+                            let card = (
+                              <MarketplaceFlowCard
+                                flow={item}
+                                onFork={handleOpenFork}
+                                onUnpublish={handleUnpublish}
+                                onSelect={handleOpenFlow}
+                              />
+                            );
+
+                            if (item._kind === 'agent') {
+                              card = (
                                 <MarketplaceAgentCard
                                   agent={item}
                                   onFork={handleOpenFork}
                                   onUnpublish={handleUnpublish}
                                   onSelect={handleOpenAgentWithPrecheck}
                                 />
-                              ) : (
-                                <MarketplaceFlowCard
-                                  flow={item}
-                                  onFork={handleOpenFork}
-                                  onUnpublish={handleUnpublish}
-                                  onSelect={handleOpenFlow}
-                                />
-                              )}
-                            </li>
-                          ))}
+                              );
+                            }
+
+                            return (
+                              <li key={`${item._kind}-${item.id}`} className="min-h-0 h-full">
+                                {card}
+                              </li>
+                            );
+                          })}
                       {isLoading && urlOffset > 0
-                        ? Array.from({ length: 3 }).map((_, index) => (
-                            <li
-                              key={`marketplace-load-more-skeleton-${index}`}
-                              className="min-h-0 h-full"
-                            >
+                        ? LOAD_MORE_SKELETON_KEYS.map((skeletonKey) => (
+                            <li key={skeletonKey} className="min-h-0 h-full">
                               <div className="h-[17.5rem] animate-pulse rounded-xl border border-border bg-muted/50" />
                             </li>
                           ))
@@ -770,10 +824,10 @@ export default function Marketplace() {
                     </ul>
                   ) : null}
 
-                  {!error && totalCombined > 0 ? (
+                  {showResultsFooter ? (
                     <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
                       <p className="text-xs text-muted-foreground">{summaryText}</p>
-                      {!isLoading && hasNext ? (
+                      {showLoadMoreButton ? (
                         <button
                           type="button"
                           onClick={loadMore}
@@ -782,7 +836,7 @@ export default function Marketplace() {
                           {t('results.loadMore')}
                         </button>
                       ) : null}
-                      {!isLoading && !hasNext ? (
+                      {showEndReached ? (
                         <p className="text-xs text-muted-foreground">{t('results.endReached')}</p>
                       ) : null}
                     </div>
