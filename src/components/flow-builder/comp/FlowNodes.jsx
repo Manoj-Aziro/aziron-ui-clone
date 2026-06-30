@@ -20,15 +20,19 @@ import {
 } from '../utils';
 
 const resolveNodeIconAccentColor = ({ id, icon, nodeType, nodeIndex }) => {
-  if (!id || icon || NODE_LIBRARY_MAP[nodeType]?.icon) return null;
+  const hasConfiguredIcon = Boolean(icon);
+  const hasLibraryIcon = Boolean(NODE_LIBRARY_MAP[nodeType]?.icon);
+  if (id && hasConfiguredIcon === false && hasLibraryIcon === false) {
+    const baseIndex = getHashedAccentIndex(id);
+    if (nodeIndex !== undefined) {
+      const adjustedIndex = (baseIndex + Math.floor(nodeIndex / 3)) % ICON_ACCENTS.length;
+      return ICON_ACCENTS[adjustedIndex];
+    }
 
-  const baseIndex = getHashedAccentIndex(id);
-  if (nodeIndex !== undefined) {
-    const adjustedIndex = (baseIndex + Math.floor(nodeIndex / 3)) % ICON_ACCENTS.length;
-    return ICON_ACCENTS[adjustedIndex];
+    return ICON_ACCENTS[baseIndex];
   }
 
-  return ICON_ACCENTS[baseIndex];
+  return null;
 };
 
 const TARGET_HANDLE_CONFIGS = [
@@ -104,14 +108,65 @@ const getBranchSourceHandles = (nodeType) => {
   return [];
 };
 
-const getIconAccentStyle = (iconAccentColor) =>
-  iconAccentColor
-    ? {
-        color: iconAccentColor,
-        borderColor: `${iconAccentColor}33`, // 20% opacity
-        background: `linear-gradient(180deg, ${iconAccentColor}0A 0%, ${iconAccentColor}15 100%)`, // Subtle gradient with accent
-      }
-    : {};
+const getIconAccentStyle = (iconAccentColor) => {
+  if (iconAccentColor) {
+    return {
+      color: iconAccentColor,
+      borderColor: `${iconAccentColor}33`, // 20% opacity
+      background: `linear-gradient(180deg, ${iconAccentColor}0A 0%, ${iconAccentColor}15 100%)`, // Subtle gradient with accent
+    };
+  }
+
+  return {};
+};
+
+function getAgentIconContent(agentAvatar) {
+  if (agentAvatar) {
+    return <AgentIcon avatar={agentAvatar} />;
+  }
+
+  return <IconBrain size={18} stroke={1.8} />;
+}
+
+function getNodeLabel({ agentName, isAgent, label }) {
+  if (isAgent) {
+    return agentName || 'Agent';
+  }
+
+  return label;
+}
+
+function getEdgeStrokeColor(edgeStatus) {
+  if (edgeStatus === 'executing') {
+    return '#2563EB';
+  }
+
+  if (edgeStatus === 'completed') {
+    return '#067647';
+  }
+
+  if (edgeStatus === 'failed') {
+    return 'hsl(0, 75%, 58%)';
+  }
+
+  return 'rgba(100, 116, 139, 0.9)';
+}
+
+function getEdgeStrokeWidth(edgeStatus) {
+  if (edgeStatus === 'idle') {
+    return 2.5;
+  }
+
+  return 3;
+}
+
+function getConnectedSourceHandles(data) {
+  if (Array.isArray(data.connectedSourceHandles)) {
+    return data.connectedSourceHandles;
+  }
+
+  return [];
+}
 
 function FlowHandleGroup({ handles, type }) {
   return (
@@ -136,14 +191,14 @@ FlowHandleGroup.propTypes = {
 
 function NodeIconContent({ Icon, agentAvatar, isAgent }) {
   if (isAgent) {
-    return agentAvatar ? <AgentIcon avatar={agentAvatar} /> : <IconBrain size={18} stroke={1.8} />;
+    return getAgentIconContent(agentAvatar);
   }
 
-  if (!Icon) {
-    return null;
+  if (Icon) {
+    return <Icon size={18} stroke={1.8} />;
   }
 
-  return <Icon size={18} stroke={1.8} />;
+  return null;
 }
 
 NodeIconContent.propTypes = {
@@ -157,21 +212,24 @@ function NodeStatus({ shouldShowStatus, statusLabel, nodeTypeLabel }) {
     return <span className="flow-node__type-chip">{nodeTypeLabel}</span>;
   }
 
+  let statusContent = statusLabel;
+  if (statusLabel === 'Executing') {
+    statusContent = (
+      <span className="flow-node__status-text">
+        <span>Executing</span>
+        <span className="flow-node__status-dots" aria-hidden="true">
+          <span className="flow-node__status-dot" />
+          <span className="flow-node__status-dot" />
+          <span className="flow-node__status-dot" />
+        </span>
+      </span>
+    );
+  }
+
   return (
     <span className="flow-node__status text-foreground">
       <span className="flow-node__status-indicator" />
-      {statusLabel === 'Executing' ? (
-        <span className="flow-node__status-text">
-          Executing
-          <span className="flow-node__status-dots" aria-hidden="true">
-            <span className="flow-node__status-dot" />
-            <span className="flow-node__status-dot" />
-            <span className="flow-node__status-dot" />
-          </span>
-        </span>
-      ) : (
-        statusLabel
-      )}
+      {statusContent}
     </span>
   );
 }
@@ -190,13 +248,17 @@ function BranchSourceHandles({ branchHandlePositions, connectedHandles, handles 
         const isConnected = connectedHandles.has(handle.id);
         const resolvedSide = branchHandlePositions[handle.id] || handle.defaultSide || 'right';
         const resolvedPosition = BRANCH_HANDLE_POSITION_MAP[resolvedSide] || Position.Right;
+        let branchLabel = null;
+        if (isConnected === false) {
+          branchLabel = <span className="flow-node__branch-label">{handle.label}</span>;
+        }
 
         return (
           <div
             key={handle.id}
             className={cn('flow-node__branch-handle', `flow-node__branch-handle--${resolvedSide}`)}
           >
-            {!isConnected ? <span className="flow-node__branch-label">{handle.label}</span> : null}
+            {branchLabel}
             <Handle
               type="source"
               id={handle.id}
@@ -243,9 +305,12 @@ NodeSourceHandles.propTypes = {
 };
 
 function BranchAddButtons({ data, onAddLeft, onAddRight }) {
+  const showLeftButton = data.isStarter !== true && data.onAddBranchLeft;
+  const showRightButton = data.isTerminal !== true && data.onAddBranchRight;
+
   return (
     <>
-      {!data.isStarter && data.onAddBranchLeft && (
+      {showLeftButton && (
         <button
           type="button"
           className="flow-node__add-branch-btn flow-node__add-branch-btn--left"
@@ -255,7 +320,7 @@ function BranchAddButtons({ data, onAddLeft, onAddRight }) {
           <IconPlus size={14} stroke={2} />
         </button>
       )}
-      {!data.isTerminal && data.onAddBranchRight && (
+      {showRightButton && (
         <button
           type="button"
           className="flow-node__add-branch-btn flow-node__add-branch-btn--right"
@@ -281,38 +346,38 @@ BranchAddButtons.propTypes = {
 };
 
 function NodeActions({ data, onCopy, onDelete, onPlay }) {
-  if (!data.onDelete) {
-    return null;
+  if (data.onDelete) {
+    return (
+      <div className="flow-node__actions">
+        <button
+          type="button"
+          className="flow-node__action-btn flow-node__action-btn--delete"
+          onClick={onDelete}
+          title="Delete node"
+        >
+          <IconTrash size={22} stroke={1.8} />
+        </button>
+        <button
+          type="button"
+          className="flow-node__action-btn flow-node__action-btn--copy"
+          onClick={onCopy}
+          title="Duplicate node"
+        >
+          <IconCopyPlus size={22} stroke={1.8} />
+        </button>
+        <button
+          type="button"
+          className="flow-node__action-btn flow-node__action-btn--play"
+          onClick={onPlay}
+          title="Run node"
+        >
+          <IconPlayerPlay size={22} stroke={1.8} />
+        </button>
+      </div>
+    );
   }
 
-  return (
-    <div className="flow-node__actions">
-      <button
-        type="button"
-        className="flow-node__action-btn flow-node__action-btn--delete"
-        onClick={onDelete}
-        title="Delete node"
-      >
-        <IconTrash size={22} stroke={1.8} />
-      </button>
-      <button
-        type="button"
-        className="flow-node__action-btn flow-node__action-btn--copy"
-        onClick={onCopy}
-        title="Duplicate node"
-      >
-        <IconCopyPlus size={22} stroke={1.8} />
-      </button>
-      <button
-        type="button"
-        className="flow-node__action-btn flow-node__action-btn--play"
-        onClick={onPlay}
-        title="Run node"
-      >
-        <IconPlayerPlay size={22} stroke={1.8} />
-      </button>
-    </div>
-  );
+  return null;
 }
 
 NodeActions.propTypes = {
@@ -349,18 +414,14 @@ export function BaseNode({ id, data, selected }) {
   const Icon = data.icon || dynamicIcon;
   const libraryMeta = NODE_LIBRARY_MAP[data.nodeType] || {};
   const updateNodeInternals = useUpdateNodeInternals();
-  const connectedSourceHandles = new Set(
-    Array.isArray(data.connectedSourceHandles) ? data.connectedSourceHandles : []
-  );
+  const connectedSourceHandles = new Set(getConnectedSourceHandles(data));
   const branchSourceHandlePositions = data.branchSourceHandlePositions || {};
   const branchHandleSignature = JSON.stringify(branchSourceHandlePositions);
 
   useEffect(() => {
-    if (!id) {
-      return;
+    if (id) {
+      updateNodeInternals(id);
     }
-
-    updateNodeInternals(id);
   }, [branchHandleSignature, id, updateNodeInternals]);
 
   const handleDelete = (e) => {
@@ -401,6 +462,11 @@ export function BaseNode({ id, data, selected }) {
   const renderTargetHandles = data.showTargetHandle;
   const renderSourceHandles = data.showSourceHandle;
   const branchSourceHandles = getBranchSourceHandles(data.nodeType);
+  const nodeLabel = getNodeLabel({
+    agentName: data.agentName,
+    isAgent,
+    label: data.label,
+  });
 
   return (
     <div
@@ -408,9 +474,7 @@ export function BaseNode({ id, data, selected }) {
       data-status={data.status}
       data-node-type={data.nodeType}
     >
-      {renderTargetHandles ? (
-        <FlowHandleGroup handles={TARGET_HANDLE_CONFIGS} type="target" />
-      ) : null}
+      {renderTargetHandles && <FlowHandleGroup handles={TARGET_HANDLE_CONFIGS} type="target" />}
       <div className="flow-node__body">
         <div
           className={cn(
@@ -422,9 +486,7 @@ export function BaseNode({ id, data, selected }) {
           <NodeIconContent Icon={Icon} agentAvatar={data.agentAvatar} isAgent={isAgent} />
         </div>
         <div className="flow-node__content">
-          <span className="flow-node__label">
-            {isAgent ? data.agentName || 'Agent' : data.label}
-          </span>
+          <span className="flow-node__label">{nodeLabel}</span>
           <NodeStatus
             shouldShowStatus={shouldShowStatus}
             statusLabel={statusLabel}
@@ -432,13 +494,13 @@ export function BaseNode({ id, data, selected }) {
           />
         </div>
       </div>
-      {renderSourceHandles ? (
+      {renderSourceHandles && (
         <NodeSourceHandles
           branchHandlePositions={branchSourceHandlePositions}
           branchHandles={branchSourceHandles}
           connectedHandles={connectedSourceHandles}
         />
-      ) : null}
+      )}
       <BranchAddButtons data={data} onAddLeft={handleAddLeft} onAddRight={handleAddRight} />
       <NodeActions data={data} onCopy={handleCopy} onDelete={handleDelete} onPlay={handlePlay} />
     </div>
@@ -448,6 +510,8 @@ export function BaseNode({ id, data, selected }) {
 BaseNode.propTypes = {
   id: PropTypes.string,
   data: PropTypes.shape({
+    agentAvatar: PropTypes.string,
+    agentName: PropTypes.string,
     icon: PropTypes.elementType,
     nodeType: PropTypes.string,
     label: PropTypes.string,
@@ -493,16 +557,8 @@ export function AddableEdge({
 
   // Apply status-based styling
   const edgeStatus = data?.status || 'idle';
-  let strokeColor = 'rgba(100, 116, 139, 0.9)';
-  if (edgeStatus === 'executing') {
-    strokeColor = '#2563EB';
-  } else if (edgeStatus === 'completed') {
-    strokeColor = '#067647';
-  } else if (edgeStatus === 'failed') {
-    strokeColor = 'hsl(0, 75%, 58%)';
-  }
-
-  const strokeWidth = edgeStatus === 'idle' ? 2.5 : 3;
+  const strokeColor = getEdgeStrokeColor(edgeStatus);
+  const strokeWidth = getEdgeStrokeWidth(edgeStatus);
 
   const customStyle = {
     ...style,
