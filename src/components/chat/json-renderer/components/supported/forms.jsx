@@ -1,9 +1,35 @@
+import PropTypes from 'prop-types';
+
 import { arr, propsOf, str } from './helpers';
 import { ProgressRenderer } from './metrics';
+
+const formElementPropType = PropTypes.shape({
+  props: PropTypes.shape({
+    buttons: PropTypes.array,
+    checked: PropTypes.any,
+    defaultChecked: PropTypes.any,
+    defaultValue: PropTypes.any,
+    items: PropTypes.array,
+    label: PropTypes.any,
+    legend: PropTypes.any,
+    name: PropTypes.any,
+    options: PropTypes.array,
+    placeholder: PropTypes.any,
+    required: PropTypes.any,
+    text: PropTypes.any,
+    value: PropTypes.any,
+  }),
+});
+const formRendererPropTypes = {
+  element: formElementPropType,
+};
 
 export function FormRenderer({ children }) {
   return <form className="space-y-2">{children}</form>;
 }
+FormRenderer.propTypes = {
+  children: PropTypes.node,
+};
 
 export function FieldsetRenderer({ element, children }) {
   const props = propsOf(element);
@@ -16,6 +42,10 @@ export function FieldsetRenderer({ element, children }) {
     </fieldset>
   );
 }
+FieldsetRenderer.propTypes = {
+  ...formRendererPropTypes,
+  children: PropTypes.node,
+};
 
 export function InputRenderer({ element }) {
   const props = propsOf(element);
@@ -27,6 +57,7 @@ export function InputRenderer({ element }) {
     />
   );
 }
+InputRenderer.propTypes = formRendererPropTypes;
 
 export function TextareaRenderer({ element }) {
   const props = propsOf(element);
@@ -38,6 +69,7 @@ export function TextareaRenderer({ element }) {
     />
   );
 }
+TextareaRenderer.propTypes = formRendererPropTypes;
 
 export function SelectRenderer({ element }) {
   const props = propsOf(element);
@@ -60,6 +92,7 @@ export function SelectRenderer({ element }) {
     </select>
   );
 }
+SelectRenderer.propTypes = formRendererPropTypes;
 
 export function MultiSelectRenderer({ element }) {
   const props = propsOf(element);
@@ -77,6 +110,7 @@ export function MultiSelectRenderer({ element }) {
     </select>
   );
 }
+MultiSelectRenderer.propTypes = formRendererPropTypes;
 
 export function CheckboxRenderer({ element }) {
   const props = propsOf(element);
@@ -87,6 +121,7 @@ export function CheckboxRenderer({ element }) {
     </label>
   );
 }
+CheckboxRenderer.propTypes = formRendererPropTypes;
 
 export function RadioRenderer({ element }) {
   const props = propsOf(element);
@@ -106,16 +141,22 @@ export function RadioRenderer({ element }) {
     </div>
   );
 }
+RadioRenderer.propTypes = formRendererPropTypes;
 
 export function SwitchRenderer({ element }) {
   const props = propsOf(element);
   return (
     <label className="flex items-center gap-2 text-sm">
-      <input type="checkbox" role="switch" defaultChecked={!!props.checked || !!props.defaultChecked} />
+      <input
+        type="checkbox"
+        role="switch"
+        defaultChecked={!!props.checked || !!props.defaultChecked}
+      />
       {str(props.label)}
     </label>
   );
 }
+SwitchRenderer.propTypes = formRendererPropTypes;
 
 export const SliderRenderer = ProgressRenderer;
 
@@ -131,6 +172,7 @@ export function DatePickerRenderer({ element }) {
     />
   );
 }
+DatePickerRenderer.propTypes = formRendererPropTypes;
 
 export function TimePickerRenderer({ element }) {
   const props = propsOf(element);
@@ -144,6 +186,7 @@ export function TimePickerRenderer({ element }) {
     />
   );
 }
+TimePickerRenderer.propTypes = formRendererPropTypes;
 
 export function ButtonRenderer({ element }) {
   const props = propsOf(element);
@@ -156,6 +199,7 @@ export function ButtonRenderer({ element }) {
     </button>
   );
 }
+ButtonRenderer.propTypes = formRendererPropTypes;
 
 export function ButtonGroupRenderer({ element }) {
   const props = propsOf(element);
@@ -174,3 +218,4 @@ export function ButtonGroupRenderer({ element }) {
     </div>
   );
 }
+ButtonGroupRenderer.propTypes = formRendererPropTypes;
