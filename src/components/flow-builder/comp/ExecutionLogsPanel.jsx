@@ -107,12 +107,12 @@ export function ExecutionLogsPanel() {
 
   const shortExecutionId = useMemo(() => {
     if (!flowExecutionId) return null;
-    return String(flowExecutionId).replace(/-/g, '').slice(0, 8);
+    return String(flowExecutionId).replaceAll('-', '').slice(0, 8);
   }, [flowExecutionId]);
 
   const formatShortId = (id) => {
     if (!id) return null;
-    return String(id).replace(/-/g, '').slice(0, 8);
+    return String(id).replaceAll('-', '').slice(0, 8);
   };
 
   useEffect(() => {

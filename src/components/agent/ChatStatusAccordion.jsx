@@ -1026,7 +1026,7 @@ function FlowProgressBlock({
     progress && Number.isFinite(Number(progress.percentage))
       ? `${Math.round(Number(progress.percentage))}%`
       : `${completedCount}/${steps.length}`;
-  const statusLabel = effectiveFlowStatus ? effectiveFlowStatus.replace(/_/g, ' ') : 'active';
+  const statusLabel = effectiveFlowStatus ? effectiveFlowStatus.replaceAll('_', ' ') : 'active';
   const isFlowComplete = ['completed', 'failed', 'cancelled'].includes(effectiveFlowStatus);
   const showHeaderStatus = Boolean(effectiveFlowStatus) && effectiveFlowStatus !== 'running';
 
@@ -1656,7 +1656,7 @@ function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' 
   ).length;
   const progressLabel = `${terminalCount}/${steps.length}`;
   const normalizedPulseStatus = String(pulseStatus || '').trim() || (isStreaming ? 'running' : '');
-  const statusLabel = normalizedPulseStatus ? normalizedPulseStatus.replace(/_/g, ' ') : 'active';
+  const statusLabel = normalizedPulseStatus ? normalizedPulseStatus.replaceAll('_', ' ') : 'active';
   const isPulseComplete = ['completed', 'failed', 'cancelled'].includes(
     normalizedPulseStatus.toLowerCase()
   );

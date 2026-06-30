@@ -60,8 +60,8 @@ const recoverPreviewCandidate = (rawContent) => {
   const stripped = rawContent
     .replace(/```json\s*/gi, '')
     .replace(/```\s*$/g, '')
-    .replace(/\\"/g, '"')
-    .replace(/\\n/g, '\n')
+    .replaceAll('\\"', '"')
+    .replaceAll('\\n', '\n')
     .trim();
   return tryParseJson(stripped);
 };

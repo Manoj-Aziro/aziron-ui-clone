@@ -72,7 +72,7 @@ function AuthCallback() {
       const state = params.get('state');
       const parts = state?.split('.');
       if (parts?.length === 2) {
-        const decoded = JSON.parse(atob(parts[0].replace(/-/g, '+').replace(/_/g, '/')));
+        const decoded = JSON.parse(atob(parts[0].replaceAll('-', '+').replaceAll('_', '/')));
         if (decoded?.p) {
           // App-connect flow — hand off to backend which will exchange code + redirect back
           window.location.replace(

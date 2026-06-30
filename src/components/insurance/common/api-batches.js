@@ -3,7 +3,7 @@ import { API_ENDPOINTS } from '@/constants';
 
 const formatBatchLabel = (raw) => {
   if (!raw) return 'Batch';
-  const cleaned = String(raw).replace(/_/g, ' ').trim();
+  const cleaned = String(raw).replaceAll('_', ' ').trim();
   return cleaned.replace(/\b\w/g, (c) => c.toUpperCase());
 };
 

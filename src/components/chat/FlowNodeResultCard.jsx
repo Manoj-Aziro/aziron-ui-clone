@@ -413,7 +413,7 @@ export function FlowNodeResultCard({ nodeOutput, nodeName, nodeType, executionId
           </p>
           {nodeType && (
             <p className="text-xs text-muted-foreground capitalize">
-              {nodeType.replace(/_/g, ' ')}
+              {nodeType.replaceAll('_', ' ')}
               {executionId && (
                 <span className="ml-2 font-mono opacity-50">#{executionId.slice(-6)}</span>
               )}

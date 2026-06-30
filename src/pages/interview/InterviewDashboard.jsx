@@ -67,7 +67,7 @@ const isEmptyObject = (value) => !value || Object.keys(value).length === 0;
 function formatLabel(value) {
   if (!value) return 'Unknown';
   return String(value)
-    .replace(/_/g, ' ')
+    .replaceAll('_', ' ')
     .replace(/\b\w/g, (char) => char.toUpperCase());
 }
 

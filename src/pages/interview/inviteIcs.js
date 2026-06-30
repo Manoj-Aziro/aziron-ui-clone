@@ -13,9 +13,9 @@ function toUtcBasic(date) {
 // RFC 5545 TEXT escaping: backslash, semicolon, comma, and literal newlines.
 function escapeIcsText(value) {
   return String(value || '')
-    .replace(/\\/g, '\\\\')
-    .replace(/;/g, '\\;')
-    .replace(/,/g, '\\,')
+    .replaceAll('\\', '\\\\')
+    .replaceAll(';', '\\;')
+    .replaceAll(',', '\\,')
     .replace(/\r?\n/g, '\\n');
 }
 
