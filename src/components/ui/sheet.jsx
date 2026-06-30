@@ -2,8 +2,14 @@
 import * as SheetPrimitive from '@radix-ui/react-dialog';
 import { cva } from 'class-variance-authority';
 import { X } from 'lucide-react';
+import PropTypes from 'prop-types';
 
 import { cn } from '@/lib/utils';
+
+const refPropType = PropTypes.oneOfType([
+  PropTypes.func,
+  PropTypes.shape({ current: PropTypes.any }),
+]);
 
 const Sheet = SheetPrimitive.Root;
 
@@ -26,6 +32,10 @@ function SheetOverlay({ ref, className, ...props }) {
   );
 }
 SheetOverlay.displayName = SheetPrimitive.Overlay.displayName;
+SheetOverlay.propTypes = {
+  ref: refPropType,
+  className: PropTypes.string,
+};
 
 const sheetVariants = cva(
   'fixed z-50 gap-4 bg-background p-6 shadow-lg transition-all data-[state=closed]:duration-200 data-[state=open]:duration-300 data-[state=closed]:ease-in data-[state=open]:ease-out data-[state=open]:animate-in data-[state=closed]:animate-out',
@@ -65,11 +75,20 @@ function SheetContent({ ref, side = 'right', className, children, ...props }) {
   );
 }
 SheetContent.displayName = SheetPrimitive.Content.displayName;
+SheetContent.propTypes = {
+  ref: refPropType,
+  side: PropTypes.string,
+  className: PropTypes.string,
+  children: PropTypes.node,
+};
 
 const SheetHeader = ({ className, ...props }) => (
   <div className={cn('flex flex-col space-y-2 text-center sm:text-left', className)} {...props} />
 );
 SheetHeader.displayName = 'SheetHeader';
+SheetHeader.propTypes = {
+  className: PropTypes.string,
+};
 
 const SheetFooter = ({ className, ...props }) => (
   <div
@@ -78,6 +97,9 @@ const SheetFooter = ({ className, ...props }) => (
   />
 );
 SheetFooter.displayName = 'SheetFooter';
+SheetFooter.propTypes = {
+  className: PropTypes.string,
+};
 
 function SheetTitle({ ref, className, ...props }) {
   return (
@@ -89,6 +111,10 @@ function SheetTitle({ ref, className, ...props }) {
   );
 }
 SheetTitle.displayName = SheetPrimitive.Title.displayName;
+SheetTitle.propTypes = {
+  ref: refPropType,
+  className: PropTypes.string,
+};
 
 function SheetDescription({ ref, className, ...props }) {
   return (
@@ -100,6 +126,10 @@ function SheetDescription({ ref, className, ...props }) {
   );
 }
 SheetDescription.displayName = SheetPrimitive.Description.displayName;
+SheetDescription.propTypes = {
+  ref: refPropType,
+  className: PropTypes.string,
+};
 
 export {
   Sheet,
