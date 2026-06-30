@@ -148,6 +148,12 @@ DateCell.propTypes = {
   getValue: PropTypes.func.isRequired,
 };
 
+function DateCellRenderer(props) {
+  return <DateCell {...props} />;
+}
+
+DateCellRenderer.propTypes = DateCell.propTypes;
+
 // Status Badge Component
 const StatusBadge = memo(function StatusBadge({ status }) {
   const isActive = status === 'Active';
@@ -161,6 +167,100 @@ const StatusBadge = memo(function StatusBadge({ status }) {
 StatusBadge.propTypes = {
   status: PropTypes.string.isRequired,
 };
+
+function SelectHeader({ table }) {
+  return (
+    <Checkbox
+      checked={table.getIsAllPageRowsSelected()}
+      onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
+      aria-label="Select all"
+      className="border-border"
+    />
+  );
+}
+
+SelectHeader.propTypes = {
+  table: PropTypes.shape({
+    getIsAllPageRowsSelected: PropTypes.func.isRequired,
+    toggleAllPageRowsSelected: PropTypes.func.isRequired,
+  }).isRequired,
+};
+
+function SelectCell({ row }) {
+  return (
+    <Checkbox
+      checked={row.getIsSelected()}
+      onCheckedChange={(value) => row.toggleSelected(!!value)}
+      aria-label="Select row"
+      className="border-border"
+    />
+  );
+}
+
+SelectCell.propTypes = {
+  row: PropTypes.shape({
+    getIsSelected: PropTypes.func.isRequired,
+    toggleSelected: PropTypes.func.isRequired,
+  }).isRequired,
+};
+
+function ApiKeyNameCell({ row }) {
+  return (
+    <div className="space-y-1 flex items-center gap-2">
+      <ProviderIcon provider={row.original.provider} className="h-6 w-6 inline-block" />
+      <div>
+        <div>{row.original.key_name}</div>
+        <div className="text-xs text-muted-foreground font-mono">
+          {row.original.masked_api_key || '••••••••••••••••'}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+ApiKeyNameCell.propTypes = {
+  row: PropTypes.shape({
+    original: PropTypes.shape({
+      provider: PropTypes.string,
+      key_name: PropTypes.string,
+      masked_api_key: PropTypes.string,
+    }).isRequired,
+  }).isRequired,
+};
+
+function ApiKeyActionCell({ row, onView, onAssignUser, onEdit, onDisable, onDelete }) {
+  return (
+    <ActionMenu
+      row={row}
+      onView={onView}
+      onAssignUser={onAssignUser}
+      onEdit={onEdit}
+      onDisable={onDisable}
+      onDelete={onDelete}
+    />
+  );
+}
+
+ApiKeyActionCell.propTypes = {
+  row: PropTypes.object.isRequired,
+  onView: PropTypes.func,
+  onAssignUser: PropTypes.func,
+  onEdit: PropTypes.func,
+  onDisable: PropTypes.func,
+  onDelete: PropTypes.func,
+};
+
+function createActionCell(handlers) {
+  function ActionCellRenderer({ row }) {
+    return <ApiKeyActionCell row={row} {...handlers} />;
+  }
+
+  ActionCellRenderer.propTypes = {
+    row: PropTypes.object.isRequired,
+  };
+
+  return ActionCellRenderer;
+}
 
 function ApiKeysTable({
   apiKeys = [],
@@ -180,27 +280,17 @@ function ApiKeysTable({
   // Use dummy data only when apiKeys is undefined/null (development fallback),
   // but respect an empty array so search/filter can show "no results".
   const tableData = Array.isArray(apiKeys) ? apiKeys : [];
+  const actionCell = useMemo(
+    () => createActionCell({ onView, onAssignUser, onEdit, onDisable, onDelete }),
+    [onView, onAssignUser, onEdit, onDisable, onDelete]
+  );
 
   const columns = useMemo(
     () => [
       {
         id: 'select',
-        header: ({ table }) => (
-          <Checkbox
-            checked={table.getIsAllPageRowsSelected()}
-            onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
-            aria-label="Select all"
-            className="border-border"
-          />
-        ),
-        cell: ({ row }) => (
-          <Checkbox
-            checked={row.getIsSelected()}
-            onCheckedChange={(value) => row.toggleSelected(!!value)}
-            aria-label="Select row"
-            className="border-border"
-          />
-        ),
+        header: SelectHeader,
+        cell: SelectCell,
         enableSorting: false,
         size: 0.5,
         minSize: 5,
@@ -211,24 +301,14 @@ function ApiKeysTable({
         enableSorting: true,
         size: 4,
         minSize: 150,
-        cell: ({ row }) => (
-          <div className="space-y-1 flex items-center gap-2">
-            <ProviderIcon provider={row.original.provider} className="h-6 w-6 inline-block" />
-            <div>
-              <div>{row.original.key_name}</div>
-              <div className="text-xs text-muted-foreground font-mono">
-                {row.original.masked_api_key || '••••••••••••••••'}
-              </div>
-            </div>
-          </div>
-        ),
+        cell: ApiKeyNameCell,
       },
       {
         header: t('thead.createdOn', 'Created On'),
         accessorKey: 'created_at',
         enableSorting: true,
         sortingFn: 'datetime',
-        cell: (props) => <DateCell {...props} />,
+        cell: DateCellRenderer,
         size: 2,
         minSize: 120,
       },
@@ -237,27 +317,18 @@ function ApiKeysTable({
         accessorKey: 'updated_at',
         enableSorting: true,
         sortingFn: 'datetime',
-        cell: (props) => <DateCell {...props} />,
+        cell: DateCellRenderer,
         size: 2,
         minSize: 120,
       },
       {
         header: t('thead.action', 'Action'),
-        cell: ({ row }) => (
-          <ActionMenu
-            row={row}
-            onView={onView}
-            onAssignUser={onAssignUser}
-            onEdit={onEdit}
-            onDisable={onDisable}
-            onDelete={onDelete}
-          />
-        ),
+        cell: actionCell,
         size: 0.5,
         minSize: 80,
       },
     ],
-    [onView, onAssignUser, onEdit, onDisable, onDelete]
+    [actionCell, t]
   );
 
   // @ts-expect-error React compiler does not support TanStack Table yet.
@@ -296,7 +367,8 @@ function ApiKeysTable({
     getScrollElement: () => tableContainerRef.current,
     estimateSize: () => 53,
     measureElement:
-      typeof window !== 'undefined' && navigator.userAgent.indexOf('Firefox') === -1
+      typeof globalThis.window !== 'undefined' &&
+      !globalThis.navigator.userAgent.includes('Firefox')
         ? (element) => element?.getBoundingClientRect().height
         : undefined,
     overscan: 5,
