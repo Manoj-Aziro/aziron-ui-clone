@@ -14,12 +14,19 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useTranslation } from 'react-i18next';
 
+// AUTO_VALUE is the sentinel sent to the backend to mean "let the deterministic
+// auto-router pick the model" (the per-request agent runs in Config.ModelMode="auto").
+const AUTO_VALUE = 'auto';
+
 function ModelSelector({ selectedModel, onSelectModel, modelSections, isLoading }) {
   const hasOptions = modelSections.some((section) => section.models.length > 0);
   const { t } = useTranslation('dashboard');
 
+  const autoLabel = t('selectorAutoModel', 'Auto');
   const displayLabel = selectedModel
-    ? selectedModel
+    ? selectedModel === AUTO_VALUE
+      ? autoLabel
+      : selectedModel
     : isLoading
       ? t('LoadingModels', 'Loading models...')
       : hasOptions
@@ -52,6 +59,10 @@ function ModelSelector({ selectedModel, onSelectModel, modelSections, isLoading 
           <div className="px-3 py-2 text-sm text-muted-foreground">Loading models...</div>
         ) : hasOptions ? (
           <DropdownMenuRadioGroup value={selectedModel} onValueChange={onSelectModel}>
+            {/* Auto: top entry + default. Routes to the backend auto-router (provider pinned
+                server-side); no provider section owns it. */}
+            <DropdownMenuRadioItem value={AUTO_VALUE}>{autoLabel}</DropdownMenuRadioItem>
+            <DropdownMenuSeparator className="my-1" />
             {modelSections.map((section, index) => (
               <div key={section.provider}>
                 <DropdownMenuLabel className="px-2 py-1.5 text-xs font-medium uppercase text-muted-foreground">

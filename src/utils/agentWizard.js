@@ -23,6 +23,10 @@ export const initialWizardState = {
     category: 'recruitment',
     useCase: 'cv_processing',
     quickPrompts: [],
+    // Phase 3 auto-routing inputs.
+    skills: [],
+    reasoningEnabled: false,
+    modelMode: 'explicit', // 'explicit' | 'auto'
   },
   tools: {
     categoryConfigurations: {},
@@ -219,6 +223,11 @@ export function buildAgentPayload(state) {
       max_tokens: 4096,
       tool_invocation_mode: 'auto',
       max_tool_calls: 10,
+      // Phase 3: auto-routing inputs. skills + reasoning feed the deterministic
+      // auto-router; model_mode 'auto' lets it pick the model from config.
+      skills: Array.isArray(agentDetails.skills) ? agentDetails.skills : [],
+      reasoning_enabled: Boolean(agentDetails.reasoningEnabled),
+      model_mode: agentDetails.modelMode || 'explicit',
     },
     status: DEFAULT_AGENT_STATUS,
     visibility: DEFAULT_AGENT_VISIBILITY,
@@ -244,24 +253,33 @@ export function buildAgentUpdatePayload(state) {
   const payload = {
     name: agentDetails.name?.trim() || '',
     description: agentDetails.description?.trim() || '',
-    // provider: agentDetails.llmProvider || '',
-    // model: agentDetails.llmModel || '',
-    // config: {
-    //   system_prompt: agentDetails.systemPrompt || '',
-    //   temperature:
-    //     agentDetails.temperature !== undefined && agentDetails.temperature !== ''
-    //       ? parseFloat(agentDetails.temperature)
-    //       : DEFAULT_TEMPERATURE,
-    //   vector_search_enabled: agentDetails.vectorSearchEnabled ?? false,
-    //   is_rag: agentDetails.isRag ?? false,
-    //   quick_prompts: agentDetails.quickPrompts || [],
-    //   mcp_tools_enabled: mcpToolsEnabled,
-    //   tool_categories: toolCategories,
-    //   allowed_tools: allowedTools,
-    //   goal: state?.configurations?.goal || '',
-    //   handoff: state?.configurations?.handoff || '',
-    //   escalationContact: state?.configurations?.escalationContact || '',
-    // },
+    provider: agentDetails.llmProvider || '',
+    model: agentDetails.llmModel || '',
+    // The config block IS sent: the edit form repopulates every field from the
+    // saved agent (mapApiToWizardState), so these are current values, not blanks.
+    // The backend always-applies the boolean config fields, so omitting the block
+    // would silently disable mcp_tools_enabled / reasoning_enabled on every edit.
+    config: {
+      system_prompt: agentDetails.systemPrompt || '',
+      mcp_tools_enabled: mcpToolsEnabled,
+      tool_categories: toolCategories,
+      quick_prompts: agentDetails.quickPrompts || [],
+      temperature:
+        agentDetails.temperature !== undefined && agentDetails.temperature !== ''
+          ? parseFloat(agentDetails.temperature)
+          : DEFAULT_TEMPERATURE,
+      vector_search_enabled: agentDetails.vectorSearchEnabled ?? false,
+      is_rag: agentDetails.isRag ?? false,
+      goal: state?.configurations?.goal || '',
+      handoff: state?.configurations?.handoff || '',
+      escalationContact: state?.configurations?.escalationContact || '',
+      allowed_tools: allowedTools,
+      // Phase 3 auto-routing inputs — without these, editing skills/reasoning/auto
+      // mode has no effect (the previous values persist).
+      skills: Array.isArray(agentDetails.skills) ? agentDetails.skills : [],
+      reasoning_enabled: Boolean(agentDetails.reasoningEnabled),
+      model_mode: agentDetails.modelMode || 'explicit',
+    },
     database_ids: vector.vectorDbIds || [],
     vectordb_collections: vector.collectionIds || [],
     category_configurations: categoryConfigurations,
@@ -292,6 +310,10 @@ export function mapApiToWizardState(agent) {
       category: agent.category || 'recruitment',
       useCase: agent.use_case || 'cv_processing',
       quickPrompts: config.quick_prompts || [],
+      // Phase 3 auto-routing inputs (read from config or top-level for display).
+      skills: config.skills || agent.skills || [],
+      reasoningEnabled: config.reasoning_enabled ?? agent.reasoning_enabled ?? false,
+      modelMode: config.model_mode || 'explicit',
     },
     tools: {
       categoryConfigurations: agent.category_configurations || config.category_configurations || {},

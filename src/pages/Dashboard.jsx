@@ -37,11 +37,18 @@ import { downloadConversation } from '@/utils/conversation-download-util';
 
 const DASHBOARD_PERSIST_DEBOUNCE_MS = 400;
 
+// AUTO_MODEL_VALUE is the sentinel for "let the backend auto-router pick the model".
+const AUTO_MODEL_VALUE = 'auto';
+
 function resolveSelectedModel(previous, sections) {
+  // No models for this org → keep empty so the picker shows its "no models" state.
   if (sections.length === 0) return '';
+  // Preserve a valid prior explicit pick, or an explicit Auto selection.
+  if (previous === AUTO_MODEL_VALUE) return AUTO_MODEL_VALUE;
   const selectionExists = sections.some((section) => section.models.includes(previous));
   if (selectionExists && previous) return previous;
-  return sections.find((section) => section.models.length > 0)?.models[0] ?? '';
+  // Default to Auto when there is no valid prior pick.
+  return AUTO_MODEL_VALUE;
 }
 
 function resolveSelectedDatabase(previous, options) {
@@ -67,7 +74,7 @@ export default function Dashboard() {
   const { vaults: vaultVariables, refetch: refetchVaults } = useVaults();
 
   const [inputValue, setInputValue] = useState('');
-  const [selectedModel, setSelectedModel] = useState('');
+  const [selectedModel, setSelectedModel] = useState(AUTO_MODEL_VALUE);
   const [selectedTool, setSelectedTool] = useState('');
   const [selectedDatabase, setSelectedDatabase] = useState('');
   const [webSearchEnabled, setWebSearchEnabled] = useState(false);

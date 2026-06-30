@@ -26,6 +26,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
 import apiClient from '@/lib/apiClient';
 import { useSidebar } from '@/components/ui/sidebar';
 
@@ -40,6 +42,10 @@ function normalizeValues(values = {}) {
       values.temperature !== undefined && values.temperature !== '' ? values.temperature : 0.7,
     isRag: values.isRag ?? false,
     quickPrompts: values.quickPrompts || [],
+    // Phase 3 auto-routing inputs.
+    skills: Array.isArray(values.skills) ? values.skills : [],
+    reasoningEnabled: values.reasoningEnabled ?? false,
+    modelMode: values.modelMode || 'explicit',
   };
 }
 
@@ -57,6 +63,7 @@ export function AgentDetailsStep({ values, onFieldChange }) {
 
   const [providers, setProviders] = useState([]);
   const [providerToModels, setProviderToModels] = useState({});
+  const [availableSkills, setAvailableSkills] = useState([]);
 
   useEffect(() => {
     let mounted = true;
@@ -92,6 +99,25 @@ export function AgentDetailsStep({ values, onFieldChange }) {
     };
   }, []);
 
+  // Load the skill catalog (Phase 3) after models so existing tests that mock the
+  // first discovery call (models) are unaffected. Skills are optional.
+  useEffect(() => {
+    let mounted = true;
+    async function loadSkills() {
+      try {
+        const response = await apiClient.get('/api/v1/search/discovery/skills');
+        const data = response?.data?.data || [];
+        if (mounted) setAvailableSkills(Array.isArray(data) ? data : []);
+      } catch {
+        if (mounted) setAvailableSkills([]);
+      }
+    }
+    loadSkills();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
   useEffect(() => {
     const hasChanges = Object.keys(normalizedValues).some(
       (key) => lastSyncedRef.current[key] !== normalizedValues[key]
@@ -104,6 +130,7 @@ export function AgentDetailsStep({ values, onFieldChange }) {
   }, [form, normalizedValues]);
 
   const provider = form.watch('llmProvider');
+  const modelMode = form.watch('modelMode');
   const models = useMemo(() => {
     return provider ? providerToModels[provider] || [] : [];
   }, [provider, providerToModels]);
@@ -132,6 +159,31 @@ export function AgentDetailsStep({ values, onFieldChange }) {
       shouldValidate: true,
     });
     updateState('llmModel', '');
+
+    // Model + mode are provider-scoped; reset to explicit so the merged model
+    // dropdown re-prompts for this provider's selection (model or Auto).
+    form.setValue('modelMode', 'explicit', { shouldDirty: true });
+    updateState('modelMode', 'explicit');
+  };
+
+  // The model dropdown now carries an "Auto" option that encodes model_mode.
+  // Selecting it keeps llmModel as a concrete fallback (the backend stores a real
+  // model id and the auto-router resolves the actual model at request time).
+  const handleModelChange = (value) => {
+    if (value === 'auto') {
+      form.setValue('modelMode', 'auto', { shouldDirty: true });
+      updateState('modelMode', 'auto');
+      const current = form.getValues('llmModel');
+      if (!current && models.length > 0) {
+        form.setValue('llmModel', models[0], { shouldDirty: true, shouldValidate: true });
+        updateState('llmModel', models[0]);
+      }
+      return;
+    }
+    form.setValue('modelMode', 'explicit', { shouldDirty: true });
+    updateState('modelMode', 'explicit');
+    form.setValue('llmModel', value, { shouldDirty: true, shouldValidate: true });
+    updateState('llmModel', value);
   };
 
   return (
@@ -267,11 +319,8 @@ export function AgentDetailsStep({ values, onFieldChange }) {
                 <FormLabel htmlFor="llm-model">{t('llmModelLabel')}</FormLabel>
                 {/* <FormControl> */}
                 <Select
-                  value={field.value || ''}
-                  onValueChange={(value) => {
-                    field.onChange(value);
-                    updateState('llmModel', value);
-                  }}
+                  value={modelMode === 'auto' ? 'auto' : field.value || ''}
+                  onValueChange={handleModelChange}
                   disabled={!provider}
                 >
                   <SelectTrigger id="llm-model" className="w-full" isError={formErrors.llmModel}>
@@ -284,6 +333,11 @@ export function AgentDetailsStep({ values, onFieldChange }) {
                   <SelectContent>
                     <SelectGroup>
                       <SelectLabel>{t('llmModelsLabel')}</SelectLabel>
+                      {/* Auto: top option, encodes model_mode="auto". The auto-router
+                          picks the model from the agent's skills/flags at request time. */}
+                      <SelectItem value="auto">
+                        {t('llmModelAuto', 'Auto — pick by skills')}
+                      </SelectItem>
                       {models.map((model) => (
                         <SelectItem key={model} value={model}>
                           {model}
@@ -378,6 +432,89 @@ export function AgentDetailsStep({ values, onFieldChange }) {
                 </FormItem>
               )}
             />
+
+            {/* Model selection mode is folded into the model dropdown above (its
+                "Auto" option sets model_mode); no separate control needed. */}
+
+            {/* Phase 3: agent-level reasoning flag (used by Auto mode). */}
+            <FormField
+              control={form.control}
+              name="reasoningEnabled"
+              render={({ field }) => (
+                <FormItem
+                  className="flex items-center justify-between space-y-0"
+                  data-testid="reasoning-enabled-field"
+                >
+                  <div className="w-2/3">
+                    <FormLabel htmlFor="agent-reasoning">{t('reasoningEnabledLabel')}</FormLabel>
+                    <FormDescription>{t('reasoningEnabledHint')}</FormDescription>
+                  </div>
+                  <FormControl>
+                    <Switch
+                      id="agent-reasoning"
+                      checked={Boolean(field.value)}
+                      onCheckedChange={(checked) => {
+                        field.onChange(checked);
+                        updateState('reasoningEnabled', checked);
+                      }}
+                      aria-label={t('reasoningEnabledLabel')}
+                    />
+                  </FormControl>
+                </FormItem>
+              )}
+            />
+
+            {/* Phase 3: skills multi-select (drives Auto-mode tier/capability needs). */}
+            <FormField
+              control={form.control}
+              name="skills"
+              render={({ field }) => {
+                const selected = Array.isArray(field.value) ? field.value : [];
+                const toggle = (name, checked) => {
+                  const next = checked
+                    ? Array.from(new Set([...selected, name]))
+                    : selected.filter((s) => s !== name);
+                  field.onChange(next);
+                  updateState('skills', next);
+                };
+                return (
+                  <FormItem className="space-y-2" data-testid="skills-field">
+                    <FormLabel>{t('skillsLabel')}</FormLabel>
+                    <FormDescription>{t('skillsHint')}</FormDescription>
+                    {availableSkills.length === 0 ? (
+                      <p className="text-sm text-muted-foreground">{t('skillsEmpty')}</p>
+                    ) : (
+                      <div className="grid grid-cols-1 gap-1 rounded-md border border-border/60 p-1 sm:grid-cols-2">
+                        {availableSkills.map((skill) => (
+                          <Label
+                            key={skill.name}
+                            htmlFor={`skill-${skill.name}`}
+                            className="flex items-start gap-3 rounded-md px-3 py-2 text-sm cursor-pointer hover:bg-muted/40"
+                          >
+                            <Checkbox
+                              id={`skill-${skill.name}`}
+                              checked={selected.includes(skill.name)}
+                              onCheckedChange={(checked) => toggle(skill.name, Boolean(checked))}
+                            />
+                            <span>
+                              <span className="font-medium">
+                                {skill.display_name || skill.name}
+                              </span>
+                              {skill.min_tier && (
+                                <span className="ml-2 text-xs text-muted-foreground">
+                                  {skill.min_tier}
+                                </span>
+                              )}
+                            </span>
+                          </Label>
+                        ))}
+                      </div>
+                    )}
+                  </FormItem>
+                );
+              }}
+            />
+
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <div className="w-2/3">
@@ -543,6 +680,9 @@ AgentDetailsStep.propTypes = {
         prompt: PropTypes.string,
       })
     ),
+    skills: PropTypes.arrayOf(PropTypes.string),
+    reasoningEnabled: PropTypes.bool,
+    modelMode: PropTypes.oneOf(['explicit', 'auto']),
   }).isRequired,
   onFieldChange: PropTypes.func.isRequired,
 };
