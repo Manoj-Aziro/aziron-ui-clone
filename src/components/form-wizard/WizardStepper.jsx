@@ -1,14 +1,20 @@
 import { Fragment } from 'react';
+import PropTypes from 'prop-types';
 import { cn } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
+
+const getStepStatus = (index, currentStepIndex) => {
+  if (index < currentStepIndex) return 'complete';
+  if (index === currentStepIndex) return 'current';
+  return 'upcoming';
+};
 
 export function WizardStepper({ steps, currentStepIndex, title }) {
   const { t } = useTranslation('agent-wizard');
   const stepCount = steps.length;
   const currentStep = steps[currentStepIndex];
   const stepStates = steps.map((step, index) => {
-    const status =
-      index < currentStepIndex ? 'complete' : index === currentStepIndex ? 'current' : 'upcoming';
+    const status = getStepStatus(index, currentStepIndex);
     return { step, status, index };
   });
 
@@ -51,7 +57,6 @@ export function WizardStepper({ steps, currentStepIndex, title }) {
                     )}
                   />
                 </div>
-                {/* Connector line between steps */}
                 {index < steps.length - 1 && (
                   <div className="flex flex-1 items-center justify-center px-6">
                     <div
@@ -109,3 +114,15 @@ export function WizardStepper({ steps, currentStepIndex, title }) {
     </div>
   );
 }
+
+const wizardStepShape = PropTypes.shape({
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
+  title: PropTypes.string,
+  titleKey: PropTypes.string,
+});
+
+WizardStepper.propTypes = {
+  steps: PropTypes.arrayOf(wizardStepShape).isRequired,
+  currentStepIndex: PropTypes.number.isRequired,
+  title: PropTypes.string.isRequired,
+};
