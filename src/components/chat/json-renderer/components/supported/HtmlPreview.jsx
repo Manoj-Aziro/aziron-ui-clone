@@ -32,7 +32,7 @@ export function HtmlPreview({ html, className, title = 'HTML preview' }) {
   const [srcDoc, setSrcDoc] = useState('');
 
   useEffect(() => {
-    if (!html || typeof window === 'undefined' || typeof window.DOMParser === 'undefined') {
+    if (!html || typeof window === 'undefined' || window.DOMParser === undefined) {
       setSrcDoc(html || '');
       return undefined;
     }

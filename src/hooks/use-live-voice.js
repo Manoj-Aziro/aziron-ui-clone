@@ -46,7 +46,7 @@ const canUseStreamingTtsPlayback = (response) => {
   }
 
   return Boolean(
-    typeof window.MediaSource !== 'undefined' &&
+    window.MediaSource !== undefined &&
     typeof window.MediaSource.isTypeSupported === 'function' &&
     window.MediaSource.isTypeSupported('audio/mpeg') &&
     response?.body &&
@@ -85,8 +85,8 @@ const speakWithBrowserTts = ({ text, voiceLocale, isCancelled, onStart, onFinish
   new Promise((resolve, reject) => {
     if (
       typeof window === 'undefined' ||
-      typeof window.speechSynthesis === 'undefined' ||
-      typeof window.SpeechSynthesisUtterance === 'undefined'
+      window.speechSynthesis === undefined ||
+      window.SpeechSynthesisUtterance === undefined
     ) {
       reject(new Error('Browser speech synthesis is not available'));
       return;
@@ -660,7 +660,7 @@ const disconnectLiveKitRoom = (room) => {
 };
 
 const cancelSpeechSynthesis = () => {
-  if (typeof window === 'undefined' || typeof window.speechSynthesis === 'undefined') {
+  if (typeof window === 'undefined' || window.speechSynthesis === undefined) {
     return;
   }
 
@@ -1470,7 +1470,7 @@ export function useLiveVoice({
   }, []);
 
   const ensurePlaybackAudio = useCallback(() => {
-    if (typeof window === 'undefined' || typeof window.Audio === 'undefined') {
+    if (typeof window === 'undefined' || window.Audio === undefined) {
       return null;
     }
 
