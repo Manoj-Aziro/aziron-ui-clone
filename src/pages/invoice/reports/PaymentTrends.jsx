@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import PropTypes from 'prop-types';
 import { useDispatch, useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
 import { Download } from 'lucide-react';
@@ -47,6 +48,82 @@ const INITIAL_PAYMENT_TRENDS_FILTERS = {
   date_to: '',
 };
 
+const getPaymentTrendRows = (paymentTrends) => {
+  if (Array.isArray(paymentTrends?.data)) {
+    return paymentTrends.data;
+  }
+
+  if (Array.isArray(paymentTrends)) {
+    return paymentTrends;
+  }
+
+  return [];
+};
+
+const CustomTooltip = ({ active, payload, label }) => {
+  if (active && payload?.length) {
+    const data = payload[0].payload;
+    return (
+      <div className="rounded-lg border bg-card p-3 shadow-md">
+        <p className="font-medium mb-1">{label}</p>
+        <p className="text-sm">
+          <span className="text-muted-foreground">Amount: </span>
+          <span className="font-medium">₹{data.total_amount.toLocaleString()}</span>
+        </p>
+        <p className="text-sm text-muted-foreground">{data.total_payments} payment(s)</p>
+      </div>
+    );
+  }
+  return null;
+};
+
+CustomTooltip.propTypes = {
+  active: PropTypes.bool,
+  label: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+  payload: PropTypes.arrayOf(
+    PropTypes.shape({
+      payload: PropTypes.shape({
+        total_amount: PropTypes.number.isRequired,
+        total_payments: PropTypes.number.isRequired,
+      }).isRequired,
+    })
+  ),
+};
+
+const renderPeriodCell = (info) => <span className="font-medium">{info.getValue()}</span>;
+
+const renderPaymentCountCell = (info) => (
+  <span className="text-center w-full block">{info.getValue()}</span>
+);
+
+const renderTotalAmountCell = (info) => <CurrencyDisplay amount={info.getValue()} currency="INR" />;
+
+const renderAveragePaymentCell = ({ row }) => {
+  const avg =
+    row.original.total_payments > 0 ? row.original.total_amount / row.original.total_payments : 0;
+  return <CurrencyDisplay amount={avg} currency="INR" />;
+};
+
+const createPaymentTrendColumns = (t) => [
+  columnHelper.accessor('period', {
+    header: t('paymentTrends.month'),
+    cell: renderPeriodCell,
+  }),
+  columnHelper.accessor('total_payments', {
+    header: t('paymentTrends.numberOfPayments'),
+    cell: renderPaymentCountCell,
+  }),
+  columnHelper.accessor('total_amount', {
+    header: t('paymentTrends.totalAmount'),
+    cell: renderTotalAmountCell,
+  }),
+  columnHelper.display({
+    id: 'average',
+    header: t('paymentTrends.averagePayment'),
+    cell: renderAveragePaymentCell,
+  }),
+];
+
 export default function PaymentTrends() {
   const dispatch = useDispatch();
   const { t } = useTranslation('invoice-reports');
@@ -74,58 +151,11 @@ export default function PaymentTrends() {
     toast.info(t('paymentTrends.exportComingSoon'));
   };
 
-  const trendsData = Array.isArray(paymentTrends?.data)
-    ? paymentTrends.data
-    : Array.isArray(paymentTrends)
-      ? paymentTrends
-      : [];
+  const trendsData = getPaymentTrendRows(paymentTrends);
   const totalPayments = trendsData.reduce((sum, item) => sum + (item.total_payments || 0), 0);
   const totalAmount = trendsData.reduce((sum, item) => sum + (item.total_amount || 0), 0);
   const averagePayment = totalPayments > 0 ? totalAmount / totalPayments : 0;
-
-  // Custom tooltip for chart
-  const CustomTooltip = ({ active, payload, label }) => {
-    if (active && payload && payload.length) {
-      const data = payload[0].payload;
-      return (
-        <div className="rounded-lg border bg-card p-3 shadow-md">
-          <p className="font-medium mb-1">{label}</p>
-          <p className="text-sm">
-            <span className="text-muted-foreground">Amount: </span>
-            <span className="font-medium">₹{data.total_amount.toLocaleString()}</span>
-          </p>
-          <p className="text-sm text-muted-foreground">{data.total_payments} payment(s)</p>
-        </div>
-      );
-    }
-    return null;
-  };
-
-  const columns = [
-    columnHelper.accessor('period', {
-      header: t('paymentTrends.month'),
-      cell: (info) => <span className="font-medium">{info.getValue()}</span>,
-    }),
-    columnHelper.accessor('total_payments', {
-      header: t('paymentTrends.numberOfPayments'),
-      cell: (info) => <span className="text-center w-full block">{info.getValue()}</span>,
-    }),
-    columnHelper.accessor('total_amount', {
-      header: t('paymentTrends.totalAmount'),
-      cell: (info) => <CurrencyDisplay amount={info.getValue()} currency="INR" />,
-    }),
-    columnHelper.display({
-      id: 'average',
-      header: t('paymentTrends.averagePayment'),
-      cell: (props) => {
-        const avg =
-          props.row.original.total_payments > 0
-            ? props.row.original.total_amount / props.row.original.total_payments
-            : 0;
-        return <CurrencyDisplay amount={avg} currency="INR" />;
-      },
-    }),
-  ];
+  const columns = createPaymentTrendColumns(t);
 
   const table = useReactTable({
     data: trendsData,
@@ -203,7 +233,6 @@ export default function PaymentTrends() {
         ]}
       />
 
-      {/* Payment Trends Chart */}
       {trendsData.length === 0 ? (
         <Empty className="border border-dashed border-border/70 bg-card/50">
           <EmptyHeader>
@@ -243,7 +272,6 @@ export default function PaymentTrends() {
             </ResponsiveContainer>
           </div>
 
-          {/* Detailed Table */}
           <div className="rounded-lg border bg-card p-6 space-y-4">
             <div>
               <h2 className="text-lg font-semibold">{t('paymentTrends.monthlyBreakdown')}</h2>
