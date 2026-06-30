@@ -185,7 +185,8 @@
     "renameTitle": "名前を変更",
     "fileLabel": "ファイルパス",
     "folderLabel": "フォルダーパス",
-    "pathPlaceholder": "scripts/run.sh",
+    "filePathPlaceholder": "scripts/run.sh",
+    "folderPathPlaceholder": "scripts",
     "cancel": "キャンセル",
     "create": "作成",
     "rename": "名前を変更"

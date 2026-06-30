@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -20,27 +19,35 @@ const titleKeyByMode = {
   rename: 'pathDialog.renameTitle',
 };
 
+const placeholderKeyByMode = {
+  file: 'pathDialog.filePathPlaceholder',
+  folder: 'pathDialog.folderPathPlaceholder',
+  rename: 'pathDialog.filePathPlaceholder',
+};
+
 export function SkillPathDialog({ open, mode, initialPath = '', error, onOpenChange, onSubmit }) {
   const { t } = useTranslation('skills');
   const [path, setPath] = useState(initialPath);
 
   const isRename = mode === 'rename';
   const labelKey = mode === 'folder' ? 'pathDialog.folderLabel' : 'pathDialog.fileLabel';
+  const placeholderKey = placeholderKeyByMode[mode] || placeholderKeyByMode.file;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>{t(titleKeyByMode[mode] || titleKeyByMode.file)}</DialogTitle>
-          <DialogDescription>{t(labelKey)}</DialogDescription>
         </DialogHeader>
         <div className="space-y-2">
-          <Label htmlFor="skill-path-input">{t(labelKey)}</Label>
+          <Label htmlFor="skill-path-input" className="sr-only">
+            {t(labelKey)}
+          </Label>
           <Input
             id="skill-path-input"
             value={path}
             onChange={(event) => setPath(event.target.value)}
-            placeholder={t('pathDialog.pathPlaceholder')}
+            placeholder={t(placeholderKey)}
             autoFocus
           />
           {error && <p className="text-xs text-destructive">{error}</p>}

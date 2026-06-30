@@ -185,7 +185,8 @@
     "renameTitle": "Rename",
     "fileLabel": "File path",
     "folderLabel": "Folder path",
-    "pathPlaceholder": "scripts/run.sh",
+    "filePathPlaceholder": "scripts/run.sh",
+    "folderPathPlaceholder": "scripts",
     "cancel": "Cancel",
     "create": "Create",
     "rename": "Rename"
