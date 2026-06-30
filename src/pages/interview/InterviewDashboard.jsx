@@ -67,7 +67,7 @@ const isEmptyObject = (value) => !value || Object.keys(value).length === 0;
 function formatLabel(value) {
   if (!value) return 'Unknown';
   return String(value)
-    .replace(/_/g, ' ')
+    .replaceAll('_', ' ')
     .replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
@@ -640,7 +640,7 @@ function InterviewDashboard() {
     setLoading(true);
     try {
       const res = await interviewApiClient.get(API_ENDPOINTS.INTERVIEW.DASHBOARD);
-      setDashboard({ ...EMPTY_DASHBOARD, ...(res.data || {}) });
+      setDashboard({ ...EMPTY_DASHBOARD, ...res.data });
     } catch (error) {
       toast.error(apiErrorMessage(error, 'Failed to load dashboard'));
       setDashboard(EMPTY_DASHBOARD);

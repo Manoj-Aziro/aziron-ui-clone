@@ -89,7 +89,7 @@ function formatScalar(key, value) {
 
 function toTitle(key) {
   return String(key)
-    .replace(/_/g, ' ')
+    .replaceAll('_', ' ')
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
@@ -355,7 +355,7 @@ function FactRowImpl({ label, value, path, rawValue }) {
     let parsed = localValue;
     if (typeof rawValue === 'number') {
       const n = Number(localValue);
-      parsed = isNaN(n) ? localValue : n;
+      parsed = Number.isNaN(n) ? localValue : n;
     } else if (typeof rawValue === 'boolean') {
       parsed = localValue === 'true' || localValue === '1';
     }
@@ -461,7 +461,7 @@ function LabeledDataTableImpl({ label, columns, rows }) {
                   key={col}
                   className="text-left py-1.5 px-3 font-medium text-muted-foreground capitalize whitespace-nowrap"
                 >
-                  {col.replace(/_/g, ' ')}
+                  {col.replaceAll('_', ' ')}
                 </th>
               ))}
             </tr>

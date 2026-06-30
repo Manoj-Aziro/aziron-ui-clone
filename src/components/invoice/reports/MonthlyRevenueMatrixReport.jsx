@@ -116,7 +116,7 @@ const normalizeMonthKey = (value) => {
     return normalizedValue;
   }
 
-  const longMonthMatch = toTrimmedText(value).match(MONTH_NAME_YEAR_PATTERN);
+  const longMonthMatch = MONTH_NAME_YEAR_PATTERN.exec(toTrimmedText(value));
   if (!longMonthMatch) {
     return '';
   }
@@ -247,7 +247,7 @@ const formatMonthLabel = (value) => {
     });
   }
 
-  const longMonthMatch = toTrimmedText(value).match(MONTH_NAME_YEAR_PATTERN);
+  const longMonthMatch = MONTH_NAME_YEAR_PATTERN.exec(toTrimmedText(value));
   if (longMonthMatch) {
     const [, monthName, year] = longMonthMatch;
     return new Date(`${monthName} 1, ${year}`).toLocaleDateString('en-US', {

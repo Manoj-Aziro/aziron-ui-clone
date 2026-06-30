@@ -142,6 +142,162 @@ const normalizeAgentPickerOptions = (value) => {
     .filter((agent) => agent && agent.isFlow !== true && !String(agent.id).startsWith('mock-'));
 };
 
+const getDashboardProvider = ({ modelSections, selectedModel }) =>
+  modelSections.find((section) => section.models.includes(selectedModel))?.provider ??
+  modelSections[0]?.provider ??
+  '';
+
+const resolveDashboardToolSelection = ({ toolCategories, selectedTool }) => {
+  if (!selectedTool) {
+    return { resolvedToolCategories: [], resolvedAllowedTools: [] };
+  }
+
+  const matchingCategory = toolCategories.find((category) =>
+    category.tools.some((tool) => tool.value === selectedTool)
+  );
+
+  if (!matchingCategory) {
+    return { resolvedToolCategories: [], resolvedAllowedTools: [] };
+  }
+
+  return {
+    resolvedToolCategories: [matchingCategory.category],
+    resolvedAllowedTools: [selectedTool],
+  };
+};
+
+const buildDashboardApiMessage = ({ trimmed, fileContext }) => {
+  if (fileContext && trimmed) {
+    return `${trimmed}\n\n${fileContext}`;
+  }
+
+  if (fileContext) {
+    return `Please review the attached file content.\n\n${fileContext}`;
+  }
+
+  return trimmed;
+};
+
+const shouldBlockDashboardSubmit = ({
+  trimmed,
+  hasReadyFiles,
+  voiceMode,
+  isSending,
+  isUploadingFiles,
+  hasFileErrors,
+}) => {
+  if (!trimmed && !hasReadyFiles) {
+    return true;
+  }
+  if (!voiceMode && isSending) {
+    return true;
+  }
+  if (!voiceMode && isUploadingFiles) {
+    toast.error('Please wait for all files to finish uploading');
+    return true;
+  }
+  if (!voiceMode && hasFileErrors) {
+    toast.error(
+      'Cannot send message: one or more files failed to upload. Please remove failed files and try again.'
+    );
+    return true;
+  }
+
+  return false;
+};
+
+const buildDashboardMessagePayload = ({
+  targetConversationId,
+  apiMessage,
+  provider,
+  selectedModel,
+  selectedDatabase,
+  selectedDatabaseCollections,
+  resolvedToolCategories,
+  resolvedAllowedTools,
+  webSearchEnabled,
+  allVaults,
+  voiceMode,
+  attachedAgent,
+  fileAttachments,
+  trimmed,
+}) => {
+  const messagePayload = {
+    conversationId: targetConversationId,
+    message: apiMessage,
+    provider,
+    model: selectedModel,
+    databaseId: selectedDatabase || '',
+    vectordbCollections: selectedDatabaseCollections,
+    toolCategories: resolvedToolCategories,
+    allowedTools: resolvedAllowedTools,
+    webSearchEnabled,
+    vaultKeys: allVaults?.map((v) => v.key) || [],
+    voiceMode,
+    attachedAgent: voiceMode ? null : attachedAgent,
+  };
+
+  if (fileAttachments.length > 0) {
+    messagePayload.displayMessage = trimmed;
+    messagePayload.fileAttachments = fileAttachments;
+  }
+
+  return messagePayload;
+};
+
+const getRetrySourceMessage = ({ conversation, message }) => {
+  const messageIndex = conversation.messages.findIndex((m) => m.id === message.id);
+  if (messageIndex <= 0) {
+    return null;
+  }
+
+  const previousMessage = conversation.messages[messageIndex - 1];
+  return previousMessage.role === 'user' ? previousMessage : null;
+};
+
+const buildRetryMessagePayload = ({ previousMessage, message, routeConversationId, allVaults }) => {
+  const content = previousMessage.content || previousMessage.data || '';
+  const previousFileAttachments = Array.isArray(previousMessage.fileAttachments)
+    ? previousMessage.fileAttachments
+    : [];
+  const fileContext = buildFileContextPrompt(
+    previousFileAttachments.map((file) => ({
+      ...file,
+      status: 'completed',
+    }))
+  );
+  const retryMessage = buildDashboardApiMessage({ trimmed: content, fileContext });
+
+  // Get original configuration from the assistant message metadata
+  const originalMetadata = message.metadata || {};
+  const originalAttachedAgent = originalMetadata.attachedAgentId
+    ? {
+        id: originalMetadata.attachedAgentId,
+        name: originalMetadata.attachedAgentName || 'Agent',
+      }
+    : null;
+
+  const retryPayload = {
+    conversationId: routeConversationId,
+    message: retryMessage,
+    provider: originalMetadata.provider,
+    model: originalMetadata.model,
+    databaseId: originalMetadata.databaseId || '',
+    toolCategories: originalMetadata.toolCategories || [],
+    allowedTools: originalMetadata.allowedTools || [],
+    webSearchEnabled: originalMetadata.webSearchEnabled || false,
+    vaultKeys: allVaults?.map((v) => v.key) || [],
+    attachedAgent: originalAttachedAgent,
+  };
+
+  if (previousFileAttachments.length > 0) {
+    retryPayload.displayMessage = content;
+    retryPayload.fileAttachments = previousFileAttachments;
+  }
+
+  return retryPayload;
+};
+
 export default function Dashboard() {
   const { t } = useTranslation('dashboard');
   const dispatch = useDispatch();
@@ -698,20 +854,16 @@ export default function Dashboard() {
       const fileAttachments = voiceMode ? [] : buildDashboardFileAttachments(uploadedFiles);
       const hasReadyFiles = fileAttachments.length > 0 && fileContext.trim().length > 0;
 
-      if (!trimmed && !hasReadyFiles) {
-        return;
-      }
-      if (!voiceMode && isSending) {
-        return;
-      }
-      if (!voiceMode && isUploadingFiles) {
-        toast.error('Please wait for all files to finish uploading');
-        return;
-      }
-      if (!voiceMode && hasFileErrors) {
-        toast.error(
-          'Cannot send message: one or more files failed to upload. Please remove failed files and try again.'
-        );
+      if (
+        shouldBlockDashboardSubmit({
+          trimmed,
+          hasReadyFiles,
+          voiceMode,
+          isSending,
+          isUploadingFiles,
+          hasFileErrors,
+        })
+      ) {
         return;
       }
 
@@ -725,54 +877,32 @@ export default function Dashboard() {
         navigate(`/dashboard/${targetConversationId}`, { replace: false });
       }
 
-      const provider =
-        modelSections.find((section) => section.models.includes(selectedModel))?.provider ??
-        modelSections[0]?.provider ??
-        '';
-
-      let resolvedToolCategories = [];
-      let resolvedAllowedTools = [];
-
-      if (selectedTool) {
-        const matchingCategory = toolCategories.find((category) =>
-          category.tools.some((tool) => tool.value === selectedTool)
-        );
-
-        if (matchingCategory) {
-          resolvedToolCategories = [matchingCategory.category];
-          resolvedAllowedTools = [selectedTool];
-        }
-      }
+      const provider = getDashboardProvider({ modelSections, selectedModel });
+      const { resolvedToolCategories, resolvedAllowedTools } = resolveDashboardToolSelection({
+        toolCategories,
+        selectedTool,
+      });
 
       setIsSending(true);
       let request = null;
       try {
-        const apiMessage =
-          fileContext && trimmed
-            ? `${trimmed}\n\n${fileContext}`
-            : fileContext
-              ? `Please review the attached file content.\n\n${fileContext}`
-              : trimmed;
-
-        const messagePayload = {
-          conversationId: targetConversationId,
-          message: apiMessage,
+        const apiMessage = buildDashboardApiMessage({ trimmed, fileContext });
+        const messagePayload = buildDashboardMessagePayload({
+          targetConversationId,
+          apiMessage,
           provider,
-          model: selectedModel,
-          databaseId: selectedDatabase || '',
-          vectordbCollections: selectedDatabaseCollections,
-          toolCategories: resolvedToolCategories,
-          allowedTools: resolvedAllowedTools,
+          selectedModel,
+          selectedDatabase,
+          selectedDatabaseCollections,
+          resolvedToolCategories,
+          resolvedAllowedTools,
           webSearchEnabled,
-          vaultKeys: allVaults?.map((v) => v.key) || [],
           voiceMode,
-          attachedAgent: voiceMode ? null : attachedAgent,
-        };
-
-        if (fileAttachments.length > 0) {
-          messagePayload.displayMessage = trimmed;
-          messagePayload.fileAttachments = fileAttachments;
-        }
+          attachedAgent,
+          allVaults,
+          fileAttachments,
+          trimmed,
+        });
 
         request = dispatch(sendDashboardMessage(messagePayload));
         activeRequestRef.current = request;
@@ -915,70 +1045,25 @@ export default function Dashboard() {
     (message) => {
       if (!conversation || !routeConversationId) return;
 
-      const messageIndex = conversation.messages.findIndex((m) => m.id === message.id);
-      if (messageIndex > 0) {
-        const previousMessage = conversation.messages[messageIndex - 1];
-        if (previousMessage.role === 'user') {
-          const content = previousMessage.content || previousMessage.data || '';
-          const previousFileAttachments = Array.isArray(previousMessage.fileAttachments)
-            ? previousMessage.fileAttachments
-            : [];
-          const fileContext = buildFileContextPrompt(
-            previousFileAttachments.map((file) => ({
-              ...file,
-              status: 'completed',
-            }))
-          );
-          const retryMessage =
-            fileContext && content
-              ? `${content}\n\n${fileContext}`
-              : fileContext
-                ? `Please review the attached file content.\n\n${fileContext}`
-                : content;
-
-          // Get original configuration from the assistant message metadata
-          const originalMetadata = message.metadata || {};
-          const originalProvider = originalMetadata.provider;
-          const originalModel = originalMetadata.model;
-          const originalDatabaseId = originalMetadata.databaseId || '';
-          const originalToolCategories = originalMetadata.toolCategories || [];
-          const originalAllowedTools = originalMetadata.allowedTools || [];
-          const originalWebSearchEnabled = originalMetadata.webSearchEnabled || false;
-          const originalVaultKeys = allVaults?.map((v) => v.key) || [];
-          const originalAttachedAgent = originalMetadata.attachedAgentId
-            ? {
-                id: originalMetadata.attachedAgentId,
-                name: originalMetadata.attachedAgentName || 'Agent',
-              }
-            : null;
-
-          // Send the previous user message with original configuration
-          setIsSending(true);
-          const retryPayload = {
-            conversationId: routeConversationId,
-            message: retryMessage,
-            provider: originalProvider,
-            model: originalModel,
-            databaseId: originalDatabaseId,
-            toolCategories: originalToolCategories,
-            allowedTools: originalAllowedTools,
-            webSearchEnabled: originalWebSearchEnabled,
-            vaultKeys: originalVaultKeys,
-            attachedAgent: originalAttachedAgent,
-          };
-
-          if (previousFileAttachments.length > 0) {
-            retryPayload.displayMessage = content;
-            retryPayload.fileAttachments = previousFileAttachments;
-          }
-
-          dispatch(sendDashboardMessage(retryPayload)).finally(() => {
-            setIsSending(false);
-          });
-
-          toast.info(t('retryingMessage'));
-        }
+      const previousMessage = getRetrySourceMessage({ conversation, message });
+      if (!previousMessage) {
+        return;
       }
+
+      // Send the previous user message with original configuration
+      setIsSending(true);
+      const retryPayload = buildRetryMessagePayload({
+        previousMessage,
+        message,
+        routeConversationId,
+        allVaults,
+      });
+
+      dispatch(sendDashboardMessage(retryPayload)).finally(() => {
+        setIsSending(false);
+      });
+
+      toast.info(t('retryingMessage'));
     },
     [conversation, routeConversationId, dispatch, allVaults, t]
   );

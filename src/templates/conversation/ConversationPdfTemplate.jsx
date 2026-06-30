@@ -20,7 +20,7 @@ function stripEmoji(text) {
   return text
     .replace(/\p{Extended_Pictographic}/gu, '')
     .replace(/[\u{FE00}-\u{FE0F}]/gu, '') // variation selectors
-    .replace(/\u{200D}/gu, '') // zero-width joiners
+    .replaceAll('\u{200D}', '') // zero-width joiners
     .replace(/[ \t]{2,}/g, ' '); // collapse extra spaces left behind
 }
 

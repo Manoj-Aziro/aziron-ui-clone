@@ -12,7 +12,7 @@ export function normalizeList(response) {
 
 export function formatLabel(value) {
   return String(value || 'not set')
-    .replace(/_/g, ' ')
+    .replaceAll('_', ' ')
     .replace(/\b\w/g, (match) => match.toUpperCase());
 }
 

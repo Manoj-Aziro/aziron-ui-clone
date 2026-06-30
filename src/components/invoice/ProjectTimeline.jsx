@@ -114,7 +114,7 @@ function changeTypeLabel(changeType) {
     document_uploaded: 'Doc uploaded',
     field_updated: 'Fields updated',
   };
-  return map[changeType] ?? changeType?.replace(/_/g, ' ') ?? '';
+  return map[changeType] ?? changeType?.replaceAll('_', ' ') ?? '';
 }
 
 function TimelineEntryHeader({ entry }) {

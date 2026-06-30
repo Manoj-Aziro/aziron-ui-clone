@@ -51,7 +51,7 @@ export const formatDobDisplay = (value) => {
   }
 
   // If already in yyyy-mm-dd format, convert to dd-mm-yyyy
-  const isoMatch = String(value).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value));
   if (isoMatch) {
     return `${isoMatch[3]}-${isoMatch[2]}-${isoMatch[1]}`;
   }
@@ -162,7 +162,7 @@ export function EnrollmentDeadline({
 
   const formatBatchLabel = (raw) => {
     if (!raw) return 'Batch 1';
-    const cleaned = String(raw).replace(/_/g, ' ').trim();
+    const cleaned = String(raw).replaceAll('_', ' ').trim();
     return cleaned.replace(/\b\w/g, (c) => c.toUpperCase());
   };
 

@@ -45,7 +45,7 @@ export default function PremiumMatrixTable({
     const val = headerValues[col.id];
     if (val == null || val === '') return;
     const newAmount = Number(val);
-    if (isNaN(newAmount) || newAmount <= 0) return;
+    if (Number.isNaN(newAmount) || newAmount <= 0) return;
     const newLakh = newAmount / 100000;
     if (newLakh !== col.lakh) {
       onCoverageDraftChange(col.id, val);
@@ -229,7 +229,7 @@ export default function PremiumMatrixTable({
                       value={newCoverage?.premiums?.[band.id] ?? ''}
                       onChange={(v) =>
                         onNewCoverageChange({
-                          premiums: { ...(newCoverage?.premiums || {}), [band.id]: v },
+                          premiums: { ...newCoverage?.premiums, [band.id]: v },
                         })
                       }
                       ariaLabel={`Premium for ages ${band.ageFrom}–${band.ageTo}, new coverage`}

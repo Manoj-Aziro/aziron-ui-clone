@@ -98,7 +98,7 @@ window.global.FileReader = class FileReader {
 // jsdom does not implement it). Minimal stub: enough to let pdf.js construct
 // `new DOMMatrix()` during module init without throwing in the jsdom env.
 
-if (typeof globalThis.DOMMatrix === 'undefined') {
+if (globalThis.DOMMatrix === undefined) {
   globalThis.DOMMatrix = class DOMMatrix {
     constructor(init) {
       this.a = 1;
@@ -146,7 +146,7 @@ if (typeof globalThis.DOMMatrix === 'undefined') {
 
 // Mock crypto.randomUUID
 
-if (typeof window.crypto === 'undefined') {
+if (window.crypto === undefined) {
   window.crypto = {
     randomUUID: () => Math.random().toString(36).substring(2, 15),
   };
@@ -186,7 +186,7 @@ const emptyRect = () => ({
   toJSON: () => ({}),
 });
 
-if (typeof globalThis.Range !== 'undefined') {
+if (globalThis.Range !== undefined) {
   globalThis.Range.prototype.getClientRects = () => ({
     length: 0,
     item: () => null,

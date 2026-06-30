@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import PropTypes from 'prop-types';
 import { useDispatch, useSelector } from 'react-redux';
 import { ArrowLeft, Edit, FileText, Loader2, Upload } from 'lucide-react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -53,6 +54,14 @@ import { buildProjectTimelineEntries } from './projectTimelineEntries';
 
 const hasDisplayValue = (value) => value !== null && value !== undefined && value !== '';
 const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
+const DEFAULT_GST_PERCENTAGE = 18;
+const STATUS_COLORS = {
+  completed: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
+  extracting: 'bg-blue-100 text-blue-700',
+  processing: 'bg-blue-100 text-blue-700',
+  pending: 'bg-yellow-100 text-yellow-700',
+  failed: 'bg-red-100 text-red-700',
+};
 
 const PROJECT_DEFAULT_VALUES = {
   name: '',
@@ -115,10 +124,12 @@ const normalizeProjectStatus = (project) => {
 };
 
 const resolveGstPercentage = (formData) => {
-  if (!formData.gst_applicable) return 0;
+  if (formData.gst_applicable) {
+    const gstPercentage = toOptionalDecimal(formData.gst_percentage, MONEY_INPUT_OPTIONS);
+    return gstPercentage === undefined ? DEFAULT_GST_PERCENTAGE : Number(gstPercentage.toFixed(2));
+  }
 
-  const gstPercentage = toOptionalDecimal(formData.gst_percentage, MONEY_INPUT_OPTIONS);
-  return gstPercentage !== undefined ? Number(gstPercentage.toFixed(2)) : 18.0;
+  return 0;
 };
 
 const addOptionalDateField = (payload, field, value) => {
@@ -184,7 +195,200 @@ const DetailField = ({ label, value }) => (
   </div>
 );
 
+DetailField.propTypes = {
+  label: PropTypes.node,
+  value: PropTypes.node,
+};
+
 const VALID_TABS = new Set(['details', 'documents', 'timeline']);
+
+const formatDocumentSize = (bytes) => {
+  if (!bytes) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1048576) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / 1048576).toFixed(1)} MB`;
+};
+
+const formatDocumentDate = (createdAt) =>
+  new Date(createdAt).toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+
+const buildDocumentFileInfo = ({ doc, projectId, status }) => ({
+  id: doc.id,
+  projectId,
+  documentType: doc.document_type ?? doc.documentType,
+  fileName: doc.file_name ?? doc.fileName,
+  fileSize: doc.file_size ?? doc.fileSize,
+  mimeType: doc.mime_type ?? doc.mimeType,
+  version: doc.version,
+  azironCollectionId: doc.aziron_collection_id ?? doc.azironCollectionId,
+  azironFileMetadataId: doc.aziron_file_metadata_id ?? doc.azironFileMetadataId,
+  extractionStatus: status,
+  createdAt: doc.created_at ?? doc.createdAt,
+});
+
+const renderDocumentDetail = ({ documents, projectId, selectedDocId }) => {
+  const doc = documents.find((item) => item.id === selectedDocId);
+  if (!doc) {
+    return (
+      <div className="py-8 text-center text-sm text-muted-foreground">
+        Select a document to view details.
+      </div>
+    );
+  }
+
+  const status = doc.extraction_status ?? doc.extractionStatus ?? 'pending';
+  const isLoading = ['pending', 'extracting', 'processing'].includes(status);
+  const fileInfo = buildDocumentFileInfo({ doc, projectId, status });
+
+  return (
+    <DynamicMetadataViewer
+      fileInfo={fileInfo}
+      metadata={doc.extracted_metadata ?? doc.extractedMetadata ?? {}}
+      loading={isLoading}
+    />
+  );
+};
+
+const renderDocumentList = ({ sortedDocs, selectedDocId, setSelectedDocId }) =>
+  sortedDocs.map((doc) => {
+    const isSelected = doc.id === selectedDocId;
+    const docType = doc.document_type ?? doc.documentType ?? 'Document';
+    const fileName = doc.file_name ?? doc.fileName ?? '';
+    const fileSize = doc.file_size ?? doc.fileSize;
+    const status = doc.extraction_status ?? doc.extractionStatus ?? 'pending';
+    const isCurrent = doc.is_current ?? doc.isCurrent ?? false;
+    const createdAt = doc.created_at ?? doc.createdAt;
+
+    return (
+      <button
+        key={doc.id}
+        type="button"
+        onClick={() => setSelectedDocId(doc.id)}
+        className={`w-full text-left rounded-md px-3 py-2.5 transition-colors ${
+          isSelected
+            ? 'bg-primary/10 border border-primary/30'
+            : 'hover:bg-muted/50 border border-transparent'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="text-xs font-semibold text-foreground shrink-0">{docType}</span>
+            {doc.version != null && (
+              <span className="text-[10px] font-mono bg-muted px-1 rounded text-muted-foreground shrink-0">
+                v{doc.version}
+              </span>
+            )}
+            {isCurrent && (
+              <span className="text-[9px] px-1 py-0.5 rounded bg-primary/10 text-primary font-medium shrink-0 leading-none">
+                current
+              </span>
+            )}
+          </div>
+          <span
+            className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full shrink-0 ${
+              STATUS_COLORS[status] ?? STATUS_COLORS.pending
+            }`}
+          >
+            {status}
+          </span>
+        </div>
+        <p className="text-[11px] text-muted-foreground truncate mt-1">{fileName}</p>
+        <div className="flex items-center gap-3 mt-0.5">
+          {fileSize ? (
+            <span className="text-[10px] text-muted-foreground">
+              {formatDocumentSize(fileSize)}
+            </span>
+          ) : null}
+          {createdAt ? (
+            <span className="text-[10px] text-muted-foreground">
+              {formatDocumentDate(createdAt)}
+            </span>
+          ) : null}
+        </div>
+      </button>
+    );
+  });
+
+const renderDocumentsContent = ({
+  docsError,
+  docsLoading,
+  documents,
+  projectId,
+  selectedDocId,
+  setSelectedDocId,
+  sortedDocs,
+}) => {
+  if (docsLoading) {
+    return (
+      <div className="flex items-center justify-center py-16 text-muted-foreground gap-2">
+        <Loader2 className="h-4 w-4 animate-spin" />
+        <span className="text-sm">Loading documents…</span>
+      </div>
+    );
+  }
+
+  if (docsError) {
+    return <div className="py-8 text-center text-sm text-destructive">{docsError}</div>;
+  }
+
+  if (documents.length === 0) {
+    return (
+      <div className="flex flex-col items-center gap-3 py-16 text-muted-foreground">
+        <FileText className="h-8 w-8" />
+        <p className="text-sm">No documents yet.</p>
+        <Button variant="outline" size="sm" asChild>
+          <Link to={`/invoice-projects/${projectId}/upload`}>Upload documents</Link>
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid h-[calc(100svh-20rem)] grid-cols-1 gap-4 lg:grid-cols-[280px_1fr]">
+      <div className="flex flex-col gap-1 rounded-lg border border-border p-2 overflow-y-auto h-full min-h-0">
+        {renderDocumentList({ selectedDocId, setSelectedDocId, sortedDocs })}
+      </div>
+
+      <div className="overflow-y-auto h-full min-h-0">
+        {renderDocumentDetail({ documents, projectId, selectedDocId })}
+      </div>
+    </div>
+  );
+};
+
+const renderTimelineContent = ({ docsError, docsLoading, projectId, timelineEntries }) => {
+  if (docsLoading) {
+    return (
+      <div className="flex items-center justify-center py-16 text-muted-foreground gap-2">
+        <Loader2 className="h-4 w-4 animate-spin" />
+        <span className="text-sm">Loading timeline…</span>
+      </div>
+    );
+  }
+
+  if (docsError) {
+    return <div className="py-8 text-center text-sm text-destructive">{docsError}</div>;
+  }
+
+  return <ProjectTimeline projectId={String(projectId)} entries={timelineEntries} />;
+};
+
+const validateGstPercentage = (value) => {
+  const trimmedValue = toTrimmedString(value);
+  if (!trimmedValue) return 'GST percentage is required';
+  if (!/^\d{1,2}([.,]\d{1,2})?$/.test(trimmedValue)) {
+    return 'Enter up to 2 digits and 2 decimals (e.g. 18.00)';
+  }
+  const parsedValue = parseDecimalInput(trimmedValue, MONEY_INPUT_OPTIONS);
+  if (!Number.isFinite(parsedValue) || parsedValue <= 0 || parsedValue > 99.99) {
+    return 'GST percentage must be between 0.01 and 99.99';
+  }
+  return null;
+};
 
 export default function InvoiceProjectDetail() {
   const { projectId } = useParams();
@@ -532,156 +736,19 @@ export default function InvoiceProjectDetail() {
         </TabsContent>
 
         <TabsContent value="documents" className="mt-4">
-          {docsLoading ? (
-            <div className="flex items-center justify-center py-16 text-muted-foreground gap-2">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              <span className="text-sm">Loading documents…</span>
-            </div>
-          ) : docsError ? (
-            <div className="py-8 text-center text-sm text-destructive">{docsError}</div>
-          ) : documents.length === 0 ? (
-            <div className="flex flex-col items-center gap-3 py-16 text-muted-foreground">
-              <FileText className="h-8 w-8" />
-              <p className="text-sm">No documents yet.</p>
-              <Button variant="outline" size="sm" asChild>
-                <Link to={`/invoice-projects/${projectId}/upload`}>Upload documents</Link>
-              </Button>
-            </div>
-          ) : (
-            <div className="grid h-[calc(100svh-20rem)] grid-cols-1 gap-4 lg:grid-cols-[280px_1fr]">
-              {/* Document list */}
-              <div className="flex flex-col gap-1 rounded-lg border border-border p-2 overflow-y-auto h-full min-h-0">
-                {sortedDocs.map((doc) => {
-                  const isSelected = doc.id === selectedDocId;
-                  const docType = doc.document_type ?? doc.documentType ?? 'Document';
-                  const fileName = doc.file_name ?? doc.fileName ?? '';
-                  const fileSize = doc.file_size ?? doc.fileSize;
-                  const status = doc.extraction_status ?? doc.extractionStatus ?? 'pending';
-                  const isCurrent = doc.is_current ?? doc.isCurrent ?? false;
-                  const createdAt = doc.created_at ?? doc.createdAt;
-                  const statusColors = {
-                    completed:
-                      'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
-                    extracting: 'bg-blue-100 text-blue-700',
-                    processing: 'bg-blue-100 text-blue-700',
-                    pending: 'bg-yellow-100 text-yellow-700',
-                    failed: 'bg-red-100 text-red-700',
-                  };
-                  const fmtBytes = (b) => {
-                    if (!b) return '';
-                    if (b < 1024) return `${b} B`;
-                    if (b < 1048576) return `${Math.round(b / 1024)} KB`;
-                    return `${(b / 1048576).toFixed(1)} MB`;
-                  };
-                  return (
-                    <button
-                      key={doc.id}
-                      type="button"
-                      onClick={() => setSelectedDocId(doc.id)}
-                      className={`w-full text-left rounded-md px-3 py-2.5 transition-colors ${
-                        isSelected
-                          ? 'bg-primary/10 border border-primary/30'
-                          : 'hover:bg-muted/50 border border-transparent'
-                      }`}
-                    >
-                      {/* Type + version + current badge + status */}
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="text-xs font-semibold text-foreground shrink-0">
-                            {docType}
-                          </span>
-                          {doc.version != null && (
-                            <span className="text-[10px] font-mono bg-muted px-1 rounded text-muted-foreground shrink-0">
-                              v{doc.version}
-                            </span>
-                          )}
-                          {isCurrent && (
-                            <span className="text-[9px] px-1 py-0.5 rounded bg-primary/10 text-primary font-medium shrink-0 leading-none">
-                              current
-                            </span>
-                          )}
-                        </div>
-                        <span
-                          className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full shrink-0 ${
-                            statusColors[status] ?? statusColors.pending
-                          }`}
-                        >
-                          {status}
-                        </span>
-                      </div>
-                      {/* Filename */}
-                      <p className="text-[11px] text-muted-foreground truncate mt-1">{fileName}</p>
-                      {/* File size + date */}
-                      <div className="flex items-center gap-3 mt-0.5">
-                        {fileSize ? (
-                          <span className="text-[10px] text-muted-foreground">
-                            {fmtBytes(fileSize)}
-                          </span>
-                        ) : null}
-                        {createdAt ? (
-                          <span className="text-[10px] text-muted-foreground">
-                            {new Date(createdAt).toLocaleDateString('en-IN', {
-                              day: 'numeric',
-                              month: 'short',
-                              year: 'numeric',
-                            })}
-                          </span>
-                        ) : null}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Document detail */}
-              <div className="overflow-y-auto h-full min-h-0">
-                {(() => {
-                  const doc = documents.find((d) => d.id === selectedDocId);
-                  if (!doc)
-                    return (
-                      <div className="py-8 text-center text-sm text-muted-foreground">
-                        Select a document to view details.
-                      </div>
-                    );
-                  const status = doc.extraction_status ?? doc.extractionStatus ?? 'pending';
-                  const isLoading = ['pending', 'extracting', 'processing'].includes(status);
-                  const fileInfo = {
-                    id: doc.id,
-                    projectId,
-                    documentType: doc.document_type ?? doc.documentType,
-                    fileName: doc.file_name ?? doc.fileName,
-                    fileSize: doc.file_size ?? doc.fileSize,
-                    mimeType: doc.mime_type ?? doc.mimeType,
-                    version: doc.version,
-                    azironCollectionId: doc.aziron_collection_id ?? doc.azironCollectionId,
-                    azironFileMetadataId: doc.aziron_file_metadata_id ?? doc.azironFileMetadataId,
-                    extractionStatus: status,
-                    createdAt: doc.created_at ?? doc.createdAt,
-                  };
-                  return (
-                    <DynamicMetadataViewer
-                      fileInfo={fileInfo}
-                      metadata={doc.extracted_metadata ?? doc.extractedMetadata ?? {}}
-                      loading={isLoading}
-                    />
-                  );
-                })()}
-              </div>
-            </div>
-          )}
+          {renderDocumentsContent({
+            docsError,
+            docsLoading,
+            documents,
+            projectId,
+            selectedDocId,
+            setSelectedDocId,
+            sortedDocs,
+          })}
         </TabsContent>
 
         <TabsContent value="timeline" className="mt-4">
-          {docsLoading ? (
-            <div className="flex items-center justify-center py-16 text-muted-foreground gap-2">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              <span className="text-sm">Loading timeline…</span>
-            </div>
-          ) : docsError ? (
-            <div className="py-8 text-center text-sm text-destructive">{docsError}</div>
-          ) : (
-            <ProjectTimeline projectId={String(projectId)} entries={timelineEntries} />
-          )}
+          {renderTimelineContent({ docsError, docsLoading, projectId, timelineEntries })}
         </TabsContent>
       </Tabs>
 
@@ -893,22 +960,7 @@ export default function InvoiceProjectDetail() {
                     name="gst_percentage"
                     rules={{
                       required: 'GST percentage is required',
-                      validate: (value) => {
-                        const trimmedValue = toTrimmedString(value);
-                        if (!trimmedValue) return 'GST percentage is required';
-                        if (!/^\d{1,2}([.,]\d{1,2})?$/.test(trimmedValue)) {
-                          return 'Enter up to 2 digits and 2 decimals (e.g. 18.00)';
-                        }
-                        const parsedValue = parseDecimalInput(trimmedValue, MONEY_INPUT_OPTIONS);
-                        if (
-                          !Number.isFinite(parsedValue) ||
-                          parsedValue <= 0 ||
-                          parsedValue > 99.99
-                        ) {
-                          return 'GST percentage must be between 0.01 and 99.99';
-                        }
-                        return true;
-                      },
+                      validate: (value) => validateGstPercentage(value) ?? true,
                     }}
                     render={({ field }) => (
                       <FormItem>

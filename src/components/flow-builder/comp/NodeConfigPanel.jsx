@@ -227,7 +227,7 @@ export function NodeConfigPanel({ node, onUpdateNode, onClose }) {
                     type="number"
                     value={nodeConfig.timeout || 30000}
                     onChange={(e) =>
-                      handleUpdateConfig('timeout', parseInt(e.target.value) || 30000)
+                      handleUpdateConfig('timeout', Number.parseInt(e.target.value) || 30000)
                     }
                   />
                 </div>

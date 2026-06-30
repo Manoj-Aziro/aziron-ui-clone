@@ -225,12 +225,12 @@ const readFetchSseStream = async ({
     buffer += decoder.decode(value, { stream: true });
     const parsed = parseSseResponseBuffer(buffer, messageOrigin);
     buffer = parsed.remainder;
-    parsed.events.forEach(handleMessage);
+    parsed.events.forEach((event) => handleMessage(event));
   }
 
   buffer += decoder.decode();
   const parsed = parseSseResponseBuffer(`${buffer}\n\n`, messageOrigin);
-  parsed.events.forEach(handleMessage);
+  parsed.events.forEach((event) => handleMessage(event));
 };
 
 /**
@@ -546,7 +546,7 @@ export function useSSE(url, options = {}) {
       };
 
       const openEventSourceConnection = async () => {
-        if (typeof window === 'undefined' || typeof window.EventSource === 'undefined') {
+        if (typeof window === 'undefined' || window.EventSource === undefined) {
           if (isMountedRef.current) {
             setError(new Error('EventSource is not supported in this environment'));
           }

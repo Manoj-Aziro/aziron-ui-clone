@@ -279,6 +279,128 @@ const shouldIgnoreExecutionConversationMessage = (flowExecution, executionMessag
   );
 };
 
+const processSseStreamLine = async (line, streamState, onEvent) => {
+  if (!line.trim()) {
+    streamState.currentEventType = '';
+    return;
+  }
+
+  if (line.startsWith('event:')) {
+    streamState.currentEventType = line.slice(6).trim();
+    return;
+  }
+
+  if (!line.startsWith('data:')) {
+    return;
+  }
+
+  const rawData = line.slice(5).trim();
+  if (rawData) {
+    await onEvent({ eventType: streamState.currentEventType, rawData });
+  }
+};
+
+const readSseStream = async (body, onEvent) => {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  const streamState = { buffer: '', currentEventType: '' };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+
+    streamState.buffer += decoder.decode(value, { stream: true });
+    const lines = streamState.buffer.split('\n');
+    streamState.buffer = lines.pop() || '';
+
+    for (const line of lines) {
+      await processSseStreamLine(line, streamState, onEvent);
+    }
+  }
+};
+
+const buildExecutionConversationNotification = (parsed) => ({
+  id: parsed?.id,
+  event_id: parsed?.id,
+  type: 'notification',
+  message: { content: parsed?.message },
+  event: {
+    type: 'notification',
+    node_id: parsed?.node_id,
+    node_name: parsed?.node_name,
+    message: parsed?.message,
+  },
+  execution_id: parsed?.execution_id,
+  flow_id: parsed?.flow_id,
+  timestamp: parsed?.created_at,
+});
+
+const handleExecutionConversationMessageEvent = ({ dispatch, agentId, parsed }) => {
+  const msgEventType = String(parsed?.event_type || parsed?.eventType || '').trim();
+  if (msgEventType === 'agent_input') {
+    return;
+  }
+
+  if (msgEventType === 'notification') {
+    dispatch(
+      addFlowNotification({
+        agentId,
+        notification: buildExecutionConversationNotification(parsed),
+      })
+    );
+    return;
+  }
+
+  dispatch(addExecutionConversationMessage({ agentId, message: parsed }));
+};
+
+const handleExecutionConversationSseEvent = ({
+  dispatch,
+  agentId,
+  executionId,
+  eventType,
+  rawData,
+}) => {
+  try {
+    const parsed = JSON.parse(rawData);
+
+    if (eventType === 'message') {
+      handleExecutionConversationMessageEvent({ dispatch, agentId, parsed });
+    }
+
+    if (eventType === 'done') {
+      dispatch(
+        completeExecutionConversationStream({
+          agentId,
+          executionId,
+          status: parsed?.status || 'completed',
+        })
+      );
+    }
+  } catch (parseError) {
+    console.error('Failed to parse execution conversation event:', parseError, rawData);
+  }
+};
+
+const readExecutionConversationResponseStream = async ({
+  body,
+  dispatch,
+  agentId,
+  executionId,
+}) => {
+  await readSseStream(body, async ({ eventType, rawData }) => {
+    handleExecutionConversationSseEvent({
+      dispatch,
+      agentId,
+      executionId,
+      eventType,
+      rawData,
+    });
+  });
+};
+
 export const watchExecutionConversationStream = createAsyncThunk(
   'chat/watchExecutionConversationStream',
   async ({ agentId, executionId }, { dispatch, rejectWithValue, signal }) => {
@@ -319,93 +441,12 @@ export const watchExecutionConversationStream = createAsyncThunk(
         throw new Error(`Failed to watch execution: ${response.statusText}`);
       }
 
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-      let currentEventType = '';
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) {
-          break;
-        }
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-
-        for (const line of lines) {
-          if (!line.trim()) {
-            currentEventType = '';
-            continue;
-          }
-
-          if (line.startsWith('event:')) {
-            currentEventType = line.slice(6).trim();
-            continue;
-          }
-
-          if (!line.startsWith('data:')) {
-            continue;
-          }
-
-          const rawData = line.slice(5).trim();
-          if (!rawData) {
-            continue;
-          }
-
-          try {
-            const parsed = JSON.parse(rawData);
-
-            if (currentEventType === 'message') {
-              const msgEventType = String(parsed?.event_type || parsed?.eventType || '').trim();
-              if (msgEventType === 'agent_input') {
-                // raw LLM prompt — never useful in chat UI
-              } else if (msgEventType === 'notification') {
-                dispatch(
-                  addFlowNotification({
-                    agentId: normalizedAgentId,
-                    notification: {
-                      id: parsed?.id,
-                      event_id: parsed?.id,
-                      type: 'notification',
-                      message: { content: parsed?.message },
-                      event: {
-                        type: 'notification',
-                        node_id: parsed?.node_id,
-                        node_name: parsed?.node_name,
-                        message: parsed?.message,
-                      },
-                      execution_id: parsed?.execution_id,
-                      flow_id: parsed?.flow_id,
-                      timestamp: parsed?.created_at,
-                    },
-                  })
-                );
-              } else {
-                dispatch(
-                  addExecutionConversationMessage({
-                    agentId: normalizedAgentId,
-                    message: parsed,
-                  })
-                );
-              }
-            }
-
-            if (currentEventType === 'done') {
-              dispatch(
-                completeExecutionConversationStream({
-                  agentId: normalizedAgentId,
-                  executionId: normalizedExecutionId,
-                  status: parsed?.status || 'completed',
-                })
-              );
-            }
-          } catch (parseError) {
-            console.error('Failed to parse execution conversation event:', parseError, rawData);
-          }
-        }
-      }
+      await readExecutionConversationResponseStream({
+        body: response.body,
+        dispatch,
+        agentId: normalizedAgentId,
+        executionId: normalizedExecutionId,
+      });
 
       return { agentId: normalizedAgentId, executionId: normalizedExecutionId, reused: false };
     } catch (error) {
@@ -513,6 +554,163 @@ const resolveCurrentFlowNode = ({ status, eventType, nodeId, existingCurrentNode
   return existingCurrentNode || '';
 };
 
+const getFlowExecutionMessageContent = (rawMessage) => {
+  if (typeof rawMessage === 'string') {
+    return rawMessage;
+  }
+
+  if (rawMessage && typeof rawMessage === 'object' && typeof rawMessage.content === 'string') {
+    return rawMessage.content;
+  }
+
+  return '';
+};
+
+const hasEventOwnProperty = (eventPayload, event, propertyName) =>
+  Object.hasOwn(eventPayload, propertyName) || Object.hasOwn(event, propertyName);
+
+const getFlowExecutionNodeValue = ({ eventPayload, event, propertyName, hasValue }) =>
+  hasValue ? (eventPayload?.[propertyName] ?? event?.[propertyName]) : undefined;
+
+const getFlowExecutionEventDetails = (event, flowExecution) => {
+  const eventPayload = event?.event && typeof event.event === 'object' ? event.event : {};
+  const hasNodeInput = hasEventOwnProperty(eventPayload, event, 'node_input');
+  const hasNodeOutput = hasEventOwnProperty(eventPayload, event, 'node_output');
+
+  const eventType = eventPayload?.type || event?.type || '';
+  const executionId = event?.execution_id || null;
+  const timestamp = event?.timestamp || new Date().toISOString();
+  const status = event?.status || {};
+
+  return {
+    event,
+    eventType,
+    executionId,
+    timestamp,
+    status,
+    flowStatus: status?.flow_status || flowExecution.flowStatus || 'idle',
+    nodeId: eventPayload?.node_id || event?.node_id || '',
+    nodeName: eventPayload?.node_name || event?.node_name || '',
+    nodeType: eventPayload?.node_type || event?.node_type || '',
+    prevNodeId: eventPayload?.prev_node_id || event?.prev_node_id || eventPayload?.prevNodeId || '',
+    priority: eventPayload?.priority || event?.priority || 'low',
+    messageContent: getFlowExecutionMessageContent(event?.message),
+    hasNodeInput,
+    hasNodeOutput,
+    nodeInput: getFlowExecutionNodeValue({
+      eventPayload,
+      event,
+      propertyName: 'node_input',
+      hasValue: hasNodeInput,
+    }),
+    nodeOutput: getFlowExecutionNodeValue({
+      eventPayload,
+      event,
+      propertyName: 'node_output',
+      hasValue: hasNodeOutput,
+    }),
+  };
+};
+
+const resetFlowExecutionForNewExecution = (flowExecution, executionId) => {
+  if (!executionId || !flowExecution.executionId || flowExecution.executionId === executionId) {
+    return;
+  }
+
+  flowExecution.nodeStatuses = {};
+  flowExecution.nodeDetails = {};
+  flowExecution.events = [];
+};
+
+const applyFlowExecutionEventSummary = (flowExecution, eventDetails) => {
+  const { executionId, flowStatus, status, eventType, nodeId, timestamp } = eventDetails;
+
+  flowExecution.executionId = executionId || flowExecution.executionId;
+  flowExecution.flowStatus = flowStatus;
+  flowExecution.currentNode = resolveCurrentFlowNode({
+    status,
+    eventType,
+    nodeId,
+    existingCurrentNode: flowExecution.currentNode,
+  });
+  flowExecution.progress = status?.progress || flowExecution.progress;
+  flowExecution.lastEventType = eventType;
+  flowExecution.updatedAt = timestamp;
+
+  if (nodeId) {
+    flowExecution.nodeStatuses[nodeId] = mapFlowNodeStatusFromEventType(
+      eventType,
+      flowExecution.nodeStatuses[nodeId]
+    );
+  }
+};
+
+const createFlowExecutionEventRecord = ({ eventDetails, eventId, flowExecution }) => ({
+  id: eventId,
+  executionId: eventDetails.executionId || flowExecution.executionId || null,
+  eventType: eventDetails.eventType,
+  prevNodeId: eventDetails.prevNodeId,
+  nodeId: eventDetails.nodeId,
+  nodeName: eventDetails.nodeName,
+  nodeType: eventDetails.nodeType,
+  priority: eventDetails.priority,
+  flowStatus: eventDetails.flowStatus,
+  timestamp: eventDetails.timestamp,
+  message: eventDetails.messageContent,
+  nodeInput: eventDetails.nodeInput,
+  nodeOutput: eventDetails.nodeOutput,
+});
+
+const appendFlowExecutionEventRecord = (flowExecution, eventDetails) => {
+  const eventId =
+    eventDetails.event?.event_id ||
+    eventDetails.event?.id ||
+    `${eventDetails.timestamp}-${eventDetails.eventType}-${eventDetails.nodeId || 'flow'}`;
+
+  flowExecution.events.push(
+    createFlowExecutionEventRecord({ eventDetails, eventId, flowExecution })
+  );
+
+  if (flowExecution.events.length > 150) {
+    flowExecution.events = flowExecution.events.slice(-150);
+  }
+
+  return eventId;
+};
+
+const updateFlowExecutionNodeDetails = ({ flowExecution, eventDetails, eventId }) => {
+  const { nodeId } = eventDetails;
+  if (!nodeId) {
+    return;
+  }
+
+  const existingNodeDetails = flowExecution.nodeDetails?.[nodeId] || {};
+  const nextNodeDetails = {
+    ...existingNodeDetails,
+    eventId,
+    executionId: eventDetails.executionId || flowExecution.executionId || null,
+    eventType: eventDetails.eventType,
+    prevNodeId: eventDetails.prevNodeId,
+    nodeId,
+    nodeName: eventDetails.nodeName || existingNodeDetails.nodeName || '',
+    nodeType: eventDetails.nodeType || existingNodeDetails.nodeType || '',
+    priority: eventDetails.priority,
+    flowStatus: eventDetails.flowStatus,
+    timestamp: eventDetails.timestamp,
+    message: eventDetails.messageContent || existingNodeDetails.message || '',
+  };
+
+  if (eventDetails.hasNodeInput) {
+    nextNodeDetails.nodeInput = eventDetails.nodeInput;
+  }
+
+  if (eventDetails.hasNodeOutput) {
+    nextNodeDetails.nodeOutput = eventDetails.nodeOutput;
+  }
+
+  flowExecution.nodeDetails[nodeId] = nextNodeDetails;
+};
+
 const tryParseJson = (value) => {
   if (typeof value !== 'string') return null;
   try {
@@ -570,8 +768,8 @@ const recoverPreviewCandidate = (rawContent, containsPreviewFlag) => {
   const stripped = rawContent
     .replace(/```json\s*/gi, '')
     .replace(/```\s*$/g, '')
-    .replace(/\\"/g, '"')
-    .replace(/\\n/g, '\n')
+    .replaceAll('\\"', '"')
+    .replaceAll('\\n', '\n')
     .trim();
 
   return tryParseJson(stripped);
@@ -670,7 +868,7 @@ const buildDocumentPreviewPayload = ({
 
   const resolvedMetadata = {
     ...metadata,
-    ...(documentData?.metadata || {}),
+    ...documentData?.metadata,
     viewType: PREVIEW_VIEW_TYPE,
     title: metadata?.title || documentData?.metadata?.title || resolvedName,
     size: metadata?.size || documentData?.metadata?.size || resolvedSize,
@@ -678,7 +876,7 @@ const buildDocumentPreviewPayload = ({
   };
 
   return {
-    ...(documentData && typeof documentData === 'object' ? documentData : {}),
+    ...(documentData && typeof documentData === 'object' ? documentData : undefined),
     name: resolvedName,
     type: resolvedType,
     size: resolvedSize,
@@ -758,6 +956,69 @@ export const convertFilesToBase64 = createAsyncThunk(
   }
 );
 
+const buildUploadFileEntries = (files, previews) =>
+  files.map((file, index) => ({
+    name: file.name,
+    size: file.size,
+    type: file.type,
+    index,
+    preview: previews[index],
+  }));
+
+const createUploadProgressCallback =
+  ({ agentId, dispatch, fileEntries }) =>
+  (loaded, total) => {
+    if (!Number.isFinite(total) || total <= 0) {
+      return;
+    }
+
+    const percentage = Math.round((loaded / total) * 100);
+    dispatch(
+      updateFilesUploadProgress({
+        agentId,
+        fileIds: fileEntries.map((f) => f.id),
+        progress: percentage,
+      })
+    );
+  };
+
+const normalizeUploadResults = (response) => {
+  if (response?.files) {
+    return response.files;
+  }
+
+  return Array.isArray(response) ? response : [response];
+};
+
+const buildUploadedFileResult = ({ entry, result }) => {
+  if (!result || !result.file_metadata_id) {
+    return {
+      ...entry,
+      status: 'error',
+      fileMetadataId: null,
+      progress: 100,
+      error: 'Upload failed - no metadata returned',
+    };
+  }
+
+  return {
+    ...entry,
+    status: result?.status === 'uploaded' ? 'uploaded' : 'error',
+    fileMetadataId: result.file_metadata_id,
+    progress: 100,
+    error: result?.status !== 'uploaded' ? 'Upload failed' : null,
+    preview: entry.preview,
+  };
+};
+
+const buildUploadedFiles = ({ fileEntries, uploadResults }) =>
+  fileEntries.map((entry, index) =>
+    buildUploadedFileResult({
+      entry,
+      result: uploadResults[index] || uploadResults.find((r) => r.file_name === entry.name),
+    })
+  );
+
 // File upload thunk - uploads files immediately when selected
 export const uploadAgentFiles = createAsyncThunk(
   'chat/uploadAgentFiles',
@@ -774,35 +1035,9 @@ export const uploadAgentFiles = createAsyncThunk(
       const fileUploadService = await import('@/services/fileUploadService');
       const { generateFilePreview } = await import('@/lib/filePreviewGenerator');
 
-      // Generate previews for all files before upload
-      const previewPromises = files.map((file) => generateFilePreview(file));
-      const previews = await Promise.all(previewPromises);
-
-      // Create simple file info for result mapping (files already registered in pending reducer)
-      const fileEntries = files.map((file, index) => ({
-        name: file.name,
-        size: file.size,
-        type: file.type,
-        index,
-        preview: previews[index], // Store preview data
-      }));
-
-      // Real-time upload progress tracking using axios onUploadProgress
-      const progressCallback = (loaded, total) => {
-        // Guard against invalid total (undefined/0) when Content-Length is not computable
-        if (!Number.isFinite(total) || total <= 0) {
-          return; // Skip update for indeterminate progress
-        }
-        const percentage = Math.round((loaded / total) * 100);
-        // Dispatch progress update for all files being uploaded together
-        dispatch(
-          updateFilesUploadProgress({
-            agentId,
-            fileIds: fileEntries.map((f) => f.id),
-            progress: percentage,
-          })
-        );
-      };
+      const previews = await Promise.all(files.map((file) => generateFilePreview(file)));
+      const fileEntries = buildUploadFileEntries(files, previews);
+      const progressCallback = createUploadProgressCallback({ agentId, dispatch, fileEntries });
 
       const response = await fileUploadService.uploadFiles(
         agentId,
@@ -810,38 +1045,8 @@ export const uploadAgentFiles = createAsyncThunk(
         onProgress || progressCallback
       );
 
-      // Response structure: { files: [{ file_metadata_id, job_id, file_name, status }] }
-      // Extract the files array from response
-      const uploadResults = response?.files
-        ? response.files
-        : Array.isArray(response)
-          ? response
-          : [response];
-
-      // Map results to file entries - mark as 'uploaded' initially
-      const uploadedFiles = fileEntries.map((entry, index) => {
-        const result =
-          uploadResults[index] || uploadResults.find((r) => r.file_name === entry.name);
-
-        if (!result || !result.file_metadata_id) {
-          return {
-            ...entry,
-            status: 'error',
-            fileMetadataId: null,
-            progress: 100,
-            error: 'Upload failed - no metadata returned',
-          };
-        }
-
-        return {
-          ...entry,
-          status: result?.status === 'uploaded' ? 'uploaded' : 'error',
-          fileMetadataId: result.file_metadata_id,
-          progress: 100,
-          error: result?.status !== 'uploaded' ? 'Upload failed' : null,
-          preview: entry.preview, // Include preview data from generation
-        };
-      });
+      const uploadResults = normalizeUploadResults(response);
+      const uploadedFiles = buildUploadedFiles({ fileEntries, uploadResults });
 
       return { agentId, files: uploadedFiles };
     } catch (error) {
@@ -871,6 +1076,170 @@ export const checkFilesStatus = createAsyncThunk(
   }
 );
 
+const getResumeStreamLineData = (line) => {
+  if (!line.trim() || !line.startsWith('data:')) {
+    return { shouldSkip: true, isDone: false, data: '' };
+  }
+
+  const data = line.substring(5).trim();
+  if (data === '[DONE]') {
+    return { shouldSkip: true, isDone: true, data };
+  }
+
+  return {
+    shouldSkip: !data || data === '{}',
+    isDone: false,
+    data,
+  };
+};
+
+const dispatchResumeNodeEvent = ({ dispatch, agentId, parsed }) => {
+  if (!parsed.event?.node_id) {
+    return;
+  }
+
+  dispatch(
+    recordFlowExecutionEvent({
+      agentId,
+      event: parsed,
+    })
+  );
+};
+
+const handleResumeInputRequiredEvent = ({
+  dispatch,
+  agentId,
+  parsed,
+  executionId,
+  fallbackNodeId,
+}) => {
+  const inputReq = parsed.event?.input_request;
+  const awaitingApproval = buildAwaitingApprovalState({
+    parsedEvent: parsed.event,
+    executionId: parsed.execution_id || executionId,
+    fallbackNodeId,
+    inputRequest: inputReq,
+  });
+
+  if (inputReq?.prompt) {
+    dispatch(
+      addAgentMessage({
+        agentId,
+        response: { id: generateId(), content: inputReq.prompt, model: 'flow' },
+      })
+    );
+  }
+
+  return awaitingApproval;
+};
+
+const handleResumeEventPayload = ({ dispatch, agentId, parsed, executionId, fallbackNodeId }) => {
+  const awaitingApproval =
+    parsed.event?.type === 'input_required'
+      ? handleResumeInputRequiredEvent({
+          dispatch,
+          agentId,
+          parsed,
+          executionId,
+          fallbackNodeId,
+        })
+      : null;
+
+  dispatchResumeNodeEvent({ dispatch, agentId, parsed });
+  return awaitingApproval;
+};
+
+const shouldShowResumeNotification = (parsed) => {
+  const priority = parsed.event?.priority || '';
+  return (
+    priority === 'high' ||
+    priority === 'medium' ||
+    parsed.message?.show_in_conversation === true ||
+    parsed.event?.show_in_conversation === true
+  );
+};
+
+const handleResumeNotificationPayload = ({ dispatch, agentId, parsed }) => {
+  if (shouldShowResumeNotification(parsed)) {
+    dispatch(addFlowNotification({ agentId, notification: parsed }));
+  }
+
+  dispatchResumeNodeEvent({ dispatch, agentId, parsed });
+};
+
+const handleResumeStreamData = ({ dispatch, agentId, data, executionId, fallbackNodeId }) => {
+  try {
+    const parsed = JSON.parse(data);
+
+    if (parsed.type === 'event') {
+      return handleResumeEventPayload({
+        dispatch,
+        agentId,
+        parsed,
+        executionId,
+        fallbackNodeId,
+      });
+    }
+
+    if (parsed.type === 'notification') {
+      handleResumeNotificationPayload({ dispatch, agentId, parsed });
+    }
+  } catch {
+    // ignore parse errors
+  }
+
+  return null;
+};
+
+const readResumeFlowContinuationStream = async ({
+  streamResp,
+  dispatch,
+  agentId,
+  executionId,
+  nodeId,
+}) => {
+  const reader = streamResp.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let awaitingApproval = null;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop() || '';
+    let shouldStop = false;
+
+    for (const line of lines) {
+      const { shouldSkip, isDone, data } = getResumeStreamLineData(line);
+      if (isDone) {
+        shouldStop = true;
+        break;
+      }
+      if (shouldSkip) {
+        continue;
+      }
+
+      const nextAwaitingApproval = handleResumeStreamData({
+        dispatch,
+        agentId,
+        data,
+        executionId,
+        fallbackNodeId: nodeId,
+      });
+      awaitingApproval = nextAwaitingApproval || awaitingApproval;
+    }
+
+    if (shouldStop) {
+      break;
+    }
+  }
+
+  return awaitingApproval;
+};
+
 export const resumeFlowExecution = createAsyncThunk(
   'chat/resumeFlowExecution',
   async ({ agentId, executionId, nodeId, inputValue }, { dispatch, signal }) => {
@@ -895,90 +1264,15 @@ export const resumeFlowExecution = createAsyncThunk(
       throw new Error(`Failed to resume execution: ${streamResp.statusText}`);
     }
 
-    let awaitingApproval = null;
-
     try {
-      const reader = streamResp.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-
-      outerLoop: while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-
-        for (const line of lines) {
-          if (!line.trim()) continue;
-
-          if (line.startsWith('data:')) {
-            const data = line.substring(5).trim();
-            if (!data || data === '[DONE]' || data === '{}') {
-              if (data === '[DONE]') break outerLoop;
-              continue;
-            }
-
-            try {
-              const parsed = JSON.parse(data);
-
-              if (parsed.type === 'event') {
-                const eventType = parsed.event?.type;
-
-                // Detect next input gate — flow is paused again
-                if (eventType === 'input_required') {
-                  const inputReq = parsed.event?.input_request;
-                  awaitingApproval = buildAwaitingApprovalState({
-                    parsedEvent: parsed.event,
-                    executionId: parsed.execution_id || executionId,
-                    fallbackNodeId: nodeId,
-                    inputRequest: inputReq,
-                  });
-                  if (inputReq?.prompt) {
-                    dispatch(
-                      addAgentMessage({
-                        agentId,
-                        response: { id: generateId(), content: inputReq.prompt, model: 'flow' },
-                      })
-                    );
-                  }
-                }
-
-                // Record node lifecycle events for the flow diagram
-                if (parsed.event?.node_id) {
-                  dispatch(
-                    recordFlowExecutionEvent({
-                      agentId,
-                      event: parsed,
-                    })
-                  );
-                }
-              } else if (parsed.type === 'notification') {
-                const priority = parsed.event?.priority || '';
-                const showInConversation =
-                  parsed.message?.show_in_conversation === true ||
-                  parsed.event?.show_in_conversation === true;
-
-                if (priority === 'high' || priority === 'medium' || showInConversation) {
-                  dispatch(addFlowNotification({ agentId, notification: parsed }));
-                }
-
-                if (parsed.event?.node_id) {
-                  dispatch(
-                    recordFlowExecutionEvent({
-                      agentId,
-                      event: parsed,
-                    })
-                  );
-                }
-              }
-            } catch {
-              // ignore parse errors
-            }
-          }
-        }
-      }
+      const awaitingApproval = await readResumeFlowContinuationStream({
+        streamResp,
+        dispatch,
+        agentId,
+        executionId,
+        nodeId,
+      });
+      return { agentId, awaitingApproval };
     } catch (streamError) {
       if (signal.aborted || streamError?.name === 'AbortError') {
         throw streamError;
@@ -986,9 +1280,1025 @@ export const resumeFlowExecution = createAsyncThunk(
       console.error('Resume stream error:', streamError);
     }
 
-    return { agentId, awaitingApproval };
+    return { agentId, awaitingApproval: null };
   }
 );
+
+const applyCreatedFlowExtraction = (state, payload) => {
+  const extractedFlow = extractCreatedFlowFromPayload(payload);
+  if (extractedFlow.flowId && !state.createdFlowId) {
+    state.createdFlowId = extractedFlow.flowId;
+  }
+  if (extractedFlow.flowName && !state.createdFlowName) {
+    state.createdFlowName = extractedFlow.flowName;
+  }
+};
+
+const processFlowGenerationLine = ({ dispatch, agentId, line, generationState }) => {
+  if (!line.startsWith('data:')) {
+    return;
+  }
+
+  const raw = line.slice(5).trim();
+  try {
+    const parsed = JSON.parse(raw);
+    dispatch(recordFlowGenerationEvent({ agentId, event: parsed }));
+
+    const parsedError = getFlowGenerationErrorDetails(parsed);
+    if (parsedError && !generationState.flowGenerationError) {
+      generationState.flowGenerationError = parsedError;
+    }
+
+    applyCreatedFlowExtraction(generationState, parsed);
+  } catch {
+    // skip malformed lines
+  }
+};
+
+const readFlowGenerationResponse = async ({ dispatch, agentId, response }) => {
+  const genReader = response.body?.getReader?.();
+  const generationState = {
+    buffer: '',
+    createdFlowId: null,
+    createdFlowName: null,
+    flowGenerationError: null,
+    rawResponse: '',
+  };
+
+  if (!genReader) {
+    return { ...generationState, hasReader: false };
+  }
+
+  const genDecoder = new TextDecoder();
+  while (true) {
+    const { done, value } = await genReader.read();
+    if (done) {
+      break;
+    }
+
+    const decodedChunk = genDecoder.decode(value, { stream: true });
+    generationState.rawResponse += decodedChunk;
+    generationState.buffer += decodedChunk;
+    const lines = generationState.buffer.split('\n');
+    generationState.buffer = lines.pop() || '';
+
+    lines.forEach((line) =>
+      processFlowGenerationLine({
+        dispatch,
+        agentId,
+        line,
+        generationState,
+      })
+    );
+  }
+
+  if (!generationState.createdFlowId || !generationState.createdFlowName) {
+    applyCreatedFlowExtraction(generationState, safeParseJson(generationState.rawResponse));
+  }
+
+  return { ...generationState, hasReader: true };
+};
+
+const getFlowGenerationFallbackMessage = ({ response, rawResponse }) => {
+  const parsedBody = safeParseJson(rawResponse);
+  return (
+    parsedBody?.message || parsedBody?.error?.message || response.statusText || 'Request failed'
+  );
+};
+
+const executeCreateFlowGeneration = async ({
+  agentId,
+  apiMessage,
+  dispatch,
+  existingConversationId,
+  rejectWithValue,
+  signal,
+}) => {
+  const response = await authFetch(buildGenerateFlowDynamicUrl(), {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      ...FLOW_GENERATION_PAYLOAD_TEMPLATE,
+      prompt: apiMessage,
+    }),
+    signal,
+  });
+
+  const generationState = await readFlowGenerationResponse({ dispatch, agentId, response });
+
+  if (!generationState.hasReader) {
+    return rejectWithValue({
+      agentId,
+      error: `Flow generation failed: ${response.statusText || 'Unable to read response'}`,
+    });
+  }
+
+  if (generationState.flowGenerationError) {
+    return rejectWithValue({
+      error: generationState.flowGenerationError.message,
+      code: generationState.flowGenerationError.code,
+      retryable: generationState.flowGenerationError.retryable,
+      isFlowGenerationError: true,
+    });
+  }
+
+  if (!response.ok) {
+    return rejectWithValue({
+      agentId,
+      error: `Flow generation failed: ${getFlowGenerationFallbackMessage({
+        response,
+        rawResponse: generationState.rawResponse,
+      })}`,
+    });
+  }
+
+  return {
+    agentId,
+    response: {
+      content: null,
+      model: 'flow-generation-done',
+      flowId: generationState.createdFlowId,
+      flowName: generationState.createdFlowName,
+    },
+    conversationId: existingConversationId,
+  };
+};
+
+const buildFlowFileExecutionFormData = ({ apiMessage, files }) => {
+  const apiFormData = new FormData();
+  apiFormData.append('embedding_provider', 'openai');
+  apiFormData.append('embedding_model', 'text-embedding-3-large');
+  apiFormData.append('user_request', apiMessage || '');
+  apiFormData.append('inputs', new Blob(['{}'], { type: 'application/json' }), '');
+
+  files.forEach((fileItem) => {
+    apiFormData.append('files', fileItem, sanitizeFileName(fileItem.name));
+  });
+
+  return apiFormData;
+};
+
+const requestFlowFileExecution = async ({ apiMessage, files, flowExecuteStreamUrl, signal }) => {
+  const token = await getValidAccessToken();
+  const apiFormData = buildFlowFileExecutionFormData({ apiMessage, files });
+
+  return await new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    let streamedData = '';
+
+    if (signal) {
+      signal.addEventListener('abort', () => {
+        xhr.abort();
+      });
+    }
+
+    xhr.addEventListener('progress', () => {
+      streamedData = xhr.responseText;
+    });
+
+    xhr.addEventListener('load', () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve({ body: streamedData || xhr.responseText, status: xhr.status });
+      } else {
+        reject(new Error(`Upload failed with status ${xhr.status}`));
+      }
+    });
+
+    xhr.addEventListener('error', () => reject(new Error('Network error during upload')));
+    xhr.addEventListener('abort', () => reject(new Error('Upload aborted')));
+
+    xhr.open('POST', flowExecuteStreamUrl);
+    xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    xhr.send(apiFormData);
+  });
+};
+
+const shouldShowFlowUploadNotification = (parsed) => {
+  const priority = parsed.event?.priority || parsed.priority || '';
+  const showInConversation =
+    parsed.message?.show_in_conversation === true || parsed.event?.show_in_conversation === true;
+  return priority === 'high' || priority === 'medium' || showInConversation;
+};
+
+const extractDocumentDataFromPreviewNotification = (parsed) => {
+  if (!parsed.message?.content) {
+    return null;
+  }
+
+  try {
+    return JSON.parse(parsed.message.content);
+  } catch (contentParseError) {
+    console.error('Failed to parse message content:', contentParseError);
+    return null;
+  }
+};
+
+const processFlowFileUploadPayload = ({ dispatch, agentId, parsed }) => {
+  dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
+
+  if (parsed.event?.type === 'resume_json_preview') {
+    dispatch(addFlowNotification({ agentId, notification: parsed }));
+    return extractDocumentDataFromPreviewNotification(parsed);
+  }
+
+  if (parsed.type === 'notification' && shouldShowFlowUploadNotification(parsed)) {
+    dispatch(addFlowNotification({ agentId, notification: parsed }));
+  }
+
+  return null;
+};
+
+const processFlowFileUploadLine = ({ dispatch, agentId, line }) => {
+  if (!line.trim() || line.startsWith(':') || !line.startsWith('data:')) {
+    return { documentData: null, shouldStop: false };
+  }
+
+  const data = line.substring(5).trim();
+  if (data === '[DONE]') {
+    return { documentData: null, shouldStop: true };
+  }
+
+  try {
+    const parsed = JSON.parse(data);
+    return {
+      documentData: processFlowFileUploadPayload({ dispatch, agentId, parsed }),
+      shouldStop: false,
+    };
+  } catch (parseError) {
+    console.error('Failed to parse SSE data:', parseError, data);
+    return { documentData: null, shouldStop: false };
+  }
+};
+
+const extractFlowFileUploadDocumentData = ({ dispatch, agentId, xhrResponse }) => {
+  let documentData = null;
+
+  if (xhrResponse.status < 200 || xhrResponse.status >= 300) {
+    const errorMessage = `Flow execution failed with status ${xhrResponse.status}`;
+    console.error(errorMessage);
+    return { error: errorMessage, statusCode: xhrResponse.status };
+  }
+
+  const lines = xhrResponse.body.split('\n');
+  for (const line of lines) {
+    const result = processFlowFileUploadLine({ dispatch, agentId, line });
+    documentData = result.documentData || documentData;
+
+    if (result.shouldStop) {
+      break;
+    }
+  }
+
+  if (!documentData) {
+    console.warn('No document data received from API stream');
+  }
+
+  return documentData;
+};
+
+const getDocumentProcessingFailureText = ({ documentData, fileName }) => {
+  const errorDetails = documentData?.error || 'No document data received from API';
+  const isNetworkError = documentData?.isNetworkError || false;
+  console.error('Document processing failed:', errorDetails);
+
+  const docFailureMsg = `Failed to process "${fileName}".`;
+  if (isNetworkError) {
+    return {
+      errorMessage: `${docFailureMsg} Network error occurred while communicating with the server.`,
+      helpText: 'Please check your internet connection and try again.',
+    };
+  }
+
+  if (documentData?.statusCode) {
+    return {
+      errorMessage: `${docFailureMsg} Something went wrong!`,
+      helpText: 'Please try again or contact support if the issue persists.',
+    };
+  }
+
+  return {
+    errorMessage: `${docFailureMsg} The document could not be parsed or no data was returned from the server.`,
+    helpText: 'Please try uploading the document again or contact support if the issue persists.',
+  };
+};
+
+const buildDocumentProcessingFailureResponse = ({
+  agentId,
+  conversationId,
+  documentData,
+  fileName,
+}) => {
+  const { errorMessage, helpText } = getDocumentProcessingFailureText({ documentData, fileName });
+
+  return {
+    agentId,
+    response: {
+      content: `⚠️ Document Processing Failed\n\n${errorMessage}\n${helpText}`,
+      model: 'document-processor-error',
+    },
+    conversationId,
+  };
+};
+
+const buildDocumentProcessingSuccessResponse = ({
+  agentId,
+  conversationId,
+  documentData,
+  fileName,
+  fileSize,
+  fileType,
+}) => {
+  const previewPayload = buildDocumentPreviewPayload({
+    documentData,
+    metadata: documentData?.metadata || {},
+    fileName,
+    fileType,
+    fileSize,
+  });
+
+  return {
+    agentId,
+    response: {
+      content: JSON.stringify(previewPayload),
+      model: 'document-processor',
+    },
+    conversationId,
+  };
+};
+
+const executeFlowFileUploadMessage = async ({
+  agentId,
+  apiMessage,
+  conversationId,
+  files,
+  firstFile,
+  flowExecuteStreamUrl,
+  signal,
+  dispatch,
+}) => {
+  let documentData = null;
+
+  try {
+    const xhrResponse = await requestFlowFileExecution({
+      apiMessage,
+      files,
+      flowExecuteStreamUrl,
+      signal,
+    });
+    documentData = extractFlowFileUploadDocumentData({ dispatch, agentId, xhrResponse });
+  } catch (error) {
+    const errorMessage = `Error calling flow execution API: ${error.message}`;
+    console.error(errorMessage, error);
+    documentData = { error: errorMessage, isNetworkError: true };
+  }
+
+  const fileName = sanitizeFileName(firstFile?.name || DEFAULT_DOCUMENT_NAME);
+  const fileType = firstFile?.type || DEFAULT_DOCUMENT_TYPE;
+  const fileSize = firstFile?.size || 0;
+
+  if (!documentData || documentData.error) {
+    return buildDocumentProcessingFailureResponse({
+      agentId,
+      conversationId,
+      documentData,
+      fileName,
+    });
+  }
+
+  return buildDocumentProcessingSuccessResponse({
+    agentId,
+    conversationId,
+    documentData,
+    fileName,
+    fileSize,
+    fileType,
+  });
+};
+
+const FLOW_FAILURE_EVENT_TYPES = new Set(['flow_failed', 'flow_error']);
+
+const shouldShowFlowNotification = (parsed) => {
+  const priority = parsed.event?.priority || parsed.priority || '';
+  const showInConversation =
+    parsed.message?.show_in_conversation === true || parsed.event?.show_in_conversation === true;
+  return priority === 'high' || priority === 'medium' || showInConversation;
+};
+
+const rememberStartedFlowNodeInput = (streamState, event) => {
+  if (event?.type !== 'node_started') {
+    return;
+  }
+
+  if (event.node_type === 'input') {
+    streamState.pendingInputNodeConfig = {
+      nodeId: event.node_id,
+      config: event.node_input?.node_config,
+    };
+  }
+
+  if (event.node_id && event.node_input) {
+    streamState.pendingNodeInputs[event.node_id] = event.node_input;
+  }
+};
+
+const dispatchFlowNodePanel = ({ dispatch, agentId, parsed }) => {
+  if (parsed.event?.type !== 'node_progress' || !parsed.event?.panel) {
+    return;
+  }
+
+  dispatch(
+    appendNodePanel({
+      agentId,
+      nodeId: parsed.event?.node_id || '',
+      nodeName: parsed.event?.node_name || '',
+      nodeType: parsed.event?.node_type || '',
+      panel: parsed.event.panel,
+      executionId: parsed.execution_id || null,
+    })
+  );
+};
+
+const findAdaptiveCardAttachment = (resolvedNodeInput) => {
+  const inputAttachments = resolvedNodeInput?.node_config?.body?.attachments;
+  if (!Array.isArray(inputAttachments) || inputAttachments.length === 0) {
+    return null;
+  }
+
+  return (
+    inputAttachments.find(
+      (attachment) =>
+        attachment?.content?.type === 'AdaptiveCard' ||
+        attachment?.contentType === 'application/vnd.microsoft.card.adaptive'
+    )?.content ?? null
+  );
+};
+
+const resolveFlowNodeOutput = ({ event, pendingNodeInputs }) => {
+  const nodeOutput = event?.node_output;
+  const effectiveOutput =
+    nodeOutput?.output && typeof nodeOutput.output === 'object' ? nodeOutput.output : nodeOutput;
+  const resolvedNodeInput = pendingNodeInputs[event?.node_id] || event?.node_input || null;
+  const adaptiveCard = findAdaptiveCardAttachment(resolvedNodeInput);
+
+  return adaptiveCard ? { ...effectiveOutput, adaptive_card: adaptiveCard } : effectiveOutput;
+};
+
+const hasRichFlowNodeOutput = (nodeOutput) =>
+  Boolean(
+    nodeOutput &&
+    (nodeOutput.inference_metrics ||
+      nodeOutput.metrics ||
+      nodeOutput.artifact_path ||
+      nodeOutput.training_metrics ||
+      nodeOutput.result ||
+      nodeOutput.adaptive_card ||
+      nodeOutput.uploaded_count ||
+      nodeOutput.upload_summary ||
+      nodeOutput.batch_id ||
+      nodeOutput.image_data_dir ||
+      nodeOutput.image_data_dir_relative ||
+      (Array.isArray(nodeOutput.panels) && nodeOutput.panels.length))
+  );
+
+const dispatchFlowNodeCompletedResult = ({ dispatch, agentId, parsed, streamState }) => {
+  if (parsed.event?.type !== 'node_completed') {
+    return;
+  }
+
+  const enrichedOutput = resolveFlowNodeOutput({
+    event: parsed.event,
+    pendingNodeInputs: streamState.pendingNodeInputs,
+  });
+  if (!hasRichFlowNodeOutput(enrichedOutput)) {
+    return;
+  }
+
+  dispatch(
+    addFlowNodeResult({
+      agentId,
+      nodeId: parsed.event?.node_id || '',
+      nodeName: parsed.event?.node_name || '',
+      nodeType: parsed.event?.node_type || '',
+      nodeOutput: enrichedOutput,
+      executionId: parsed.execution_id || null,
+    })
+  );
+};
+
+const handleFlowNodeLifecycleEvent = ({ dispatch, agentId, parsed, streamState }) => {
+  rememberStartedFlowNodeInput(streamState, parsed.event);
+  dispatchFlowNodePanel({ dispatch, agentId, parsed });
+  dispatchFlowNodeCompletedResult({ dispatch, agentId, parsed, streamState });
+};
+
+const buildFlowStreamResult = ({ agentId, conversationId, response }) => ({
+  agentId,
+  response,
+  conversationId,
+});
+
+const handleFlowInputRequiredEvent = ({ dispatch, agentId, parsed, streamState }) => {
+  const nodeId = parsed.event.node_id;
+  const inputReqFromEvent = parsed.event?.input_request;
+  const nodeConfig =
+    inputReqFromEvent ||
+    (streamState.pendingInputNodeConfig?.nodeId === nodeId
+      ? streamState.pendingInputNodeConfig.config
+      : null);
+
+  streamState.awaitingApprovalState = buildAwaitingApprovalState({
+    parsedEvent: parsed.event,
+    executionId: parsed.execution_id,
+    fallbackNodeId: nodeId,
+    inputRequest: nodeConfig,
+  });
+
+  if (nodeConfig?.prompt) {
+    dispatch(
+      addAgentMessage({
+        agentId,
+        response: {
+          id: generateId(),
+          content: nodeConfig.prompt,
+          model: 'flow',
+        },
+      })
+    );
+  }
+};
+
+const handleFlowStreamNotification = ({ dispatch, agentId, parsed, streamState }) => {
+  if (shouldShowFlowNotification(parsed)) {
+    dispatch(addFlowNotification({ agentId, notification: parsed }));
+  }
+
+  handleFlowNodeLifecycleEvent({ dispatch, agentId, parsed, streamState });
+};
+
+const handleFlowStreamEvent = ({ dispatch, agentId, parsed, streamState }) => {
+  handleFlowNodeLifecycleEvent({ dispatch, agentId, parsed, streamState });
+
+  if (parsed.event?.type === 'input_required') {
+    handleFlowInputRequiredEvent({ dispatch, agentId, parsed, streamState });
+  }
+};
+
+const updateFlowStreamStatus = ({ parsed, flowEventType, streamState }) => {
+  const flowEventState = extractFlowEventState(parsed, flowEventType);
+  if (flowEventState.flowStatus) {
+    streamState.lastFlowStatus = flowEventState.flowStatus;
+  }
+  if (flowEventState.errorMessage) {
+    streamState.lastFlowError = flowEventState.errorMessage;
+  }
+};
+
+const handleFlowStreamPayload = ({ dispatch, agentId, conversationId, parsed, streamState }) => {
+  streamState.hasReceivedData = true;
+  dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
+
+  const flowEventType = resolveFlowEventType(parsed);
+  updateFlowStreamStatus({ parsed, flowEventType, streamState });
+
+  if (FLOW_FAILURE_EVENT_TYPES.has(flowEventType) || parsed.status?.flow_status === 'failed') {
+    return buildFlowStreamResult({
+      agentId,
+      conversationId,
+      response: buildFlowCompletionResponse({
+        flowStatus: 'failed',
+        errorMessage: streamState.lastFlowError,
+        data: parsed,
+      }),
+    });
+  }
+
+  if (parsed.event?.type === 'resume_json_preview') {
+    dispatch(addFlowNotification({ agentId, notification: parsed }));
+  } else if (parsed.type === 'notification') {
+    handleFlowStreamNotification({ dispatch, agentId, parsed, streamState });
+  } else if (parsed.type === 'event') {
+    handleFlowStreamEvent({ dispatch, agentId, parsed, streamState });
+  } else if (parsed.type === 'complete' || parsed.status === 'completed') {
+    return buildFlowStreamResult({
+      agentId,
+      conversationId,
+      response: buildFlowCompletionResponse({
+        flowStatus: streamState.lastFlowStatus || 'completed',
+        data: parsed,
+      }),
+    });
+  } else if (parsed.type === 'error') {
+    throw new Error(parsed.error || 'Flow execution failed');
+  }
+
+  return null;
+};
+
+const buildFlowStreamFinalResult = ({ agentId, conversationId, streamState }) => {
+  if (streamState.awaitingApprovalState) {
+    return buildFlowStreamResult({
+      agentId,
+      conversationId,
+      response: {
+        content: null,
+        awaitingApproval: streamState.awaitingApprovalState,
+        model: 'flow-pending',
+      },
+    });
+  }
+
+  return buildFlowStreamResult({
+    agentId,
+    conversationId,
+    response: buildFlowCompletionResponse({
+      flowStatus: streamState.lastFlowStatus,
+      hasReceivedData: streamState.hasReceivedData,
+      errorMessage: streamState.lastFlowError,
+    }),
+  });
+};
+
+const buildFlowStreamPartialErrorResult = ({ agentId, conversationId }) =>
+  buildFlowStreamResult({
+    agentId,
+    conversationId,
+    response: {
+      ...buildFlowCompletionResponse({ flowStatus: 'error' }),
+      content: FLOW_COMPLETION_MESSAGES.withErrors,
+      metadata: { flowStatus: 'error' },
+    },
+  });
+
+const processFlowStreamDataLine = ({ dispatch, agentId, conversationId, data, streamState }) => {
+  try {
+    const parsed = JSON.parse(data);
+    return handleFlowStreamPayload({
+      dispatch,
+      agentId,
+      conversationId,
+      parsed,
+      streamState,
+    });
+  } catch (parseError) {
+    console.error('Failed to parse SSE data:', parseError, data);
+    return null;
+  }
+};
+
+const executeFlowStreamMessage = async ({
+  agentId,
+  apiMessage,
+  conversationId,
+  flowExecuteStreamUrl,
+  signal,
+  dispatch,
+}) => {
+  const response = await authFetch(flowExecuteStreamUrl, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ variables: { user_prompt: apiMessage } }),
+    signal,
+  });
+
+  if (!response.ok) {
+    throw new Error(`Flow execution failed: ${response.statusText}`);
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  const streamState = {
+    awaitingApprovalState: null,
+    buffer: '',
+    hasReceivedData: false,
+    lastFlowError: null,
+    lastFlowStatus: null,
+    pendingInputNodeConfig: null,
+    pendingNodeInputs: {},
+  };
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+
+      streamState.buffer += decoder.decode(value, { stream: true });
+      const lines = streamState.buffer.split('\n');
+      streamState.buffer = lines.pop() || '';
+
+      for (const line of lines) {
+        if (!line.trim() || line.startsWith(':') || line.startsWith('event:')) {
+          continue;
+        }
+
+        if (line.startsWith('data:')) {
+          const data = line.substring(5).trim();
+          if (data === '[DONE]') {
+            break;
+          }
+
+          const result = processFlowStreamDataLine({
+            dispatch,
+            agentId,
+            conversationId,
+            data,
+            streamState,
+          });
+          if (result) {
+            return result;
+          }
+        }
+      }
+    }
+
+    return buildFlowStreamFinalResult({ agentId, conversationId, streamState });
+  } catch (error) {
+    console.error('Stream processing error:', error);
+    if (!streamState.hasReceivedData) {
+      throw error;
+    }
+
+    return buildFlowStreamPartialErrorResult({ agentId, conversationId });
+  }
+};
+
+const AGENT_STREAM_SIDE_EVENT_TYPES = new Set([
+  'thinking',
+  'agent_thinking',
+  'tool_execution_start',
+  'tool_start',
+  'tool_complete',
+  'tool_execution_complete',
+  'vector_search_start',
+  'vector_search_progress',
+  'vector_search_complete',
+]);
+
+const stripFinalResponseTags = (content) =>
+  content.replace(/<FINAL_RESPONSE>[\s\S]*?<\/FINAL_RESPONSE>/gi, '').trim();
+
+const getAgentStreamLineData = (line) => {
+  if (!line.trim() || line.startsWith(':')) {
+    return { data: '', shouldSkip: true, shouldStop: false };
+  }
+
+  const trimmedLine = line.trim();
+  if (line.startsWith('data:')) {
+    return { data: line.substring(5).trim(), shouldSkip: false, shouldStop: false };
+  }
+
+  if (trimmedLine === '[DONE]') {
+    return { data: '', shouldSkip: true, shouldStop: true };
+  }
+
+  if (!trimmedLine.startsWith('{')) {
+    console.warn('Skipping non-JSON line in agent stream:', trimmedLine);
+    return { data: '', shouldSkip: true, shouldStop: false };
+  }
+
+  return { data: trimmedLine, shouldSkip: false, shouldStop: false };
+};
+
+const updateAgentStreamMetadata = ({ parsed, chunkPayload, streamState }) => {
+  const streamConversationId =
+    chunkPayload?.conversation_id ||
+    parsed?.conversation_id ||
+    parsed?.metadata?.conversation_id ||
+    null;
+
+  if (streamConversationId) {
+    streamState.conversationId = streamConversationId;
+  }
+  if (chunkPayload?.id || parsed?.id) {
+    streamState.lastMessageId = chunkPayload?.id || parsed.id;
+  }
+  if (chunkPayload?.model || parsed?.model) {
+    streamState.lastModel = chunkPayload?.model || parsed.model;
+  }
+  if (chunkPayload?.usage || parsed?.usage) {
+    streamState.usageData = chunkPayload?.usage || parsed.usage;
+  }
+
+  return streamConversationId;
+};
+
+const shouldSkipAgentMetadataEvent = ({ eventType, streamConversationId }) =>
+  Boolean(
+    streamConversationId && (eventType === 'create_conversation' || eventType === 'stream_complete')
+  );
+
+const buildAgentPreviewResponse = ({ agentId, documentData, streamState }) => {
+  const metadata = documentData?.metadata || {};
+  const previewPayload = buildDocumentPreviewPayload({
+    documentData,
+    metadata,
+    fileName: metadata?.title,
+    fileType: metadata?.type,
+    fileSize: metadata?.size,
+  });
+
+  return {
+    agentId,
+    response: {
+      id: streamState.lastMessageId ?? generateId(),
+      content: JSON.stringify(previewPayload),
+      model: streamState.lastModel || 'document-processor',
+      usage: streamState.usageData,
+    },
+    conversationId: streamState.conversationId,
+  };
+};
+
+const buildAgentTextResponse = ({ agentId, content, streamState }) => ({
+  agentId,
+  response: {
+    id: streamState.lastMessageId ?? generateId(),
+    content,
+    model: streamState.lastModel,
+    usage: streamState.usageData,
+  },
+  conversationId: streamState.conversationId,
+});
+
+const buildAgentCompletedResponse = ({
+  agentId,
+  chunkContent = '',
+  chunkPayload = null,
+  parsed = null,
+  streamState,
+}) => {
+  streamState.fullResponse = stripFinalResponseTags(streamState.fullResponse);
+  const { documentData } = normalizePreviewContent(streamState.fullResponse);
+  if (documentData?.metadata?.viewType === PREVIEW_VIEW_TYPE) {
+    return buildAgentPreviewResponse({ agentId, documentData, streamState });
+  }
+
+  const fallbackContent =
+    chunkContent ||
+    (parsed ? resolveAgentStreamContent(parsed, chunkPayload) : '') ||
+    EMPTY_RESPONSE_FALLBACK;
+  return buildAgentTextResponse({
+    agentId,
+    content: streamState.fullResponse || fallbackContent,
+    streamState,
+  });
+};
+
+const dispatchAgentSideStreamEvent = ({
+  dispatch,
+  agentId,
+  activeRequestId,
+  parsed,
+  eventType,
+}) => {
+  dispatch(
+    addAgentStreamEvent({
+      agentId,
+      requestId: activeRequestId,
+      event: {
+        ...parsed,
+        eventType,
+      },
+    })
+  );
+};
+
+const handleAgentStreamPayload = ({ dispatch, agentId, activeRequestId, data, streamState }) => {
+  try {
+    const parsed = JSON.parse(data);
+    const chunkPayload = resolveAgentStreamPayload(parsed);
+    const eventType = resolveAgentStreamEventType(parsed, chunkPayload);
+    const streamConversationId = updateAgentStreamMetadata({ parsed, chunkPayload, streamState });
+
+    if (shouldSkipAgentMetadataEvent({ eventType, streamConversationId })) {
+      return null;
+    }
+
+    const chunkContent = resolveAgentStreamContent(parsed, chunkPayload);
+    if (eventType === 'voice_summary' && chunkContent) {
+      dispatch(setVoiceSummary({ agentId, summary: chunkContent }));
+      return null;
+    }
+
+    if (AGENT_STREAM_SIDE_EVENT_TYPES.has(eventType)) {
+      dispatchAgentSideStreamEvent({ dispatch, agentId, activeRequestId, parsed, eventType });
+      return null;
+    }
+
+    streamState.fullResponse = mergeStreamText(streamState.fullResponse, chunkContent);
+
+    if (
+      eventType === 'agent_response_complete' ||
+      eventType === 'final_response' ||
+      parsed.done === true
+    ) {
+      return buildAgentCompletedResponse({
+        agentId,
+        chunkContent,
+        chunkPayload,
+        parsed,
+        streamState,
+      });
+    }
+
+    if (eventType === 'error' || parsed.error) {
+      throw new Error(parsed.error || chunkContent || 'Agent streaming failed');
+    }
+  } catch (parseError) {
+    console.error('Failed to parse agent stream data:', parseError, data);
+  }
+
+  return null;
+};
+
+const executeAgentStreamMessage = async ({
+  agentId,
+  activeRequestId,
+  apiMessage,
+  existingConversationId,
+  fileMetadataIds,
+  voiceMode,
+  signal,
+  dispatch,
+}) => {
+  const baseStreamPath = `/api/v1/agents/${agentId}/stream`;
+  const streamEndpoint = existingConversationId
+    ? joinBackendUrl(`${baseStreamPath}/${existingConversationId}`)
+    : joinBackendUrl(baseStreamPath);
+  const hasFileMetadata = Boolean(fileMetadataIds && fileMetadataIds.length > 0);
+  const response = await authFetch(streamEndpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      message: apiMessage,
+      ...(hasFileMetadata && { file_metadata_ids: fileMetadataIds }),
+      stream: true,
+      ...(voiceMode && { voice_mode: true }),
+    }),
+    signal,
+  });
+
+  if (!response.ok) {
+    throw new Error(`Agent streaming failed: ${response.statusText}`);
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  const streamState = {
+    buffer: '',
+    conversationId: existingConversationId,
+    fullResponse: '',
+    lastMessageId: null,
+    lastModel: null,
+    usageData: null,
+  };
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+
+      streamState.buffer += decoder.decode(value, { stream: true });
+      const lines = streamState.buffer.split('\n');
+      streamState.buffer = lines.pop() || '';
+
+      for (const line of lines) {
+        const { data, shouldSkip, shouldStop } = getAgentStreamLineData(line);
+        if (shouldStop) {
+          break;
+        }
+        if (shouldSkip) {
+          continue;
+        }
+
+        const result = handleAgentStreamPayload({
+          dispatch,
+          agentId,
+          activeRequestId,
+          data,
+          streamState,
+        });
+        if (result) {
+          return result;
+        }
+      }
+    }
+
+    return buildAgentCompletedResponse({ agentId, streamState });
+  } catch (error) {
+    console.error('Agent stream processing error:', error);
+    throw error;
+  }
+};
 
 export const sendAgentMessage = createAsyncThunk(
   'chat/sendAgentMessage',
@@ -1018,857 +2328,52 @@ export const sendAgentMessage = createAsyncThunk(
       const firstFile = files && files.length > 0 ? files[0] : null;
 
       if (isCreateFlowAgent) {
-        const genResponse = await authFetch(buildGenerateFlowDynamicUrl(), {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            ...FLOW_GENERATION_PAYLOAD_TEMPLATE,
-            prompt: apiMessage,
-          }),
+        return await executeCreateFlowGeneration({
+          agentId,
+          apiMessage,
+          dispatch,
+          existingConversationId,
+          rejectWithValue,
           signal,
         });
-
-        const genReader = genResponse.body?.getReader?.();
-        const genDecoder = new TextDecoder();
-        let genBuffer = '';
-        let createdFlowId = null;
-        let createdFlowName = null;
-        let flowGenerationError = null;
-        let genRawResponse = '';
-
-        if (!genReader) {
-          return rejectWithValue({
-            agentId,
-            error: `Flow generation failed: ${genResponse.statusText || 'Unable to read response'}`,
-          });
-        }
-
-        while (true) {
-          const { done, value } = await genReader.read();
-          if (done) break;
-          const decodedChunk = genDecoder.decode(value, { stream: true });
-          genRawResponse += decodedChunk;
-          genBuffer += decodedChunk;
-          const lines = genBuffer.split('\n');
-          genBuffer = lines.pop() || '';
-
-          for (const line of lines) {
-            if (!line.startsWith('data:')) continue;
-            const raw = line.slice(5).trim();
-            try {
-              const parsed = JSON.parse(raw);
-              dispatch(recordFlowGenerationEvent({ agentId, event: parsed }));
-              const parsedError = getFlowGenerationErrorDetails(parsed);
-              if (parsedError && !flowGenerationError) {
-                flowGenerationError = parsedError;
-              }
-              const extractedFlow = extractCreatedFlowFromPayload(parsed);
-              if (extractedFlow.flowId && !createdFlowId) {
-                createdFlowId = extractedFlow.flowId;
-              }
-              if (extractedFlow.flowName && !createdFlowName) {
-                createdFlowName = extractedFlow.flowName;
-              }
-            } catch {
-              // skip malformed lines
-            }
-          }
-        }
-
-        if (!createdFlowId || !createdFlowName) {
-          const parsedBody = safeParseJson(genRawResponse);
-          const extractedFlow = extractCreatedFlowFromPayload(parsedBody);
-          if (extractedFlow.flowId && !createdFlowId) {
-            createdFlowId = extractedFlow.flowId;
-          }
-          if (extractedFlow.flowName && !createdFlowName) {
-            createdFlowName = extractedFlow.flowName;
-          }
-        }
-
-        if (flowGenerationError) {
-          return rejectWithValue({
-            error: flowGenerationError.message,
-            code: flowGenerationError.code,
-            retryable: flowGenerationError.retryable,
-            isFlowGenerationError: true,
-          });
-        }
-
-        if (!genResponse.ok) {
-          let fallbackMessage = genResponse.statusText || 'Request failed';
-          try {
-            const parsedBody = JSON.parse(genRawResponse);
-            fallbackMessage = parsedBody?.message || parsedBody?.error?.message || fallbackMessage;
-          } catch {
-            // Ignore JSON parse failures and keep the HTTP status text fallback.
-          }
-
-          return rejectWithValue({
-            agentId,
-            error: `Flow generation failed: ${fallbackMessage}`,
-          });
-        }
-
-        return {
-          agentId,
-          response: {
-            content: null,
-            model: 'flow-generation-done',
-            flowId: createdFlowId,
-            flowName: createdFlowName,
-          },
-          conversationId: existingConversationId,
-        };
       }
 
       // Handle file uploads through flow execution API
       if (isFlowAgent && files && files.length > 0) {
-        let documentData = null;
-
-        // Call the flow execution API to get document data
-        try {
-          const token = await getValidAccessToken();
-
-          // Prepare FormData with the required parameters
-          const apiFormData = new FormData();
-          apiFormData.append('embedding_provider', 'openai');
-          apiFormData.append('embedding_model', 'text-embedding-3-large');
-          apiFormData.append('user_request', apiMessage || '');
-
-          // For inputs, append as Blob without filename
-          const inputsBlob = new Blob(['{}'], { type: 'application/json' });
-          apiFormData.append('inputs', inputsBlob, '');
-
-          // Append all files
-          files.forEach((fileItem) => {
-            apiFormData.append('files', fileItem, sanitizeFileName(fileItem.name));
-          });
-
-          // Use XMLHttpRequest for upload progress tracking and streaming response
-          const xhrResponse = await new Promise((resolve, reject) => {
-            const xhr = new XMLHttpRequest();
-            let streamedData = '';
-
-            // Listen to abort signal from thunk
-            if (signal) {
-              signal.addEventListener('abort', () => {
-                xhr.abort();
-              });
-            }
-
-            // Handle streaming response data as it arrives
-            xhr.addEventListener('progress', () => {
-              streamedData = xhr.responseText;
-            });
-
-            // Handle completion - return the accumulated response
-            xhr.addEventListener('load', () => {
-              if (xhr.status >= 200 && xhr.status < 300) {
-                resolve({ body: streamedData || xhr.responseText, status: xhr.status });
-              } else {
-                reject(new Error(`Upload failed with status ${xhr.status}`));
-              }
-            });
-
-            xhr.addEventListener('error', () => reject(new Error('Network error during upload')));
-            xhr.addEventListener('abort', () => reject(new Error('Upload aborted')));
-
-            xhr.open('POST', flowExecuteStreamUrl);
-            xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-            xhr.send(apiFormData);
-          });
-
-          // Process the XHR response as SSE stream
-          if (xhrResponse.status >= 200 && xhrResponse.status < 300) {
-            // Process the XHR response text directly
-            const lines = xhrResponse.body.split('\n');
-
-            for (const line of lines) {
-              if (!line.trim() || line.startsWith(':')) continue;
-
-              if (line.startsWith('data:')) {
-                const data = line.substring(5).trim();
-
-                if (data === '[DONE]') {
-                  break;
-                }
-
-                try {
-                  const parsed = JSON.parse(data);
-                  dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
-
-                  // Handle resume_json_preview event specifically
-                  if (parsed.event?.type === 'resume_json_preview') {
-                    dispatch(addFlowNotification({ agentId, notification: parsed }));
-
-                    // Extract document data from resume_json_preview notification
-                    if (parsed.message?.content) {
-                      try {
-                        documentData = JSON.parse(parsed.message.content);
-                      } catch (contentParseError) {
-                        console.error('Failed to parse message content:', contentParseError);
-                      }
-                    }
-                  }
-                  // Handle other notifications with priority
-                  else if (parsed.type === 'notification') {
-                    const priority = parsed.event?.priority || parsed.priority || '';
-                    const showInConversation =
-                      parsed.message?.show_in_conversation === true ||
-                      parsed.event?.show_in_conversation === true;
-                    if (priority === 'high' || priority === 'medium' || showInConversation) {
-                      dispatch(addFlowNotification({ agentId, notification: parsed }));
-                    }
-                  }
-                } catch (parseError) {
-                  console.error('Failed to parse SSE data:', parseError, data);
-                }
-              }
-            }
-
-            if (!documentData) {
-              console.warn('No document data received from API stream');
-            }
-          } else {
-            const errorMessage = `Flow execution failed with status ${xhrResponse.status}`;
-            console.error(errorMessage);
-            // Set documentData to special error state to distinguish from empty response
-            documentData = { error: errorMessage, statusCode: xhrResponse.status };
-          }
-        } catch (error) {
-          const errorMessage = `Error calling flow execution API: ${error.message}`;
-          console.error(errorMessage, error);
-          // Set documentData to special error state for network/fetch errors
-          documentData = { error: errorMessage, isNetworkError: true };
-        }
-
-        // Handle missing or error document data by creating error response
-        const rawFileName = firstFile?.name || 'document.pdf';
-        const fileType = firstFile?.type || 'application/pdf';
-        const fileSize = firstFile?.size || 0;
-
-        const fileName = sanitizeFileName(rawFileName);
-        if (!documentData || documentData.error) {
-          const errorDetails = documentData?.error || 'No document data received from API';
-          const isNetworkError = documentData?.isNetworkError || false;
-          console.error('Document processing failed:', errorDetails);
-
-          // Determine appropriate error message based on error type
-          let errorMessage;
-          let helpText;
-
-          const docFailureMsg = `Failed to process "${fileName}".`;
-          if (isNetworkError) {
-            errorMessage = `${docFailureMsg} Network error occurred while communicating with the server.`;
-            helpText = 'Please check your internet connection and try again.';
-          } else if (documentData?.statusCode) {
-            errorMessage = `${docFailureMsg} Something went wrong!`;
-            helpText = 'Please try again or contact support if the issue persists.';
-          } else {
-            errorMessage = `${docFailureMsg} The document could not be parsed or no data was returned from the server.`;
-            helpText =
-              'Please try uploading the document again or contact support if the issue persists.';
-          }
-
-          return {
-            agentId,
-            response: {
-              content: `⚠️ Document Processing Failed\n\n${errorMessage}\n${helpText}`,
-              model: 'document-processor-error',
-            },
-            conversationId: existingConversationId,
-          };
-        }
-        const previewPayload = buildDocumentPreviewPayload({
-          documentData,
-          metadata: documentData?.metadata || {},
-          fileName,
-          fileType,
-          fileSize,
-        });
-
-        return {
+        return await executeFlowFileUploadMessage({
           agentId,
-          response: {
-            content: JSON.stringify(previewPayload),
-            model: 'document-processor',
-          },
+          apiMessage,
           conversationId: existingConversationId,
-        };
+          files,
+          firstFile,
+          flowExecuteStreamUrl,
+          signal,
+          dispatch,
+        });
       }
 
       // Flow agent without file upload
       if (isFlowAgent) {
-        // Execute flow with SSE streaming using fetch
-        const response = await authFetch(flowExecuteStreamUrl, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ variables: { user_prompt: apiMessage } }),
-          signal, // Pass abort signal to fetch for proper cancellation
+        return await executeFlowStreamMessage({
+          agentId,
+          apiMessage,
+          conversationId: existingConversationId,
+          flowExecuteStreamUrl,
+          signal,
+          dispatch,
         });
-
-        if (!response.ok) {
-          throw new Error(`Flow execution failed: ${response.statusText}`);
-        }
-
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let hasReceivedData = false;
-        let buffer = '';
-
-        const processStream = async () => {
-          try {
-            let awaitingApprovalState = null;
-            let pendingInputNodeConfig = null; // saved from node_started when node_type === 'input'
-            let lastFlowStatus = null;
-            let lastFlowError = null;
-            const pendingNodeInputs = {}; // node_id -> node_input from node_started
-            while (true) {
-              const { done, value } = await reader.read();
-
-              if (done) break;
-
-              buffer += decoder.decode(value, { stream: true });
-              const lines = buffer.split('\n');
-              buffer = lines.pop() || ''; // Keep incomplete line in buffer
-
-              for (const line of lines) {
-                if (!line.trim() || line.startsWith(':')) continue;
-
-                if (line.startsWith('event:')) {
-                  continue;
-                }
-
-                if (line.startsWith('data:')) {
-                  const data = line.substring(5).trim();
-
-                  if (data === '[DONE]') {
-                    // Stream completed
-                    break;
-                  }
-
-                  try {
-                    const parsed = JSON.parse(data);
-                    hasReceivedData = true;
-                    dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
-                    const flowEventType = resolveFlowEventType(parsed);
-                    const flowEventState = extractFlowEventState(parsed, flowEventType);
-                    if (flowEventState.flowStatus) {
-                      lastFlowStatus = flowEventState.flowStatus;
-                    }
-                    if (flowEventState.errorMessage) {
-                      lastFlowError = flowEventState.errorMessage;
-                    }
-
-                    if (
-                      flowEventType === 'flow_failed' ||
-                      flowEventType === 'flow_error' ||
-                      parsed.status?.flow_status === 'failed'
-                    ) {
-                      return {
-                        agentId,
-                        response: buildFlowCompletionResponse({
-                          flowStatus: 'failed',
-                          errorMessage: lastFlowError,
-                          data: parsed,
-                        }),
-                        conversationId: existingConversationId,
-                      };
-                    }
-
-                    // Handle resume_json_preview event specifically
-                    if (parsed.event?.type === 'resume_json_preview') {
-                      dispatch(addFlowNotification({ agentId, notification: parsed }));
-                    }
-                    // Only show notifications with type === 'notification' and priority 'high' or 'medium'
-                    else if (parsed.type === 'notification') {
-                      const priority = parsed.event?.priority || parsed.priority || '';
-                      const showInConversation =
-                        parsed.message?.show_in_conversation === true ||
-                        parsed.event?.show_in_conversation === true;
-                      if (priority === 'high' || priority === 'medium' || showInConversation) {
-                        dispatch(addFlowNotification({ agentId, notification: parsed }));
-                      }
-                      // Save input node config when an input node starts (prompt arrives here)
-                      if (
-                        parsed.event?.type === 'node_started' &&
-                        parsed.event?.node_type === 'input'
-                      ) {
-                        pendingInputNodeConfig = {
-                          nodeId: parsed.event.node_id,
-                          config: parsed.event.node_input?.node_config,
-                        };
-                      }
-                      if (parsed.event?.type === 'node_started') {
-                        const startedNodeId = parsed.event.node_id;
-                        if (startedNodeId && parsed.event.node_input) {
-                          pendingNodeInputs[startedNodeId] = parsed.event.node_input;
-                        }
-                      }
-                      if (parsed.event?.type === 'node_progress' && parsed.event?.panel) {
-                        dispatch(
-                          appendNodePanel({
-                            agentId,
-                            nodeId: parsed.event?.node_id || '',
-                            nodeName: parsed.event?.node_name || '',
-                            nodeType: parsed.event?.node_type || '',
-                            panel: parsed.event.panel,
-                            executionId: parsed.execution_id || null,
-                          })
-                        );
-                      }
-                      if (parsed.event?.type === 'node_completed') {
-                        const nodeOutput = parsed.event?.node_output;
-                        const effectiveOutput =
-                          nodeOutput?.output && typeof nodeOutput.output === 'object'
-                            ? nodeOutput.output
-                            : nodeOutput;
-                        const resolvedNodeInput =
-                          pendingNodeInputs[parsed.event?.node_id] ||
-                          parsed.event?.node_input ||
-                          null;
-                        const inputAttachments = resolvedNodeInput?.node_config?.body?.attachments;
-                        const adaptiveCard =
-                          Array.isArray(inputAttachments) && inputAttachments.length > 0
-                            ? (inputAttachments.find(
-                                (a) =>
-                                  a?.content?.type === 'AdaptiveCard' ||
-                                  a?.contentType === 'application/vnd.microsoft.card.adaptive'
-                              )?.content ?? null)
-                            : null;
-                        const enrichedOutput = adaptiveCard
-                          ? { ...effectiveOutput, adaptive_card: adaptiveCard }
-                          : effectiveOutput;
-                        const hasRichOutput =
-                          enrichedOutput &&
-                          (enrichedOutput.inference_metrics ||
-                            enrichedOutput.metrics ||
-                            enrichedOutput.artifact_path ||
-                            enrichedOutput.training_metrics ||
-                            enrichedOutput.result ||
-                            enrichedOutput.adaptive_card ||
-                            enrichedOutput.uploaded_count ||
-                            enrichedOutput.upload_summary ||
-                            enrichedOutput.batch_id ||
-                            enrichedOutput.image_data_dir ||
-                            enrichedOutput.image_data_dir_relative ||
-                            (Array.isArray(enrichedOutput.panels) && enrichedOutput.panels.length));
-                        if (hasRichOutput) {
-                          dispatch(
-                            addFlowNodeResult({
-                              agentId,
-                              nodeId: parsed.event?.node_id || '',
-                              nodeName: parsed.event?.node_name || '',
-                              nodeType: parsed.event?.node_type || '',
-                              nodeOutput: enrichedOutput,
-                              executionId: parsed.execution_id || null,
-                            })
-                          );
-                        }
-                      }
-                    } else if (parsed.type === 'event') {
-                      if (parsed.event?.type === 'node_started') {
-                        const startedNodeId = parsed.event.node_id;
-                        if (startedNodeId && parsed.event.node_input) {
-                          pendingNodeInputs[startedNodeId] = parsed.event.node_input;
-                        }
-                      }
-                      if (parsed.event?.type === 'node_progress' && parsed.event?.panel) {
-                        dispatch(
-                          appendNodePanel({
-                            agentId,
-                            nodeId: parsed.event?.node_id || '',
-                            nodeName: parsed.event?.node_name || '',
-                            nodeType: parsed.event?.node_type || '',
-                            panel: parsed.event.panel,
-                            executionId: parsed.execution_id || null,
-                          })
-                        );
-                      }
-                      if (parsed.event?.type === 'node_completed') {
-                        const nodeOutput = parsed.event?.node_output;
-                        const effectiveOutput =
-                          nodeOutput?.output && typeof nodeOutput.output === 'object'
-                            ? nodeOutput.output
-                            : nodeOutput;
-                        const resolvedNodeInput =
-                          pendingNodeInputs[parsed.event?.node_id] ||
-                          parsed.event?.node_input ||
-                          null;
-                        const inputAttachments = resolvedNodeInput?.node_config?.body?.attachments;
-                        const adaptiveCard =
-                          Array.isArray(inputAttachments) && inputAttachments.length > 0
-                            ? (inputAttachments.find(
-                                (a) =>
-                                  a?.content?.type === 'AdaptiveCard' ||
-                                  a?.contentType === 'application/vnd.microsoft.card.adaptive'
-                              )?.content ?? null)
-                            : null;
-                        const enrichedOutput = adaptiveCard
-                          ? { ...effectiveOutput, adaptive_card: adaptiveCard }
-                          : effectiveOutput;
-                        const hasRichOutput =
-                          enrichedOutput &&
-                          (enrichedOutput.inference_metrics ||
-                            enrichedOutput.metrics ||
-                            enrichedOutput.artifact_path ||
-                            enrichedOutput.training_metrics ||
-                            enrichedOutput.result ||
-                            enrichedOutput.adaptive_card ||
-                            enrichedOutput.uploaded_count ||
-                            enrichedOutput.upload_summary ||
-                            enrichedOutput.batch_id ||
-                            enrichedOutput.image_data_dir ||
-                            enrichedOutput.image_data_dir_relative ||
-                            (Array.isArray(enrichedOutput.panels) && enrichedOutput.panels.length));
-                        if (hasRichOutput) {
-                          dispatch(
-                            addFlowNodeResult({
-                              agentId,
-                              nodeId: parsed.event?.node_id || '',
-                              nodeName: parsed.event?.node_name || '',
-                              nodeType: parsed.event?.node_type || '',
-                              nodeOutput: enrichedOutput,
-                              executionId: parsed.execution_id || null,
-                            })
-                          );
-                        }
-                      }
-                      // Detect input_required — the flow is now paused waiting for user input
-                      if (parsed.event?.type === 'input_required') {
-                        const nodeId = parsed.event.node_id;
-                        // Prefer rendered input_request from SSE event payload (backend already rendered templates)
-                        // Fall back to node_started config only if missing
-                        const inputReqFromEvent = parsed.event?.input_request;
-                        const nodeConfig =
-                          inputReqFromEvent ||
-                          (pendingInputNodeConfig?.nodeId === nodeId
-                            ? pendingInputNodeConfig.config
-                            : null);
-                        awaitingApprovalState = buildAwaitingApprovalState({
-                          parsedEvent: parsed.event,
-                          executionId: parsed.execution_id,
-                          fallbackNodeId: nodeId,
-                          inputRequest: nodeConfig,
-                        });
-                        if (nodeConfig?.prompt) {
-                          dispatch(
-                            addAgentMessage({
-                              agentId,
-                              response: {
-                                id: generateId(),
-                                content: nodeConfig.prompt,
-                                model: 'flow',
-                              },
-                            })
-                          );
-                        }
-                      }
-                    } else if (parsed.type === 'complete' || parsed.status === 'completed') {
-                      return {
-                        agentId,
-                        response: buildFlowCompletionResponse({
-                          flowStatus: lastFlowStatus || 'completed',
-                          data: parsed,
-                        }),
-                        conversationId: existingConversationId,
-                      };
-                    } else if (parsed.type === 'error') {
-                      throw new Error(parsed.error || 'Flow execution failed');
-                    }
-                    // Silently ignore other event types (progress, status updates, low priority notifications, etc.)
-                  } catch (parseError) {
-                    console.error('Failed to parse SSE data:', parseError, data);
-                  }
-                }
-              }
-            }
-
-            // Stream ended
-            if (awaitingApprovalState) {
-              return {
-                agentId,
-                response: {
-                  content: null,
-                  awaitingApproval: awaitingApprovalState,
-                  model: 'flow-pending',
-                },
-                conversationId: existingConversationId,
-              };
-            }
-            return {
-              agentId,
-              response: buildFlowCompletionResponse({
-                flowStatus: lastFlowStatus,
-                hasReceivedData,
-                errorMessage: lastFlowError,
-              }),
-              conversationId: existingConversationId,
-            };
-          } catch (error) {
-            console.error('Stream processing error:', error);
-            if (!hasReceivedData) {
-              throw error;
-            }
-            return {
-              agentId,
-              response: {
-                ...buildFlowCompletionResponse({ flowStatus: 'error' }),
-                content: FLOW_COMPLETION_MESSAGES.withErrors,
-                metadata: { flowStatus: 'error' },
-              },
-              conversationId: existingConversationId,
-            };
-          }
-        };
-
-        return await processStream();
-      } else {
-        // Regular agent message
-
-        const baseStreamPath = `/api/v1/agents/${agentId}/stream`;
-        const streamEndpoint = existingConversationId
-          ? joinBackendUrl(`${baseStreamPath}/${existingConversationId}`)
-          : joinBackendUrl(baseStreamPath);
-
-        // Build request payload with file_metadata_ids if provided
-        const hasFileMetadata = Boolean(fileMetadataIds && fileMetadataIds.length > 0);
-
-        const headers = {
-          'Content-Type': 'application/json',
-        };
-
-        const requestBody = JSON.stringify({
-          message: apiMessage,
-          ...(hasFileMetadata && { file_metadata_ids: fileMetadataIds }),
-          stream: true,
-          ...(voiceMode && { voice_mode: true }),
-        });
-
-        // Use fetch for streaming responses (supports SSE)
-        {
-          const response = await authFetch(streamEndpoint, {
-            method: 'POST',
-            headers,
-            body: requestBody,
-            signal, // Pass abort signal to fetch for proper cancellation
-          });
-
-          if (!response.ok) {
-            throw new Error(`Agent streaming failed: ${response.statusText}`);
-          }
-
-          const reader = response.body.getReader();
-          const decoder = new TextDecoder();
-          let buffer = '';
-          let fullResponse = '';
-          let lastMessageId = null;
-          let lastModel = null;
-          let usageData = null;
-          let newConversationId = existingConversationId;
-
-          const processAgentStream = async () => {
-            try {
-              while (true) {
-                const { done, value } = await reader.read();
-
-                if (done) break;
-
-                buffer += decoder.decode(value, { stream: true });
-                const lines = buffer.split('\n');
-                buffer = lines.pop() || ''; // Keep incomplete line in buffer
-
-                for (const line of lines) {
-                  if (!line.trim() || line.startsWith(':')) continue;
-
-                  // Handle both SSE format (data: {...}) and raw JSON format ({...})
-                  let data = line.trim();
-                  if (line.startsWith('data:')) {
-                    data = line.substring(5).trim();
-                  } else if (data === '[DONE]') {
-                    break;
-                  } else if (!data.startsWith('{')) {
-                    // Not a JSON line - skip (could be a comment or malformed line)
-                    console.warn('Skipping non-JSON line in agent stream:', data);
-                    continue;
-                  }
-
-                  try {
-                    const parsed = JSON.parse(data);
-                    const chunkPayload = resolveAgentStreamPayload(parsed);
-                    const eventType = resolveAgentStreamEventType(parsed, chunkPayload);
-
-                    // Capture conversation_id from metadata events (create_conversation, stream_complete)
-                    const streamConversationId =
-                      chunkPayload?.conversation_id ||
-                      parsed?.conversation_id ||
-                      parsed?.metadata?.conversation_id ||
-                      null;
-
-                    if (streamConversationId) {
-                      newConversationId = streamConversationId;
-                    }
-
-                    if (eventType === 'create_conversation' && streamConversationId) {
-                      continue; // Skip displaying metadata events
-                    }
-                    if (eventType === 'stream_complete' && streamConversationId) {
-                      continue; // Skip displaying metadata events
-                    }
-
-                    if (chunkPayload?.id || parsed?.id) {
-                      lastMessageId = chunkPayload?.id || parsed.id;
-                    }
-                    if (chunkPayload?.model || parsed?.model) {
-                      lastModel = chunkPayload?.model || parsed.model;
-                    }
-                    if (chunkPayload?.usage || parsed?.usage) {
-                      usageData = chunkPayload?.usage || parsed.usage;
-                    }
-
-                    // Capture voice summary and store in agent state
-                    const chunkContent = resolveAgentStreamContent(parsed, chunkPayload);
-
-                    if (eventType === 'voice_summary' && chunkContent) {
-                      dispatch(setVoiceSummary({ agentId, summary: chunkContent }));
-                      continue;
-                    }
-
-                    // Handle thinking and tool events by dispatching to reducer
-                    if (
-                      eventType === 'thinking' ||
-                      eventType === 'agent_thinking' ||
-                      eventType === 'tool_execution_start' ||
-                      eventType === 'tool_start' ||
-                      eventType === 'tool_complete' ||
-                      eventType === 'tool_execution_complete' ||
-                      eventType === 'vector_search_start' ||
-                      eventType === 'vector_search_progress' ||
-                      eventType === 'vector_search_complete'
-                    ) {
-                      dispatch(
-                        addAgentStreamEvent({
-                          agentId,
-                          requestId: activeRequestId,
-                          event: {
-                            ...parsed,
-                            eventType,
-                          },
-                        })
-                      );
-                      // Don't add these events to fullResponse - they're handled by the reducer
-                      continue;
-                    }
-
-                    fullResponse = mergeStreamText(fullResponse, chunkContent);
-
-                    if (
-                      eventType === 'agent_response_complete' ||
-                      eventType === 'final_response' ||
-                      parsed.done === true
-                    ) {
-                      fullResponse = fullResponse
-                        .replace(/<FINAL_RESPONSE>[\s\S]*?<\/FINAL_RESPONSE>/gi, '')
-                        .trim();
-                      const { documentData } = normalizePreviewContent(fullResponse);
-                      if (documentData?.metadata?.viewType === 'preview') {
-                        const metadata = documentData?.metadata || {};
-                        const previewPayload = buildDocumentPreviewPayload({
-                          documentData,
-                          metadata,
-                          fileName: metadata?.title,
-                          fileType: metadata?.type,
-                          fileSize: metadata?.size,
-                        });
-
-                        return {
-                          agentId,
-                          response: {
-                            id: lastMessageId ?? generateId(),
-                            content: JSON.stringify(previewPayload),
-                            model: lastModel || 'document-processor',
-                            usage: usageData,
-                          },
-                          conversationId: newConversationId,
-                        };
-                      }
-
-                      return {
-                        agentId,
-                        response: {
-                          id: lastMessageId ?? generateId(),
-                          content:
-                            fullResponse ||
-                            chunkContent ||
-                            resolveAgentStreamContent(parsed, chunkPayload) ||
-                            EMPTY_RESPONSE_FALLBACK,
-                          model: lastModel,
-                          usage: usageData,
-                        },
-                        conversationId: newConversationId,
-                      };
-                    }
-
-                    if (eventType === 'error' || parsed.error) {
-                      throw new Error(parsed.error || chunkContent || 'Agent streaming failed');
-                    }
-                  } catch (parseError) {
-                    console.error('Failed to parse agent stream data:', parseError, data);
-                  }
-                }
-              }
-
-              // Stream ended normally
-              fullResponse = fullResponse
-                .replace(/<FINAL_RESPONSE>[\s\S]*?<\/FINAL_RESPONSE>/gi, '')
-                .trim();
-              const { documentData } = normalizePreviewContent(fullResponse);
-              if (documentData?.metadata?.viewType === 'preview') {
-                const metadata = documentData?.metadata || {};
-                const previewPayload = buildDocumentPreviewPayload({
-                  documentData,
-                  metadata,
-                  fileName: metadata?.title,
-                  fileType: metadata?.type,
-                  fileSize: metadata?.size,
-                });
-
-                return {
-                  agentId,
-                  response: {
-                    id: lastMessageId ?? generateId(),
-                    content: JSON.stringify(previewPayload),
-                    model: lastModel || 'document-processor',
-                    usage: usageData,
-                  },
-                  conversationId: newConversationId,
-                };
-              }
-
-              return {
-                agentId,
-                response: {
-                  id: lastMessageId ?? generateId(),
-                  content: fullResponse || EMPTY_RESPONSE_FALLBACK,
-                  model: lastModel,
-                  usage: usageData,
-                },
-                conversationId: newConversationId,
-              };
-            } catch (error) {
-              console.error('Agent stream processing error:', error);
-              throw error;
-            }
-          };
-
-          return await processAgentStream();
-        }
       }
+
+      return await executeAgentStreamMessage({
+        agentId,
+        activeRequestId,
+        apiMessage,
+        existingConversationId,
+        fileMetadataIds,
+        voiceMode,
+        signal,
+        dispatch,
+      });
     } catch (error) {
       const messageText =
         error?.response?.data?.message ??
@@ -2025,7 +2530,7 @@ const chatSlice = createSlice({
             metadata: {
               ...existing.metadata,
               nodeOutput: {
-                ...(existing.metadata?.nodeOutput || {}),
+                ...existing.metadata?.nodeOutput,
                 panels: [...prevPanels, message.panel],
               },
             },
@@ -2054,7 +2559,7 @@ const chatSlice = createSlice({
               nodeName: message?.node_name || message?.nodeName || existing.metadata?.nodeName,
               nodeType: message?.node_type || message?.nodeType || existing.metadata?.nodeType,
               nodeOutput: {
-                ...(effectiveOutput || {}),
+                ...effectiveOutput,
                 ...(mergedPanels ? { panels: mergedPanels } : {}),
               },
             },
@@ -2085,7 +2590,7 @@ const chatSlice = createSlice({
         flowExecution.currentNode = nextAwaitingApproval.nodeId || flowExecution.currentNode;
         flowExecution.nodeStatuses[nextAwaitingApproval.nodeId] = 'Executing';
         flowExecution.nodeDetails[nextAwaitingApproval.nodeId] = {
-          ...(flowExecution.nodeDetails[nextAwaitingApproval.nodeId] || {}),
+          ...flowExecution.nodeDetails[nextAwaitingApproval.nodeId],
           executionId: nextAwaitingApproval.executionId || flowExecution.executionId,
           nodeId: nextAwaitingApproval.nodeId,
           nodeName: nextAwaitingApproval.nodeName,
@@ -2111,115 +2616,11 @@ const chatSlice = createSlice({
       const agentState = ensureAgentState(state, agentId);
       const flowExecution = agentState.flowExecution || createInitialFlowExecutionState();
 
-      const eventType = event?.event?.type || event?.type || '';
-      const executionId = event?.execution_id || null;
-      const timestamp = event?.timestamp || new Date().toISOString();
-      const status = event?.status || {};
-      const flowStatus = status?.flow_status || flowExecution.flowStatus || 'idle';
-      const nodeId = event?.event?.node_id || event?.node_id || '';
-      const nodeName = event?.event?.node_name || event?.node_name || '';
-      const nodeType = event?.event?.node_type || event?.node_type || '';
-      const prevNodeId =
-        event?.event?.prev_node_id || event?.prev_node_id || event?.event?.prevNodeId || '';
-      const priority = event?.event?.priority || event?.priority || 'low';
-      const rawMessage = event?.message;
-      let messageContent = '';
-      if (typeof rawMessage === 'string') {
-        messageContent = rawMessage;
-      } else if (rawMessage && typeof rawMessage === 'object') {
-        if (typeof rawMessage.content === 'string') {
-          messageContent = rawMessage.content;
-        }
-      }
-      const streamEventPayload = event?.event && typeof event.event === 'object' ? event.event : {};
-      const hasNodeInput =
-        Object.prototype.hasOwnProperty.call(streamEventPayload, 'node_input') ||
-        Object.prototype.hasOwnProperty.call(event, 'node_input');
-      const hasNodeOutput =
-        Object.prototype.hasOwnProperty.call(streamEventPayload, 'node_output') ||
-        Object.prototype.hasOwnProperty.call(event, 'node_output');
-      const nodeInput = hasNodeInput
-        ? (streamEventPayload?.node_input ?? event?.node_input)
-        : undefined;
-      const nodeOutput = hasNodeOutput
-        ? (streamEventPayload?.node_output ?? event?.node_output)
-        : undefined;
-
-      // New execution stream: reset node statuses and timeline
-      if (executionId && flowExecution.executionId && flowExecution.executionId !== executionId) {
-        flowExecution.nodeStatuses = {};
-        flowExecution.nodeDetails = {};
-        flowExecution.events = [];
-      }
-
-      flowExecution.executionId = executionId || flowExecution.executionId;
-      flowExecution.flowStatus = flowStatus;
-      flowExecution.currentNode = resolveCurrentFlowNode({
-        status,
-        eventType,
-        nodeId,
-        existingCurrentNode: flowExecution.currentNode,
-      });
-      flowExecution.progress = status?.progress || flowExecution.progress;
-      flowExecution.lastEventType = eventType;
-      flowExecution.updatedAt = timestamp;
-
-      if (nodeId) {
-        flowExecution.nodeStatuses[nodeId] = mapFlowNodeStatusFromEventType(
-          eventType,
-          flowExecution.nodeStatuses[nodeId]
-        );
-      }
-
-      const eventId =
-        event?.event_id || event?.id || `${timestamp}-${eventType}-${nodeId || 'flow'}`;
-      flowExecution.events.push({
-        id: eventId,
-        executionId: executionId || flowExecution.executionId || null,
-        eventType,
-        prevNodeId,
-        nodeId,
-        nodeName,
-        nodeType,
-        priority,
-        flowStatus,
-        timestamp,
-        message: messageContent,
-        nodeInput,
-        nodeOutput,
-      });
-
-      if (flowExecution.events.length > 150) {
-        flowExecution.events = flowExecution.events.slice(-150);
-      }
-
-      if (nodeId) {
-        const existingNodeDetails = flowExecution.nodeDetails?.[nodeId] || {};
-        const nextNodeDetails = {
-          ...existingNodeDetails,
-          eventId,
-          executionId: executionId || flowExecution.executionId || null,
-          eventType,
-          prevNodeId,
-          nodeId,
-          nodeName: nodeName || existingNodeDetails.nodeName || '',
-          nodeType: nodeType || existingNodeDetails.nodeType || '',
-          priority,
-          flowStatus,
-          timestamp,
-          message: messageContent || existingNodeDetails.message || '',
-        };
-
-        if (hasNodeInput) {
-          nextNodeDetails.nodeInput = nodeInput;
-        }
-
-        if (hasNodeOutput) {
-          nextNodeDetails.nodeOutput = nodeOutput;
-        }
-
-        flowExecution.nodeDetails[nodeId] = nextNodeDetails;
-      }
+      const eventDetails = getFlowExecutionEventDetails(event, flowExecution);
+      resetFlowExecutionForNewExecution(flowExecution, eventDetails.executionId);
+      applyFlowExecutionEventSummary(flowExecution, eventDetails);
+      const eventId = appendFlowExecutionEventRecord(flowExecution, eventDetails);
+      updateFlowExecutionNodeDetails({ flowExecution, eventDetails, eventId });
 
       agentState.flowExecution = flowExecution;
     },
@@ -2431,7 +2832,7 @@ const chatSlice = createSlice({
             nodeName: nodeName || existing.metadata?.nodeName || '',
             nodeType: nodeType || existing.metadata?.nodeType || '',
             nodeOutput: {
-              ...(nodeOutput || {}),
+              ...nodeOutput,
               ...(mergedPanels ? { panels: mergedPanels } : {}),
             },
           },
@@ -2500,7 +2901,7 @@ const chatSlice = createSlice({
         metadata: {
           ...existing.metadata,
           nodeOutput: {
-            ...(existing.metadata?.nodeOutput || {}),
+            ...existing.metadata?.nodeOutput,
             panels: [...prevPanels, panel],
           },
         },

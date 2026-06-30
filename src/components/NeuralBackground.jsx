@@ -1,6 +1,88 @@
 import { useEffect, useRef } from 'react';
 import { cn } from '@/lib/utils';
 
+const PARTICLE_HUES = [210, 220, 230, 260, 280];
+
+const randomBetween = (a, b) => a + Math.random() * (b - a);
+
+const createNeuralParticle = ({ width, height, speed }) => {
+  const particle = {};
+  resetNeuralParticle(particle, { width, height, speed });
+  return particle;
+};
+
+const resetNeuralParticle = (particle, { width, height, speed }) => {
+  particle.x = randomBetween(0, width);
+  particle.y = randomBetween(0, height);
+  particle.z = randomBetween(0.15, 1);
+  particle.vx = (Math.random() - 0.5) * speed * particle.z;
+  particle.vy = (Math.random() - 0.5) * speed * particle.z;
+  particle.baseR = randomBetween(1.5, 4) * particle.z;
+  particle.r = particle.baseR;
+  particle.alpha = randomBetween(0.3, 0.9) * particle.z;
+  particle.pulse = randomBetween(0, Math.PI * 2);
+  particle.pulseSpeed = randomBetween(0.008, 0.022);
+  particle.hue = PARTICLE_HUES[Math.floor(Math.random() * PARTICLE_HUES.length)];
+  particle.sat = randomBetween(70, 100);
+  particle.lit = randomBetween(60, 85);
+};
+
+const repelParticleFromMouse = ({ particle, mouse, mouseRadius, mouseForce }) => {
+  const dx = particle.x - mouse.x;
+  const dy = particle.y - mouse.y;
+  const dist = Math.sqrt(dx * dx + dy * dy);
+
+  if (dist >= mouseRadius || dist <= 0) {
+    return;
+  }
+
+  const force = (mouseRadius - dist) / mouseRadius;
+  particle.x += (dx / dist) * force * mouseForce * 22 * particle.z;
+  particle.y += (dy / dist) * force * mouseForce * 22 * particle.z;
+};
+
+const wrapParticleBounds = ({ particle, width, height }) => {
+  if (particle.x < -50) particle.x = width + 50;
+  if (particle.x > width + 50) particle.x = -50;
+  if (particle.y < -50) particle.y = height + 50;
+  if (particle.y > height + 50) particle.y = -50;
+};
+
+const updateNeuralParticle = ({ particle, mouse, mouseRadius, mouseForce, width, height }) => {
+  particle.pulse += particle.pulseSpeed;
+  const pf = Math.sin(particle.pulse) * 0.4;
+
+  repelParticleFromMouse({ particle, mouse, mouseRadius, mouseForce });
+
+  particle.x += particle.vx;
+  particle.y += particle.vy;
+  wrapParticleBounds({ particle, width, height });
+
+  particle.r = particle.baseR * (1 + pf * 0.35);
+};
+
+const drawNeuralParticle = ({ particle, ctx, offsetX, offsetY, fogStart }) => {
+  const px = particle.x + offsetX * particle.z;
+  const py = particle.y + offsetY * particle.z;
+  const fog = Math.min(1, particle.z / fogStart);
+  const a = particle.alpha * fog;
+
+  ctx.beginPath();
+  ctx.arc(px, py, particle.r, 0, Math.PI * 2);
+
+  const gradient = ctx.createRadialGradient(px, py, 0, px, py, particle.r * 3.5);
+  gradient.addColorStop(0, `hsla(${particle.hue},${particle.sat}%,${particle.lit}%,${a})`);
+  gradient.addColorStop(0.4, `hsla(${particle.hue},${particle.sat}%,${particle.lit}%,${a * 0.5})`);
+  gradient.addColorStop(1, `hsla(${particle.hue},${particle.sat}%,${particle.lit}%,0)`);
+  ctx.fillStyle = gradient;
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(px, py, particle.r * 0.55, 0, Math.PI * 2);
+  ctx.fillStyle = `hsla(${particle.hue},100%,92%,${a * 0.9})`;
+  ctx.fill();
+};
+
 export default function NeuralBackground({ className }) {
   const canvasRef = useRef(null);
   const animationRef = useRef(null);
@@ -52,81 +134,8 @@ export default function NeuralBackground({ className }) {
     window.addEventListener('mouseleave', handleMouseLeave);
     resize();
 
-    const randomBetween = (a, b) => a + Math.random() * (b - a);
-
-    class Particle {
-      constructor() {
-        this.reset();
-      }
-
-      reset() {
-        this.x = randomBetween(0, width);
-        this.y = randomBetween(0, height);
-        this.z = randomBetween(0.15, 1);
-        this.vx = (Math.random() - 0.5) * SPEED * this.z;
-        this.vy = (Math.random() - 0.5) * SPEED * this.z;
-        this.baseR = randomBetween(1.5, 4) * this.z;
-        this.r = this.baseR;
-        this.alpha = randomBetween(0.3, 0.9) * this.z;
-        this.pulse = randomBetween(0, Math.PI * 2);
-        this.pulseSpeed = randomBetween(0.008, 0.022);
-        const hues = [210, 220, 230, 260, 280];
-        this.hue = hues[Math.floor(Math.random() * hues.length)];
-        this.sat = randomBetween(70, 100);
-        this.lit = randomBetween(60, 85);
-      }
-
-      update() {
-        this.pulse += this.pulseSpeed;
-        const pf = Math.sin(this.pulse) * 0.4;
-
-        const dx = this.x - mouse.x;
-        const dy = this.y - mouse.y;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        if (dist < MOUSE_RADIUS) {
-          const force = (MOUSE_RADIUS - dist) / MOUSE_RADIUS;
-          if (dist > 0) {
-            this.x += (dx / dist) * force * MOUSE_FORCE * 22 * this.z;
-            this.y += (dy / dist) * force * MOUSE_FORCE * 22 * this.z;
-          }
-        }
-
-        this.x += this.vx;
-        this.y += this.vy;
-
-        if (this.x < -50) this.x = width + 50;
-        if (this.x > width + 50) this.x = -50;
-        if (this.y < -50) this.y = height + 50;
-        if (this.y > height + 50) this.y = -50;
-
-        this.r = this.baseR * (1 + pf * 0.35);
-      }
-
-      draw(offsetX, offsetY) {
-        const px = this.x + offsetX * this.z;
-        const py = this.y + offsetY * this.z;
-        const fog = Math.min(1, this.z / FOG_START);
-        const a = this.alpha * fog;
-
-        ctx.beginPath();
-        ctx.arc(px, py, this.r, 0, Math.PI * 2);
-
-        const gradient = ctx.createRadialGradient(px, py, 0, px, py, this.r * 3.5);
-        gradient.addColorStop(0, `hsla(${this.hue},${this.sat}%,${this.lit}%,${a})`);
-        gradient.addColorStop(0.4, `hsla(${this.hue},${this.sat}%,${this.lit}%,${a * 0.5})`);
-        gradient.addColorStop(1, `hsla(${this.hue},${this.sat}%,${this.lit}%,0)`);
-        ctx.fillStyle = gradient;
-        ctx.fill();
-
-        ctx.beginPath();
-        ctx.arc(px, py, this.r * 0.55, 0, Math.PI * 2);
-        ctx.fillStyle = `hsla(${this.hue},100%,92%,${a * 0.9})`;
-        ctx.fill();
-      }
-    }
-
     for (let i = 0; i < PARTICLE_COUNT; i += 1) {
-      particles.push(new Particle());
+      particles.push(createNeuralParticle({ width, height, speed: SPEED }));
     }
 
     const drawConnections = (offsetX, offsetY) => {
@@ -215,8 +224,21 @@ export default function NeuralBackground({ className }) {
       drawBackground();
       drawConnections(parallax.x, parallax.y);
       particles.forEach((particle) => {
-        particle.update();
-        particle.draw(parallax.x, parallax.y);
+        updateNeuralParticle({
+          particle,
+          mouse,
+          mouseRadius: MOUSE_RADIUS,
+          mouseForce: MOUSE_FORCE,
+          width,
+          height,
+        });
+        drawNeuralParticle({
+          particle,
+          ctx,
+          offsetX: parallax.x,
+          offsetY: parallax.y,
+          fogStart: FOG_START,
+        });
       });
     };
 

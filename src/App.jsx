@@ -315,7 +315,7 @@ function AuthCallbackRedirect() {
       try {
         const parts = state.split('.');
         if (parts.length === 2) {
-          const b64 = parts[0].replace(/-/g, '+').replace(/_/g, '/');
+          const b64 = parts[0].replaceAll('-', '+').replaceAll('_', '/');
           const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
           const payload = JSON.parse(window.atob(padded));
           if (payload?.p) {
