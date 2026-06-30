@@ -49,7 +49,7 @@ const decodeBase64Document = (data) => {
   const binaryString = atob(base64Data);
   const bytes = new Uint8Array(binaryString.length);
   for (let i = 0; i < binaryString.length; i++) {
-    bytes[i] = binaryString.charCodeAt(i);
+    bytes[i] = binaryString.codePointAt(i);
   }
   return bytes.buffer;
 };
@@ -66,7 +66,7 @@ const getClosestPdfPage = (container) => {
 
     if (distance < minDistance) {
       minDistance = distance;
-      closestPage = parseInt(pageElement.dataset.pageNumber, 10);
+      closestPage = Number.parseInt(pageElement.dataset.pageNumber, 10);
     }
   });
 
@@ -144,9 +144,7 @@ function PdfDocumentView({
         className="flex-1 overflow-auto bg-gray-100 px-2 py-4 flex justify-center"
         {...pdfHandlers}
         onScroll={handlePdfScroll}
-        role="document"
         aria-label={`PDF document: ${file.name || 'Untitled'}`}
-        tabIndex={0}
         style={{
           userSelect: isPdfPanModeActive ? 'none' : 'auto',
           alignItems: 'flex-start',
@@ -238,9 +236,7 @@ function DocxDocumentView({
         ref={docxContainerRefPan}
         className="flex-1 overflow-auto bg-gray-100 px-2 py-4 flex"
         {...docxHandlers}
-        role="document"
         aria-label={`Word document: ${file.name || 'Untitled'}`}
-        tabIndex={0}
         style={{
           userSelect: isDocxPanModeActive ? 'none' : 'auto',
           alignItems: 'flex-start',
@@ -318,7 +314,6 @@ function ImageDocumentView({
         {...imageHandlers}
         role="img"
         aria-label={`Image preview: ${file.name || 'Untitled image'}`}
-        tabIndex={0}
         style={{ userSelect: isImagePanModeActive ? 'none' : 'auto' }}
       >
         <div
@@ -379,42 +374,7 @@ UnsupportedDocumentState.propTypes = {
   type: PropTypes.string,
 };
 
-export default function OriginalDocumentViewer({ file }) {
-  // Local zoom state - represents user's zoom level (100% = fit to width)
-  const [zoom, setZoom] = useState(100);
-  // Fixed page width for consistent rendering across all PDFs
-  const [pageWidth, setPageWidth] = useState(595);
-  const [numPages, setNumPages] = useState(null);
-  const [currentPage, setCurrentPage] = useState(1);
-  const docxContainerRef = useRef(null);
-
-  // Responsive breakpoint for mobile/desktop zoom behavior
-  const isMobile = useIsMobile();
-
-  // Pan/zoom hooks for each document type
-  const {
-    containerRef: pdfContainerRef,
-    contentRef: pdfContentRef,
-    isPanning: isPdfPanning,
-    panModeActive: isPdfPanModeActive,
-    handlers: pdfHandlers,
-  } = usePanZoom({ zoom, enabled: true });
-  const {
-    containerRef: docxContainerRefPan,
-    contentRef: docxContentRef,
-    isPanning: isDocxPanning,
-    panModeActive: isDocxPanModeActive,
-    handlers: docxHandlers,
-  } = usePanZoom({ zoom, enabled: true });
-  const {
-    containerRef: imageContainerRef,
-    contentRef: imageContentRef,
-    isPanning: isImagePanning,
-    panModeActive: isImagePanModeActive,
-    handlers: imageHandlers,
-  } = usePanZoom({ zoom, enabled: true });
-
-  // Calculate fixed page width to fit in container
+function useDocumentPageWidth(pdfContainerRef, docxContainerRefPan, setPageWidth) {
   useEffect(() => {
     const calculatePageWidth = () => {
       const container = pdfContainerRef.current || docxContainerRefPan.current;
@@ -461,16 +421,10 @@ export default function OriginalDocumentViewer({ file }) {
       }
       window.removeEventListener('resize', handleResize);
     };
-  }, [pdfContainerRef, docxContainerRefPan]);
+  }, [pdfContainerRef, docxContainerRefPan, setPageWidth]);
+}
 
-  // Set initial loading state based on file type
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-
-  // Check file type
-  const { isPdf, isDocx, isImage } = getDocumentType(file);
-
-  // Only use useEffect for DOCX rendering (PDF and images don't need it)
+function useDocxRendering(file, isDocx, docxContainerRef, setLoading, setError) {
   useEffect(() => {
     if (!file || !isDocx) return;
 
@@ -524,7 +478,218 @@ export default function OriginalDocumentViewer({ file }) {
     return () => {
       cancelled = true;
     };
-  }, [file, isDocx]);
+  }, [file, isDocx, docxContainerRef, setLoading, setError]);
+}
+
+function DocumentContent({
+  currentPage,
+  docxContainerRef,
+  docxContainerRefPan,
+  docxContentRef,
+  docxHandlers,
+  error,
+  file,
+  handleDownload,
+  handlePageChange,
+  handlePdfScroll,
+  imageContainerRef,
+  imageContentRef,
+  imageHandlers,
+  isDocx,
+  isDocxPanning,
+  isDocxPanModeActive,
+  isImage,
+  isImagePanning,
+  isImagePanModeActive,
+  isMobile,
+  isPdf,
+  isPdfPanning,
+  isPdfPanModeActive,
+  loading,
+  numPages,
+  onDocumentLoadError,
+  onDocumentLoadSuccess,
+  onZoomIn,
+  onZoomOut,
+  pageWidth,
+  pdfContainerRef,
+  pdfContentRef,
+  pdfHandlers,
+  setLoading,
+  zoom,
+}) {
+  if (!file) {
+    return <NoDocumentState />;
+  }
+
+  if (error) {
+    return <DocumentErrorState error={error} onDownload={handleDownload} />;
+  }
+
+  // Don't show loading spinner for DOCX (needs container to render first)
+  // Images and PDF handle their own loading states
+  if (loading && !error && !isDocx) {
+    return <DocumentLoadingState />;
+  }
+
+  // Render PDF - All pages with vertical scroll
+  if (isPdf) {
+    return (
+      <PdfDocumentView
+        currentPage={currentPage}
+        file={file}
+        handlePdfScroll={handlePdfScroll}
+        isMobile={isMobile}
+        isPdfPanning={isPdfPanning}
+        isPdfPanModeActive={isPdfPanModeActive}
+        numPages={numPages}
+        onDocumentLoadError={onDocumentLoadError}
+        onDocumentLoadSuccess={onDocumentLoadSuccess}
+        onDownload={handleDownload}
+        onPageChange={handlePageChange}
+        onZoomIn={onZoomIn}
+        onZoomOut={onZoomOut}
+        pageWidth={pageWidth}
+        pdfContainerRef={pdfContainerRef}
+        pdfContentRef={pdfContentRef}
+        pdfHandlers={pdfHandlers}
+        zoom={zoom}
+      />
+    );
+  }
+
+  // Render DOCX
+  if (isDocx) {
+    return (
+      <DocxDocumentView
+        docxContainerRef={docxContainerRef}
+        docxContainerRefPan={docxContainerRefPan}
+        docxContentRef={docxContentRef}
+        docxHandlers={docxHandlers}
+        file={file}
+        isDocxPanning={isDocxPanning}
+        isDocxPanModeActive={isDocxPanModeActive}
+        isMobile={isMobile}
+        loading={loading}
+        onDownload={handleDownload}
+        onZoomIn={onZoomIn}
+        onZoomOut={onZoomOut}
+        zoom={zoom}
+      />
+    );
+  }
+
+  // Render images
+  if (isImage) {
+    return (
+      <ImageDocumentView
+        file={file}
+        imageContainerRef={imageContainerRef}
+        imageContentRef={imageContentRef}
+        imageHandlers={imageHandlers}
+        isImagePanning={isImagePanning}
+        isImagePanModeActive={isImagePanModeActive}
+        onDownload={handleDownload}
+        onImageLoad={() => setLoading(false)}
+        onZoomIn={onZoomIn}
+        onZoomOut={onZoomOut}
+        zoom={zoom}
+      />
+    );
+  }
+
+  return <UnsupportedDocumentState type={file.type} />;
+}
+
+DocumentContent.propTypes = {
+  currentPage: PropTypes.number,
+  docxContainerRef: PropTypes.object,
+  docxContainerRefPan: PropTypes.object,
+  docxContentRef: PropTypes.object,
+  docxHandlers: PropTypes.object,
+  error: PropTypes.string,
+  file: PropTypes.shape({
+    data: PropTypes.string,
+    name: PropTypes.string,
+    type: PropTypes.string,
+  }),
+  handleDownload: PropTypes.func,
+  handlePageChange: PropTypes.func,
+  handlePdfScroll: PropTypes.func,
+  imageContainerRef: PropTypes.object,
+  imageContentRef: PropTypes.object,
+  imageHandlers: PropTypes.object,
+  isDocx: PropTypes.bool,
+  isDocxPanning: PropTypes.bool,
+  isDocxPanModeActive: PropTypes.bool,
+  isImage: PropTypes.bool,
+  isImagePanning: PropTypes.bool,
+  isImagePanModeActive: PropTypes.bool,
+  isMobile: PropTypes.bool,
+  isPdf: PropTypes.bool,
+  isPdfPanning: PropTypes.bool,
+  isPdfPanModeActive: PropTypes.bool,
+  loading: PropTypes.bool,
+  numPages: PropTypes.number,
+  onDocumentLoadError: PropTypes.func,
+  onDocumentLoadSuccess: PropTypes.func,
+  onZoomIn: PropTypes.func,
+  onZoomOut: PropTypes.func,
+  pageWidth: PropTypes.number,
+  pdfContainerRef: PropTypes.object,
+  pdfContentRef: PropTypes.object,
+  pdfHandlers: PropTypes.object,
+  setLoading: PropTypes.func,
+  zoom: PropTypes.number,
+};
+
+export default function OriginalDocumentViewer({ file }) {
+  // Local zoom state - represents user's zoom level (100% = fit to width)
+  const [zoom, setZoom] = useState(100);
+  // Fixed page width for consistent rendering across all PDFs
+  const [pageWidth, setPageWidth] = useState(595);
+  const [numPages, setNumPages] = useState(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const docxContainerRef = useRef(null);
+
+  // Responsive breakpoint for mobile/desktop zoom behavior
+  const isMobile = useIsMobile();
+
+  // Pan/zoom hooks for each document type
+  const {
+    containerRef: pdfContainerRef,
+    contentRef: pdfContentRef,
+    isPanning: isPdfPanning,
+    panModeActive: isPdfPanModeActive,
+    handlers: pdfHandlers,
+  } = usePanZoom({ zoom, enabled: true });
+  const {
+    containerRef: docxContainerRefPan,
+    contentRef: docxContentRef,
+    isPanning: isDocxPanning,
+    panModeActive: isDocxPanModeActive,
+    handlers: docxHandlers,
+  } = usePanZoom({ zoom, enabled: true });
+  const {
+    containerRef: imageContainerRef,
+    contentRef: imageContentRef,
+    isPanning: isImagePanning,
+    panModeActive: isImagePanModeActive,
+    handlers: imageHandlers,
+  } = usePanZoom({ zoom, enabled: true });
+
+  // Calculate fixed page width to fit in container
+  useDocumentPageWidth(pdfContainerRef, docxContainerRefPan, setPageWidth);
+
+  // Set initial loading state based on file type
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+
+  // Check file type
+  const { isPdf, isDocx, isImage } = getDocumentType(file);
+
+  // Only use useEffect for DOCX rendering (PDF and images don't need it)
+  useDocxRendering(file, isDocx, docxContainerRef, setLoading, setError);
 
   // Zoom controls
   const handleZoomIn = () => setZoom((prev) => Math.min(200, prev + 10));
@@ -581,87 +746,45 @@ export default function OriginalDocumentViewer({ file }) {
     }
   };
 
-  if (!file) {
-    return <NoDocumentState />;
-  }
-
-  if (error) {
-    return <DocumentErrorState error={error} onDownload={handleDownload} />;
-  }
-
-  // Don't show loading spinner for DOCX (needs container to render first)
-  // Images and PDF handle their own loading states
-  if (loading && !error && !isDocx) {
-    return <DocumentLoadingState />;
-  }
-
-  // Render PDF - All pages with vertical scroll
-  if (isPdf) {
-    return (
-      <PdfDocumentView
-        currentPage={currentPage}
-        file={file}
-        handlePdfScroll={handlePdfScroll}
-        isMobile={isMobile}
-        isPdfPanning={isPdfPanning}
-        isPdfPanModeActive={isPdfPanModeActive}
-        numPages={numPages}
-        onDocumentLoadError={onDocumentLoadError}
-        onDocumentLoadSuccess={onDocumentLoadSuccess}
-        onDownload={handleDownload}
-        onPageChange={handlePageChange}
-        onZoomIn={handleZoomIn}
-        onZoomOut={handleZoomOut}
-        pageWidth={pageWidth}
-        pdfContainerRef={pdfContainerRef}
-        pdfContentRef={pdfContentRef}
-        pdfHandlers={pdfHandlers}
-        zoom={zoom}
-      />
-    );
-  }
-
-  // Render DOCX
-  if (isDocx) {
-    return (
-      <DocxDocumentView
-        docxContainerRef={docxContainerRef}
-        docxContainerRefPan={docxContainerRefPan}
-        docxContentRef={docxContentRef}
-        docxHandlers={docxHandlers}
-        file={file}
-        isDocxPanning={isDocxPanning}
-        isDocxPanModeActive={isDocxPanModeActive}
-        isMobile={isMobile}
-        loading={loading}
-        onDownload={handleDownload}
-        onZoomIn={handleZoomIn}
-        onZoomOut={handleZoomOut}
-        zoom={zoom}
-      />
-    );
-  }
-
-  // Render images
-  if (isImage) {
-    return (
-      <ImageDocumentView
-        file={file}
-        imageContainerRef={imageContainerRef}
-        imageContentRef={imageContentRef}
-        imageHandlers={imageHandlers}
-        isImagePanning={isImagePanning}
-        isImagePanModeActive={isImagePanModeActive}
-        onDownload={handleDownload}
-        onImageLoad={() => setLoading(false)}
-        onZoomIn={handleZoomIn}
-        onZoomOut={handleZoomOut}
-        zoom={zoom}
-      />
-    );
-  }
-
-  return <UnsupportedDocumentState type={file.type} />;
+  return (
+    <DocumentContent
+      currentPage={currentPage}
+      docxContainerRef={docxContainerRef}
+      docxContainerRefPan={docxContainerRefPan}
+      docxContentRef={docxContentRef}
+      docxHandlers={docxHandlers}
+      error={error}
+      file={file}
+      handleDownload={handleDownload}
+      handlePageChange={handlePageChange}
+      handlePdfScroll={handlePdfScroll}
+      imageContainerRef={imageContainerRef}
+      imageContentRef={imageContentRef}
+      imageHandlers={imageHandlers}
+      isDocx={isDocx}
+      isDocxPanning={isDocxPanning}
+      isDocxPanModeActive={isDocxPanModeActive}
+      isImage={isImage}
+      isImagePanning={isImagePanning}
+      isImagePanModeActive={isImagePanModeActive}
+      isMobile={isMobile}
+      isPdf={isPdf}
+      isPdfPanning={isPdfPanning}
+      isPdfPanModeActive={isPdfPanModeActive}
+      loading={loading}
+      numPages={numPages}
+      onDocumentLoadError={onDocumentLoadError}
+      onDocumentLoadSuccess={onDocumentLoadSuccess}
+      onZoomIn={handleZoomIn}
+      onZoomOut={handleZoomOut}
+      pageWidth={pageWidth}
+      pdfContainerRef={pdfContainerRef}
+      pdfContentRef={pdfContentRef}
+      pdfHandlers={pdfHandlers}
+      setLoading={setLoading}
+      zoom={zoom}
+    />
+  );
 }
 
 OriginalDocumentViewer.propTypes = {
