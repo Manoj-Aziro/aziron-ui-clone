@@ -50,7 +50,7 @@ import { useFlowBuilderContext } from '@/components/flow-builder/useFlowBuilderC
 import { useChatState } from '@/hooks/useChatState';
 import { cn } from '@/lib/utils';
 import { resumeFlowExecution } from '@/redux/slices/flowChatSlice';
-import { uploadAgentFiles, checkFilesStatus } from '@/redux/thunks/fileThunk';
+import { uploadAgentFiles, checkFilesStatus, convertFilesToBase64 } from '@/redux/thunks/fileThunk';
 import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
 import { getConversationDetail, getConversationHistory } from '@/services/apiService';
 import fileUploadService from '@/services/fileUploadService';
@@ -97,7 +97,6 @@ import apiClient from '@/lib/apiClient';
 
 import { sendAgentMessage } from '../../redux/thunks/agentMessageThunk';
 import { sendFlowMessage } from '../../redux/thunks/flowChatThunk';
-import { convertFilesToBase64 } from '@/redux/thunks/fileThunk';
 import { useStickToBottomContext } from '@/hooks/use-stick-to-bottom';
 import StickToBottom from '../stick-to-bottom';
 import { useAgentUploadRehydration } from '@/hooks/useAgentUploadRehydration';

@@ -10,10 +10,9 @@ import {
   WorkflowIcon,
 } from '@/components/icons/sidebar-icons';
 import { FlowTileIcon } from '@/components/icons/flow-tile-icon';
-import { Brain, Wrench } from 'lucide-react';
+import { Brain, Wrench, Palette, Bell, Grid3x3, HelpCircle, KeySquare } from 'lucide-react';
 
 import professionalTemplate from './templates/resume/preview/professionalTemplate';
-import { Palette, Bell, Grid3x3, HelpCircle, KeySquare } from 'lucide-react';
 
 export const APP_NAME = 'Aziron';
 export const APP_DESCRIPTION =
