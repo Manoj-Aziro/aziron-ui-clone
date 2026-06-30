@@ -1,13 +1,54 @@
+import PropTypes from 'prop-types';
+
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { fmtCurrency } from '../common/utils.js';
+
+const SUMMARY_STATUS_CLASS =
+  'h-auto shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold uppercase';
+const DEFAULT_STATUS_CLASS = 'border-border bg-muted text-muted-foreground';
 
 function formatBatchMonthYear(batchMonth) {
   if (!batchMonth) return '';
   const date = new Date(batchMonth);
   if (Number.isNaN(date.getTime())) return String(batchMonth);
   return date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+}
+
+function getBatchStatusLabel(status) {
+  if (status === 'active') return 'Active';
+  if (status === 'completed') return 'Completed';
+  return 'Upcoming';
+}
+
+function getBatchStatusClass(status) {
+  return cn(
+    SUMMARY_STATUS_CLASS,
+    status === 'active' && 'border-primary/30 bg-primary/10 text-primary',
+    status === 'completed' && DEFAULT_STATUS_CLASS,
+    status !== 'active' && status !== 'completed' && DEFAULT_STATUS_CLASS
+  );
+}
+
+function getSummaryTitle(filterMode) {
+  if (filterMode === 'batch') return 'Batch summary';
+  return 'Date range summary';
+}
+
+function getSummaryHeading(filterMode, batch) {
+  if (filterMode === 'batch') return batch?.label || 'Batch';
+  return 'Custom date range';
+}
+
+function getSummarySubheading(filterMode, batch, fromDate, toDate) {
+  if (filterMode === 'batch') return formatBatchMonthYear(batch?.batchMonth) || '-';
+  return `${fromDate} – ${toDate}`;
+}
+
+function getSummaryPremium(filterMode, batch, rangePremium) {
+  if (filterMode === 'batch') return batch?.totalPremium || 0;
+  return rangePremium;
 }
 
 export default function SummaryCard({
@@ -55,25 +96,12 @@ export default function SummaryCard({
     >
       <div className="mb-1 flex items-center justify-between gap-2">
         <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-          {filterMode === 'batch' ? 'Batch summary' : 'Date range summary'}
+          {getSummaryTitle(filterMode)}
         </p>
 
         {filterMode === 'batch' ? (
-          <span
-            className={cn(
-              'h-auto shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold uppercase',
-              batch?.status === 'active' && 'border-primary/30 bg-primary/10 text-primary',
-              batch?.status === 'completed' && 'border-border bg-muted text-muted-foreground',
-              batch?.status !== 'active' &&
-                batch?.status !== 'completed' &&
-                'border-border bg-muted text-muted-foreground'
-            )}
-          >
-            {batch?.status === 'active'
-              ? 'Active'
-              : batch?.status === 'completed'
-                ? 'Completed'
-                : 'Upcoming'}
+          <span className={getBatchStatusClass(batch?.status)}>
+            {getBatchStatusLabel(batch?.status)}
           </span>
         ) : (
           <span className="h-auto shrink-0 rounded-full border-primary/30 bg-primary/10 px-2 py-0.5 text-[9px] font-bold uppercase text-primary">
@@ -83,13 +111,11 @@ export default function SummaryCard({
       </div>
 
       <h3 className="mt-1 mb-0.5 text-base font-bold text-foreground">
-        {filterMode === 'batch' ? batch?.label || 'Batch' : 'Custom date range'}
+        {getSummaryHeading(filterMode, batch)}
       </h3>
 
       <p className="mb-5 text-xs text-muted-foreground">
-        {filterMode === 'batch'
-          ? formatBatchMonthYear(batch?.batchMonth) || '-'
-          : `${fromDate} – ${toDate}`}
+        {getSummarySubheading(filterMode, batch, fromDate, toDate)}
       </p>
 
       <div className="space-y-3">
@@ -97,7 +123,7 @@ export default function SummaryCard({
           <p className="mb-1 text-[10px] font-medium text-muted-foreground">Total premium</p>
 
           <p className="text-2xl font-bold text-primary">
-            {fmtCurrency(filterMode === 'batch' ? batch?.totalPremium || 0 : rangePremium, {
+            {fmtCurrency(getSummaryPremium(filterMode, batch, rangePremium), {
               exact: true,
             })}
           </p>
@@ -120,3 +146,18 @@ export default function SummaryCard({
     </Card>
   );
 }
+
+SummaryCard.propTypes = {
+  filterMode: PropTypes.string.isRequired,
+  batch: PropTypes.shape({
+    label: PropTypes.string,
+    batchMonth: PropTypes.string,
+    status: PropTypes.string,
+    totalPremium: PropTypes.number,
+  }),
+  fromDate: PropTypes.string,
+  toDate: PropTypes.string,
+  rangePremium: PropTypes.number,
+  perfPct: PropTypes.number.isRequired,
+  isLoading: PropTypes.bool,
+};
