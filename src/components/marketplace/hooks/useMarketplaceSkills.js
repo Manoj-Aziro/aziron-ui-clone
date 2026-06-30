@@ -6,10 +6,10 @@ import { normalizeMarketplaceSkillsResponse } from '../utils/skillNormalizers';
 const MARKETPLACE_SKILLS_QUERY_KEY = 'marketplace-skills';
 const MARKETPLACE_SKILLS_LIMIT = 100;
 
-export function useMarketplaceSkills({ q = '', enabled = true } = {}) {
+export function useMarketplaceSkills({ q = '', sort = '', enabled = true } = {}) {
   const query = useQuery({
-    queryKey: [MARKETPLACE_SKILLS_QUERY_KEY, { q }],
-    queryFn: () => listSkills({ q, limit: MARKETPLACE_SKILLS_LIMIT, offset: 0 }),
+    queryKey: [MARKETPLACE_SKILLS_QUERY_KEY, { q, sort }],
+    queryFn: () => listSkills({ q, sort, limit: MARKETPLACE_SKILLS_LIMIT, offset: 0 }),
     enabled,
     select: normalizeMarketplaceSkillsResponse,
     staleTime: 30_000,

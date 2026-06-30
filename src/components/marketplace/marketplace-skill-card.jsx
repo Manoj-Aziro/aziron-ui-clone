@@ -1,8 +1,9 @@
-import { Check, Copy, FileText, Package, Sparkles, Star } from 'lucide-react';
+import { AlertTriangle, Check, Copy, Download, FileText, Sparkles, Star, Tag } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { TargetIconStack } from '@/components/marketplace/target-icon-stack';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -26,7 +27,7 @@ function getCategoryClassName(category) {
   return 'border-border bg-muted/40 text-muted-foreground';
 }
 
-export function MarketplaceSkillCard({ skill }) {
+export function MarketplaceSkillCard({ skill, onSelect, onTagClick, onCategoryClick }) {
   const { t } = useTranslation('marketplace');
   const [copied, setCopied] = useState(false);
   const systemPrompt = skill?.systemPrompt || '';
@@ -48,7 +49,20 @@ export function MarketplaceSkillCard({ skill }) {
   };
 
   return (
-    <article className="group relative flex h-full min-h-[17.5rem] flex-col overflow-hidden rounded-xl border border-transparent bg-card shadow-sm transition-all duration-200 hover:border-amber-500/35 hover:shadow-md">
+    <article
+      className="group relative flex h-full min-h-[17.5rem] cursor-pointer flex-col overflow-hidden rounded-xl border border-transparent bg-card shadow-sm transition-all duration-200 hover:border-amber-500/35 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+      role="button"
+      tabIndex={0}
+      data-testid="marketplace-skill-card"
+      aria-label={skill?.name || t('skillCard.untitled')}
+      onClick={() => onSelect?.(skill)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          onSelect?.(skill);
+        }
+      }}
+    >
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] origin-left scale-x-0 bg-gradient-to-r from-amber-500/80 via-primary/60 to-sky-500/60 transition-transform duration-200 group-hover:scale-x-100" />
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
@@ -65,10 +79,18 @@ export function MarketplaceSkillCard({ skill }) {
                 <span className="inline-flex shrink-0 rounded-md bg-amber-500/[12%] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
                   {t('skillCard.skill')}
                 </span>
+                <span className="inline-flex shrink-0 rounded-md border border-border bg-muted/50 px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                  {skill?.version ? `v${skill.version}` : t('skillCard.draft', 'Draft')}
+                </span>
               </div>
-              <p className="mt-0.5 text-[11px] text-muted-foreground">{t('skillCard.source')}</p>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">
+                {skill?.author
+                  ? t('skillCard.by', 'by {{author}}', { author: skill.author })
+                  : t('skillCard.source')}
+              </p>
             </div>
           </div>
+          <TargetIconStack targets={skill?.targets} className="shrink-0 pt-0.5" />
         </div>
 
         <p className="line-clamp-3 min-h-[3.75rem] flex-1 text-xs leading-relaxed text-muted-foreground">
@@ -76,14 +98,49 @@ export function MarketplaceSkillCard({ skill }) {
         </p>
 
         <div className="flex min-h-[1.625rem] shrink-0 flex-wrap items-center gap-1.5">
-          <span
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              if (skill?.category) onCategoryClick?.(skill.category);
+            }}
             className={cn(
-              'inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold',
+              'inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors',
               getCategoryClassName(skill?.category)
             )}
           >
             {skill?.category || t('skillCard.unknownCategory')}
-          </span>
+          </button>
+          {(skill?.tags ?? []).slice(0, 3).map((tag) => (
+            <button
+              key={tag}
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                onTagClick?.(tag);
+              }}
+              className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[10px] font-medium text-muted-foreground transition-colors hover:bg-muted"
+            >
+              <Tag className="size-2.5" aria-hidden />
+              {tag}
+            </button>
+          ))}
+          {(skill?.tags?.length ?? 0) > 3 ? (
+            <span className="inline-flex rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+              +{skill.tags.length - 3}
+            </span>
+          ) : null}
+          {skill?.hasPrerequisites ? (
+            <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/20 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+              <AlertTriangle className="size-2.5" aria-hidden />
+              {t('skillCard.setupRequired', 'Setup')}
+            </span>
+          ) : null}
+          {(skill?.customizedFor?.length ?? 0) > 0 ? (
+            <span className="inline-flex items-center rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+              {t('skillCard.tailored', 'Tailored')}
+            </span>
+          ) : null}
           {skill?.popularity ? (
             <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
               <Star className="size-3" aria-hidden />
@@ -123,9 +180,17 @@ export function MarketplaceSkillCard({ skill }) {
       </div>
 
       <div className="flex shrink-0 items-center justify-between border-t border-border bg-muted/30 px-4 py-2.5">
-        <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-          <Package className="size-3" aria-hidden />
-          {skill?.rank ? t('skillCard.rank', { rank: skill.rank }) : t('skillCard.directory')}
+        <span className="inline-flex items-center gap-2.5 text-[11px] text-muted-foreground">
+          <span className="inline-flex items-center gap-1" data-testid="install-count">
+            <Download className="size-3" aria-hidden />
+            {skill?.installCount ?? 0}
+          </span>
+          {(skill?.ratingCount ?? 0) > 0 ? (
+            <span className="inline-flex items-center gap-1" data-testid="skill-rating">
+              <Star className="size-3 fill-amber-500 text-amber-500" aria-hidden />
+              {Number(skill.avgRating).toFixed(1)}
+            </span>
+          ) : null}
         </span>
         <span className="text-[11px] text-muted-foreground">
           {skill?.updatedAt
@@ -143,9 +208,22 @@ MarketplaceSkillCard.propTypes = {
     name: PropTypes.string,
     description: PropTypes.string,
     category: PropTypes.string,
+    tags: PropTypes.arrayOf(PropTypes.string),
+    targets: PropTypes.arrayOf(PropTypes.string),
+    customizedFor: PropTypes.arrayOf(PropTypes.string),
+    icon: PropTypes.string,
+    version: PropTypes.string,
+    hasPrerequisites: PropTypes.bool,
+    author: PropTypes.string,
+    installCount: PropTypes.number,
+    avgRating: PropTypes.number,
+    ratingCount: PropTypes.number,
     popularity: PropTypes.string,
     systemPrompt: PropTypes.string,
     updatedAt: PropTypes.string,
     rank: PropTypes.number,
   }).isRequired,
+  onSelect: PropTypes.func,
+  onTagClick: PropTypes.func,
+  onCategoryClick: PropTypes.func,
 };

@@ -141,14 +141,23 @@ export const unpublishFlow = (flowId) => {
   return apiClient.delete(API_ENDPOINTS.FLOWS.PUBLISH(flowId));
 };
 
-export const listSkills = ({ q = '', limit = 20, offset = 0 } = {}) => {
+export const listSkills = ({ q = '', sort = '', limit = 20, offset = 0 } = {}) => {
   return apiClient.get(API_ENDPOINTS.SKILLS.GET_ALL, {
     params: {
       q,
+      sort,
       limit,
       offset,
     },
   });
+};
+
+export const rateSkill = (skillId, data) => {
+  return apiClient.post(API_ENDPOINTS.SKILLS.RATE(skillId), data);
+};
+
+export const listSkillCollections = () => {
+  return apiClient.get(API_ENDPOINTS.SKILLS.COLLECTIONS);
 };
 
 export const getSkill = (skillId) => {
@@ -177,6 +186,10 @@ export const deleteSkill = (skillId) => {
 
 export const releaseSkill = (skillId, data) => {
   return apiClient.post(API_ENDPOINTS.SKILLS.RELEASE(skillId), data);
+};
+
+export const lintSkill = (skillId, data) => {
+  return apiClient.post(API_ENDPOINTS.SKILLS.LINT(skillId), data);
 };
 
 export const listSkillVersions = (skillId) => {

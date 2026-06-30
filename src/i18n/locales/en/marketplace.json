@@ -16,8 +16,25 @@
     "flows": "Flows",
     "skills": "Skills"
   },
+  "bundles": {
+    "aria": "Recommended kits",
+    "heading": "Recommended kits",
+    "view": "View kit",
+    "installAll": "Install all",
+    "copied": "Copied"
+  },
   "skillFilters": {
-    "aria": "Skill categories"
+    "aria": "Skill categories",
+    "target": "Tool",
+    "category": "Category",
+    "allCategories": "All",
+    "sort": "Sort",
+    "sortOptions": {
+      "recent": "Recent",
+      "installs": "Most installed",
+      "rating": "Top rated",
+      "name": "Name"
+    }
   },
   "filters": {
     "remove": "Remove filter: {{label}}",
@@ -61,6 +78,7 @@
     "skill": "Skill",
     "untitled": "Untitled Skill",
     "source": "Aziron-owned skill",
+    "by": "by {{author}}",
     "noDescription": "No description provided.",
     "noPrompt": "No system prompt stored.",
     "unknownCategory": "Uncategorized",
@@ -71,7 +89,37 @@
     "directory": "Skills directory",
     "skillUpdated": "Updated {{date}}",
     "updatedAt": "Catalog updated {{date}}.",
-    "attribution": "Aziron Skill Library."
+    "attribution": "Aziron Skill Library.",
+    "draft": "Draft",
+    "setupRequired": "Setup",
+    "tailored": "Tailored"
+  },
+  "install": {
+    "copy": "Copy",
+    "copied": "Copied",
+    "helperDetected": "Aziron CLI detected",
+    "installToTools": "Install to my tools",
+    "installing": "Installing…",
+    "phase": "Status",
+    "helperHint": "Run `aziron skill serve` for one-click install, or copy the command above."
+  },
+  "detail": {
+    "install": "Install",
+    "loading": "Loading…",
+    "selectVersion": "Select version",
+    "tailoredFor": "Tailored for {{list}}",
+    "noPrereqs": "No prerequisites — installs anywhere.",
+    "appliesTo": "Applies to",
+    "noVersions": "No released versions yet.",
+    "initialRelease": "{{count}} files",
+    "noFileChanges": "No file changes",
+    "fileChanges": "+{{added}} · ~{{changed}} · -{{removed}}",
+    "tabs": {
+      "overview": "Overview",
+      "prerequisites": "Prerequisites",
+      "versions": "Changelog",
+      "files": "Files"
+    }
   },
   "forkModal": {
     "assetAgent": "Agent",

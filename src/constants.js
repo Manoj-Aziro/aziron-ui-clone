@@ -70,6 +70,9 @@ export const API_ENDPOINTS = {
     DELETE: (skillId) => `/api/v1/skills/${skillId}`,
     UPDATE_FILES: (skillId) => `/api/v1/skills/${skillId}/files`,
     RELEASE: (skillId) => `/api/v1/skills/${skillId}/release`,
+    LINT: (skillId) => `/api/v1/skills/${skillId}/lint`,
+    RATE: (skillId) => `/api/v1/skills/${skillId}/rating`,
+    COLLECTIONS: '/api/v1/skills/collections',
     GET_VERSIONS: (skillId) => `/api/v1/skills/${skillId}/versions`,
     GET_VERSION: (skillId, version) =>
       `/api/v1/skills/${skillId}/versions/${encodeURIComponent(version)}`,

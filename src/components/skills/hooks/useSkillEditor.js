@@ -27,6 +27,7 @@ import {
   createSkill,
   downloadSkillBundle,
   getSkill,
+  lintSkill,
   listSkillVersions,
   releaseSkill,
   updateSkillFiles,
@@ -288,6 +289,29 @@ export function useSkillEditor() {
       if (isCreateMode || hasUnsavedChanges) {
         toast.error(t('releases.saveFirst'));
         return false;
+      }
+
+      // Lint SKILL.md with the SAME validator Release uses server-side, so authors
+      // are blocked here instead of getting a 422 after Publish. Best-effort: a lint
+      // outage never blocks an otherwise-valid release.
+      const skillMd = filesState.files.find((f) => String(f.path || '').endsWith('SKILL.md'));
+      if (skillMd) {
+        try {
+          const lintRes = await lintSkill(skillId, { content: skillMd.content });
+          const result = lintRes?.data;
+          if (result && result.ok === false) {
+            const firstError = (result.issues || []).find((i) => i.severity === 'error');
+            toast.error(
+              t('releases.lintFailed', {
+                defaultValue: 'Fix SKILL.md before releasing: {{message}}',
+                message: firstError?.message || 'invalid frontmatter',
+              })
+            );
+            return false;
+          }
+        } catch {
+          // ignore — lint is advisory and must not block a valid release
+        }
       }
 
       try {

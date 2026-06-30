@@ -18,6 +18,9 @@ function extractSystemPromptPreview(files) {
 }
 
 function extractCategory(skill) {
+  // The server now denormalizes `category` onto the row; fall back to the first
+  // tag for older payloads.
+  if (skill.category) return String(skill.category);
   if (Array.isArray(skill.tags) && skill.tags.length > 0) {
     return String(skill.tags[0]);
   }
@@ -29,14 +32,29 @@ function extractPopularity(skill) {
   return null;
 }
 
+function asStringArray(value) {
+  return Array.isArray(value) ? value.map((v) => String(v)) : [];
+}
+
 export function normalizeMarketplaceSkill(skill, index) {
   const files = Array.isArray(skill.files) ? skill.files : [];
 
   return {
     id: skill.id ?? skill.skill_id ?? '',
+    slug: skill.slug ?? '',
     name: skill.name ?? skill.title ?? '',
     description: skill.description ?? skill.summary ?? '',
     category: extractCategory(skill),
+    tags: asStringArray(skill.tags),
+    targets: asStringArray(skill.targets),
+    customizedFor: asStringArray(skill.customized_for ?? skill.customizedFor),
+    icon: skill.icon ?? '',
+    version: skill.latest_version ?? skill.version ?? null,
+    hasPrerequisites: Boolean(skill.has_prerequisites ?? skill.hasPrerequisites),
+    author: skill.author_name || skill.author_handle || skill.author || '',
+    installCount: Number(skill.install_count ?? skill.installCount ?? 0) || 0,
+    avgRating: Number(skill.avg_rating ?? skill.avgRating ?? 0) || 0,
+    ratingCount: Number(skill.rating_count ?? skill.ratingCount ?? 0) || 0,
     popularity: extractPopularity(skill),
     systemPrompt: extractSystemPromptPreview(files),
     updatedAt: skill.updated_at ?? skill.updatedAt ?? null,
