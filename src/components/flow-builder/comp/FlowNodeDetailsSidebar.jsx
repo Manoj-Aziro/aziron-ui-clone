@@ -21,9 +21,7 @@ export const FlowNodeDetailsSidebar = memo(function FlowNodeDetailsSidebar({
       )}
     >
       {selectedNode ? (
-        <>
-          <NodeConfigPanel node={selectedNode} onUpdateNode={onUpdateNode} onClose={onClose} />
-        </>
+        <NodeConfigPanel node={selectedNode} onUpdateNode={onUpdateNode} onClose={onClose} />
       ) : (
         <div className="p-4">
           <p className="flow-builder__sidebar-label">Execution in progress</p>

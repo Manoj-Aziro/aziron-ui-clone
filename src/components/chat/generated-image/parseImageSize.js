@@ -11,7 +11,7 @@ const MAX_DISPLAY_WIDTH = 384;
  */
 export function parseImageSize(size) {
   const raw = typeof size === 'string' && size.trim() ? size.trim() : DEFAULT_GENERATED_IMAGE_SIZE;
-  const match = raw.match(/^(\d+)\s*[x×]\s*(\d+)$/i);
+  const match = /^(\d+)\s*[x×]\s*(\d+)$/i.exec(raw);
 
   let width = 1024;
   let height = 1024;
