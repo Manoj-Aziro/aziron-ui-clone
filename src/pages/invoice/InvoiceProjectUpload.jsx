@@ -1,5 +1,6 @@
 import { useState, useRef, useMemo, useEffect, useCallback } from 'react';
 import { useNavigate, useParams, Navigate } from 'react-router-dom';
+import PropTypes from 'prop-types';
 import {
   ArrowLeft,
   Upload,
@@ -51,6 +52,22 @@ import { cn } from '@/lib/utils';
 const ACCEPT = '.pdf,.doc,.docx,.png,.jpg,.jpeg';
 const MAX_FILE_SIZE_MB = 25;
 const MAX_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
+
+const uploadPropType = PropTypes.shape({
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  savedDocId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  documentType: PropTypes.string,
+  fileName: PropTypes.string,
+  fileSize: PropTypes.number,
+  mimeType: PropTypes.string,
+  docVersion: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  azironCollectionId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  azironFileMetadataId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  extractionStatus: PropTypes.string,
+  extractedMetadata: PropTypes.object,
+  uploadError: PropTypes.string,
+  createdAt: PropTypes.string,
+});
 
 function createUploadId() {
   return `up-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -213,6 +230,34 @@ const shouldAutoConfirmUpload = ({ autoConfirmIds, confirmedIds, upload }) =>
   upload.savedDocId &&
   !confirmedIds.has(upload.id) &&
   !autoConfirmIds.has(upload.id);
+
+function getProgressBarClass({ failed, stepIdx, totalSteps }) {
+  if (failed) {
+    return 'bg-destructive';
+  }
+
+  if (stepIdx === totalSteps - 1) {
+    return 'bg-green-500';
+  }
+
+  return 'bg-primary';
+}
+
+function getProgressStepTextClass({ failed, index, stepIdx, totalSteps }) {
+  if (failed && index === stepIdx) {
+    return 'text-destructive';
+  }
+
+  if (index < stepIdx || stepIdx === totalSteps - 1) {
+    return 'text-primary';
+  }
+
+  if (index === stepIdx) {
+    return 'text-foreground';
+  }
+
+  return 'text-muted-foreground';
+}
 
 function ActiveUploadExtractionPanel({
   activeUpload,
@@ -383,7 +428,11 @@ function ActiveUploadExtractionPanel({
           onClick={() =>
             setEditModeIds((prev) => {
               const next = new Set(prev);
-              inEditMode ? next.delete(activeUpload.id) : next.add(activeUpload.id);
+              if (inEditMode) {
+                next.delete(activeUpload.id);
+              } else {
+                next.add(activeUpload.id);
+              }
               return next;
             })
           }
@@ -414,6 +463,22 @@ function ActiveUploadExtractionPanel({
     </div>
   );
 }
+
+ActiveUploadExtractionPanel.propTypes = {
+  activeUpload: uploadPropType,
+  confirmingIds: PropTypes.instanceOf(Set),
+  editMetadataMap: PropTypes.object,
+  editModeIds: PropTypes.instanceOf(Set),
+  editorViewMap: PropTypes.object,
+  handleRetryExtraction: PropTypes.func,
+  handleSaveEdits: PropTypes.func,
+  projectId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  savedDocIds: PropTypes.instanceOf(Set),
+  savingIds: PropTypes.instanceOf(Set),
+  setEditMetadataMap: PropTypes.func,
+  setEditModeIds: PropTypes.func,
+  setEditorViewMap: PropTypes.func,
+};
 
 export default function InvoiceProjectUpload() {
   const { projectId } = useParams();
@@ -589,11 +654,11 @@ export default function InvoiceProjectUpload() {
   useEffect(() => {
     const hasPending = uploads.some(isPendingExtractionUpload);
     if (hasPending) {
-      pollRef.current = window.setInterval(pollExtractionStatus, 3000);
+      pollRef.current = globalThis.setInterval(pollExtractionStatus, 3000);
     } else {
-      window.clearInterval(pollRef.current);
+      globalThis.clearInterval(pollRef.current);
     }
-    return () => window.clearInterval(pollRef.current);
+    return () => globalThis.clearInterval(pollRef.current);
   }, [uploads, pollExtractionStatus]);
 
   // Auto-confirm when extraction completes — saves extracted metadata to the server silently
@@ -1232,7 +1297,7 @@ export default function InvoiceProjectUpload() {
           <DialogHeader>
             <DialogTitle>Discard unsaved documents?</DialogTitle>
             <DialogDescription>
-              You have {pendingUploadCount} document{pendingUploadCount !== 1 ? 's' : ''} still
+              You have {pendingUploadCount} document{pendingUploadCount === 1 ? '' : 's'} still
               being processed. Your files are saved to the server and extraction will continue in
               the background.
             </DialogDescription>
@@ -1269,6 +1334,11 @@ function UploadProgressBar({ status, isSaving }) {
 
   const failed = status === 'failed';
   const pct = failed ? 100 : (stepIdx / (steps.length - 1)) * 100;
+  const progressBarClass = getProgressBarClass({
+    failed,
+    stepIdx,
+    totalSteps: steps.length,
+  });
 
   return (
     <div className="px-1 py-1">
@@ -1276,7 +1346,7 @@ function UploadProgressBar({ status, isSaving }) {
         <div
           className={cn(
             'absolute inset-y-0 left-0 rounded-full transition-all duration-700',
-            failed ? 'bg-destructive' : stepIdx === steps.length - 1 ? 'bg-green-500' : 'bg-primary'
+            progressBarClass
           )}
           style={{ width: `${pct}%` }}
         />
@@ -1287,13 +1357,12 @@ function UploadProgressBar({ status, isSaving }) {
             key={label}
             className={cn(
               'text-[9px] font-medium',
-              failed && i === stepIdx
-                ? 'text-destructive'
-                : i < stepIdx || stepIdx === steps.length - 1
-                  ? 'text-primary'
-                  : i === stepIdx
-                    ? 'text-foreground'
-                    : 'text-muted-foreground'
+              getProgressStepTextClass({
+                failed,
+                index: i,
+                stepIdx,
+                totalSteps: steps.length,
+              })
             )}
           >
             {label}
@@ -1305,6 +1374,11 @@ function UploadProgressBar({ status, isSaving }) {
 }
 
 // ─── ExtractionStatusBadge ────────────────────────────────────────────────────
+
+UploadProgressBar.propTypes = {
+  status: PropTypes.string,
+  isSaving: PropTypes.bool,
+};
 
 function ExtractionStatusBadge({ status, saved, uploading }) {
   if (uploading) {
@@ -1344,3 +1418,9 @@ function ExtractionStatusBadge({ status, saved, uploading }) {
     </span>
   );
 }
+
+ExtractionStatusBadge.propTypes = {
+  status: PropTypes.string,
+  saved: PropTypes.bool,
+  uploading: PropTypes.bool,
+};
