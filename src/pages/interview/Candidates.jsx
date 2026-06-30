@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FileDown, Plus, Search, Loader2, Users, UploadCloud } from 'lucide-react';
+import PropTypes from 'prop-types';
 import { toast } from 'sonner';
 
 import interviewApiClient from '@/lib/interviewApiClient';
@@ -28,10 +29,28 @@ import { apiErrorMessage } from './interviewErrors';
 import { PaginationFooter, SortSelect, normalizePagedResponse, pageParams } from './listControls';
 import { downloadCandidateCV, hasMNHCV } from './cvDownload';
 
+const EMPTY_CANDIDATE_FORM = { name: '', email: '', phone: '', resume_url: '', skills: '' };
+const CANDIDATE_SKELETON_ROWS = Array.from(
+  { length: 5 },
+  (_, index) => `candidate-skeleton-row-${index}`
+);
+const CANDIDATE_SKELETON_CELLS = Array.from(
+  { length: 5 },
+  (_, index) => `candidate-skeleton-cell-${index}`
+);
+
+function CVActionIcon({ candidate, busy }) {
+  if (busy) {
+    return <Loader2 className="mr-1 h-3 w-3 animate-spin" />;
+  }
+  if (hasMNHCV(candidate)) {
+    return <FileDown className="mr-1 h-3 w-3" />;
+  }
+  return <UploadCloud className="mr-1 h-3 w-3" />;
+}
+
 function CandidateForm({ initial, onSave, onCancel, saving }) {
-  const [form, setForm] = useState(
-    initial || { name: '', email: '', phone: '', resume_url: '', skills: '' }
-  );
+  const [form, setForm] = useState(initial || EMPTY_CANDIDATE_FORM);
   const set = (field, value) => setForm((f) => ({ ...f, [field]: value }));
 
   return (
@@ -94,6 +113,27 @@ function CandidateForm({ initial, onSave, onCancel, saving }) {
     </div>
   );
 }
+
+CVActionIcon.propTypes = {
+  candidate: PropTypes.shape({
+    external_source: PropTypes.string,
+    resume_url: PropTypes.string,
+  }).isRequired,
+  busy: PropTypes.bool.isRequired,
+};
+
+CandidateForm.propTypes = {
+  initial: PropTypes.shape({
+    name: PropTypes.string,
+    email: PropTypes.string,
+    phone: PropTypes.string,
+    resume_url: PropTypes.string,
+    skills: PropTypes.oneOfType([PropTypes.string, PropTypes.arrayOf(PropTypes.string)]),
+  }),
+  onSave: PropTypes.func.isRequired,
+  onCancel: PropTypes.func.isRequired,
+  saving: PropTypes.bool.isRequired,
+};
 
 function Candidates() {
   const navigate = useNavigate();
@@ -169,7 +209,7 @@ function Candidates() {
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm('Delete this candidate?')) return;
+    if (!globalThis.confirm('Delete this candidate?')) return;
     try {
       await interviewApiClient.delete(API_ENDPOINTS.INTERVIEW.CANDIDATE(id));
       toast.success('Deleted');
@@ -232,6 +272,70 @@ function Candidates() {
           : editTarget.skills || '',
       }
     : null;
+
+  const tableContent = (() => {
+    if (loading) {
+      return CANDIDATE_SKELETON_ROWS.map((rowKey) => (
+        <TableRow key={rowKey}>
+          {CANDIDATE_SKELETON_CELLS.map((cellKey) => (
+            <TableCell key={cellKey}>
+              <Skeleton className="h-4 w-full" />
+            </TableCell>
+          ))}
+        </TableRow>
+      ));
+    }
+
+    if (candidates.length === 0) {
+      return (
+        <TableRow>
+          <TableCell colSpan={5} className="text-center py-12 text-muted-foreground">
+            No candidates found.
+          </TableCell>
+        </TableRow>
+      );
+    }
+
+    return candidates.map((c) => {
+      const cvBusy = uploadingId === c.id || downloadingId === c.id;
+
+      return (
+        <TableRow key={c.id} className="hover:bg-muted/40">
+          <TableCell
+            className="font-medium cursor-pointer"
+            onClick={() => navigate(`/interview/candidates/${c.id}`)}
+          >
+            {c.name}
+          </TableCell>
+          <TableCell>{c.email}</TableCell>
+          <TableCell>{c.phone || '—'}</TableCell>
+          <TableCell>
+            <span className="text-xs text-muted-foreground">
+              {Array.isArray(c.skills) ? c.skills.slice(0, 3).join(', ') : c.skills || '—'}
+              {Array.isArray(c.skills) && c.skills.length > 3 && ` +${c.skills.length - 3}`}
+            </span>
+          </TableCell>
+          <TableCell className="text-right space-x-2">
+            <Button size="sm" variant="ghost" onClick={() => handleCVAction(c)} disabled={cvBusy}>
+              <CVActionIcon candidate={c} busy={cvBusy} />
+              CV
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => openEdit(c)}>
+              Edit
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="text-destructive"
+              onClick={() => handleDelete(c.id)}
+            >
+              Delete
+            </Button>
+          </TableCell>
+        </TableRow>
+      );
+    });
+  })();
 
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8 w-full max-w-[1920px] mx-auto">
@@ -304,72 +408,7 @@ function Candidates() {
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody>
-            {loading ? (
-              Array.from({ length: 5 }).map((_, i) => (
-                <TableRow key={i}>
-                  {Array.from({ length: 5 }).map((__, j) => (
-                    <TableCell key={j}>
-                      <Skeleton className="h-4 w-full" />
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))
-            ) : candidates.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={5} className="text-center py-12 text-muted-foreground">
-                  No candidates found.
-                </TableCell>
-              </TableRow>
-            ) : (
-              candidates.map((c) => (
-                <TableRow key={c.id} className="hover:bg-muted/40">
-                  <TableCell
-                    className="font-medium cursor-pointer"
-                    onClick={() => navigate(`/interview/candidates/${c.id}`)}
-                  >
-                    {c.name}
-                  </TableCell>
-                  <TableCell>{c.email}</TableCell>
-                  <TableCell>{c.phone || '—'}</TableCell>
-                  <TableCell>
-                    <span className="text-xs text-muted-foreground">
-                      {Array.isArray(c.skills) ? c.skills.slice(0, 3).join(', ') : c.skills || '—'}
-                      {Array.isArray(c.skills) && c.skills.length > 3 && ` +${c.skills.length - 3}`}
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-right space-x-2">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => handleCVAction(c)}
-                      disabled={uploadingId === c.id || downloadingId === c.id}
-                    >
-                      {uploadingId === c.id || downloadingId === c.id ? (
-                        <Loader2 className="mr-1 h-3 w-3 animate-spin" />
-                      ) : hasMNHCV(c) ? (
-                        <FileDown className="mr-1 h-3 w-3" />
-                      ) : (
-                        <UploadCloud className="mr-1 h-3 w-3" />
-                      )}
-                      CV
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => openEdit(c)}>
-                      Edit
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="text-destructive"
-                      onClick={() => handleDelete(c.id)}
-                    >
-                      Delete
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
+          <TableBody>{tableContent}</TableBody>
         </Table>
         <PaginationFooter meta={meta} onPageChange={setPage} label="candidates" />
       </div>
