@@ -6,7 +6,7 @@ import PropTypes from 'prop-types';
  * Supports: keyValue, paragraph, timeline, tags, list, cards
  */
 export default function professionalTemplate({ documentData, styleConfig }) {
-  if (!documentData || !documentData.sections) return null;
+  if (!documentData?.sections) return null;
 
   const { sections, metadata } = documentData;
 
@@ -111,54 +111,60 @@ function renderParagraph(data, styleConfig) {
 function renderTimeline(data, styleConfig) {
   if (!Array.isArray(data)) return null;
 
+  const timelineKey = createUniqueKey();
+
   return (
     <div className={styleConfig.timelineContainer} data-testid="resume-timeline">
-      {data.map((item, index) => (
-        <div
-          key={index}
-          className={styleConfig.timelineItem}
-          data-testid={`resume-timeline-entry-${index}`}
-        >
-          {/* Title with organization and date on same line */}
-          <div>
-            <h3
-              className={styleConfig.timelineTitle}
-              style={{ display: 'inline-block', margin: 0 }}
-            >
-              {item.title}
-            </h3>
-            <div className="inline-block">&nbsp;at&nbsp;</div>
-            {item.organization && (
+      {data.map((item, index) => {
+        const highlightKey = createUniqueKey();
+
+        return (
+          <div
+            key={timelineKey('timeline', item)}
+            className={styleConfig.timelineItem}
+            data-testid={`resume-timeline-entry-${index}`}
+          >
+            {/* Title with organization and date on same line */}
+            <div>
               <h3
-                className={styleConfig.timelineOrganization}
+                className={styleConfig.timelineTitle}
                 style={{ display: 'inline-block', margin: 0 }}
               >
-                {item.organization}
+                {item.title}
               </h3>
+              <div className="inline-block">&nbsp;at&nbsp;</div>
+              {item.organization && (
+                <h3
+                  className={styleConfig.timelineOrganization}
+                  style={{ display: 'inline-block', margin: 0 }}
+                >
+                  {item.organization}
+                </h3>
+              )}
+              {(item.startDate || item.endDate) && (
+                <span className={styleConfig.timelineDate}>
+                  {' ('}
+                  {item.startDate}
+                  {item.endDate && ` - ${item.endDate}`}
+                  {')'}
+                </span>
+              )}
+            </div>
+            {item.description && (
+              <p className={styleConfig.timelineDescription}>{item.description}</p>
             )}
-            {(item.startDate || item.endDate) && (
-              <span className={styleConfig.timelineDate}>
-                {' ('}
-                {item.startDate}
-                {item.endDate && ` - ${item.endDate}`}
-                {')'}
-              </span>
+            {item.highlights && item.highlights.length > 0 && (
+              <ul className={styleConfig.list}>
+                {item.highlights.map((highlight) => (
+                  <li key={highlightKey('highlight', highlight)} className={styleConfig.listItem}>
+                    {highlight}
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
-          {item.description && (
-            <p className={styleConfig.timelineDescription}>{item.description}</p>
-          )}
-          {item.highlights && item.highlights.length > 0 && (
-            <ul className={styleConfig.list}>
-              {item.highlights.map((highlight, idx) => (
-                <li key={idx} className={styleConfig.listItem}>
-                  {highlight}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -173,10 +179,16 @@ function renderTags(data, styleConfig) {
   const isGrouped = data.length > 0 && typeof data[0] === 'object' && data[0].highlights;
 
   if (isGrouped) {
+    const groupKey = createUniqueKey();
+
     return (
       <div className={styleConfig.tagsGroupContainer} data-testid="resume-tags-grouped">
         {data.map((group, index) => (
-          <p key={index} className={styleConfig.baseText} data-testid={`resume-tag-group-${index}`}>
+          <p
+            key={groupKey('tag-group', group)}
+            className={styleConfig.baseText}
+            data-testid={`resume-tag-group-${index}`}
+          >
             <strong>{group.title}:</strong> {group.highlights.join(', ')}
           </p>
         ))}
@@ -198,10 +210,16 @@ function renderTags(data, styleConfig) {
 function renderList(data, styleConfig) {
   if (!Array.isArray(data)) return null;
 
+  const listKey = createUniqueKey();
+
   return (
     <ul className={styleConfig.list} data-testid="resume-list">
       {data.map((item, index) => (
-        <li key={index} className={styleConfig.listItem} data-testid={`resume-list-item-${index}`}>
+        <li
+          key={listKey('list-item', item)}
+          className={styleConfig.listItem}
+          data-testid={`resume-list-item-${index}`}
+        >
           {typeof item === 'object' ? (
             <>
               <strong>{item.name}</strong>
@@ -223,34 +241,76 @@ function renderList(data, styleConfig) {
 function renderCards(data, styleConfig) {
   if (!Array.isArray(data)) return null;
 
+  const cardKey = createUniqueKey();
+
   return (
     <div className={styleConfig.cardsContainer} data-testid="resume-cards">
-      {data.map((card, index) => (
-        <div key={index} className={styleConfig.card} data-testid={`resume-card-${index}`}>
-          {card.title && <h4 className={styleConfig.cardTitle}>{card.title}</h4>}
-          {card.description && <p className={styleConfig.baseText}>{card.description}</p>}
-          {card.tags && card.tags.length > 0 && (
-            <div className={styleConfig.tagsContainer}>
-              {card.tags.map((tag, idx) => (
-                <span key={idx} className={styleConfig.tag}>
-                  {tag}
-                </span>
-              ))}
-            </div>
-          )}
-          {card.metadata && (
-            <div className={styleConfig.cardMetadata}>
-              {Object.entries(card.metadata).map(([key, value]) => (
-                <span key={key} className={styleConfig.cardMetadataItem}>
-                  {key}: {value}
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-      ))}
+      {data.map((card, index) => {
+        const tagKey = createUniqueKey();
+
+        return (
+          <div
+            key={cardKey('card', card)}
+            className={styleConfig.card}
+            data-testid={`resume-card-${index}`}
+          >
+            {card.title && <h4 className={styleConfig.cardTitle}>{card.title}</h4>}
+            {card.description && <p className={styleConfig.baseText}>{card.description}</p>}
+            {card.tags && card.tags.length > 0 && (
+              <div className={styleConfig.tagsContainer}>
+                {card.tags.map((tag) => (
+                  <span key={tagKey('tag', tag)} className={styleConfig.tag}>
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            )}
+            {card.metadata && (
+              <div className={styleConfig.cardMetadata}>
+                {Object.entries(card.metadata).map(([key, value]) => (
+                  <span key={key} className={styleConfig.cardMetadataItem}>
+                    {key}: {value}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
+}
+
+function createUniqueKey() {
+  const keyCounts = new Map();
+
+  return (prefix, value) => {
+    const baseKey = `${prefix}-${stringifyKeyPart(value)}`;
+    const count = keyCounts.get(baseKey) || 0;
+    keyCounts.set(baseKey, count + 1);
+
+    return count === 0 ? baseKey : `${baseKey}-${count + 1}`;
+  };
+}
+
+function stringifyKeyPart(value) {
+  if (value === null || value === undefined) {
+    return String(value);
+  }
+
+  if (typeof value !== 'object') {
+    return String(value);
+  }
+
+  if (value.id) {
+    return String(value.id);
+  }
+
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
 }
 
 professionalTemplate.propTypes = {
