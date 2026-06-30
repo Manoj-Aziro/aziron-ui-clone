@@ -90,6 +90,12 @@ export function createFileAttachmentInfo(fileObj) {
   };
 }
 
+function getUploadStatusFromProgress(fileProgress) {
+  if (fileProgress === 100) return 'completed';
+  if (fileProgress > 0) return 'uploading';
+  return 'idle';
+}
+
 /**
  * Create progress callback for file uploads
  * @param {Array} fileSizes - Array of file sizes
@@ -117,7 +123,7 @@ export function createProgressCallback(fileSizes, fileAttachmentsInfo, onUpdate)
       // Calculate progress for each file based on uploaded bytes
       const updatedAttachments = fileAttachmentsInfo.map((f, idx) => {
         const range = fileRanges[idx];
-        let fileProgress = 0;
+        let fileProgress;
 
         if (totalUploaded >= range.end) {
           // File completely uploaded
@@ -134,8 +140,7 @@ export function createProgressCallback(fileSizes, fileAttachmentsInfo, onUpdate)
         return {
           ...f,
           uploadProgress: fileProgress,
-          uploadStatus:
-            fileProgress === 100 ? 'completed' : fileProgress > 0 ? 'uploading' : 'idle',
+          uploadStatus: getUploadStatusFromProgress(fileProgress),
         };
       });
 
@@ -162,7 +167,7 @@ export function revokeBlobUrls(fileObjects) {
  */
 export function revokeMessageBlobUrls(messages) {
   messages.forEach((msg) => {
-    if (msg.fileAttachments && Array.isArray(msg.fileAttachments)) {
+    if (Array.isArray(msg.fileAttachments)) {
       msg.fileAttachments.forEach((attachment) => {
         if (attachment?.preview && attachment.preview.startsWith('blob:')) {
           URL.revokeObjectURL(attachment.preview);
@@ -208,12 +213,13 @@ export async function lazyLoadFileData(fileRef, fileInfo = {}) {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result);
     reader.onerror = (event) => {
+      const error = event?.target?.error;
       console.error('Failed to read file with FileReader', {
         fileName: fileInfo.name,
         fileType: fileInfo.type,
-        error: event?.target?.error,
+        error,
       });
-      reject(event);
+      reject(error instanceof Error ? error : new Error('Failed to read file with FileReader'));
     };
     reader.readAsDataURL(fileRef);
   });
@@ -265,6 +271,48 @@ const fetchServerPreviewData = async (fileMetadataId, isDev) => {
   return { fileData: null, serverContentType: null };
 };
 
+const loadFilePreviewFromReference = async ({ fileAttachment, isDev }) => {
+  const fileRef = getFilePreviewReference(fileAttachment);
+  if (!fileRef) {
+    return null;
+  }
+
+  try {
+    return await lazyLoadFileData(fileRef, {
+      name: fileAttachment.name,
+      type: fileAttachment.type,
+    });
+  } catch (error) {
+    if (isDev) {
+      console.error('File preview lazy load failed:', error);
+    }
+    throw error;
+  }
+};
+
+const resolveFilePreviewData = async ({ fileAttachment, isDev }) => {
+  if (fileAttachment.data) {
+    return {
+      fileData: fileAttachment.data,
+      serverContentType: null,
+    };
+  }
+
+  const referencedFileData = await loadFilePreviewFromReference({ fileAttachment, isDev });
+  if (referencedFileData) {
+    return {
+      fileData: referencedFileData,
+      serverContentType: null,
+    };
+  }
+
+  if (fileAttachment.fileMetadataId) {
+    return fetchServerPreviewData(fileAttachment.fileMetadataId, isDev);
+  }
+
+  return { fileData: null, serverContentType: null };
+};
+
 /**
  * Handle file preview - supports multiple data sources
  * Supports both pre-loaded base64 data and lazy loading from File objects
@@ -273,40 +321,15 @@ const fetchServerPreviewData = async (fileMetadataId, isDev) => {
  * @returns {Promise<Object>} Preview data or error
  */
 export async function handleFilePreview(fileAttachment, isDev = false) {
-  let fileData = fileAttachment.data;
-
-  // If no base64 data, try to get from registry using fileRefId
-  if (!fileData) {
-    const fileRef = getFilePreviewReference(fileAttachment);
-
-    // Convert File to base64 if we have a fileRef
-    if (fileRef) {
-      try {
-        fileData = await lazyLoadFileData(fileRef, {
-          name: fileAttachment.name,
-          type: fileAttachment.type,
-        });
-      } catch (error) {
-        if (isDev) {
-          console.error('File preview lazy load failed:', error);
-        }
-        return createFilePreviewLoadError(fileAttachment.name);
-      }
-    }
-  }
-
-  // Last resort: fetch from server when the file was sent via file_metadata_id (context files).
-  // The server's content_type is authoritative — the stored type may be 'unknown' or a bare
-  // extension (e.g. 'png') rather than a proper MIME type.
-  let serverContentType = null;
-  if (!fileData && fileAttachment.fileMetadataId) {
-    const serverPreview = await fetchServerPreviewData(fileAttachment.fileMetadataId, isDev);
-    fileData = serverPreview.fileData;
-    serverContentType = serverPreview.serverContentType;
+  let previewData;
+  try {
+    previewData = await resolveFilePreviewData({ fileAttachment, isDev });
+  } catch {
+    return createFilePreviewLoadError(fileAttachment.name);
   }
 
   // Check if we have any data source available
-  if (!fileData) {
+  if (!previewData.fileData) {
     return createMissingFilePreviewError(fileAttachment.name);
   }
 
@@ -315,8 +338,8 @@ export async function handleFilePreview(fileAttachment, isDev = false) {
     data: {
       originalFile: {
         name: fileAttachment.name,
-        type: serverContentType || fileAttachment.type,
-        data: fileData,
+        type: previewData.serverContentType || fileAttachment.type,
+        data: previewData.fileData,
         size: fileAttachment.size,
       },
       convertedData: null,
@@ -389,7 +412,7 @@ const deriveImageName = (src) => {
   if (typeof src !== 'string') return '';
   try {
     const path = src.split(/[?#]/)[0];
-    const last = path.split('/').filter(Boolean).pop() || '';
+    const last = path.split('/').findLast(Boolean) || '';
     return /\.[a-z0-9]+$/i.test(last) ? last : '';
   } catch {
     return '';
