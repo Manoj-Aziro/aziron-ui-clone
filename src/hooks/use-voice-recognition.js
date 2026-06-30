@@ -7,7 +7,7 @@ import { API_ENDPOINTS } from '@/constants';
 // Thresholds are adaptive — calibrated to ambient noise on mic open.
 // These multipliers are applied to the measured noise floor.
 const SPEECH_MULTIPLIER = 2.5; // noise floor × 2.0 = speech onset
-const SILENCE_MULTIPLIER = 2.0; // noise floor × 1.5 = back to silence
+const SILENCE_MULTIPLIER = 2; // noise floor × 1.5 = back to silence
 const SPEECH_FLOOR = 6; // absolute minimum noise floor — threshold = SPEECH_FLOOR × SPEECH_MULTIPLIER = 15
 const SPEECH_ONSET_TICKS = 3; // consecutive ticks above threshold required — prevents single-spike false triggers
 const CALIBRATION_MS = 300; // short wait — time-domain RMS settles fast
@@ -42,8 +42,8 @@ const createRmsReader = (analyser) => {
   return () => {
     analyser.getByteTimeDomainData(timeDomainArray);
     let sum = 0;
-    for (let i = 0; i < timeDomainArray.length; i++) {
-      const norm = (timeDomainArray[i] - 128) / 128;
+    for (const sample of timeDomainArray) {
+      const norm = (sample - 128) / 128;
       sum += norm * norm;
     }
     return Math.sqrt(sum / timeDomainArray.length) * 100;
@@ -104,7 +104,9 @@ export function useVoiceRecognition() {
   const [interimTranscript, setInterimTranscript] = useState('');
   const [error, setError] = useState(null);
   const [mode] = useState(() => {
-    if (window.SpeechRecognition || window.webkitSpeechRecognition) return 'webspeech';
+    if (globalThis.window.SpeechRecognition || globalThis.window.webkitSpeechRecognition) {
+      return 'webspeech';
+    }
     if (navigator.mediaDevices?.getUserMedia) return 'whisper';
     return null;
   });
@@ -182,7 +184,7 @@ export function useVoiceRecognition() {
   const startEchoRecorder = (stream) => {
     if (!echoCancelActiveRef.current || vadStateRef.current !== 'recording') return;
 
-    const mediaRecorder = new window.MediaRecorder(stream);
+    const mediaRecorder = new globalThis.window.MediaRecorder(stream);
     echoMediaRecorderRef.current = mediaRecorder;
     mediaRecorder.ondataavailable = (event) => {
       if (event.data.size > 0) echoAudioChunksRef.current.push(event.data);
@@ -198,7 +200,7 @@ export function useVoiceRecognition() {
   const stopEchoCancel = useCallback(() => {
     echoCancelActiveRef.current = false;
 
-    window.clearInterval(vadIntervalRef.current);
+    globalThis.window.clearInterval(vadIntervalRef.current);
     vadIntervalRef.current = null;
 
     clearTimeout(silenceTimerRef.current);
@@ -264,7 +266,9 @@ export function useVoiceRecognition() {
 
       streamRef.current = stream;
 
-      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const audioCtx = new (
+        globalThis.window.AudioContext || globalThis.window.webkitAudioContext
+      )();
       audioCtxRef.current = audioCtx;
       const source = audioCtx.createMediaStreamSource(stream);
 
@@ -325,7 +329,7 @@ export function useVoiceRecognition() {
       // ── VAD polling loop ────────────────────────────────────────────────
       // A fresh MediaRecorder starts at each speech onset — every recording is
       // an independent, self-contained WebM file (no cross-utterance contamination).
-      vadIntervalRef.current = window.setInterval(() => {
+      vadIntervalRef.current = globalThis.window.setInterval(() => {
         if (!echoCancelActiveRef.current) return;
 
         const rms = getRms();
@@ -405,7 +409,8 @@ export function useVoiceRecognition() {
 
       onFinalRef.current = onFinal;
 
-      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const SpeechRecognition =
+        globalThis.window.SpeechRecognition || globalThis.window.webkitSpeechRecognition;
 
       if (SpeechRecognition) {
         // ── Web Speech API mode ─────────────────────────────────────────
@@ -454,7 +459,7 @@ export function useVoiceRecognition() {
           const stream = await navigator.mediaDevices.getUserMedia({
             audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
           });
-          const mediaRecorder = new window.MediaRecorder(stream);
+          const mediaRecorder = new globalThis.window.MediaRecorder(stream);
           audioChunksRef.current = [];
 
           mediaRecorder.ondataavailable = (e) => {

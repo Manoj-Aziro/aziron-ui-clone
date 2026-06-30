@@ -388,7 +388,6 @@ const buildSubmittedViewFromMy = ({
   };
 };
 
-// TODO: there are states which is not used with underscores check it out later
 export default function InsuranceEnrollment({ showSubmittedOnly = false, submittedEnrollmentId }) {
   const navigate = useNavigate();
   // Fetch policy data with API

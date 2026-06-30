@@ -7,7 +7,26 @@ import {
   SENTINEL_ID,
   StickToBottomContext,
 } from '@/utils/stick-to-bottom-utils';
+import PropTypes from 'prop-types';
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
+
+const messageStepShape = PropTypes.shape({
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  status: PropTypes.string,
+  content: PropTypes.string,
+});
+
+const messageShape = PropTypes.shape({
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  model: PropTypes.string,
+  data: PropTypes.string,
+  sender: PropTypes.string,
+  role: PropTypes.string,
+  metadata: PropTypes.shape({
+    timestamp: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+    steps: PropTypes.arrayOf(messageStepShape),
+  }),
+});
 
 function getIsAtBottom() {
   const scrollContainer = getContainerEl();
@@ -23,11 +42,11 @@ function getIsAtBottom() {
 }
 
 function getMessageScrollSignature(messages = [], followKey = '') {
-  const lastMsg = messages[messages.length - 1];
+  const lastMsg = messages.at(-1);
   if (!lastMsg) return `empty|${followKey}`;
 
   const steps = Array.isArray(lastMsg?.metadata?.steps) ? lastMsg.metadata.steps : [];
-  const lastStep = steps[steps.length - 1] || null;
+  const lastStep = steps.at(-1) || null;
   return [
     messages.length,
     lastMsg.id || '',
@@ -55,11 +74,11 @@ function StickToBottom({ children, ...props }) {
     const behavior = typeof options?.behavior === 'string' ? options.behavior : 'smooth';
     programmaticScrollRef.current = true;
     if (programmaticScrollTimeoutRef.current) {
-      window.clearTimeout(programmaticScrollTimeoutRef.current);
+      globalThis.clearTimeout(programmaticScrollTimeoutRef.current);
     }
     sentinel.scrollIntoView({ block: 'end', behavior });
     setIsAtBottom(true);
-    programmaticScrollTimeoutRef.current = window.setTimeout(
+    programmaticScrollTimeoutRef.current = globalThis.setTimeout(
       () => {
         programmaticScrollRef.current = false;
       },
@@ -70,7 +89,7 @@ function StickToBottom({ children, ...props }) {
   useEffect(
     () => () => {
       if (programmaticScrollTimeoutRef.current) {
-        window.clearTimeout(programmaticScrollTimeoutRef.current);
+        globalThis.clearTimeout(programmaticScrollTimeoutRef.current);
       }
     },
     []
@@ -92,6 +111,9 @@ function StickToBottom({ children, ...props }) {
     </StickToBottomContext.Provider>
   );
 }
+StickToBottom.propTypes = {
+  children: PropTypes.node,
+};
 
 function Content({ children, className, status: _status, messages, followKey = '', ...props }) {
   const context = useStickToBottomContext();
@@ -160,7 +182,7 @@ function Content({ children, className, status: _status, messages, followKey = '
   // Keep scroll at bottom when content resizes (e.g. typing effect)
   useEffect(() => {
     const container = getContainerEl();
-    if (!container || !container.firstElementChild) return;
+    if (!container?.firstElementChild) return;
 
     const observer = new ResizeObserver(() => {
       if (isAtBottom && !hoverPausedRef.current) {
@@ -176,7 +198,7 @@ function Content({ children, className, status: _status, messages, followKey = '
 
   // Handle new messages arriving
   useEffect(() => {
-    const lastMsg = messages?.[messages.length - 1];
+    const lastMsg = messages?.at(-1);
     const messageSignature = getMessageScrollSignature(messages, followKey);
     if (lastMsg && messageSignature !== lastMessageSignatureRef.current) {
       lastMessageSignatureRef.current = messageSignature;
@@ -199,6 +221,9 @@ function Content({ children, className, status: _status, messages, followKey = '
       }}
       className={cn(className, 'h-full w-full overflow-y-auto')}
       id={CONTAINER_ID}
+      role="region"
+      aria-label="Conversation messages"
+      tabIndex={0}
       onWheel={handleWheelChange}
       onScroll={handleScroll}
       onPointerDown={handlePointerDown}
@@ -212,6 +237,13 @@ function Content({ children, className, status: _status, messages, followKey = '
     </div>
   );
 }
+Content.propTypes = {
+  children: PropTypes.oneOfType([PropTypes.node, PropTypes.func]),
+  className: PropTypes.string,
+  status: PropTypes.string,
+  messages: PropTypes.arrayOf(messageShape),
+  followKey: PropTypes.string,
+};
 
 StickToBottom.Content = Content;
 

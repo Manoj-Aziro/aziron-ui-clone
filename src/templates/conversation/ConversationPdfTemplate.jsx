@@ -67,14 +67,9 @@ function stripInlineMarkup(text) {
 // Strips ANSI escape sequences and other non-printable control characters
 // (except \t and \n). Control chars like ESC (0x1B) cause invalid glyph
 // measurements in Helvetica, producing the yoga -8.5e+21 coordinate crash.
-/* eslint-disable no-control-regex */
-const ANSI_CSI_PATTERN = new RegExp('\\u001B\\[[0-9;]*[A-Za-z]', 'g');
-const ANSI_ESC_PATTERN = new RegExp('\\u001B[^\\[\\]]', 'g');
-const CONTROL_CHAR_PATTERN = new RegExp(
-  '[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]',
-  'g'
-);
-/* eslint-enable no-control-regex */
+const ANSI_CSI_PATTERN = /\u001B\[[0-9;]*[A-Za-z]/g;
+const ANSI_ESC_PATTERN = /\u001B[^\u005B\u005D]/g;
+const CONTROL_CHAR_PATTERN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
 
 function stripControlChars(text) {
   if (!text || typeof text !== 'string') return text;
@@ -103,13 +98,13 @@ function breakLongTokens(text, maxLen = 80) {
 function parseCells(row) {
   // Split on | and drop the first and last empty entries
   const parts = row.split('|');
-  return parts.slice(1, parts.length - 1).map((c) => stripEmoji(c.trim()));
+  return parts.slice(1, -1).map((c) => stripEmoji(c.trim()));
 }
 
 function isTableRow(line) {
   const t = line.trim();
   // Must start with | and contain at least one more |
-  return t.startsWith('|') && t.indexOf('|', 1) !== -1;
+  return t.startsWith('|') && t.includes('|', 1);
 }
 
 function isSeparatorRow(line) {
@@ -444,6 +439,42 @@ const styles = StyleSheet.create({
 // Segment renderers
 // ─────────────────────────────────────────────────────────────────────────────
 
+function getPdfKeyPart(value) {
+  if (value === null || value === undefined || value === '') {
+    return 'empty';
+  }
+
+  const raw = typeof value === 'string' ? value : (JSON.stringify(value) ?? String(value));
+  return raw.replace(/\s+/g, ' ').slice(0, 96) || 'empty';
+}
+
+function getUniquePdfKey(prefix, value, keyCounts) {
+  const baseKey = `${prefix}-${getPdfKeyPart(value)}`;
+  const currentCount = keyCounts.get(baseKey) ?? 0;
+  keyCounts.set(baseKey, currentCount + 1);
+  return currentCount === 0 ? baseKey : `${baseKey}-${currentCount + 1}`;
+}
+
+function getSegmentKey(segment, keyCounts) {
+  if (segment.type === 'table') {
+    return getUniquePdfKey('table', { headers: segment.headers, rows: segment.rows }, keyCounts);
+  }
+
+  return getUniquePdfKey(segment.type, segment.content, keyCounts);
+}
+
+function getHeadingStyle(level) {
+  if (level === 1) {
+    return styles.agentHeading1;
+  }
+
+  if (level === 2) {
+    return styles.agentHeading2;
+  }
+
+  return styles.agentHeading3;
+}
+
 function TableBlock({ headers, rows }) {
   const numCols = Math.max(headers.length, ...rows.map((r) => r.length));
   if (numCols === 0) return null;
@@ -456,6 +487,8 @@ function TableBlock({ headers, rows }) {
   };
 
   const paddedHeaders = pad(headers);
+  const headerKeyCounts = new Map();
+  const rowKeyCounts = new Map();
 
   return (
     <View style={styles.table}>
@@ -464,7 +497,10 @@ function TableBlock({ headers, rows }) {
         {paddedHeaders.map((cell, ci) => {
           const isLast = ci === paddedHeaders.length - 1;
           return (
-            <View key={ci} style={isLast ? styles.tableCellLast : styles.tableCell}>
+            <View
+              key={getUniquePdfKey('header-cell', cell, headerKeyCounts)}
+              style={isLast ? styles.tableCellLast : styles.tableCell}
+            >
               <Text style={styles.tableHeaderText}>{breakLongTokens(cell)}</Text>
             </View>
           );
@@ -474,12 +510,19 @@ function TableBlock({ headers, rows }) {
       {rows.map((row, ri) => {
         const paddedRow = pad(row);
         const isLastRow = ri === rows.length - 1;
+        const cellKeyCounts = new Map();
         return (
-          <View key={ri} style={isLastRow ? styles.tableDataRowLast : styles.tableDataRow}>
+          <View
+            key={getUniquePdfKey('row', paddedRow, rowKeyCounts)}
+            style={isLastRow ? styles.tableDataRowLast : styles.tableDataRow}
+          >
             {paddedRow.map((cell, ci) => {
               const isLast = ci === paddedRow.length - 1;
               return (
-                <View key={ci} style={isLast ? styles.tableCellLast : styles.tableCell}>
+                <View
+                  key={getUniquePdfKey('cell', cell, cellKeyCounts)}
+                  style={isLast ? styles.tableCellLast : styles.tableCell}
+                >
                   <Text style={styles.tableCellText}>{breakLongTokens(cell)}</Text>
                 </View>
               );
@@ -497,33 +540,31 @@ TableBlock.propTypes = {
 
 /** Renders a list of parsed markdown segments (text / heading / table / code) */
 function ContentSegments({ segments, textStyle }) {
-  return segments.map((seg, i) => {
+  const segmentKeyCounts = new Map();
+
+  return segments.map((seg) => {
+    const segmentKey = getSegmentKey(seg, segmentKeyCounts);
+
     if (seg.type === 'heading') {
-      const headingStyle =
-        seg.level === 1
-          ? styles.agentHeading1
-          : seg.level === 2
-            ? styles.agentHeading2
-            : styles.agentHeading3;
       return (
-        <Text key={i} style={headingStyle}>
+        <Text key={segmentKey} style={getHeadingStyle(seg.level)}>
           {breakLongTokens(seg.content)}
         </Text>
       );
     }
     if (seg.type === 'table') {
-      return <TableBlock key={i} headers={seg.headers} rows={seg.rows} />;
+      return <TableBlock key={segmentKey} headers={seg.headers} rows={seg.rows} />;
     }
     if (seg.type === 'code') {
       return (
-        <View key={i} style={styles.codeBlock}>
+        <View key={segmentKey} style={styles.codeBlock}>
           <Text style={styles.codeText}>{breakLongTokens(seg.content, 60)}</Text>
         </View>
       );
     }
     // text segment
     return (
-      <Text key={i} style={textStyle}>
+      <Text key={segmentKey} style={textStyle}>
         {breakLongTokens(seg.content)}
       </Text>
     );
@@ -572,7 +613,9 @@ const TOOL_CONTENT_LIMIT = 2000;
 
 function ToolBlock({ events }) {
   if (!events || events.length === 0) return null;
-  return events.map((evt, i) => {
+  const eventKeyCounts = new Map();
+
+  return events.map((evt) => {
     const raw =
       typeof evt.content === 'string' ? evt.content : JSON.stringify(evt.content ?? '', null, 2);
 
@@ -589,7 +632,10 @@ function ToolBlock({ events }) {
         : cleaned;
 
     return (
-      <View key={i} style={styles.toolBlock}>
+      <View
+        key={getUniquePdfKey('tool', `${evt.toolName || 'tool'}-${display}`, eventKeyCounts)}
+        style={styles.toolBlock}
+      >
         <Text style={styles.toolLabel}>TOOL: {evt.toolName || 'tool'}</Text>
         <Text style={styles.toolText}>{breakLongTokens(display, 60)}</Text>
       </View>
@@ -604,8 +650,13 @@ ToolBlock.propTypes = {
 
 function FlowNotificationBlock({ messages }) {
   if (!messages || messages.length === 0) return null;
-  return messages.map((msg, i) => (
-    <View key={i} style={styles.flowBlock}>
+  const messageKeyCounts = new Map();
+
+  return messages.map((msg) => (
+    <View
+      key={getUniquePdfKey('flow-message', msg.text, messageKeyCounts)}
+      style={styles.flowBlock}
+    >
       <Text style={styles.flowLabel}>FLOW UPDATE</Text>
       <Text style={styles.flowText}>{breakLongTokens(msg.text || '')}</Text>
     </View>
@@ -617,12 +668,26 @@ FlowNotificationBlock.propTypes = {
 
 function AgentBlock({ messages }) {
   if (!messages || messages.length === 0) return null;
+  const messageKeyCounts = new Map();
+
   return (
     <View>
       {messages.map((msg, i) => {
+        const messageKey = getUniquePdfKey(
+          'agent-message',
+          msg.isDocument
+            ? {
+                documentTemplate: msg.documentTemplate,
+                documentTitle: msg.documentTitle,
+                documentType: msg.documentType,
+              }
+            : msg.text,
+          messageKeyCounts
+        );
+
         if (msg.isDocument) {
           return (
-            <View key={i} style={styles.documentCard}>
+            <View key={messageKey} style={styles.documentCard}>
               <Text style={styles.documentCardTitle}>Document Generated</Text>
               {msg.documentTitle ? (
                 <Text style={styles.documentCardMeta}>{msg.documentTitle}</Text>
@@ -646,7 +711,7 @@ function AgentBlock({ messages }) {
         if (segments.length === 0) return null;
 
         return (
-          <View key={i} style={i > 0 ? { marginTop: 6 } : undefined}>
+          <View key={messageKey} style={i > 0 ? { marginTop: 6 } : undefined}>
             <ContentSegments segments={segments} textStyle={styles.agentText} />
           </View>
         );
@@ -673,6 +738,7 @@ AgentBlock.propTypes = {
 export function ConversationPdfTemplate({ conversation, title, agentName, downloadDate }) {
   const headerTitle = agentName || 'Conversation';
   const safeConversation = Array.isArray(conversation) ? conversation : [];
+  const conversationKeyCounts = new Map();
 
   return (
     <Document title={headerTitle} author="Aziron">
@@ -698,7 +764,10 @@ export function ConversationPdfTemplate({ conversation, title, agentName, downlo
         {safeConversation.map((msgPair, i) => {
           const isLast = i === safeConversation.length - 1;
           return (
-            <View key={i} style={isLast ? styles.msgPairLast : styles.msgPair}>
+            <View
+              key={getUniquePdfKey('message-pair', msgPair, conversationKeyCounts)}
+              style={isLast ? styles.msgPairLast : styles.msgPair}
+            >
               {msgPair.userMessage && <UserBlock text={msgPair.userMessage.text} />}
               <Text style={styles.agentLabel}>Assistant</Text>
               <ReasoningBlock events={msgPair.thinkingEvents} />

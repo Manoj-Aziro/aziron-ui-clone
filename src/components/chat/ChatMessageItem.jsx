@@ -239,8 +239,7 @@ function AgentMessageContent({
     <ImagePreviewProvider onImagePreview={onImagePreview}>
       <div className="min-w-0">
         <Streamdown
-          //! DO NOT DELETE THIS CLASS //TODO - remove later if not needed
-          // className="prose prose-sm max-w-none dark:prose-invert prose-pre:max-w-full prose-pre:overflow-x-hidden"
+          // Keep prose classes explicit for streamed markdown theming.
           className="prose prose-sm max-w-none dark:prose-invert text-foreground/90 dark:text-foreground/85
                     prose-p:text-foreground/90 dark:prose-p:text-foreground/85
                     prose-li:text-foreground/85 dark:prose-li:text-foreground/80

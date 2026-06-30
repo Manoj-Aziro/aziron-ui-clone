@@ -589,7 +589,7 @@ export function useSSE(url, options = {}) {
         eventSource.addEventListener('open', handleOpen);
         listenerCleanupRef.current.push(() => eventSource.removeEventListener('open', handleOpen));
 
-        for (const eventType of [...new Set(DEFAULT_EVENT_TYPES)]) {
+        for (const eventType of new Set(DEFAULT_EVENT_TYPES)) {
           eventSource.addEventListener(eventType, handleMessage);
           listenerCleanupRef.current.push(() => {
             eventSource.removeEventListener(eventType, handleMessage);

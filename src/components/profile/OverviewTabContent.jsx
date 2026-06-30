@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import PropTypes from 'prop-types';
 
 import {
   Briefcase,
@@ -40,6 +41,26 @@ const AVATAR_COLORS = [
   'bg-rose-500',
   'bg-cyan-500',
 ];
+
+const displayValuePropType = PropTypes.oneOfType([
+  PropTypes.string,
+  PropTypes.number,
+  PropTypes.node,
+]);
+
+const personPropType = PropTypes.shape({
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  name: PropTypes.string,
+  title: PropTypes.string,
+});
+
+const activityItemPropType = PropTypes.shape({
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  actor_name: PropTypes.string,
+  timestamp: PropTypes.string,
+  description: PropTypes.string,
+  detail: PropTypes.string,
+});
 
 function avatarColor(name = '') {
   const idx = name[0]?.codePointAt(0) % AVATAR_COLORS.length;
@@ -162,6 +183,31 @@ function ActivityItemSkeleton() {
   );
 }
 
+function ActivityListContent({ loading, activityItems }) {
+  if (loading) {
+    return (
+      <>
+        <ActivityItemSkeleton />
+        <Separator className="my-5" />
+        <ActivityItemSkeleton />
+        <Separator className="my-5" />
+        <ActivityItemSkeleton />
+      </>
+    );
+  }
+
+  if (activityItems.length > 0) {
+    return activityItems.map((item, idx) => (
+      <div key={item.id ?? idx}>
+        {idx > 0 && <Separator className="mb-5" />}
+        <ActivityItem item={item} />
+      </div>
+    ));
+  }
+
+  return <p className="text-sm text-muted-foreground">-</p>;
+}
+
 function nonEmpty(value) {
   if (value === null || value === undefined) {
     return undefined;
@@ -169,7 +215,7 @@ function nonEmpty(value) {
 
   if (typeof value === 'string') {
     const trimmed = value.trim();
-    return trimmed ? trimmed : undefined;
+    return trimmed || undefined;
   }
 
   return value;
@@ -301,13 +347,6 @@ export default function OverviewTabContent() {
                 value={info.joining_date}
                 isLoading={loading}
               />
-              {/* TODO: Re-add employee ID once we have a reliable source for it in the API (currently missing in GMI details and not present in authUser data either) */}
-              {/* <InfoRow */}
-              {/*   icon={Hash} */}
-              {/*   label="Employee ID" */}
-              {/*   value={info.employee_id} */}
-              {/*   isLoading={loading} */}
-              {/* /> */}
             </CardContent>
           </Card>
 
@@ -418,24 +457,7 @@ export default function OverviewTabContent() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-5 pb-5">
-              {loading ? (
-                <>
-                  <ActivityItemSkeleton />
-                  <Separator className="my-5" />
-                  <ActivityItemSkeleton />
-                  <Separator className="my-5" />
-                  <ActivityItemSkeleton />
-                </>
-              ) : activityItems && activityItems.length > 0 ? (
-                activityItems.map((item, idx) => (
-                  <div key={item.id ?? idx}>
-                    {idx > 0 && <Separator className="mb-5" />}
-                    <ActivityItem item={item} />
-                  </div>
-                ))
-              ) : (
-                <p className="text-sm text-muted-foreground">-</p>
-              )}
+              <ActivityListContent loading={loading} activityItems={activityItems} />
             </CardContent>
           </Card>
         </div>
@@ -443,3 +465,30 @@ export default function OverviewTabContent() {
     </div>
   );
 }
+
+InfoRow.propTypes = {
+  icon: PropTypes.elementType,
+  label: PropTypes.string,
+  value: displayValuePropType,
+  isLoading: PropTypes.bool,
+};
+
+WorkInfoCell.propTypes = {
+  icon: PropTypes.elementType,
+  label: PropTypes.string,
+  value: displayValuePropType,
+  isLoading: PropTypes.bool,
+};
+
+ReportPersonRow.propTypes = {
+  person: personPropType,
+};
+
+ActivityItem.propTypes = {
+  item: activityItemPropType,
+};
+
+ActivityListContent.propTypes = {
+  loading: PropTypes.bool,
+  activityItems: PropTypes.arrayOf(activityItemPropType),
+};

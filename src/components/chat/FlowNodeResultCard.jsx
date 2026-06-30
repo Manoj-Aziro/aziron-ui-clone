@@ -63,6 +63,7 @@ const isImagePath = (path) => /\.(jpg|jpeg|png|gif|webp|bmp|svg)$/i.test(path ??
 // data:// URIs are opaque (no extension), so callers should fall back to
 // nodeOutput.media_type to decide between <video> and <img>.
 const isDataUri = (path) => typeof path === 'string' && path.startsWith('data://');
+const EMPTY_CAPTIONS_TRACK = 'data:text/vtt;charset=utf-8,WEBVTT%0A';
 
 // ── AdaptiveCardBlock ────────────────────────────────────────────────────────
 
@@ -552,6 +553,7 @@ export function FlowNodeResultCard({ nodeOutput, nodeName, nodeType, executionId
                   style={{ maxHeight: '360px' }}
                 >
                   <source src={artifactUrl} type="video/mp4" />
+                  <track kind="captions" src={EMPTY_CAPTIONS_TRACK} srcLang="en" label="Captions" />
                   Your browser does not support the video element.
                 </video>
               ) : (

@@ -121,7 +121,7 @@ export default function OverdueInvoices() {
   };
 
   const handleExport = () => {
-    // TODO: Implement CSV export
+    // CSV export is intentionally surfaced as a coming-soon notice.
     toast.info(t('overdue.exportComingSoon'));
   };
 

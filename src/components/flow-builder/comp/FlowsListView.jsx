@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Plus, Search, X } from 'lucide-react';
+import PropTypes from 'prop-types';
 import { EmptyState } from '@/components/EmptyState';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -19,6 +20,10 @@ const STAT_FILTERS = [
   { key: 'private', label: 'private', title: 'Show private flows', dot: 'bg-muted-foreground' },
   { key: 'error', label: 'error', title: 'Show flows with errors', dot: 'bg-destructive' },
 ];
+
+const flowPropType = PropTypes.shape({
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+});
 
 export function FlowsListView({
   loading,
@@ -149,7 +154,9 @@ export function FlowsListView({
         )}
       </header>
 
-      {!loading ? (
+      {loading ? (
+        <FlowStatsSkeleton />
+      ) : (
         <div
           className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border bg-muted/60 p-1"
           role="toolbar"
@@ -193,8 +200,6 @@ export function FlowsListView({
             );
           })}
         </div>
-      ) : (
-        <FlowStatsSkeleton />
       )}
 
       {loading && <FlowsSkeleton />}
@@ -255,3 +260,26 @@ export function FlowsListView({
     </section>
   );
 }
+
+FlowsListView.propTypes = {
+  loading: PropTypes.bool,
+  error: PropTypes.string,
+  hasFlows: PropTypes.bool,
+  searchQuery: PropTypes.string,
+  setSearchQuery: PropTypes.func,
+  statFilter: PropTypes.string,
+  setStatFilter: PropTypes.func,
+  toggleStatFilter: PropTypes.func,
+  total: PropTypes.number,
+  publicN: PropTypes.number,
+  privateN: PropTypes.number,
+  errorN: PropTypes.number,
+  filteredFlows: PropTypes.arrayOf(flowPropType),
+  onCreateFlow: PropTypes.func,
+  onOpenFlow: PropTypes.func,
+  onEditFlow: PropTypes.func,
+  onForkFlow: PropTypes.func,
+  onDeleteFlow: PropTypes.func,
+  onPublishFlow: PropTypes.func,
+  onUnpublishFlow: PropTypes.func,
+};

@@ -83,7 +83,6 @@ export function useAgentSidebar() {
 export function AppLayout({ children }) {
   const location = useLocation();
   const pathname = location.pathname;
-  // const breadcrumbItems = getBreadcrumbItems(pathname);
   const breadcrumbItems = useBreadcrumbs();
 
   const navigate = useNavigate();

@@ -1,6 +1,6 @@
 import { useState } from 'react';
+import PropTypes from 'prop-types';
 import {
-  Play,
   ChevronDown,
   AlertCircle,
   Clock,
@@ -21,6 +21,18 @@ import {
 } from '@/redux/slices/flowBuilderSlice';
 import { getTimeAgo } from '../utils';
 import { buildFlowOverflowMetrics } from '../flowMetrics';
+
+function getSuccessLabel(successRate) {
+  if (successRate >= 95) {
+    return '↑ Healthy';
+  }
+
+  if (successRate >= 80) {
+    return '↓ Below target';
+  }
+
+  return '↓ Needs attention';
+}
 
 /* -------------------------------------------------------------------------- */
 /* Sparkline                                                                  */
@@ -78,6 +90,13 @@ function Sparkline({ data, color = '#6366f1', height = 28, width = 64 }) {
     </svg>
   );
 }
+
+Sparkline.propTypes = {
+  color: PropTypes.string,
+  data: PropTypes.arrayOf(PropTypes.number),
+  height: PropTypes.number,
+  width: PropTypes.number,
+};
 
 /* -------------------------------------------------------------------------- */
 /* FlowOverview                                                               */
@@ -257,31 +276,7 @@ export default function FlowOverview() {
 
   const isVirgin = (safeFlow.runs ?? 0) === 0 || safeFlow.status === 'draft';
 
-  const hasSteps = (safeFlow.steps?.length ?? 0) > 0;
-
-  const successLabel =
-    successRate >= 95 ? '↑ Healthy' : successRate >= 80 ? '↓ Below target' : '↓ Needs attention';
-
-  /* ---------------------------------------------------------------------- */
-  /* Step Health                                                             */
-  /* ---------------------------------------------------------------------- */
-
-  const stepHealth = (safeFlow.steps ?? []).map((step, i) => {
-    const r = seededRand(1 * 31 + 7, i);
-
-    const h =
-      safeFlow.status === 'error' && i === (safeFlow.steps?.length ?? 1) - 1
-        ? Math.round(40 + r * 20)
-        : Math.min(100, Math.round(successRate + (r - 0.5) * 10));
-
-    return {
-      ...step,
-      health: h,
-    };
-  });
-
-  const stepBarColor = (h) =>
-    h >= 95 ? 'bg-success' : h >= 80 ? 'bg-success/60' : h >= 60 ? 'bg-warning' : 'bg-destructive';
+  const successLabel = getSuccessLabel(successRate);
 
   /* ---------------------------------------------------------------------- */
   /* Insight                                                                 */
@@ -609,41 +604,6 @@ export default function FlowOverview() {
 /* Reusable Components                                                        */
 /* -------------------------------------------------------------------------- */
 
-function StepHealth({ stepHealth, stepBarColor }) {
-  return (
-    <div className="flex flex-col gap-2 border-b border-border px-4 py-3">
-      <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-        Step Health
-      </span>
-
-      <div className="flex flex-col gap-1.5">
-        {stepHealth.map((step, i) => (
-          <div key={i} className="flex items-center gap-2">
-            <span className="w-3.5 shrink-0 text-right text-[10px] text-muted-foreground">
-              {i + 1}
-            </span>
-
-            <span className="min-w-0 flex-1 truncate text-[10px] text-foreground">
-              {step?.data?.label}
-            </span>
-
-            <div className="h-1.5 w-14 shrink-0 overflow-hidden rounded-full bg-muted">
-              <div
-                className={cn('h-full rounded-full', stepBarColor(step.health))}
-                style={{ width: `${step.health}%` }}
-              />
-            </div>
-
-            <span className="w-7 text-right text-[10px] font-semibold tabular-nums text-muted-foreground">
-              {step.health}%
-            </span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 function InsightCallout({ insight, insightCls, InsightIcon }) {
   return (
     <div
@@ -659,7 +619,10 @@ function InsightCallout({ insight, insightCls, InsightIcon }) {
   );
 }
 
-function seededRand(seed, i) {
-  const x = Math.sin(seed * 9301 + i * 49297 + 233) * 10000;
-  return x - Math.floor(x);
-}
+InsightCallout.propTypes = {
+  InsightIcon: PropTypes.elementType.isRequired,
+  insight: PropTypes.shape({
+    text: PropTypes.string.isRequired,
+  }).isRequired,
+  insightCls: PropTypes.string.isRequired,
+};

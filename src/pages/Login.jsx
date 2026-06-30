@@ -17,10 +17,11 @@ import {
 import azironGroupedLogo from '@/assets/gif/aziron-logo.gif';
 import { MS_OAUTH_STATE_STORAGE_KEY, VS_CODE_REDIRECT_DELAY_MS } from '@/constants';
 
-const isElectron = /electron/i.test(navigator?.userAgent ?? '');
+const isElectron = /electron/i.test(globalThis.navigator?.userAgent ?? '');
 
 const createOAuthStateNonce = () =>
-  window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  globalThis.window.crypto?.randomUUID?.() ||
+  `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 export default function Login() {
   const location = useLocation();
@@ -28,7 +29,10 @@ export default function Login() {
   const dispatch = useDispatch();
   const { isAuthenticated, token } = useAuth();
 
-  const params = useMemo(() => new window.URLSearchParams(location.search), [location.search]);
+  const params = useMemo(
+    () => new globalThis.window.URLSearchParams(location.search),
+    [location.search]
+  );
   const authCode = params.get('code');
   const stateParam = params.get('state');
   // -----------------------------
@@ -37,7 +41,7 @@ export default function Login() {
   const { isVscodeFlow, vscodeRedirectUri } = useMemo(() => {
     if (!stateParam) return { isVscodeFlow: false, vscodeRedirectUri: null };
     try {
-      const decoded = JSON.parse(window.atob(stateParam));
+      const decoded = JSON.parse(globalThis.window.atob(stateParam));
       // Only honor a vscode:// redirect target; otherwise fall back to the safe
       // default so an attacker-supplied URL can't become the post-login
       // navigation target (and leak the auth token appended to it).
@@ -61,14 +65,14 @@ export default function Login() {
     if (!authCode || hasProcessedRef.current) return;
     hasProcessedRef.current = true;
 
-    const expectedState = window.sessionStorage.getItem(MS_OAUTH_STATE_STORAGE_KEY);
+    const expectedState = globalThis.window.sessionStorage.getItem(MS_OAUTH_STATE_STORAGE_KEY);
     if (!stateParam || !expectedState || stateParam !== expectedState) {
       toast.error('Authentication failed: Invalid OAuth state. Please try signing in again.');
-      window.sessionStorage.removeItem(MS_OAUTH_STATE_STORAGE_KEY);
+      globalThis.window.sessionStorage.removeItem(MS_OAUTH_STATE_STORAGE_KEY);
       navigate('/login', { replace: true });
       return;
     }
-    window.sessionStorage.removeItem(MS_OAUTH_STATE_STORAGE_KEY);
+    globalThis.window.sessionStorage.removeItem(MS_OAUTH_STATE_STORAGE_KEY);
 
     let cancelled = false;
 
@@ -81,7 +85,7 @@ export default function Login() {
         if (isVscodeFlow && finalToken) {
           setVscodeDone(true);
           vscodeTimerRef.current = setTimeout(() => {
-            window.location.href = buildVscodeCallbackUrl(vscodeRedirectUri, finalToken);
+            globalThis.window.location.href = buildVscodeCallbackUrl(vscodeRedirectUri, finalToken);
           }, VS_CODE_REDIRECT_DELAY_MS);
         } else {
           navigate('/dashboard', { replace: true });
@@ -123,7 +127,7 @@ export default function Login() {
 
   const validationRules = {
     serverUrl: [
-      (value) => (!value?.trim() ? 'Server URL is required' : ''),
+      (value) => (value?.trim() ? '' : 'Server URL is required'),
       (value) => {
         try {
           new URL(value?.trim() ?? '');
@@ -134,15 +138,15 @@ export default function Login() {
       },
     ],
     username: [
-      (value) => (!value?.trim() ? 'Username is required' : ''),
+      (value) => (value?.trim() ? '' : 'Username is required'),
       (value) => (value?.trim().length < 3 ? 'Username must be at least 3 characters' : ''),
       (value) =>
-        !/^[a-zA-Z0-9_]+$/.test(value?.trim() ?? '')
-          ? 'Username must contain only letters, numbers and underscores'
-          : '',
+        /^\w+$/.test(value?.trim() ?? '')
+          ? ''
+          : 'Username must contain only letters, numbers and underscores',
     ],
     password: [
-      (value) => (!value ? 'Password is required' : ''),
+      (value) => (value ? '' : 'Password is required'),
       // (value) => (value?.length < 6 ? 'Password must be at least 6 characters' : ''),
       // (value) =>
       //   !/(?=.*[A-Z])/.test(value) ? 'Password must contain at least one uppercase letter' : '',
@@ -185,7 +189,11 @@ export default function Login() {
 
     const errs = validateAll(values);
     setErrors(errs);
-    setTouched(isElectron ? { serverUrl: true, username: true, password: true } : { username: true, password: true });
+    setTouched(
+      isElectron
+        ? { serverUrl: true, username: true, password: true }
+        : { username: true, password: true }
+    );
 
     if (Object.values(errs).some(Boolean)) return;
 
@@ -234,17 +242,17 @@ export default function Login() {
       return toast.error('Microsoft OAuth is not properly configured. Please contact support.');
     }
 
-    const redirectUri = `${window.location.origin}/auth/callback`;
+    const redirectUri = `${globalThis.window.location.origin}/auth/callback`;
 
     const vscodeCandidate = extractRedirectUriFromSearch(location.search);
     const stateObj = vscodeCandidate
       ? { nonce: createOAuthStateNonce(), vscode: true, redirectUri: vscodeCandidate }
       : { nonce: createOAuthStateNonce(), vscode: false };
 
-    const state = window.btoa(JSON.stringify(stateObj));
-    window.sessionStorage.setItem(MS_OAUTH_STATE_STORAGE_KEY, state);
+    const state = globalThis.window.btoa(JSON.stringify(stateObj));
+    globalThis.window.sessionStorage.setItem(MS_OAUTH_STATE_STORAGE_KEY, state);
 
-    const params = new window.URLSearchParams({
+    const params = new globalThis.window.URLSearchParams({
       client_id: clientId,
       redirect_uri: redirectUri,
       response_type: 'code',
@@ -254,13 +262,73 @@ export default function Login() {
       state,
     });
 
-    window.location.href = `https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/authorize?${params.toString()}`;
+    globalThis.window.location.href = `https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/authorize?${params.toString()}`;
   };
 
   // -----------------------------
   // Already logged in → redirect
   // -----------------------------
   if (!authCode && isAuthenticated) return <Navigate to="/dashboard" replace />;
+
+  const renderVscodeOAuthStatus = () => {
+    if (vscodeDone) {
+      return (
+        <div className="flex flex-col items-center gap-4 text-white">
+          <div className="text-lg font-semibold">Signed in to FusionX</div>
+          <p className="text-sm text-white/70 text-center">
+            You can return to VS Code. If nothing happens automatically, click the button below.
+          </p>
+          <button
+            onClick={() =>
+              (globalThis.window.location.href = buildVscodeCallbackUrl(vscodeRedirectUri, token))
+            }
+            className="px-4 py-2 rounded bg-[#1F3B6F] text-white hover:bg-[#23447f]"
+          >
+            Open VS Code
+          </button>
+        </div>
+      );
+    }
+
+    return (
+      <div className="flex flex-col items-center gap-2 text-white">
+        <Spinner variant="circle" />
+        <p>Finishing sign-in...</p>
+      </div>
+    );
+  };
+
+  const renderWebOAuthStatus = () => (
+    <>
+      {/* <Spinner className="text-white" variant="circle" size={100}  /> */}
+      <div className="flex flex-col gap-4 items-center">
+        {/* Spinner wrapper */}
+        <div className="relative h-24 w-24 flex items-center justify-center">
+          {/* Rotating gradient ring */}
+          <div className="absolute inset-1 rounded-full bg-[conic-gradient(#2563EB,#D9D9D900,#2563EB)] animate-spin" />
+
+          {/* Inner circle */}
+          <div className="relative flex items-center justify-center h-20 w-20 rounded-full bg-background">
+            <img src={azironGroupedLogo} alt="Aziron logo" className="h-12 w-12" />
+          </div>
+        </div>
+
+        <p className="text-center text-foreground mt-4">Authentication in Progress</p>
+
+        <p className="text-center text-muted-foreground">
+          Please wait while we verify your account…
+        </p>
+      </div>
+    </>
+  );
+
+  const renderOAuthStatus = () => {
+    if (isVscodeFlow) {
+      return renderVscodeOAuthStatus();
+    }
+
+    return renderWebOAuthStatus();
+  };
 
   // -----------------------------
   // OAuth loading UI
@@ -269,52 +337,7 @@ export default function Login() {
     return (
       <div className="h-full p-2">
         <div className="h-full flex items-center justify-center gap-2 rounded-sm p-4">
-          {isVscodeFlow ? (
-            vscodeDone ? (
-              <div className="flex flex-col items-center gap-4 text-white">
-                <div className="text-lg font-semibold">Signed in to FusionX</div>
-                <p className="text-sm text-white/70 text-center">
-                  You can return to VS Code. If nothing happens automatically, click the button
-                  below.
-                </p>
-                <button
-                  onClick={() =>
-                    (window.location.href = buildVscodeCallbackUrl(vscodeRedirectUri, token))
-                  }
-                  className="px-4 py-2 rounded bg-[#1F3B6F] text-white hover:bg-[#23447f]"
-                >
-                  Open VS Code
-                </button>
-              </div>
-            ) : (
-              <div className="flex flex-col items-center gap-2 text-white">
-                <Spinner variant="circle" />
-                <p>Finishing sign-in...</p>
-              </div>
-            )
-          ) : (
-            <>
-              {/* <Spinner className="text-white" variant="circle" size={100}  /> */}
-              <div className="flex flex-col gap-4 items-center">
-                {/* Spinner wrapper */}
-                <div className="relative h-24 w-24 flex items-center justify-center">
-                  {/* Rotating gradient ring */}
-                  <div className="absolute inset-1 rounded-full bg-[conic-gradient(#2563EB,#D9D9D900,#2563EB)] animate-spin" />
-
-                  {/* Inner circle */}
-                  <div className="relative flex items-center justify-center h-20 w-20 rounded-full bg-background">
-                    <img src={azironGroupedLogo} alt="Aziron logo" className="h-12 w-12" />
-                  </div>
-                </div>
-
-                <p className="text-center text-foreground mt-4">Authentication in Progress</p>
-
-                <p className="text-center text-muted-foreground">
-                  Please wait while we verify your account…
-                </p>
-              </div>
-            </>
-          )}
+          {renderOAuthStatus()}
         </div>
       </div>
     );

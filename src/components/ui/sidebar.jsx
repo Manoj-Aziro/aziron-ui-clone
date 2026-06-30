@@ -2,6 +2,7 @@ import * as React from 'react';
 import { Slot } from '@radix-ui/react-slot';
 import { cva } from 'class-variance-authority';
 import { PanelLeft } from 'lucide-react';
+import PropTypes from 'prop-types';
 
 import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
@@ -26,6 +27,19 @@ const SIDEBAR_WIDTH_ICON = '3rem';
 const SIDEBAR_KEYBOARD_SHORTCUT = 'b';
 
 const SidebarContext = React.createContext(null);
+const sidebarRefPropType = PropTypes.oneOfType([
+  PropTypes.func,
+  PropTypes.shape({ current: PropTypes.any }),
+]);
+const sidebarTooltipPropType = PropTypes.oneOfType([
+  PropTypes.string,
+  PropTypes.shape({
+    children: PropTypes.node,
+    className: PropTypes.string,
+    side: PropTypes.string,
+    align: PropTypes.string,
+  }),
+]);
 
 function useSidebar() {
   const context = React.useContext(SidebarContext);
@@ -126,6 +140,15 @@ const SidebarProvider = React.memo(function SidebarProvider({
   );
 });
 SidebarProvider.displayName = 'SidebarProvider';
+SidebarProvider.propTypes = {
+  ref: sidebarRefPropType,
+  defaultOpen: PropTypes.bool,
+  open: PropTypes.bool,
+  onOpenChange: PropTypes.func,
+  className: PropTypes.string,
+  style: PropTypes.object,
+  children: PropTypes.node,
+};
 
 function Sidebar({
   ref,
@@ -238,6 +261,14 @@ function Sidebar({
   );
 }
 Sidebar.displayName = 'Sidebar';
+Sidebar.propTypes = {
+  ref: sidebarRefPropType,
+  side: PropTypes.oneOf(['left', 'right']),
+  variant: PropTypes.oneOf(['sidebar', 'floating', 'inset']),
+  collapsible: PropTypes.oneOf(['offcanvas', 'icon', 'none']),
+  className: PropTypes.string,
+  children: PropTypes.node,
+};
 
 function SidebarTrigger({ ref, className, onClick, ...props }) {
   const sidebar = useSidebar();
@@ -262,6 +293,11 @@ function SidebarTrigger({ ref, className, onClick, ...props }) {
   );
 }
 SidebarTrigger.displayName = 'SidebarTrigger';
+SidebarTrigger.propTypes = {
+  ref: sidebarRefPropType,
+  className: PropTypes.string,
+  onClick: PropTypes.func,
+};
 
 function SidebarRail({ ref, className, ...props }) {
   return (
@@ -282,6 +318,10 @@ function SidebarRail({ ref, className, ...props }) {
   );
 }
 SidebarRail.displayName = 'SidebarRail';
+SidebarRail.propTypes = {
+  ref: sidebarRefPropType,
+  className: PropTypes.string,
+};
 
 function SidebarInset({ ref, className, ...props }) {
   return (
@@ -297,6 +337,10 @@ function SidebarInset({ ref, className, ...props }) {
   );
 }
 SidebarInset.displayName = 'SidebarInset';
+SidebarInset.propTypes = {
+  ref: sidebarRefPropType,
+  className: PropTypes.string,
+};
 
 function SidebarInput({ ref, className, ...props }) {
   return (
@@ -312,6 +356,10 @@ function SidebarInput({ ref, className, ...props }) {
   );
 }
 SidebarInput.displayName = 'SidebarInput';
+SidebarInput.propTypes = {
+  ref: sidebarRefPropType,
+  className: PropTypes.string,
+};
 
 function SidebarHeader({ ref, className, ...props }) {
   return (
@@ -324,6 +372,10 @@ function SidebarHeader({ ref, className, ...props }) {
   );
 }
 SidebarHeader.displayName = 'SidebarHeader';
+SidebarHeader.propTypes = {
+  ref: sidebarRefPropType,
+  className: PropTypes.string,
+};
 
 function SidebarFooter({ ref, className, ...props }) {
   return (
@@ -336,6 +388,10 @@ function SidebarFooter({ ref, className, ...props }) {
   );
 }
 SidebarFooter.displayName = 'SidebarFooter';
+SidebarFooter.propTypes = {
+  ref: sidebarRefPropType,
+  className: PropTypes.string,
+};
 
 function SidebarSeparator({ ref, className, ...props }) {
   return (
@@ -348,6 +404,10 @@ function SidebarSeparator({ ref, className, ...props }) {
   );
 }
 SidebarSeparator.displayName = 'SidebarSeparator';
+SidebarSeparator.propTypes = {
+  ref: sidebarRefPropType,
+  className: PropTypes.string,
+};
 
 function SidebarContent({ ref, className, ...props }) {
   return (
@@ -363,6 +423,10 @@ function SidebarContent({ ref, className, ...props }) {
   );
 }
 SidebarContent.displayName = 'SidebarContent';
+SidebarContent.propTypes = {
+  ref: sidebarRefPropType,
+  className: PropTypes.string,
+};
 
 function SidebarGroup({ ref, className, ...props }) {
   return (
@@ -375,6 +439,10 @@ function SidebarGroup({ ref, className, ...props }) {
   );
 }
 SidebarGroup.displayName = 'SidebarGroup';
+SidebarGroup.propTypes = {
+  ref: sidebarRefPropType,
+  className: PropTypes.string,
+};
 
 function SidebarGroupLabel({ ref, className, asChild = false, ...props }) {
   const Comp = asChild ? Slot : 'div';
@@ -393,6 +461,11 @@ function SidebarGroupLabel({ ref, className, asChild = false, ...props }) {
   );
 }
 SidebarGroupLabel.displayName = 'SidebarGroupLabel';
+SidebarGroupLabel.propTypes = {
+  ref: sidebarRefPropType,
+  className: PropTypes.string,
+  asChild: PropTypes.bool,
+};
 
 function SidebarGroupAction({ ref, className, asChild = false, ...props }) {
   const Comp = asChild ? Slot : 'button';
@@ -413,6 +486,11 @@ function SidebarGroupAction({ ref, className, asChild = false, ...props }) {
   );
 }
 SidebarGroupAction.displayName = 'SidebarGroupAction';
+SidebarGroupAction.propTypes = {
+  ref: sidebarRefPropType,
+  className: PropTypes.string,
+  asChild: PropTypes.bool,
+};
 
 function SidebarGroupContent({ ref, className, ...props }) {
   return (
@@ -425,6 +503,10 @@ function SidebarGroupContent({ ref, className, ...props }) {
   );
 }
 SidebarGroupContent.displayName = 'SidebarGroupContent';
+SidebarGroupContent.propTypes = {
+  ref: sidebarRefPropType,
+  className: PropTypes.string,
+};
 
 function SidebarMenu({ ref, className, ...props }) {
   return (
@@ -437,6 +519,10 @@ function SidebarMenu({ ref, className, ...props }) {
   );
 }
 SidebarMenu.displayName = 'SidebarMenu';
+SidebarMenu.propTypes = {
+  ref: sidebarRefPropType,
+  className: PropTypes.string,
+};
 
 function SidebarMenuItem({ ref, className, ...props }) {
   return (
@@ -449,6 +535,10 @@ function SidebarMenuItem({ ref, className, ...props }) {
   );
 }
 SidebarMenuItem.displayName = 'SidebarMenuItem';
+SidebarMenuItem.propTypes = {
+  ref: sidebarRefPropType,
+  className: PropTypes.string,
+};
 
 const sidebarMenuButtonVariants = cva(
   'peer/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left text-sm outline-none ring-sidebar-ring transition-[width,height,padding] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 group-has-[[data-sidebar=menu-action]]/menu-item:pr-8 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground group-data-[collapsible=icon]:h-8 group-data-[collapsible=icon]:w-8 2xl:group-data-[collapsible=icon]:h-9 2xl:group-data-[collapsible=icon]:w-9 group-data-[collapsible=icon]:p-2 [&>span:last-child]:truncate [&>svg]:size-4 2xl:[&>svg]:size-5',
@@ -521,6 +611,15 @@ function SidebarMenuButton({
   );
 }
 SidebarMenuButton.displayName = 'SidebarMenuButton';
+SidebarMenuButton.propTypes = {
+  ref: sidebarRefPropType,
+  asChild: PropTypes.bool,
+  isActive: PropTypes.bool,
+  variant: PropTypes.oneOf(['default', 'outline']),
+  size: PropTypes.oneOf(['default', 'sm', 'lg']),
+  tooltip: sidebarTooltipPropType,
+  className: PropTypes.string,
+};
 
 function SidebarMenuAction({ ref, className, asChild = false, showOnHover = false, ...props }) {
   const Comp = asChild ? Slot : 'button';
@@ -546,6 +645,12 @@ function SidebarMenuAction({ ref, className, asChild = false, showOnHover = fals
   );
 }
 SidebarMenuAction.displayName = 'SidebarMenuAction';
+SidebarMenuAction.propTypes = {
+  ref: sidebarRefPropType,
+  className: PropTypes.string,
+  asChild: PropTypes.bool,
+  showOnHover: PropTypes.bool,
+};
 
 function SidebarMenuBadge({ ref, className, ...props }) {
   return (
@@ -566,6 +671,10 @@ function SidebarMenuBadge({ ref, className, ...props }) {
   );
 }
 SidebarMenuBadge.displayName = 'SidebarMenuBadge';
+SidebarMenuBadge.propTypes = {
+  ref: sidebarRefPropType,
+  className: PropTypes.string,
+};
 
 function SidebarMenuSkeleton({ ref, className, showIcon = false, ...props }) {
   const width = '70%';
@@ -589,6 +698,11 @@ function SidebarMenuSkeleton({ ref, className, showIcon = false, ...props }) {
   );
 }
 SidebarMenuSkeleton.displayName = 'SidebarMenuSkeleton';
+SidebarMenuSkeleton.propTypes = {
+  ref: sidebarRefPropType,
+  className: PropTypes.string,
+  showIcon: PropTypes.bool,
+};
 
 function SidebarMenuSub({ ref, className, ...props }) {
   return (
@@ -605,11 +719,18 @@ function SidebarMenuSub({ ref, className, ...props }) {
   );
 }
 SidebarMenuSub.displayName = 'SidebarMenuSub';
+SidebarMenuSub.propTypes = {
+  ref: sidebarRefPropType,
+  className: PropTypes.string,
+};
 
 function SidebarMenuSubItem({ ref, ...props }) {
   return <li ref={ref} {...props} />;
 }
 SidebarMenuSubItem.displayName = 'SidebarMenuSubItem';
+SidebarMenuSubItem.propTypes = {
+  ref: sidebarRefPropType,
+};
 
 function SidebarMenuSubButton({
   ref,
@@ -640,6 +761,13 @@ function SidebarMenuSubButton({
   );
 }
 SidebarMenuSubButton.displayName = 'SidebarMenuSubButton';
+SidebarMenuSubButton.propTypes = {
+  ref: sidebarRefPropType,
+  asChild: PropTypes.bool,
+  size: PropTypes.oneOf(['sm', 'md']),
+  isActive: PropTypes.bool,
+  className: PropTypes.string,
+};
 
 export {
   Sidebar,

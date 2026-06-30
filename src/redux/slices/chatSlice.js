@@ -2925,7 +2925,7 @@ const chatSlice = createSlice({
       if (eventType === 'thinking' || eventType === 'agent_thinking') {
         if (content) {
           // Try to parse the JSON block to extract reasoning field
-          const jsonMatch = content.match(/```json\n([\s\S]*?)\n```/);
+          const jsonMatch = /```json\n([\s\S]*?)\n```/.exec(content);
           if (jsonMatch) {
             try {
               const thinkingData = JSON.parse(jsonMatch[1]);
@@ -2974,7 +2974,7 @@ const chatSlice = createSlice({
               let contentToParse = content;
               // If content is wrapped in markdown code blocks, extract the JSON
               if (typeof contentToParse === 'string' && contentToParse.includes('```')) {
-                const jsonMatch = contentToParse.match(/```(?:json)?\s*([\s\S]*?)```/);
+                const jsonMatch = /```(?:json)?\s*([\s\S]*?)```/.exec(contentToParse);
                 if (jsonMatch && jsonMatch[1]) {
                   contentToParse = jsonMatch[1].trim();
                 }

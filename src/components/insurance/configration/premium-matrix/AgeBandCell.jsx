@@ -1,4 +1,5 @@
 import { Check, Edit2, X } from 'lucide-react';
+import PropTypes from 'prop-types';
 import MatrixNumInput from './MatrixNumInput';
 import { cn } from '@/lib/utils';
 
@@ -75,3 +76,19 @@ export default function AgeBandCell({
     </div>
   );
 }
+
+const ageValueType = PropTypes.oneOfType([PropTypes.number, PropTypes.string]);
+
+AgeBandCell.propTypes = {
+  band: PropTypes.shape({
+    ageFrom: ageValueType.isRequired,
+    ageTo: ageValueType.isRequired,
+  }).isRequired,
+  dimmed: PropTypes.bool,
+  editing: PropTypes.bool,
+  onCancel: PropTypes.func,
+  onChange: PropTypes.func,
+  onSave: PropTypes.func,
+  onStartEdit: PropTypes.func,
+  showEditButton: PropTypes.bool,
+};

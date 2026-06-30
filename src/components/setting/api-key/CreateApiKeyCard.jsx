@@ -618,7 +618,7 @@ export function CreateApiKeyCard({
             type="submit"
             variant="default"
             disabled={
-              isSubmitting || (!(mode === 'edit') && !hasValidatedKey) || !(apiKeyName || '').trim()
+              isSubmitting || (mode !== 'edit' && !hasValidatedKey) || !(apiKeyName || '').trim()
             }
           >
             {mode === 'edit' ? 'Update API Key' : 'Create API Key'}

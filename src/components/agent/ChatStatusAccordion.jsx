@@ -1548,7 +1548,7 @@ const isPulseProvisionStep = (step) =>
 const pulseRunnerName = (steps) => {
   const claimed = steps.find((s) => String(s?.pulseIcon || '') === 'cpu');
   const text = `${claimed?.content || ''} ${claimed?.title || ''}`;
-  const m = text.match(/[\w./-]*runner[\w./-]*/i);
+  const m = /[\w./-]*runner[\w./-]*/i.exec(text);
   return m ? m[0].trim() : '';
 };
 

@@ -72,7 +72,6 @@ WizardFooter.propTypes = {
   isFirstStep: PropTypes.bool,
   isFinalStep: PropTypes.bool,
   onBack: PropTypes.func,
-  onSkip: PropTypes.func,
   onNext: PropTypes.func,
   isNextDisabled: PropTypes.bool,
   finalLabel: PropTypes.string,
