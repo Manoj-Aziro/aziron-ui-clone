@@ -83,9 +83,8 @@ function FlowStatusMessage({ status, text }) {
   const visual = FLOW_STATUS_VISUALS[status] || FLOW_STATUS_VISUALS.completed;
 
   return (
-    <div
+    <output
       className={cn('flex min-w-0 items-center gap-2 text-sm', visual.className)}
-      role="status"
       aria-label={text}
     >
       <span
@@ -101,7 +100,7 @@ function FlowStatusMessage({ status, text }) {
         />
       </span>
       <span>{text}</span>
-    </div>
+    </output>
   );
 }
 
@@ -191,8 +190,13 @@ function DocumentUnavailableMessage() {
   );
 }
 
-const createDocumentHandler = (handler, documentData) =>
-  typeof handler === 'function' ? () => handler(documentData) : undefined;
+const createDocumentHandler = (handler, documentData) => {
+  if (typeof handler === 'function') {
+    return () => handler(documentData);
+  }
+
+  return undefined;
+};
 
 function AgentMessageContent({
   content,
@@ -295,7 +299,7 @@ const createFilePreviewObject = (fileAttachment, index) => ({
 });
 
 function FileAttachmentPreview({ fileAttachment, index, messageId, onFileAttachmentClick }) {
-  const file = fileAttachment.fileRefId ? fileRegistry.get(fileAttachment.fileRefId) : null;
+  const file = resolveAttachmentFile(fileAttachment);
   const fileObj = createFilePreviewObject(fileAttachment, index);
 
   const openAttachment = () => {
@@ -312,17 +316,16 @@ function FileAttachmentPreview({ fileAttachment, index, messageId, onFileAttachm
   };
 
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      className="border rounded p-2 cursor-pointer hover:bg-accent/50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+    <button
+      type="button"
+      className="border rounded p-2 cursor-pointer bg-transparent text-left hover:bg-accent/50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
       key={`${messageId ?? 'message'}-file-${index}`}
       onClick={openAttachment}
       onKeyDown={handleKeyDown}
       aria-label={`Open attachment ${fileAttachment.name || 'file'}`}
     >
       <FilePreviewThumbnail file={file} fileObj={fileObj} onRemove={null} />
-    </div>
+    </button>
   );
 }
 
@@ -393,8 +396,274 @@ const getMessageWrapperClass = ({ isAgentMessage, isError }) => {
 };
 
 const getContainerMaxWidth = ({ isAgentMessage, isDocumentLike }) => {
-  if (!isAgentMessage) return 'max-w-[80%]';
-  return isDocumentLike ? 'max-w-md' : 'w-full';
+  if (!isAgentMessage) {
+    return 'max-w-[80%]';
+  }
+
+  if (isDocumentLike) {
+    return 'max-w-md';
+  }
+
+  return 'w-full';
+};
+
+const getShikiTheme = (resolvedTheme) => {
+  if (resolvedTheme?.includes('dark')) {
+    return ['dracula'];
+  }
+
+  return ['github-light'];
+};
+
+const resolveFormattedContent = ({ content, isAgentMessage }) => {
+  if (isAgentMessage) {
+    return formatJsonMarkdown(content);
+  }
+
+  return content;
+};
+
+const resolveFlowStatusMessage = ({ content, isAgentMessage, message }) => {
+  if (isAgentMessage) {
+    return parseFlowStatusMessage(message, content);
+  }
+
+  return null;
+};
+
+const resolveGeneratedImage = ({ isAgentMessage, message }) => {
+  if (isAgentMessage) {
+    return message?.metadata?.generated_image;
+  }
+
+  return null;
+};
+
+const normalizeFileAttachments = (rawFileAttachments) => {
+  if (Array.isArray(rawFileAttachments)) {
+    return rawFileAttachments;
+  }
+
+  return [];
+};
+
+const resolveAttachmentFile = (fileAttachment) => {
+  if (fileAttachment.fileRefId) {
+    return fileRegistry.get(fileAttachment.fileRefId);
+  }
+
+  return null;
+};
+
+const resolveAttachmentsWithFetchedData = ({ fetchedData, fetchFailedIds, fileAttachments }) => {
+  if (!fetchedData.size && !fetchFailedIds.size) {
+    return fileAttachments;
+  }
+
+  return fileAttachments.map((att) => {
+    if (fetchedData.has(att.fileMetadataId)) {
+      return { ...att, ...fetchedData.get(att.fileMetadataId) };
+    }
+
+    if (fetchFailedIds.has(att.fileMetadataId)) {
+      return { ...att, fetchError: true };
+    }
+
+    return att;
+  });
+};
+
+const getContextFilesToFetch = ({ fileAttachments, isAgentMessage }) => {
+  if (!fileAttachments.length || isAgentMessage) {
+    return [];
+  }
+
+  return fileAttachments.filter((fileAttachment) => {
+    return fileAttachment.isContext && !fileAttachment.data && fileAttachment.fileMetadataId;
+  });
+};
+
+const fetchContextFileContent = (fileAttachment) =>
+  fileUploadService
+    .getFileContent(fileAttachment.fileMetadataId)
+    .then((res) => ({ fileMetadataId: fileAttachment.fileMetadataId, res }))
+    .catch(() => ({ fileMetadataId: fileAttachment.fileMetadataId, res: null }));
+
+const collectFileFetchResults = (results) => {
+  const dataMap = new Map();
+  const failedSet = new Set();
+
+  results.forEach((result) => {
+    const { fileMetadataId, res } = result.value;
+
+    if (res?.base64_content && res?.content_type) {
+      const { content_type, base64_content } = res;
+      dataMap.set(fileMetadataId, {
+        data: `data:${content_type};base64,${base64_content}`,
+        type: content_type,
+      });
+      return;
+    }
+
+    failedSet.add(fileMetadataId);
+  });
+
+  return { dataMap, failedSet };
+};
+
+const applyFetchedFileResults = ({ dataMap, failedSet, setFetchedData, setFetchFailedIds }) => {
+  if (dataMap.size > 0) {
+    setFetchedData(dataMap);
+  }
+
+  if (failedSet.size > 0) {
+    setFetchFailedIds(failedSet);
+  }
+};
+
+const useResolvedFileAttachments = ({ fileAttachments, isAgentMessage }) => {
+  const [fetchedData, setFetchedData] = useState(() => new Map());
+  const [fetchFailedIds, setFetchFailedIds] = useState(() => new Set());
+  const resolvedAttachments = useMemo(
+    () => resolveAttachmentsWithFetchedData({ fetchedData, fetchFailedIds, fileAttachments }),
+    [fileAttachments, fetchedData, fetchFailedIds]
+  );
+
+  useEffect(() => {
+    const toFetch = getContextFilesToFetch({ fileAttachments, isAgentMessage });
+    if (toFetch.length === 0) {
+      return undefined;
+    }
+
+    let cancelled = false;
+
+    Promise.allSettled(toFetch.map(fetchContextFileContent)).then((results) => {
+      if (cancelled) {
+        return;
+      }
+
+      applyFetchedFileResults({
+        ...collectFileFetchResults(results),
+        setFetchedData,
+        setFetchFailedIds,
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [fileAttachments, isAgentMessage]);
+
+  return resolvedAttachments;
+};
+
+const renderFlowMessage = ({
+  approvalControls,
+  isFlowNodeResult,
+  isFlowNotification,
+  isFlowProgress,
+  isStreaming,
+  message,
+  onFlowStepOpen,
+}) => {
+  if (isFlowNotification) {
+    return <FlowNotificationMessage message={message} />;
+  }
+
+  if (isFlowProgress) {
+    return (
+      <FlowProgressMessage
+        approvalControls={approvalControls}
+        isStreaming={isStreaming}
+        message={message}
+        onFlowStepOpen={onFlowStepOpen}
+      />
+    );
+  }
+
+  if (isFlowNodeResult) {
+    return <FlowNodeResultMessage message={message} />;
+  }
+
+  return null;
+};
+
+const resolveDocumentData = ({ content, isAgentMessage, isError, message }) => {
+  if (!isAgentMessage || isError) {
+    return null;
+  }
+
+  const documentData = extractDocumentData(content);
+  if (!documentData || !message?.metadata) {
+    return documentData;
+  }
+
+  return {
+    ...documentData,
+    metadata: {
+      ...documentData.metadata,
+      ...message.metadata,
+    },
+  };
+};
+
+const getMessageAlignment = (isAgentMessage) => {
+  if (isAgentMessage) {
+    return 'justify-start';
+  }
+
+  return 'justify-end';
+};
+
+const renderMessageContent = ({
+  content,
+  documentData,
+  flowStatusMessage,
+  generatedImage,
+  hasFileAttachments,
+  isAgentMessage,
+  isError,
+  message,
+  onDocumentDownload,
+  onDocumentPreview,
+  onFileAttachmentClick,
+  onGeneratedImageClick,
+  onImagePreview,
+  resolvedAttachments,
+  revealedContent,
+  shikiTheme,
+  shouldAnimate,
+  vaultKeys,
+}) => {
+  if (isAgentMessage) {
+    return (
+      <AgentMessageContent
+        content={content}
+        documentData={documentData}
+        flowStatusMessage={flowStatusMessage}
+        generatedImage={generatedImage}
+        isError={isError}
+        onDocumentDownload={onDocumentDownload}
+        onDocumentPreview={onDocumentPreview}
+        onGeneratedImageClick={onGeneratedImageClick}
+        onImagePreview={onImagePreview}
+        revealedContent={revealedContent}
+        shikiTheme={shikiTheme}
+        shouldAnimate={shouldAnimate}
+      />
+    );
+  }
+
+  return (
+    <UserMessageContent
+      content={content}
+      hasFileAttachments={hasFileAttachments}
+      messageId={message?.id}
+      onFileAttachmentClick={onFileAttachmentClick}
+      resolvedAttachments={resolvedAttachments}
+      vaultKeys={vaultKeys}
+    />
+  );
 };
 
 export const ChatMessageItem = memo(function ChatMessageItem({
@@ -417,13 +686,13 @@ export const ChatMessageItem = memo(function ChatMessageItem({
 }) {
   const { resolvedTheme } = useTheme();
 
-  const shikiTheme = resolvedTheme?.includes('dark') ? ['dracula'] : ['github-light'];
+  const shikiTheme = getShikiTheme(resolvedTheme);
 
   const sender = resolveSender(message);
   const content = resolveContent(message);
   const isAgentMessage = sender === 'agent';
-  const formattedContent = isAgentMessage ? formatJsonMarkdown(content) : content;
-  const flowStatusMessage = isAgentMessage ? parseFlowStatusMessage(message, content) : null;
+  const formattedContent = resolveFormattedContent({ content, isAgentMessage });
+  const flowStatusMessage = resolveFlowStatusMessage({ content, isAgentMessage, message });
   const isFlowStatusMessage = Boolean(flowStatusMessage);
 
   // Only smooth-reveal active streaming text. Completed responses should render immediately.
@@ -435,66 +704,17 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   const isError = isAgentMessage && Boolean(message?.error);
   const rawFileAttachments = message?.fileAttachments;
   const fileAttachments = useMemo(
-    () => (Array.isArray(rawFileAttachments) ? rawFileAttachments : []),
+    () => normalizeFileAttachments(rawFileAttachments),
     [rawFileAttachments]
   );
   const hasFileAttachments = !isAgentMessage && fileAttachments.length > 0;
-  const generatedImage = isAgentMessage ? message?.metadata?.generated_image : null;
+  const generatedImage = resolveGeneratedImage({ isAgentMessage, message });
 
   // Context files (sent via file_metadata_ids) have no local data. Fetch it lazily from the
   // server so thumbnails can render and click-to-preview works without a separate roundtrip.
   // Only the fetched base64 payloads live in state; resolvedAttachments is derived via useMemo
   // so it stays in sync with fileAttachments automatically (no synchronous setState in effect).
-  const [fetchedData, setFetchedData] = useState(() => new Map());
-  const [fetchFailedIds, setFetchFailedIds] = useState(() => new Set());
-  const resolvedAttachments = useMemo(() => {
-    if (!fetchedData.size && !fetchFailedIds.size) return fileAttachments;
-    return fileAttachments.map((att) => {
-      if (fetchedData.has(att.fileMetadataId)) {
-        return { ...att, ...fetchedData.get(att.fileMetadataId) };
-      }
-      if (fetchFailedIds.has(att.fileMetadataId)) {
-        return { ...att, fetchError: true };
-      }
-      return att;
-    });
-  }, [fileAttachments, fetchedData, fetchFailedIds]);
-  useEffect(() => {
-    if (!fileAttachments.length || isAgentMessage) return;
-    const toFetch = fileAttachments.filter((f) => f.isContext && !f.data && f.fileMetadataId);
-    if (toFetch.length === 0) return;
-
-    let cancelled = false;
-    Promise.allSettled(
-      toFetch.map((f) =>
-        fileUploadService
-          .getFileContent(f.fileMetadataId)
-          .then((res) => ({ fileMetadataId: f.fileMetadataId, res }))
-          .catch(() => ({ fileMetadataId: f.fileMetadataId, res: null }))
-      )
-    ).then((results) => {
-      if (cancelled) return;
-      const dataMap = new Map();
-      const failedSet = new Set();
-      results.forEach((r) => {
-        const { fileMetadataId, res } = r.value;
-        if (res?.base64_content && res?.content_type) {
-          const { content_type, base64_content } = res;
-          dataMap.set(fileMetadataId, {
-            data: `data:${content_type};base64,${base64_content}`,
-            type: content_type,
-          });
-        } else {
-          failedSet.add(fileMetadataId);
-        }
-      });
-      if (dataMap.size > 0) setFetchedData(dataMap);
-      if (failedSet.size > 0) setFetchFailedIds(failedSet);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [fileAttachments, isAgentMessage]);
+  const resolvedAttachments = useResolvedFileAttachments({ fileAttachments, isAgentMessage });
 
   // For flow agents: only show actions on the final completion message (model: 'flow'),
   // not on intermediate notification messages (model: 'flow-notification') or node result cards
@@ -502,72 +722,50 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   const isFlowNodeResult = message?.model === 'flow-node-result';
   const isFlowProgress = message?.model === 'flow-progress';
   const shouldShowActions = showActions && !isFlowNotification && !isFlowNodeResult;
+  const flowMessage = renderFlowMessage({
+    approvalControls,
+    isFlowNodeResult,
+    isFlowNotification,
+    isFlowProgress,
+    isStreaming,
+    message,
+    onFlowStepOpen,
+  });
 
-  if (isFlowNotification) {
-    return <FlowNotificationMessage message={message} />;
-  }
-
-  if (isFlowProgress) {
-    return (
-      <FlowProgressMessage
-        approvalControls={approvalControls}
-        isStreaming={isStreaming}
-        message={message}
-        onFlowStepOpen={onFlowStepOpen}
-      />
-    );
-  }
-
-  if (isFlowNodeResult) {
-    return <FlowNodeResultMessage message={message} />;
+  if (flowMessage) {
+    return flowMessage;
   }
 
   if (isError && typeof content !== 'string') {
     return null;
   }
 
-  let documentData = isAgentMessage && !isError ? extractDocumentData(content) : null;
-
-  if (documentData && message?.metadata) {
-    documentData = {
-      ...documentData,
-      metadata: {
-        ...documentData.metadata,
-        ...message.metadata,
-      },
-    };
-  }
-
-  const messageAlignment = isAgentMessage ? 'justify-start' : 'justify-end';
+  const documentData = resolveDocumentData({ content, isAgentMessage, isError, message });
+  const messageAlignment = getMessageAlignment(isAgentMessage);
   const wrapperClass = getMessageWrapperClass({ isAgentMessage, isError });
 
   const isDocumentLike = Boolean(documentData) || hasDocumentDataMarkers(content);
   const containerMaxWidth = getContainerMaxWidth({ isAgentMessage, isDocumentLike });
-  const messageContent = isAgentMessage ? (
-    <AgentMessageContent
-      content={content}
-      documentData={documentData}
-      flowStatusMessage={flowStatusMessage}
-      generatedImage={generatedImage}
-      isError={isError}
-      onDocumentDownload={onDocumentDownload}
-      onDocumentPreview={onDocumentPreview}
-      onGeneratedImageClick={onGeneratedImageClick}
-      onImagePreview={onImagePreview}
-      revealedContent={revealedContent}
-      shikiTheme={shikiTheme}
-      shouldAnimate={shouldAnimate}
-    />
-  ) : (
-    <UserMessageContent
-      content={content}
-      hasFileAttachments={hasFileAttachments}
-      messageId={message?.id}
-      onFileAttachmentClick={onFileAttachmentClick}
-      resolvedAttachments={resolvedAttachments}
-      vaultKeys={vaultKeys}
-    />
-  );
+  const messageContent = renderMessageContent({
+    content,
+    documentData,
+    flowStatusMessage,
+    generatedImage,
+    hasFileAttachments,
+    isAgentMessage,
+    isError,
+    message,
+    onDocumentDownload,
+    onDocumentPreview,
+    onFileAttachmentClick,
+    onGeneratedImageClick,
+    onImagePreview,
+    resolvedAttachments,
+    revealedContent,
+    shikiTheme,
+    shouldAnimate,
+    vaultKeys,
+  });
 
   return (
     <div
