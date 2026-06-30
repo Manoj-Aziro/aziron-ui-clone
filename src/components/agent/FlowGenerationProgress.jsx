@@ -28,7 +28,7 @@ const ACTION_LABELS = {
   create_flow_completed: 'Flow created',
 };
 
-const MILESTONE_ACTIONS = [
+const MILESTONE_ACTIONS = new Set([
   'request_validated',
   'prompt_rewrite_completed',
   'candidate_nodes_selected',
@@ -37,7 +37,7 @@ const MILESTONE_ACTIONS = [
   'flow_validated',
   'flow_normalized',
   'create_flow_completed',
-];
+]);
 
 const FLOW_GENERATION_ERROR_MESSAGES = {
   PROMPT_INJECTION_DETECTED: {
@@ -62,25 +62,37 @@ function getFlowGenerationError(ev) {
   const errorCode = ev?.event?.error?.code || ev?.message?.metadata?.error_code || null;
   const eventType = ev?.event?.type || ev?.event_type || ev?.type || '';
   const failedStatus = ev?.status?.flow_status === 'failed';
+  const hasErrorSignal = eventType === 'error' || failedStatus || Boolean(errorCode);
 
-  if (eventType !== 'error' && !failedStatus && !errorCode) {
-    return null;
+  if (hasErrorSignal) {
+    const mapped = errorCode ? FLOW_GENERATION_ERROR_MESSAGES[errorCode] : null;
+    const fallbackMessage =
+      ev?.event?.error?.message ||
+      ev?.message?.content ||
+      'Flow generation failed. Please update the prompt and try again.';
+
+    return {
+      code: errorCode,
+      retryable: ev?.event?.error?.retryable === true,
+      title: mapped?.title ?? 'Flow generation failed',
+      description: mapped?.description ?? fallbackMessage,
+      retryLabel: getRetryLabel({ ev, mapped }),
+    };
   }
 
-  const mapped = errorCode ? FLOW_GENERATION_ERROR_MESSAGES[errorCode] : null;
-  const fallbackMessage =
-    ev?.event?.error?.message ||
-    ev?.message?.content ||
-    'Flow generation failed. Please update the prompt and try again.';
+  return null;
+}
 
-  return {
-    code: errorCode,
-    retryable: ev?.event?.error?.retryable === true,
-    title: mapped?.title ?? 'Flow generation failed',
-    description: mapped?.description ?? fallbackMessage,
-    retryLabel:
-      mapped?.retryLabel ?? (ev?.event?.error?.retryable === true ? 'Please try again.' : null),
-  };
+function getRetryLabel({ ev, mapped }) {
+  if (mapped?.retryLabel) {
+    return mapped.retryLabel;
+  }
+
+  if (ev?.event?.error?.retryable === true) {
+    return 'Please try again.';
+  }
+
+  return null;
 }
 
 const getCandidateNodesSubtitle = (details) =>
@@ -109,6 +121,23 @@ const MILESTONE_SUBTITLE_RESOLVERS = {
 
 function getMilestoneSubtitle(action, details) {
   return MILESTONE_SUBTITLE_RESOLVERS[action]?.(details) ?? null;
+}
+
+function isMilestoneAction(action) {
+  return MILESTONE_ACTIONS.has(action);
+}
+
+function isCompletedEvent(ev, type) {
+  return type === 'done' || ev?.status?.flow_status === 'completed';
+}
+
+function toFlowStep(action, details) {
+  return {
+    action,
+    label: ACTION_LABELS[action] ?? action,
+    subtitle: getMilestoneSubtitle(action, details),
+    flowId: action === 'create_flow_completed' ? details?.flow_id : null,
+  };
 }
 
 function getHeaderLabel({ hasFailed, isDone }) {
@@ -281,22 +310,17 @@ function buildSteps(events) {
       hasFailed = true;
     }
 
-    if (!hasFailed && (type === 'done' || ev?.status?.flow_status === 'completed')) {
+    if (!hasFailed && isCompletedEvent(ev, type)) {
       isDone = true;
     }
 
-    if (!action || !MILESTONE_ACTIONS.includes(action)) continue;
+    if (!action || !isMilestoneAction(action)) continue;
 
     const details = ev?.event?.details;
-    steps.push({
-      action,
-      label: ACTION_LABELS[action] ?? action,
-      subtitle: getMilestoneSubtitle(action, details),
-      flowId: action === 'create_flow_completed' ? details?.flow_id : null,
-    });
+    steps.push(toFlowStep(action, details));
   }
 
-  return { steps, isDone: hasFailed ? false : isDone, hasFailed, failure };
+  return { steps, isDone: isDone && !hasFailed, hasFailed, failure };
 }
 
 function StepIcon({ isLast, isDone, isFailed, isStreaming }) {
