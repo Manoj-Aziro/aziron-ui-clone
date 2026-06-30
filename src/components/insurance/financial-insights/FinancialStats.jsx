@@ -1,6 +1,9 @@
+import PropTypes from 'prop-types';
 import { DollarSign, Users, BarChart2 } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { fmtCurrency } from '../common/utils';
+
+const LOADING_STAT_CARD_KEYS = ['total-premium', 'average-premium', 'enrollment-rate'];
 
 export function FinancialStats({
   totalPremium,
@@ -13,9 +16,9 @@ export function FinancialStats({
   if (isLoading) {
     return (
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        {Array.from({ length: 3 }).map((_, i) => (
+        {LOADING_STAT_CARD_KEYS.map((key) => (
           <div
-            key={i}
+            key={key}
             className="bg-card border border-border rounded-xl p-5 flex items-start gap-3"
           >
             <Skeleton className="size-10 rounded-xl bg-secondary flex-shrink-0" />
@@ -76,3 +79,12 @@ export function FinancialStats({
     </div>
   );
 }
+
+FinancialStats.propTypes = {
+  totalPremium: PropTypes.number,
+  avgCostPerEmp: PropTypes.number,
+  utilizationPct: PropTypes.number,
+  totalEnrolled: PropTypes.number,
+  totalEmployees: PropTypes.number,
+  isLoading: PropTypes.bool,
+};
