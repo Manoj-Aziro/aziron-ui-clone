@@ -167,7 +167,7 @@ const appendToolStepGroup = (groupedByToolName, currentGroup) => {
 };
 
 const getNextToolStepGroup = ({ groupedByToolName, currentGroup, toolName, step }) => {
-  if (currentGroup && currentGroup.toolName === toolName) {
+  if (currentGroup?.toolName === toolName) {
     currentGroup.steps.push(step);
     return currentGroup;
   }
@@ -209,7 +209,7 @@ const getToolStepContentForParsing = (step) => {
   let contentToParse = step.data;
   if (typeof contentToParse === 'string' && contentToParse.includes('```')) {
     const jsonMatch = /```(?:json)?\s*([\s\S]*?)```/.exec(contentToParse);
-    if (jsonMatch && jsonMatch[1]) {
+    if (jsonMatch?.[1]) {
       contentToParse = jsonMatch[1].trim();
     }
   }
@@ -335,7 +335,7 @@ export function extractReasoning(content) {
   try {
     // Try to find JSON block in the content
     const jsonMatch = /```(?:json)?\s*([\s\S]*?)```/.exec(content);
-    if (jsonMatch && jsonMatch[1]) {
+    if (jsonMatch?.[1]) {
       const parsed = JSON.parse(jsonMatch[1].trim());
       if (parsed.reasoning) {
         return parsed.reasoning;
@@ -2125,7 +2125,7 @@ export function AgentChatSidebar({
                         ) : (
                           groupedMessages.map((item, index) => {
                             // Handle event groups (thinking or tool execution)
-                            if (item.type && item.type.endsWith('-group')) {
+                            if (item.type?.endsWith('-group')) {
                               return (
                                 <div
                                   key={item.id}

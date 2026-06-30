@@ -15,7 +15,7 @@ function extractReasoning(content) {
   try {
     // Try to find JSON block in the content
     const jsonMatch = /```(?:json)?\s*([\s\S]*?)```/.exec(content);
-    if (jsonMatch && jsonMatch[1]) {
+    if (jsonMatch?.[1]) {
       const parsed = JSON.parse(jsonMatch[1].trim());
       if (parsed.reasoning) {
         return parsed.reasoning;

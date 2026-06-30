@@ -66,7 +66,7 @@ const parseToolEventContent = (content) => {
   let contentToParse = content;
   if (typeof contentToParse === 'string' && contentToParse.includes('```')) {
     const jsonMatch = /```(?:json)?\s*([\s\S]*?)```/.exec(contentToParse);
-    if (jsonMatch && jsonMatch[1]) {
+    if (jsonMatch?.[1]) {
       contentToParse = jsonMatch[1].trim();
     }
   }
@@ -271,7 +271,7 @@ const agentChatSlice = createSlice({
             ) || null;
       }
 
-      if (targetMessage && targetMessage.fileAttachments) {
+      if (targetMessage?.fileAttachments) {
         targetMessage.fileAttachments = fileAttachments;
       }
     },

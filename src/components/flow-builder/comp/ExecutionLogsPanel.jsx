@@ -148,8 +148,7 @@ export function ExecutionLogsPanel() {
                 {accumulatedFlowEvents.map((logEvent, index) => {
                   const timeLabel = formatLogTime(logEvent.timestamp);
                   const nodeLabel = logEvent.nodeName || logEvent.nodeId || 'flow';
-                  const messageText =
-                    logEvent.message || (logEvent.nodeOutput && logEvent.nodeOutput.message) || '';
+                  const messageText = logEvent.message || logEvent.nodeOutput?.message || '';
                   const dotClass = getLogDotClass(logEvent.eventType);
                   const isFailureEvent = dotClass === 'bg-red-500';
 

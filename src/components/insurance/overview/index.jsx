@@ -153,7 +153,7 @@ export default function OverviewComp({ filterMode, activeBatch, selectedMonth, f
     return batchSummary?.batchInfo || null;
   }, [filterMode, batchSummary]);
 
-  const batchEnrollmentClosed = batchInfo && batchInfo.status === 'completed';
+  const batchEnrollmentClosed = batchInfo?.status === 'completed';
 
   const metrics = useMemo(
     () => buildOverviewMetrics({ batchEnrollmentClosed, filteredEmps, filterMode }),

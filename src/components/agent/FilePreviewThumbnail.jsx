@@ -106,7 +106,7 @@ export const FilePreviewThumbnail = memo(function FilePreviewThumbnail({
       URL.revokeObjectURL(url);
       return;
     }
-    if (fileObj.data && fileObj.data.startsWith('data:')) {
+    if (fileObj.data?.startsWith('data:')) {
       const a = document.createElement('a');
       a.href = fileObj.data;
       a.download = ensureFileNameExtension(fileObj.name, fileObj.type, fileObj.data);

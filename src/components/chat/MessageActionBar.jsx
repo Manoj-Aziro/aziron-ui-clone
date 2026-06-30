@@ -159,7 +159,7 @@ export function MessageActionBar({
             if (file) return file;
           }
           // Fall back to reconstructing from base64 data (present after abort)
-          if (fa.data && fa.data.startsWith('data:')) {
+          if (fa.data?.startsWith('data:')) {
             try {
               const res = await fetch(fa.data);
               const blob = await res.blob();
