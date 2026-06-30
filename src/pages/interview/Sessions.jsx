@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   MonitorPlay,
 } from 'lucide-react';
+import PropTypes from 'prop-types';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 
@@ -63,13 +64,30 @@ const TRANSCRIPT_COLORS = {
 };
 
 const INTERVIEW_TYPES = ['technical', 'behavioral', 'cultural_fit', 'system_design', 'hr'];
+const SESSION_LOADING_ROW_KEYS = [
+  'session-loading-row-1',
+  'session-loading-row-2',
+  'session-loading-row-3',
+  'session-loading-row-4',
+  'session-loading-row-5',
+];
+const SESSION_LOADING_CELL_KEYS = [
+  'candidate',
+  'requisition',
+  'type',
+  'scheduled',
+  'status',
+  'consent',
+  'transcript',
+  'actions',
+];
 
 const humanize = (value) => String(value || '').replaceAll('_', ' ');
 
 function openTeamsMeeting(joinUrl) {
   const url = String(joinUrl || '').trim();
   if (!url) return false;
-  window.open(url, '_blank', 'noopener,noreferrer');
+  globalThis.window.open(url, '_blank', 'noopener,noreferrer');
   return true;
 }
 
@@ -214,6 +232,34 @@ function SessionForm({ applications, plans, candidates, requisitions, onSave, on
   );
 }
 
+const entityOptionShape = PropTypes.shape({
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
+  name: PropTypes.string,
+  title: PropTypes.string,
+});
+
+SessionForm.propTypes = {
+  applications: PropTypes.arrayOf(
+    PropTypes.shape({
+      id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
+      candidate_id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+      requisition_id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+      status: PropTypes.string,
+    })
+  ).isRequired,
+  plans: PropTypes.arrayOf(
+    PropTypes.shape({
+      id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
+      title: PropTypes.string,
+    })
+  ).isRequired,
+  candidates: PropTypes.arrayOf(entityOptionShape).isRequired,
+  requisitions: PropTypes.arrayOf(entityOptionShape).isRequired,
+  onSave: PropTypes.func.isRequired,
+  onCancel: PropTypes.func.isRequired,
+  saving: PropTypes.bool.isRequired,
+};
+
 function Sessions() {
   const navigate = useNavigate();
   const [sessions, setSessions] = useState([]);
@@ -334,7 +380,7 @@ function Sessions() {
   };
 
   const scheduleTeams = async (id) => {
-    const joinUrl = window.prompt(
+    const joinUrl = globalThis.window.prompt(
       'Paste an existing Teams join URL, or leave blank to let Microsoft Graph create and send the invite when configured.'
     );
     setActioning(id);
@@ -365,7 +411,7 @@ function Sessions() {
   };
 
   const captureConsent = async (id) => {
-    const notes = window.prompt('Consent notes or reference (optional):') || '';
+    const notes = globalThis.window.prompt('Consent notes or reference (optional):') || '';
     setActioning(id);
     try {
       await interviewApiClient.post(API_ENDPOINTS.INTERVIEW.SESSION_CONSENT(id), {
@@ -449,6 +495,191 @@ function Sessions() {
     }
   };
 
+  let sessionRows;
+  if (loading) {
+    sessionRows = SESSION_LOADING_ROW_KEYS.map((rowKey) => (
+      <TableRow key={rowKey}>
+        {SESSION_LOADING_CELL_KEYS.map((cellKey) => (
+          <TableCell key={`${rowKey}-${cellKey}`}>
+            <Skeleton className="h-4 w-full" />
+          </TableCell>
+        ))}
+      </TableRow>
+    ));
+  } else if (sessions.length === 0) {
+    sessionRows = (
+      <TableRow>
+        <TableCell colSpan={8} className="text-center py-12 text-muted-foreground">
+          No sessions found.
+        </TableCell>
+      </TableRow>
+    );
+  } else {
+    sessionRows = sessions.map((s) => {
+      const app = appMap[s.application_id];
+      const cand = app ? candidateMap[app.candidate_id] : null;
+      const req = app ? reqMap[app.requisition_id] : null;
+      const isActioning = actioning === s.id;
+      return (
+        <TableRow key={s.id} className="hover:bg-muted/40">
+          <TableCell className="font-medium">
+            <Link className="hover:underline" to={`/interview/sessions/${s.id}`}>
+              {cand?.name || 'â€”'}
+            </Link>
+          </TableCell>
+          <TableCell>{req?.title || 'â€”'}</TableCell>
+          <TableCell className="text-sm">{s.interview_type?.replace('_', ' ')}</TableCell>
+          <TableCell className="text-sm text-muted-foreground">
+            {s.scheduled_at ? format(new Date(s.scheduled_at), 'dd MMM yyyy, HH:mm') : 'â€”'}
+          </TableCell>
+          <TableCell>
+            <span
+              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_COLORS[s.status] || 'bg-gray-100 text-gray-600'}`}
+            >
+              {s.status?.replace('_', ' ')}
+            </span>
+          </TableCell>
+          <TableCell>
+            <span
+              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${CONSENT_COLORS[s.consent_status] || 'bg-gray-100 text-gray-600'}`}
+            >
+              {humanize(s.consent_status) || 'pending'}
+            </span>
+          </TableCell>
+          <TableCell>
+            <span
+              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${TRANSCRIPT_COLORS[s.transcript_status] || 'bg-gray-100 text-gray-600'}`}
+            >
+              {humanize(s.transcript_status) || 'pending'}
+            </span>
+          </TableCell>
+          <TableCell className="text-right space-x-1">
+            <Button asChild size="sm" variant="ghost">
+              <Link to={`/interview/sessions/${s.id}`}>View</Link>
+            </Button>
+            {s.status === 'scheduled' && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="text-yellow-700 border-yellow-300"
+                disabled={isActioning}
+                onClick={() => startSession(s)}
+              >
+                {isActioning ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <Play className="h-3 w-3 mr-1" />
+                )}
+                Start
+              </Button>
+            )}
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={isActioning}
+              onClick={() => scheduleTeams(s.id)}
+            >
+              <Video className="h-3 w-3 mr-1" />
+              Teams
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={isActioning || s.consent_status === 'granted'}
+              onClick={() => captureConsent(s.id)}
+            >
+              <ShieldCheck className="h-3 w-3 mr-1" />
+              Consent
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={isActioning || s.consent_status !== 'granted'}
+              onClick={() => chooseTranscript(s.id)}
+            >
+              <UploadCloud className="h-3 w-3 mr-1" />
+              Transcript
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={
+                isActioning || s.consent_status !== 'granted' || s.transcript_status !== 'available'
+              }
+              onClick={() => generateScorecard(s.id)}
+            >
+              <ClipboardCheck className="h-3 w-3 mr-1" />
+              Scorecard
+            </Button>
+            {s.status === 'in_progress' && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => navigate(`/interview/sessions/${s.id}/monitor`)}
+              >
+                <MonitorPlay className="h-3 w-3 mr-1" />
+                Monitor
+              </Button>
+            )}
+            {s.status === 'in_progress' && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="text-green-700 border-green-300"
+                disabled={isActioning}
+                onClick={() => completeInterview(s.id)}
+              >
+                {isActioning ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <CheckCircle className="h-3 w-3 mr-1" />
+                )}
+                Finish
+              </Button>
+            )}
+            {s.status === 'completed' && s.scorecard_status !== 'ready' && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="text-green-700 border-green-300"
+                disabled={isActioning}
+                onClick={() => completeInterview(s.id)}
+              >
+                {isActioning ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <CheckCircle className="h-3 w-3 mr-1" />
+                )}
+                Finish
+              </Button>
+            )}
+            {(s.status === 'scheduled' || s.status === 'in_progress') && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-destructive"
+                disabled={isActioning}
+                onClick={() =>
+                  action(s.id, API_ENDPOINTS.INTERVIEW.SESSION_CANCEL(s.id), 'Session cancelled')
+                }
+              >
+                {isActioning ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <XCircle className="h-3 w-3 mr-1" />
+                )}
+                Cancel
+              </Button>
+            )}
+            {(s.status === 'completed' || s.status === 'cancelled') && (
+              <span className="text-xs text-muted-foreground italic">â€”</span>
+            )}
+          </TableCell>
+        </TableRow>
+      );
+    });
+  }
+
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8 w-full max-w-[1920px] mx-auto">
       <header className="flex items-center justify-between">
@@ -459,7 +690,8 @@ function Sessions() {
           <p className="text-muted-foreground mt-1">Schedule and manage interview sessions</p>
         </div>
         <Button onClick={() => setDialogOpen(true)}>
-          <Plus className="mr-2 h-4 w-4" /> Schedule Session
+          <Plus className="mr-2 h-4 w-4" />
+          <span>Schedule Session</span>
         </Button>
       </header>
 
@@ -528,7 +760,7 @@ function Sessions() {
               <div key={s.id} className="flex flex-wrap items-center gap-3">
                 <span className="inline-flex items-center gap-2 rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-bold text-red-700">
                   <span className="h-2 w-2 animate-pulse rounded-full bg-red-500" />
-                  LIVE
+                  <span>LIVE</span>
                 </span>
                 <span className="text-sm font-medium">
                   {cand?.name || 'Candidate'}
@@ -539,7 +771,8 @@ function Sessions() {
                   className="ml-auto"
                   onClick={() => navigate(`/interview/sessions/${s.id}/monitor`)}
                 >
-                  <MonitorPlay className="mr-1 h-3 w-3" /> Monitor live
+                  <MonitorPlay className="mr-1 h-3 w-3" />
+                  <span>Monitor live</span>
                 </Button>
               </div>
             );
@@ -568,197 +801,7 @@ function Sessions() {
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody>
-            {loading ? (
-              Array.from({ length: 5 }).map((_, i) => (
-                <TableRow key={i}>
-                  {Array.from({ length: 8 }).map((__, j) => (
-                    <TableCell key={j}>
-                      <Skeleton className="h-4 w-full" />
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))
-            ) : sessions.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={8} className="text-center py-12 text-muted-foreground">
-                  No sessions found.
-                </TableCell>
-              </TableRow>
-            ) : (
-              sessions.map((s) => {
-                const app = appMap[s.application_id];
-                const cand = app ? candidateMap[app.candidate_id] : null;
-                const req = app ? reqMap[app.requisition_id] : null;
-                const isActioning = actioning === s.id;
-                return (
-                  <TableRow key={s.id} className="hover:bg-muted/40">
-                    <TableCell className="font-medium">
-                      <Link className="hover:underline" to={`/interview/sessions/${s.id}`}>
-                        {cand?.name || '—'}
-                      </Link>
-                    </TableCell>
-                    <TableCell>{req?.title || '—'}</TableCell>
-                    <TableCell className="text-sm">{s.interview_type?.replace('_', ' ')}</TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
-                      {s.scheduled_at
-                        ? format(new Date(s.scheduled_at), 'dd MMM yyyy, HH:mm')
-                        : '—'}
-                    </TableCell>
-                    <TableCell>
-                      <span
-                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_COLORS[s.status] || 'bg-gray-100 text-gray-600'}`}
-                      >
-                        {s.status?.replace('_', ' ')}
-                      </span>
-                    </TableCell>
-                    <TableCell>
-                      <span
-                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${CONSENT_COLORS[s.consent_status] || 'bg-gray-100 text-gray-600'}`}
-                      >
-                        {humanize(s.consent_status) || 'pending'}
-                      </span>
-                    </TableCell>
-                    <TableCell>
-                      <span
-                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${TRANSCRIPT_COLORS[s.transcript_status] || 'bg-gray-100 text-gray-600'}`}
-                      >
-                        {humanize(s.transcript_status) || 'pending'}
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-right space-x-1">
-                      <Button asChild size="sm" variant="ghost">
-                        <Link to={`/interview/sessions/${s.id}`}>View</Link>
-                      </Button>
-                      {s.status === 'scheduled' && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="text-yellow-700 border-yellow-300"
-                          disabled={isActioning}
-                          onClick={() => startSession(s)}
-                        >
-                          {isActioning ? (
-                            <Loader2 className="h-3 w-3 animate-spin" />
-                          ) : (
-                            <Play className="h-3 w-3 mr-1" />
-                          )}
-                          Start
-                        </Button>
-                      )}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={isActioning}
-                        onClick={() => scheduleTeams(s.id)}
-                      >
-                        <Video className="h-3 w-3 mr-1" />
-                        Teams
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={isActioning || s.consent_status === 'granted'}
-                        onClick={() => captureConsent(s.id)}
-                      >
-                        <ShieldCheck className="h-3 w-3 mr-1" />
-                        Consent
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={isActioning || s.consent_status !== 'granted'}
-                        onClick={() => chooseTranscript(s.id)}
-                      >
-                        <UploadCloud className="h-3 w-3 mr-1" />
-                        Transcript
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={
-                          isActioning ||
-                          s.consent_status !== 'granted' ||
-                          s.transcript_status !== 'available'
-                        }
-                        onClick={() => generateScorecard(s.id)}
-                      >
-                        <ClipboardCheck className="h-3 w-3 mr-1" />
-                        Scorecard
-                      </Button>
-                      {s.status === 'in_progress' && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => navigate(`/interview/sessions/${s.id}/monitor`)}
-                        >
-                          <MonitorPlay className="h-3 w-3 mr-1" />
-                          Monitor
-                        </Button>
-                      )}
-                      {s.status === 'in_progress' && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="text-green-700 border-green-300"
-                          disabled={isActioning}
-                          onClick={() => completeInterview(s.id)}
-                        >
-                          {isActioning ? (
-                            <Loader2 className="h-3 w-3 animate-spin" />
-                          ) : (
-                            <CheckCircle className="h-3 w-3 mr-1" />
-                          )}
-                          Finish
-                        </Button>
-                      )}
-                      {s.status === 'completed' && s.scorecard_status !== 'ready' && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="text-green-700 border-green-300"
-                          disabled={isActioning}
-                          onClick={() => completeInterview(s.id)}
-                        >
-                          {isActioning ? (
-                            <Loader2 className="h-3 w-3 animate-spin" />
-                          ) : (
-                            <CheckCircle className="h-3 w-3 mr-1" />
-                          )}
-                          Finish
-                        </Button>
-                      )}
-                      {(s.status === 'scheduled' || s.status === 'in_progress') && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="text-destructive"
-                          disabled={isActioning}
-                          onClick={() =>
-                            action(
-                              s.id,
-                              API_ENDPOINTS.INTERVIEW.SESSION_CANCEL(s.id),
-                              'Session cancelled'
-                            )
-                          }
-                        >
-                          {isActioning ? (
-                            <Loader2 className="h-3 w-3 animate-spin" />
-                          ) : (
-                            <XCircle className="h-3 w-3 mr-1" />
-                          )}
-                          Cancel
-                        </Button>
-                      )}
-                      {(s.status === 'completed' || s.status === 'cancelled') && (
-                        <span className="text-xs text-muted-foreground italic">—</span>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                );
-              })
-            )}
-          </TableBody>
+          <TableBody>{sessionRows}</TableBody>
         </Table>
         <PaginationFooter meta={meta} onPageChange={setPage} label="sessions" />
       </div>
