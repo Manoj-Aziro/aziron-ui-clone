@@ -109,6 +109,12 @@ const getOpenPopover = async (searchPlaceholder) => {
   return input.closest('[role="dialog"]') || input.parentElement.parentElement.parentElement;
 };
 
+const getBillingBookFilterTrigger = () =>
+  screen.getByRole('button', { name: /receivables\.allBillingBooks/ });
+
+const getCustomerFilterTrigger = () =>
+  screen.getByRole('button', { name: /receivables\.(allCustomers|customer)/ });
+
 const makeResponse = (rows, pagination) => ({
   data: { overdue_invoices: rows },
   ...(pagination ? { pagination } : {}),
@@ -301,10 +307,7 @@ describe('ReceivablesOverdueReport', () => {
     // No single customer selected yet -> no summary card titles.
     expect(screen.queryByText('receivables.totalRevenue')).not.toBeInTheDocument();
 
-    // Select a single customer via the customer popover.
-    // Open the customer filter (second combobox).
-    const comboboxes = screen.getAllByRole('combobox');
-    fireEvent.click(comboboxes[1]);
+    fireEvent.click(getCustomerFilterTrigger());
 
     const popover = await getOpenPopover('receivables.searchCustomers');
     // Initial state is implicit-all; clear it first then pick a single customer.
@@ -350,8 +353,7 @@ describe('ReceivablesOverdueReport', () => {
     await flushEffects();
     await screen.findByText('F-1');
 
-    const comboboxes = screen.getAllByRole('combobox');
-    fireEvent.click(comboboxes[1]);
+    fireEvent.click(getCustomerFilterTrigger());
     const popover = await getOpenPopover('receivables.searchCustomers');
     fireEvent.click(within(popover).getByLabelText('Select all options'));
     fireEvent.click(within(popover).getByText('Acme'));
@@ -370,9 +372,7 @@ describe('ReceivablesOverdueReport', () => {
     render(<ReceivablesOverdueReport />);
     await flushEffects();
 
-    // Open billing book filter (first combobox) and pick "Aziro US".
-    const comboboxes = screen.getAllByRole('combobox');
-    fireEvent.click(comboboxes[0]);
+    fireEvent.click(getBillingBookFilterTrigger());
     const popover = await getOpenPopover('receivables.searchBillingBooks');
     fireEvent.click(within(popover).getByLabelText('Select all options'));
     fireEvent.click(within(popover).getByText('Aziro US'));
@@ -395,8 +395,7 @@ describe('ReceivablesOverdueReport', () => {
     render(<ReceivablesOverdueReport />);
     await flushEffects();
 
-    const comboboxes = screen.getAllByRole('combobox');
-    fireEvent.click(comboboxes[0]);
+    fireEvent.click(getBillingBookFilterTrigger());
     const bbOption = await screen.findByText('Aziro US');
     fireEvent.click(bbOption);
     fireEvent.click(screen.getByRole('button', { name: 'common.applyFilter' }));
@@ -567,8 +566,7 @@ describe('ReceivablesOverdueReport', () => {
     render(<ReceivablesOverdueReport />);
     await flushEffects();
 
-    const comboboxes = screen.getAllByRole('combobox');
-    fireEvent.click(comboboxes[1]);
+    fireEvent.click(getCustomerFilterTrigger());
 
     // Both customers visible initially.
     expect(await screen.findByText('Acme')).toBeInTheDocument();
@@ -590,8 +588,7 @@ describe('ReceivablesOverdueReport', () => {
     render(<ReceivablesOverdueReport />);
     await flushEffects();
 
-    const comboboxes = screen.getAllByRole('combobox');
-    fireEvent.click(comboboxes[1]);
+    fireEvent.click(getCustomerFilterTrigger());
     const searchInput = await screen.findByPlaceholderText('receivables.searchCustomers');
     fireEvent.change(searchInput, { target: { value: 'zzzzz' } });
 
@@ -608,8 +605,7 @@ describe('ReceivablesOverdueReport', () => {
     render(<ReceivablesOverdueReport />);
     await flushEffects();
 
-    const comboboxes = screen.getAllByRole('combobox');
-    fireEvent.click(comboboxes[1]);
+    fireEvent.click(getCustomerFilterTrigger());
 
     const selectAll = await screen.findByLabelText('Select all options');
     // Initially implicit-all (checked). Click to clear -> deselect all.
