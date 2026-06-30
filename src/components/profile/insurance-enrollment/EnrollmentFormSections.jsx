@@ -51,7 +51,7 @@ export const formatDobDisplay = (value) => {
   }
 
   // If already in yyyy-mm-dd format, convert to dd-mm-yyyy
-  const isoMatch = String(value).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value));
   if (isoMatch) {
     return `${isoMatch[3]}-${isoMatch[2]}-${isoMatch[1]}`;
   }

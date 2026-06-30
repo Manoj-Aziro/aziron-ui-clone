@@ -314,14 +314,14 @@ export function usePremiumMatrix() {
   const validateNewCoverage = () => {
     const rawAmount = newCoverage.lakh;
     const amount = Number(rawAmount);
-    if (!rawAmount || isNaN(amount) || amount <= 0) {
+    if (!rawAmount || Number.isNaN(amount) || amount <= 0) {
       return { error: 'Please enter a valid sum insured amount.' };
     }
 
     for (const band of ageBands) {
       const premium = newCoverage.premiums?.[band.id];
       const premiumNum = Number(premium);
-      if (premium == null || premium === '' || isNaN(premiumNum) || premiumNum <= 0) {
+      if (premium == null || premium === '' || Number.isNaN(premiumNum) || premiumNum <= 0) {
         return {
           error: `Please enter a valid premium for age band ${band.ageFrom}–${band.ageTo}.`,
         };
@@ -732,7 +732,7 @@ export function usePremiumMatrix() {
 
   const onCoverageDraftChange = (colId, amount) => {
     const newAmount = Number(amount);
-    if (isNaN(newAmount) || newAmount <= 0) {
+    if (Number.isNaN(newAmount) || newAmount <= 0) {
       setMatrixError('Invalid sum insured amount.');
       return;
     }
@@ -759,7 +759,7 @@ export function usePremiumMatrix() {
   const saveNewCoverageColumn = () => {
     const { lakh: rawAmount, premiums } = newCoverage;
     const amount = Number(rawAmount);
-    if (!rawAmount || isNaN(amount) || amount <= 0) {
+    if (!rawAmount || Number.isNaN(amount) || amount <= 0) {
       setMatrixError('Please enter a valid sum insured amount.');
       return;
     }
@@ -768,7 +768,7 @@ export function usePremiumMatrix() {
     for (const band of ageBands) {
       const premium = premiums?.[band.id];
       const premiumNum = Number(premium);
-      if (premium == null || premium === '' || isNaN(premiumNum) || premiumNum <= 0) {
+      if (premium == null || premium === '' || Number.isNaN(premiumNum) || premiumNum <= 0) {
         setMatrixError(`Please enter a valid premium for age band ${band.ageFrom}–${band.ageTo}.`);
         return;
       }

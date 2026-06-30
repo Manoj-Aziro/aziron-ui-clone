@@ -45,7 +45,7 @@ export default function PremiumMatrixTable({
     const val = headerValues[col.id];
     if (val == null || val === '') return;
     const newAmount = Number(val);
-    if (isNaN(newAmount) || newAmount <= 0) return;
+    if (Number.isNaN(newAmount) || newAmount <= 0) return;
     const newLakh = newAmount / 100000;
     if (newLakh !== col.lakh) {
       onCoverageDraftChange(col.id, val);

@@ -355,7 +355,7 @@ function FactRowImpl({ label, value, path, rawValue }) {
     let parsed = localValue;
     if (typeof rawValue === 'number') {
       const n = Number(localValue);
-      parsed = isNaN(n) ? localValue : n;
+      parsed = Number.isNaN(n) ? localValue : n;
     } else if (typeof rawValue === 'boolean') {
       parsed = localValue === 'true' || localValue === '1';
     }
