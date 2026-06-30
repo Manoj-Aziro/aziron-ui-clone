@@ -25,6 +25,27 @@ const getPanelDockBorderClass = (panelDock) => {
   return 'lg:border-l';
 };
 
+const renderSlotContent = (content) => (typeof content === 'function' ? content() : content);
+
+function HeaderActionButton({ children, className, label, onClick, show, size = 'icon' }) {
+  if (!show || typeof onClick !== 'function') {
+    return null;
+  }
+
+  return (
+    <Button
+      variant="outline"
+      size={size}
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      className={className}
+    >
+      {children}
+    </Button>
+  );
+}
+
 function SidebarRightHeader({
   headerContent,
   headerActions,
@@ -38,38 +59,29 @@ function SidebarRightHeader({
   return (
     <SidebarHeader className="h-16 flex-shrink-0 border-b border-border/60 px-4 lg:border-sidebar-border">
       <div className="flex h-full items-center justify-between">
-        <div className="flex items-center gap-3">
-          {typeof headerContent === 'function' ? headerContent() : headerContent}
-        </div>
+        <div className="flex items-center gap-3">{renderSlotContent(headerContent)}</div>
 
         <div className="flex items-center gap-2 border-l pl-2">
-          {typeof headerActions === 'function' ? headerActions() : headerActions}
+          {renderSlotContent(headerActions)}
 
-          {showExpandToggle && typeof onToggleExpand === 'function' && (
-            <Button
-              variant="outline"
-              size="icon"
-              type="button"
-              onClick={onToggleExpand}
-              aria-label={toggleLabel}
-              className="hidden h-8 w-8 border-0 bg-transparent shadow-none hover:bg-background lg:inline-flex"
-            >
-              <ToggleIcon className="h-4 w-4" />
-            </Button>
-          )}
+          <HeaderActionButton
+            show={showExpandToggle}
+            onClick={onToggleExpand}
+            label={toggleLabel}
+            className="hidden h-8 w-8 border-0 bg-transparent shadow-none hover:bg-background lg:inline-flex"
+          >
+            <ToggleIcon className="h-4 w-4" />
+          </HeaderActionButton>
 
-          {showCloseButton && typeof onClose === 'function' && (
-            <Button
-              variant="outline"
-              size="sm"
-              type="button"
-              onClick={onClose}
-              aria-label="Close panel"
-              className="h-8 w-8 border-0 bg-transparent shadow-none hover:bg-background"
-            >
-              <X className="h-4 w-4" />
-            </Button>
-          )}
+          <HeaderActionButton
+            show={showCloseButton}
+            onClick={onClose}
+            label="Close panel"
+            size="sm"
+            className="h-8 w-8 border-0 bg-transparent shadow-none hover:bg-background"
+          >
+            <X className="h-4 w-4" />
+          </HeaderActionButton>
         </div>
       </div>
     </SidebarHeader>
@@ -95,6 +107,70 @@ function FloatingCloseButton({ showCloseButton, onClose }) {
   );
 }
 
+function NodeTabLabel({ selectedNode }) {
+  if (selectedNode) {
+    return (
+      <>
+        <Hammer size={16} />
+        <span className="ml-2">Configuration</span>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <Activity size={16} />
+      <span className="ml-2">Overview</span>
+    </>
+  );
+}
+
+function NodeTabPanel({
+  currentExecutingNode,
+  handleUpdateNode,
+  isNodeTabActive,
+  onSelectedNodeChange,
+  selectedNode,
+}) {
+  const dispatch = useAppDispatch();
+
+  if (!isNodeTabActive) {
+    return null;
+  }
+
+  if (!selectedNode) {
+    return <FlowOverview />;
+  }
+
+  return (
+    <div className="min-h-full">
+      <FlowNodeDetailsSidebar
+        selectedNode={selectedNode}
+        currentExecutingNode={currentExecutingNode}
+        onClose={() => {
+          dispatch(setSelectedNodeAction(null));
+          onSelectedNodeChange?.(null);
+        }}
+        onUpdateNode={handleUpdateNode}
+      />
+    </div>
+  );
+}
+
+function ValuesTabPanel({ flowContext, flowVariables, isValuesTabActive }) {
+  if (!isValuesTabActive) {
+    return null;
+  }
+
+  return (
+    <FlowVariablesPanel
+      variables={flowVariables}
+      onVariablesChange={flowContext?.onUpdateFlowVariables || noop}
+      onSubmitVariables={flowContext?.onSubmitFlowVariables || null}
+    />
+  );
+}
+
 function SidebarRightTabs({
   resolvedActiveTab,
   handleTabChange,
@@ -109,7 +185,6 @@ function SidebarRightTabs({
   children,
   onSelectedNodeChange,
 }) {
-  const dispatch = useAppDispatch();
   const isNodeTabActive = resolvedActiveTab === 'node';
   const isValuesTabActive = resolvedActiveTab === 'values' && hasFlowVariables;
 
@@ -126,17 +201,7 @@ function SidebarRightTabs({
               value="node"
               className="flex-1 justify-center rounded-none border-b-2 border-transparent bg-transparent px-0 py-2 text-sm font-medium data-[state=inactive]:text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none"
             >
-              {selectedNode ? (
-                <>
-                  <Hammer size={16} />
-                  <span className="ml-2">Configuration</span>
-                </>
-              ) : (
-                <>
-                  <Activity size={16} />
-                  <span className="ml-2">Overview</span>
-                </>
-              )}
+              <NodeTabLabel selectedNode={selectedNode} />
             </TabsTrigger>
 
             {hasFlowVariables && (
@@ -170,29 +235,18 @@ function SidebarRightTabs({
         </div>
 
         <div className="flex-1 overflow-auto relative">
-          {isNodeTabActive ? (
-            selectedNode ? (
-              <div className="min-h-full">
-                <FlowNodeDetailsSidebar
-                  selectedNode={selectedNode}
-                  currentExecutingNode={currentExecutingNode}
-                  onClose={() => {
-                    dispatch(setSelectedNodeAction(null));
-                    onSelectedNodeChange?.(null);
-                  }}
-                  onUpdateNode={handleUpdateNode}
-                />
-              </div>
-            ) : (
-              <FlowOverview />
-            )
-          ) : isValuesTabActive ? (
-            <FlowVariablesPanel
-              variables={flowVariables}
-              onVariablesChange={flowContext?.onUpdateFlowVariables || noop}
-              onSubmitVariables={flowContext?.onSubmitFlowVariables || null}
-            />
-          ) : null}
+          <NodeTabPanel
+            currentExecutingNode={currentExecutingNode}
+            handleUpdateNode={handleUpdateNode}
+            isNodeTabActive={isNodeTabActive}
+            onSelectedNodeChange={onSelectedNodeChange}
+            selectedNode={selectedNode}
+          />
+          <ValuesTabPanel
+            flowContext={flowContext}
+            flowVariables={flowVariables}
+            isValuesTabActive={isValuesTabActive}
+          />
 
           <div
             className="h-full"
@@ -266,6 +320,7 @@ export function SidebarRight({
   const flowVariables = Array.isArray(flowContext?.flowVariables) ? flowContext.flowVariables : [];
   const hasFlowVariables = flowVariables.length > 0;
   const lgBorderClass = getPanelDockBorderClass(panelDock);
+  const shouldRenderTabs = !showHeader || showExecuteTab;
   const handleTabChange = (val) => {
     setInternalTab(val);
     onActiveTabChange?.(val);
@@ -303,7 +358,7 @@ export function SidebarRight({
       )}
 
       {/* Content with tabs */}
-      {!showHeader || showExecuteTab ? (
+      {shouldRenderTabs ? (
         <SidebarRightTabs
           resolvedActiveTab={resolvedActiveTab}
           handleTabChange={handleTabChange}
@@ -339,9 +394,36 @@ SidebarRightHeader.propTypes = {
   onClose: PropTypes.func,
 };
 
+HeaderActionButton.propTypes = {
+  children: PropTypes.node,
+  className: PropTypes.string,
+  label: PropTypes.string,
+  onClick: PropTypes.func,
+  show: PropTypes.bool,
+  size: PropTypes.string,
+};
+
 FloatingCloseButton.propTypes = {
   showCloseButton: PropTypes.bool,
   onClose: PropTypes.func,
+};
+
+NodeTabLabel.propTypes = {
+  selectedNode: PropTypes.object,
+};
+
+NodeTabPanel.propTypes = {
+  currentExecutingNode: PropTypes.object,
+  handleUpdateNode: PropTypes.func,
+  isNodeTabActive: PropTypes.bool,
+  onSelectedNodeChange: PropTypes.func,
+  selectedNode: PropTypes.object,
+};
+
+ValuesTabPanel.propTypes = {
+  flowContext: PropTypes.object,
+  flowVariables: PropTypes.array,
+  isValuesTabActive: PropTypes.bool,
 };
 
 SidebarRightTabs.propTypes = {
