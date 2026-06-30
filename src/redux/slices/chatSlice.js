@@ -567,8 +567,7 @@ const getFlowExecutionMessageContent = (rawMessage) => {
 };
 
 const hasEventOwnProperty = (eventPayload, event, propertyName) =>
-  Object.prototype.hasOwnProperty.call(eventPayload, propertyName) ||
-  Object.prototype.hasOwnProperty.call(event, propertyName);
+  Object.hasOwn(eventPayload, propertyName) || Object.hasOwn(event, propertyName);
 
 const getFlowExecutionNodeValue = ({ eventPayload, event, propertyName, hasValue }) =>
   hasValue ? (eventPayload?.[propertyName] ?? event?.[propertyName]) : undefined;

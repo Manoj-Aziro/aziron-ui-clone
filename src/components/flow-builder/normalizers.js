@@ -590,8 +590,8 @@ const buildExecutedNodeEvent = ({
     priority: 'low',
     flowStatus,
     timestamp,
-    ...(Object.prototype.hasOwnProperty.call(entry, 'input') ? { nodeInput: entry.input } : {}),
-    ...(Object.prototype.hasOwnProperty.call(entry, 'output') ? { nodeOutput: entry.output } : {}),
+    ...(Object.hasOwn(entry, 'input') ? { nodeInput: entry.input } : {}),
+    ...(Object.hasOwn(entry, 'output') ? { nodeOutput: entry.output } : {}),
   };
 
   return {

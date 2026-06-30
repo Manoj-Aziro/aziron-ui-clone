@@ -340,11 +340,9 @@ const getFlowEventPayload = (event, flowExecution) => {
   const rawFlowStatus = status?.flow_status || flowExecution.flowStatus || 'idle';
   const streamEventPayload = event?.event && typeof event.event === 'object' ? event.event : {};
   const hasNodeInput =
-    Object.prototype.hasOwnProperty.call(streamEventPayload, 'node_input') ||
-    Object.prototype.hasOwnProperty.call(event, 'node_input');
+    Object.hasOwn(streamEventPayload, 'node_input') || Object.hasOwn(event, 'node_input');
   const hasNodeOutput =
-    Object.prototype.hasOwnProperty.call(streamEventPayload, 'node_output') ||
-    Object.prototype.hasOwnProperty.call(event, 'node_output');
+    Object.hasOwn(streamEventPayload, 'node_output') || Object.hasOwn(event, 'node_output');
 
   return {
     eventType,

@@ -113,7 +113,7 @@ function parseToolStepContent(step) {
   }
 
   const parsed = JSON.parse(contentToParse);
-  return Object.prototype.hasOwnProperty.call(parsed, 'result') ? parsed.result : parsed;
+  return Object.hasOwn(parsed, 'result') ? parsed.result : parsed;
 }
 
 function buildToolGroupContent(group) {
