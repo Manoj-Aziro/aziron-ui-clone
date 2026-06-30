@@ -14,7 +14,7 @@ const COPY_RESET_MS = 1800;
  * pinned above the catalog in browse mode only (the parent unmounts it once any
  * facet/search is active). Each kit is a category-filtered slice of the catalog:
  *   - "View kit" applies the category filter so the grid shows just that kit.
- *   - "Install all" copies one `aziron skill install <slug>` line per member.
+ *   - "Install all" copies the role-kit install command handled by the CLI.
  */
 export function RecommendedBundles({ skills, onViewKit }) {
   const { t } = useTranslation('marketplace');
@@ -34,12 +34,9 @@ export function RecommendedBundles({ skills, onViewKit }) {
   if (!withCounts.length) return null;
 
   const copyInstallAll = async (collection) => {
-    const cmds = collection.members
-      .filter((s) => s.slug)
-      .map((s) => `aziron skill install ${s.slug}`)
-      .join('\n');
+    const cmd = `aziron skill kit install ${collection.slug} --yes`;
     try {
-      await navigator.clipboard.writeText(cmds);
+      await navigator.clipboard.writeText(cmd);
       setCopiedSlug(collection.slug);
       window.setTimeout(() => setCopiedSlug(''), COPY_RESET_MS);
     } catch {

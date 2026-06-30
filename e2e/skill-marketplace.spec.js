@@ -279,6 +279,19 @@ test.describe('Skill Marketplace', () => {
     await expect(page.getByText('PR Reviewer')).toHaveCount(0);
   });
 
+  test('recommended kit "Install all" copies the marketplace kit install command', async ({
+    page,
+  }) => {
+    await page.goto('/marketplace?only=skills');
+    await expect(page.getByTestId('marketplace-skill-card')).toHaveCount(3, { timeout: 20000 });
+
+    await page.getByTestId('bundle-install-devops-kit').click();
+    await expect(page.getByTestId('bundle-install-devops-kit')).toContainText('Copied');
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(
+      'aziron skill kit install devops-kit --yes'
+    );
+  });
+
   test('sort dropdown sets the sort URL param', async ({ page }) => {
     await page.goto('/marketplace?only=skills');
     await expect(page.getByTestId('marketplace-skill-card')).toHaveCount(3, { timeout: 20000 });
