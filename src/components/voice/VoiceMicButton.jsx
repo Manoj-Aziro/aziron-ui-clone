@@ -1,3 +1,4 @@
+import PropTypes from 'prop-types';
 import { Loader2, Mic, MicOff } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -25,7 +26,14 @@ export function VoiceMicButton({
   disabled = false,
   className = '',
 }) {
-  const Icon = isProcessing ? Loader2 : isActive ? Mic : MicOff;
+  const iconClassName = ['h-4 w-4', isProcessing && 'animate-spin'].filter(Boolean).join(' ');
+  let icon = <MicOff className={iconClassName} />;
+
+  if (isProcessing) {
+    icon = <Loader2 className={iconClassName} />;
+  } else if (isActive) {
+    icon = <Mic className={iconClassName} />;
+  }
 
   return (
     <Button
@@ -47,7 +55,16 @@ export function VoiceMicButton({
         .filter(Boolean)
         .join(' ')}
     >
-      <Icon className={['h-4 w-4', isProcessing && 'animate-spin'].filter(Boolean).join(' ')} />
+      {icon}
     </Button>
   );
 }
+
+VoiceMicButton.propTypes = {
+  isActive: PropTypes.bool,
+  isListening: PropTypes.bool,
+  isProcessing: PropTypes.bool,
+  onClick: PropTypes.func,
+  disabled: PropTypes.bool,
+  className: PropTypes.string,
+};
