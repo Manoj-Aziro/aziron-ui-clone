@@ -502,14 +502,7 @@ describe('Marketplace page', () => {
     expect(container.querySelector('mark')).toHaveTextContent('RAG');
   });
 
-  it('copies the stored skill system prompt', async () => {
-    const user = userEvent.setup();
-    const writeText = vi.fn().mockResolvedValue();
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: { writeText },
-    });
-
+  it('does not render stored skill system prompt controls in grid cards', async () => {
     mocks.useMarketplaceSkills.mockReturnValue({
       skills: [
         {
@@ -526,12 +519,10 @@ describe('Marketplace page', () => {
     renderMarketplace('/marketplace?only=skills');
 
     expect(await screen.findByText('React Feature Builder')).toBeInTheDocument();
-    expect(screen.getAllByText(t('skillCard.promptPreview'))[0]).toBeInTheDocument();
-
-    await user.click(screen.getAllByRole('button', { name: t('skillCard.copyPrompt') })[0]);
-    expect(writeText).toHaveBeenCalledWith(
-      expect.stringContaining('You are the React Feature Builder.')
-    );
+    expect(screen.queryByText(t('skillCard.promptPreview'))).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: t('skillCard.copyPrompt') })
+    ).not.toBeInTheDocument();
   });
 
   it('debounces search and resets offset to zero', async () => {
