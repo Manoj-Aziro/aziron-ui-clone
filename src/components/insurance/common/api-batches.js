@@ -56,7 +56,7 @@ export async function fetchBatchConfigs() {
   // Fallback: transform old flat batches array into nested structure
   const batches = Array.isArray(raw.batches) ? raw.batches : [];
 
-  const now = new Date().getTime();
+  const now = Date.now();
 
   const res = {
     monthPickerData: {

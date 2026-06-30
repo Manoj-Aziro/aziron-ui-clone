@@ -693,14 +693,12 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
             </div>
           ) : (
             pageMode === 'view' && (
-              <>
-                <div className="flow-builder__execution-strip text-xs text-muted-foreground font-semibold">
-                  <InfoIcon size={14} />
-                  {canEnterEditMode
-                    ? 'You\u2019re in view mode \u2014 switch to Edit to make changes'
-                    : 'You\u2019re in view mode'}
-                </div>
-              </>
+              <div className="flow-builder__execution-strip text-xs text-muted-foreground font-semibold">
+                <InfoIcon size={14} />
+                {canEnterEditMode
+                  ? 'You\u2019re in view mode \u2014 switch to Edit to make changes'
+                  : 'You\u2019re in view mode'}
+              </div>
             )
           )}
 

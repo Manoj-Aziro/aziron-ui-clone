@@ -42,7 +42,7 @@ const AVATAR_COLORS = [
 ];
 
 function avatarColor(name = '') {
-  const idx = name.charCodeAt(0) % AVATAR_COLORS.length;
+  const idx = name[0]?.codePointAt(0) % AVATAR_COLORS.length;
   return AVATAR_COLORS[idx];
 }
 

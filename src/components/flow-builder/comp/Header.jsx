@@ -319,9 +319,7 @@ function TopBar({
                   />
                   <span>{badge.label}</span>
                   {isVersionLoading ? (
-                    <>
-                      <Loader2 className="h-3 w-3 animate-spin mx-auto" />
-                    </>
+                    <Loader2 className="h-3 w-3 animate-spin mx-auto" />
                   ) : (
                     <>
                       <span className="text-muted-foreground">· {versionLabel}</span>
