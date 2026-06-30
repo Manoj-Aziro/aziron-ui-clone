@@ -214,12 +214,6 @@ function EnrollmentFilterBar({
           setToDate={setToDate}
         />
       )}
-
-      {/*{employeeCount > 0 && (
-        <span className="ml-auto flex-shrink-0 bg-primary/10 text-primary hover:bg-primary/10">
-          {employeeCount} employee{employeeCount !== 1 ? 's' : ''} in view
-        </span>
-      )}*/}
     </Card>
   );
 }

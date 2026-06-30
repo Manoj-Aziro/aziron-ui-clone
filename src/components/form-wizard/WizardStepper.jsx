@@ -2,8 +2,6 @@ import { Fragment } from 'react';
 import { cn } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
 
-// const ACTIVE_COLOR = '#4468AE';
-
 export function WizardStepper({ steps, currentStepIndex, title }) {
   const { t } = useTranslation('agent-wizard');
   const stepCount = steps.length;
@@ -27,12 +25,6 @@ export function WizardStepper({ steps, currentStepIndex, title }) {
 
         <div className="hidden md:flex md:items-center md:justify-between">
           {stepStates.map(({ step, status, index }) => {
-            // const circleStyle =
-            //   status === 'complete'
-            //     ? { borderColor: ACTIVE_COLOR, backgroundColor: ACTIVE_COLOR }
-            //     : status === 'current'
-            //       ? { borderColor: ACTIVE_COLOR }
-            //       : undefined;
             return (
               <Fragment key={step.id}>
                 <div className="flex flex-1 flex-col items-center text-center">
@@ -57,7 +49,6 @@ export function WizardStepper({ steps, currentStepIndex, title }) {
                         ? 'border-primary bg-primary'
                         : status === 'current' && 'border-primary'
                     )}
-                    // style={circleStyle}
                   />
                 </div>
                 {/* Connector line between steps */}
@@ -69,9 +60,6 @@ export function WizardStepper({ steps, currentStepIndex, title }) {
                         index < currentStepIndex ? '' : 'bg-border/70',
                         index < currentStepIndex && 'bg-primary'
                       )}
-                      // style={
-                      //   index < currentStepIndex ? { backgroundColor: ACTIVE_COLOR } : undefined
-                      // }
                     />
                   </div>
                 )}
@@ -89,12 +77,6 @@ export function WizardStepper({ steps, currentStepIndex, title }) {
           </p>
           <div className="flex items-center justify-between gap-2">
             {stepStates.map(({ step, status, index }) => {
-              // const circleStyle =
-              //   status === 'complete'
-              //     ? { borderColor: ACTIVE_COLOR, backgroundColor: ACTIVE_COLOR }
-              //     : status === 'current'
-              //       ? { borderColor: ACTIVE_COLOR }
-              //       : undefined;
               return (
                 <Fragment key={step.id}>
                   <span
@@ -108,7 +90,6 @@ export function WizardStepper({ steps, currentStepIndex, title }) {
                         ? 'border-primary bg-primary'
                         : status === 'current' && 'border-primary'
                     )}
-                    // style={circleStyle}
                   />
                   {index < steps.length - 1 ? (
                     <div
@@ -117,9 +98,6 @@ export function WizardStepper({ steps, currentStepIndex, title }) {
                         index < currentStepIndex ? '' : 'bg-border/60',
                         index < currentStepIndex && 'bg-primary'
                       )}
-                      // style={
-                      //   index < currentStepIndex ? { backgroundColor: ACTIVE_COLOR } : undefined
-                      // }
                     />
                   ) : null}
                 </Fragment>

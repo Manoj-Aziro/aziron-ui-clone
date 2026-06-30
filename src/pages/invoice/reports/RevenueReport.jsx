@@ -80,7 +80,7 @@ export default function RevenueReport() {
   };
 
   const handleExport = () => {
-    // TODO: Implement CSV export
+    // CSV export is intentionally surfaced as a coming-soon notice.
     toast.info(t('revenue.exportComingSoon'));
   };
   const revenueData = Array.isArray(revenue?.data)

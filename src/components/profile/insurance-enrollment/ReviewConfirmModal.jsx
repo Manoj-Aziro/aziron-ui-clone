@@ -140,7 +140,6 @@ export default function ReviewConfirmModal({
                         </p>
                         <p className="text-xs text-muted-foreground">
                           {formatDobDisplay(selfDetails?.dob)} {'·'}{' '}
-                          {/* {selfDetails?.gender || '-'} */}
                         </p>
                       </div>
                     </td>

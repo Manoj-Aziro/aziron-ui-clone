@@ -70,7 +70,7 @@ export default function PaymentTrends() {
   };
 
   const handleExport = () => {
-    // TODO: Implement CSV export
+    // CSV export is intentionally surfaced as a coming-soon notice.
     toast.info(t('paymentTrends.exportComingSoon'));
   };
 

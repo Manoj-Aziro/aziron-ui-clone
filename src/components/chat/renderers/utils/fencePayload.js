@@ -29,8 +29,6 @@ const repairJson = (value) => {
 };
 
 const generateRepairCandidates = (rawCode) => {
-  // debugger;
-
   const normalized = rawCode.trim();
   const noFence = stripFenceMarkers(normalized);
   const noSemicolon = stripTrailingSemicolons(noFence);

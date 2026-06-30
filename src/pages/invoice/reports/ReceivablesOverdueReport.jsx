@@ -637,16 +637,6 @@ export default function ReceivablesOverdueReport() {
     },
   });
 
-  //   if (loading) {
-  //     return (
-  //       <section className="space-y-6 px-4 py-6 lg:px-8">
-  //         <Skeleton className="h-12 w-64" />
-  //         <Skeleton className="h-32 w-full" />
-  //         <Skeleton className="h-96 w-full" />
-  //       </section>
-  //     );
-  //   }
-
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
       <InvoicePageHeader

@@ -301,13 +301,6 @@ export default function OverviewTabContent() {
                 value={info.joining_date}
                 isLoading={loading}
               />
-              {/* TODO: Re-add employee ID once we have a reliable source for it in the API (currently missing in GMI details and not present in authUser data either) */}
-              {/* <InfoRow */}
-              {/*   icon={Hash} */}
-              {/*   label="Employee ID" */}
-              {/*   value={info.employee_id} */}
-              {/*   isLoading={loading} */}
-              {/* /> */}
             </CardContent>
           </Card>
 

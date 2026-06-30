@@ -10,7 +10,6 @@ function formatBatchMonthYear(batchMonth) {
   return date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
 }
 
-// TODO: custom range dead code maybe remove
 export default function SummaryCard({
   filterMode,
   batch,
@@ -98,7 +97,9 @@ export default function SummaryCard({
           <p className="mb-1 text-[10px] font-medium text-muted-foreground">Total premium</p>
 
           <p className="text-2xl font-bold text-primary">
-            {fmtCurrency(filterMode === 'batch' ? batch?.totalPremium || 0 : rangePremium, { exact: true })}
+            {fmtCurrency(filterMode === 'batch' ? batch?.totalPremium || 0 : rangePremium, {
+              exact: true,
+            })}
           </p>
         </div>
 
