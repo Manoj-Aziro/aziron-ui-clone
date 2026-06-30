@@ -167,6 +167,12 @@ export const parseSkillMarkdownFrontmatter = (content = '') => {
       continue;
     }
 
+    // Skip indented lines (nested YAML blocks) and list items — only top-level
+    // key-value pairs are relevant for skill metadata extraction.
+    if (/^\s/.test(rawLine) || line.startsWith('-')) {
+      continue;
+    }
+
     const match = line.match(YAML_KEY_VALUE);
 
     if (!match) {
@@ -339,6 +345,43 @@ export const buildSkillImportItem = async ({ folderName, files }) => {
     slug,
     status: SKILL_BULK_IMPORT_STATUS.READY,
   };
+};
+
+const readAllDirEntries = (reader) =>
+  new Promise((resolve) => {
+    const collect = (acc) => {
+      reader.readEntries(
+        (batch) => (batch.length ? collect([...acc, ...batch]) : resolve(acc)),
+        () => resolve(acc)
+      );
+    };
+    collect([]);
+  });
+
+const collectFileEntries = async (entry, prefix = '') => {
+  const entryPath = prefix ? `${prefix}/${entry.name}` : entry.name;
+
+  if (entry.isFile) {
+    const file = await new Promise((resolve, reject) => entry.file(resolve, reject));
+    return [{ name: file.name, relativePath: entryPath, text: () => file.text() }];
+  }
+
+  if (entry.isDirectory) {
+    const children = await readAllDirEntries(entry.createReader());
+    const nested = await Promise.all(children.map((child) => collectFileEntries(child, entryPath)));
+    return nested.flat();
+  }
+
+  return [];
+};
+
+export const readDroppedFolders = async (dataTransfer) => {
+  const entries = Array.from(dataTransfer?.items ?? [])
+    .map((item) => (typeof item.webkitGetAsEntry === 'function' ? item.webkitGetAsEntry() : null))
+    .filter(Boolean);
+
+  const groups = await Promise.all(entries.map((entry) => collectFileEntries(entry)));
+  return groups.flat();
 };
 
 export const prepareSkillImportItems = async (files = []) => {
