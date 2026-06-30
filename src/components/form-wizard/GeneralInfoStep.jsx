@@ -1,3 +1,5 @@
+import PropTypes from 'prop-types';
+
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -60,3 +62,18 @@ export function GeneralInfoStep({ values, errors, showValidation, onFieldChange 
     </div>
   );
 }
+
+GeneralInfoStep.propTypes = {
+  values: PropTypes.shape({
+    name: PropTypes.string,
+    tagline: PropTypes.string,
+    description: PropTypes.string,
+  }).isRequired,
+  errors: PropTypes.shape({
+    name: PropTypes.string,
+    tagline: PropTypes.string,
+    description: PropTypes.string,
+  }).isRequired,
+  showValidation: PropTypes.bool.isRequired,
+  onFieldChange: PropTypes.func.isRequired,
+};
