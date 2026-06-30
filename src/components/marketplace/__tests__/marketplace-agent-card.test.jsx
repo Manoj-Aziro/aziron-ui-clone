@@ -67,6 +67,15 @@ describe('MarketplaceAgentCard', () => {
     expect(screen.getByText('10 uses')).toBeInTheDocument();
   });
 
+  it('highlights search matches in name and description', () => {
+    const { container } = render(
+      <MarketplaceAgentCard agent={baseAgent} onFork={vi.fn()} searchTerm="test" />
+    );
+
+    const highlights = [...container.querySelectorAll('mark')].map((node) => node.textContent);
+    expect(highlights).toEqual(['Test', 'test']);
+  });
+
   it('renders provider and model info', () => {
     render(<MarketplaceAgentCard agent={baseAgent} onFork={vi.fn()} />);
 
@@ -86,6 +95,13 @@ describe('MarketplaceAgentCard', () => {
     render(<MarketplaceAgentCard agent={agent} onFork={vi.fn()} />);
 
     expect(screen.getByText('Owned')).toBeInTheDocument();
+  });
+
+  it('hides the agent type badge when requested', () => {
+    render(<MarketplaceAgentCard agent={baseAgent} onFork={vi.fn()} showTypeBadge={false} />);
+
+    expect(screen.queryByText('Agent')).not.toBeInTheDocument();
+    expect(screen.getByText('Test Agent')).toBeInTheDocument();
   });
 
   it('does not show owned badge when agent is not owned', () => {
@@ -214,9 +230,7 @@ describe('MarketplaceAgentCard', () => {
   it('renders unpublish button and calls onUnpublish when owned', () => {
     const onUnpublish = vi.fn();
     const agent = { ...baseAgent, is_owned_by_me: true };
-    render(
-      <MarketplaceAgentCard agent={agent} onFork={vi.fn()} onUnpublish={onUnpublish} />
-    );
+    render(<MarketplaceAgentCard agent={agent} onFork={vi.fn()} onUnpublish={onUnpublish} />);
 
     const unpublishBtn = screen.getByText('Unpublish');
     fireEvent.click(unpublishBtn);
@@ -249,9 +263,7 @@ describe('MarketplaceAgentCard', () => {
 
   it('stops propagation on the actions trigger button click without selecting', () => {
     const onSelect = vi.fn();
-    render(
-      <MarketplaceAgentCard agent={baseAgent} onFork={vi.fn()} onSelect={onSelect} />
-    );
+    render(<MarketplaceAgentCard agent={baseAgent} onFork={vi.fn()} onSelect={onSelect} />);
 
     const trigger = screen.getByLabelText('Actions for Test Agent');
     fireEvent.click(trigger);

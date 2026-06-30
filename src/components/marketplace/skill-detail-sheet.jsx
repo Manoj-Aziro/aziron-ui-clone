@@ -119,14 +119,15 @@ export function SkillDetailSheet({ skillId, open, onOpenChange }) {
         key={skillId || 'none'}
         side="right"
         className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-lg"
+        closeClassName="right-5 top-5 rounded-md border-0 bg-transparent text-muted-foreground opacity-100 shadow-none ring-0 ring-offset-0 hover:bg-muted hover:text-foreground focus:ring-0 focus:ring-offset-0 data-[state=open]:bg-transparent"
+        onOpenAutoFocus={(event) => event.preventDefault()}
         data-testid="skill-detail-sheet"
       >
-        <SheetHeader className="space-y-2 border-b border-border p-5 text-left">
-          <div className="flex items-start justify-between gap-3">
-            <SheetTitle className="truncate" data-testid="detail-name">
+        <SheetHeader className="space-y-2 border-b border-border p-5 pr-12 text-left">
+          <div className="flex items-start">
+            <SheetTitle className="min-w-0 truncate leading-6" data-testid="detail-name">
               {detail?.name || detail?.slug || t('skillCard.untitled')}
             </SheetTitle>
-            <TargetIconStack targets={targets} className="shrink-0 pt-1" />
           </div>
           <SheetDescription className="line-clamp-2">
             {detail?.description || t('skillCard.noDescription')}
@@ -138,7 +139,7 @@ export function SkillDetailSheet({ skillId, open, onOpenChange }) {
               })}
             </p>
           ) : null}
-          <div className="flex flex-wrap items-center gap-2 pt-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 pt-1">
             {versions.length > 0 ? (
               <select
                 value={effectiveVersion}
@@ -158,6 +159,7 @@ export function SkillDetailSheet({ skillId, open, onOpenChange }) {
                 {latestVersion ? `v${latestVersion}` : t('skillCard.draft', 'Draft')}
               </span>
             )}
+            <TargetIconStack targets={targets} className="shrink-0" />
             {detail?.category ? (
               <span className="rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
                 {detail.category}
@@ -174,46 +176,48 @@ export function SkillDetailSheet({ skillId, open, onOpenChange }) {
 
           {/* Rating: shows the average + lets the viewer rate 1-5. */}
           <div className="flex items-center gap-2 pt-1" data-testid="detail-rating">
-            <div
-              className="flex items-center"
-              role="group"
-              aria-label={t('detail.rate', 'Rate this skill')}
-            >
-              {[1, 2, 3, 4, 5].map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  aria-label={t('detail.rateN', 'Rate {{n}} of 5', { n })}
-                  data-testid={`rate-star-${n}`}
-                  disabled={rateMutation.isPending}
-                  onClick={() => rateMutation.mutate(n)}
-                  className="p-0.5 text-muted-foreground transition-colors hover:text-amber-500 disabled:opacity-50"
-                >
-                  <Star
-                    className={cn(
-                      'size-3.5',
-                      n <= Math.round(Number(detail?.avg_rating) || 0)
-                        ? 'fill-amber-500 text-amber-500'
-                        : ''
-                    )}
-                    aria-hidden
-                  />
-                </button>
-              ))}
-            </div>
-            <span className="text-[10px] text-muted-foreground">
-              {Number(detail?.rating_count) > 0
-                ? t('detail.ratingSummary', '{{avg}} ({{count}})', {
-                    avg: (Number(detail?.avg_rating) || 0).toFixed(1),
-                    count: detail.rating_count,
-                  })
-                : t('detail.noRatings', 'No ratings yet')}
-            </span>
-            {Number(detail?.install_count) > 0 ? (
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <div
+                className="flex items-center"
+                role="group"
+                aria-label={t('detail.rate', 'Rate this skill')}
+              >
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    aria-label={t('detail.rateN', 'Rate {{n}} of 5', { n })}
+                    data-testid={`rate-star-${n}`}
+                    disabled={rateMutation.isPending}
+                    onClick={() => rateMutation.mutate(n)}
+                    className="p-0.5 text-muted-foreground transition-colors hover:text-amber-500 disabled:opacity-50"
+                  >
+                    <Star
+                      className={cn(
+                        'size-3.5',
+                        n <= Math.round(Number(detail?.avg_rating) || 0)
+                          ? 'fill-amber-500 text-amber-500'
+                          : ''
+                      )}
+                      aria-hidden
+                    />
+                  </button>
+                ))}
+              </div>
               <span className="text-[10px] text-muted-foreground">
-                · {t('detail.installs', '{{count}} installs', { count: detail.install_count })}
+                {Number(detail?.rating_count) > 0
+                  ? t('detail.ratingSummary', '{{avg}} ({{count}})', {
+                      avg: (Number(detail?.avg_rating) || 0).toFixed(1),
+                      count: detail.rating_count,
+                    })
+                  : t('detail.noRatings', 'No ratings yet')}
               </span>
-            ) : null}
+              {Number(detail?.install_count) > 0 ? (
+                <span className="text-[10px] text-muted-foreground">
+                  · {t('detail.installs', '{{count}} installs', { count: detail.install_count })}
+                </span>
+              ) : null}
+            </div>
           </div>
         </SheetHeader>
 

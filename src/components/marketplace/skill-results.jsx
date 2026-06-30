@@ -6,7 +6,14 @@ import { MarketplaceSkillCard } from '@/components/marketplace/marketplace-skill
 import { RecommendedBundles } from '@/components/marketplace/recommended-bundles';
 import { OTHER_STAGE_ID, groupSkillsByStage } from '@/lib/sdlc-stages';
 
-function CardGrid({ skills, onSelectSkill, onTagClick, onCategoryClick }) {
+function CardGrid({
+  skills,
+  onSelectSkill,
+  onTagClick,
+  onCategoryClick,
+  showTypeBadge = false,
+  searchTerm = '',
+}) {
   return (
     <ul className="grid list-none items-stretch gap-4 sm:grid-cols-2 2xl:grid-cols-3" role="list">
       {skills.map((skill) => (
@@ -16,6 +23,8 @@ function CardGrid({ skills, onSelectSkill, onTagClick, onCategoryClick }) {
             onSelect={onSelectSkill}
             onTagClick={onTagClick}
             onCategoryClick={onCategoryClick}
+            showTypeBadge={showTypeBadge}
+            searchTerm={searchTerm}
           />
         </li>
       ))}
@@ -28,6 +37,8 @@ CardGrid.propTypes = {
   onSelectSkill: PropTypes.func,
   onTagClick: PropTypes.func,
   onCategoryClick: PropTypes.func,
+  showTypeBadge: PropTypes.bool,
+  searchTerm: PropTypes.string,
 };
 
 /**
@@ -46,6 +57,7 @@ export function SkillResults({
   onSelectSkill,
   onTagClick,
   onCategoryClick,
+  searchTerm,
 }) {
   const { t } = useTranslation('marketplace');
 
@@ -91,6 +103,7 @@ export function SkillResults({
         onSelectSkill={onSelectSkill}
         onTagClick={onTagClick}
         onCategoryClick={onCategoryClick}
+        searchTerm={searchTerm}
       />
     );
   }
@@ -125,6 +138,7 @@ export function SkillResults({
             onSelectSkill={onSelectSkill}
             onTagClick={onTagClick}
             onCategoryClick={onCategoryClick}
+            searchTerm={searchTerm}
           />
         </section>
       ))}
@@ -141,10 +155,12 @@ SkillResults.propTypes = {
   onSelectSkill: PropTypes.func,
   onTagClick: PropTypes.func,
   onCategoryClick: PropTypes.func,
+  searchTerm: PropTypes.string,
 };
 
 SkillResults.defaultProps = {
   allSkills: [],
   browseMode: false,
   loading: false,
+  searchTerm: '',
 };

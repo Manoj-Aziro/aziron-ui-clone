@@ -145,6 +145,7 @@ vi.mock('@/services/apiService', () => ({
   precheckMarketplaceFlow: (...args) => mocks.precheckMarketplaceFlow(...args),
   unpublishAgent: (...args) => mocks.unpublishAgent(...args),
   unpublishFlow: (...args) => mocks.unpublishFlow(...args),
+  listSkillCollections: vi.fn(() => Promise.resolve({ data: { collections: [] } })),
 }));
 
 vi.mock('@/components/app-layout/useAgentSidebar', () => ({
@@ -153,6 +154,15 @@ vi.mock('@/components/app-layout/useAgentSidebar', () => ({
 
 vi.mock('@/components/marketplace/hooks/useMarketplaceSkills', () => ({
   useMarketplaceSkills: (...args) => mocks.useMarketplaceSkills(...args),
+}));
+
+vi.mock('@/components/marketplace/skill-detail-sheet', () => ({
+  SkillDetailSheet: ({ open, skillId }) =>
+    open ? <div data-testid="skill-detail-sheet">Skill:{skillId}</div> : null,
+}));
+
+vi.mock('@/components/marketplace/recommended-bundles', () => ({
+  RecommendedBundles: () => <div data-testid="recommended-bundles" />,
 }));
 
 vi.mock('@/components/agent/AgentChatSidebar', () => ({
@@ -166,7 +176,7 @@ vi.mock('@/components/agent/AgentChatSidebar', () => ({
 
 vi.mock('@/layouts/resize-layout', () => {
   const ResizableLayout = ({ children }) => <div>{children}</div>;
-  const LeftPanel = ({ children }) => <div>{children}</div>;
+  const LeftPanel = ({ children, ...props }) => <div {...props}>{children}</div>;
   const RightPanel = ({ children }) => <div>{children}</div>;
 
   ResizableLayout.LeftPanel = LeftPanel;
@@ -315,7 +325,7 @@ describe('Marketplace page', () => {
     });
   });
 
-  it('switches mode and resets offset', async () => {
+  it('adds another mode as an OR filter and resets offset', async () => {
     const user = userEvent.setup();
     renderMarketplace('/marketplace?only=agent&limit=20&offset=40');
 
@@ -330,9 +340,84 @@ describe('Marketplace page', () => {
         search: '',
         limit: 20,
         offset: 0,
-        only: 'flows',
+        only: undefined,
       });
     });
+    expect(screen.getByRole('button', { name: t('toolbar.agents') })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    expect(screen.getByRole('button', { name: t('toolbar.flows') })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    expect(screen.getByRole('button', { name: t('toolbar.all') })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+  });
+
+  it('keeps all concrete modes highlighted when selected one by one', async () => {
+    const user = userEvent.setup();
+    renderMarketplace('/marketplace?only=agent,flows');
+
+    await waitFor(() => {
+      expect(mocks.getMarketplaceAssets).toHaveBeenCalledTimes(1);
+    });
+
+    await user.click(screen.getByRole('button', { name: t('toolbar.skills') }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: t('toolbar.skills') })).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      );
+    });
+    expect(screen.getByRole('button', { name: t('toolbar.agents') })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    expect(screen.getByRole('button', { name: t('toolbar.flows') })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    expect(screen.getByRole('button', { name: t('toolbar.all') })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+  });
+
+  it('clears concrete mode selections when All is selected', async () => {
+    const user = userEvent.setup();
+    renderMarketplace('/marketplace?only=agent,flows,skills');
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: t('toolbar.agents') })).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      );
+    });
+
+    await user.click(screen.getByRole('button', { name: t('toolbar.all') }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: t('toolbar.all') })).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      );
+    });
+    expect(screen.getByRole('button', { name: t('toolbar.agents') })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+    expect(screen.getByRole('button', { name: t('toolbar.flows') })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+    expect(screen.getByRole('button', { name: t('toolbar.skills') })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
   });
 
   it('loads skills from the API without calling the marketplace assets API', async () => {
@@ -353,7 +438,39 @@ describe('Marketplace page', () => {
 
     expect(await screen.findByText('Agent Runbook Orchestrator')).toBeInTheDocument();
     expect(screen.getByText('React Feature Builder')).toBeInTheDocument();
+    expect(screen.queryByText(t('skillCard.skill'))).not.toBeInTheDocument();
     expect(mocks.getMarketplaceAssets).not.toHaveBeenCalled();
+  });
+
+  it('shows agents, flows, and skills when the All filter is selected', async () => {
+    mocks.useMarketplaceSkills.mockReturnValue({
+      skills: [
+        {
+          id: 's-1',
+          name: 'React Feature Builder',
+          description: 'Builds React features.',
+          category: 'Development',
+        },
+      ],
+      total: 1,
+      loading: false,
+      error: null,
+    });
+
+    renderMarketplace('/marketplace');
+
+    expect(await screen.findByText('Agent One')).toBeInTheDocument();
+    expect(screen.getByText('Flow One')).toBeInTheDocument();
+    expect(screen.getByText('React Feature Builder')).toBeInTheDocument();
+    expect(screen.getByText('3 loaded')).toBeInTheDocument();
+    expect(screen.getByTestId('marketplace-scroll-panel').className).toContain('max-h-');
+    expect(screen.getByTestId('marketplace-scroll-panel').className).toContain('overflow-y-auto');
+    expect(screen.getByTestId('marketplace-scroll-container').className).not.toContain(
+      'overflow-y-auto'
+    );
+    expect(mocks.useMarketplaceSkills).toHaveBeenCalledWith(
+      expect.objectContaining({ enabled: true })
+    );
   });
 
   it('passes the search query to useMarketplaceSkills when in skills mode', async () => {
@@ -364,6 +481,25 @@ describe('Marketplace page', () => {
         expect.objectContaining({ q: 'secret', enabled: true })
       );
     });
+  });
+
+  it('highlights the search query in skill results', async () => {
+    mocks.useMarketplaceSkills.mockReturnValue({
+      skills: [
+        {
+          id: 's-rag',
+          name: 'RAG Connector Evaluator',
+          description: 'Evaluates RAG connector retrieval quality.',
+        },
+      ],
+      loading: false,
+      error: null,
+    });
+
+    const { container } = renderMarketplace('/marketplace?only=skills&search=rag');
+
+    await screen.findByText((_, node) => node?.textContent === 'RAG Connector Evaluator');
+    expect(container.querySelector('mark')).toHaveTextContent('RAG');
   });
 
   it('copies the stored skill system prompt', async () => {
@@ -768,7 +904,7 @@ describe('Marketplace page', () => {
       expect(screen.getByText('Agent Two')).toBeInTheDocument();
     });
 
-    const scrollContainer = screen.getByTestId('marketplace-scroll-container');
+    const scrollContainer = screen.getByTestId('marketplace-scroll-panel');
     Object.defineProperty(scrollContainer, 'scrollHeight', {
       configurable: true,
       value: 1200,

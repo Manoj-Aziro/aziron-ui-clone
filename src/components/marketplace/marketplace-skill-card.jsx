@@ -3,10 +3,18 @@ import PropTypes from 'prop-types';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { HighlightedText } from '@/components/marketplace/highlighted-text';
 import { TargetIconStack } from '@/components/marketplace/target-icon-stack';
 import { getStage, stageForCategory } from '@/lib/sdlc-stages';
 
-function MarketplaceSkillCardComponent({ skill, onSelect, onTagClick, onCategoryClick }) {
+function MarketplaceSkillCardComponent({
+  skill,
+  onSelect,
+  onTagClick,
+  onCategoryClick,
+  showTypeBadge = true,
+  searchTerm = '',
+}) {
   const { t } = useTranslation('marketplace');
   const stage = getStage(stageForCategory(skill?.category));
   const tags = skill?.tags ?? [];
@@ -14,7 +22,7 @@ function MarketplaceSkillCardComponent({ skill, onSelect, onTagClick, onCategory
 
   return (
     <article
-      className="group relative flex h-full min-h-[13rem] cursor-pointer flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm transition-all duration-200 hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+      className="group relative flex h-full max-h-[16rem] min-h-[13rem] cursor-pointer flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm transition-all duration-200 hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
       role="button"
       tabIndex={0}
       data-testid="marketplace-skill-card"
@@ -28,7 +36,7 @@ function MarketplaceSkillCardComponent({ skill, onSelect, onTagClick, onCategory
       }}
     >
       <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start gap-3">
           <div className="flex min-w-0 items-center gap-2.5">
             <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-300">
               <Sparkles className="size-4" aria-hidden />
@@ -36,11 +44,16 @@ function MarketplaceSkillCardComponent({ skill, onSelect, onTagClick, onCategory
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <p className="truncate text-sm font-semibold text-foreground">
-                  {skill?.name || t('skillCard.untitled')}
+                  <HighlightedText
+                    text={skill?.name || t('skillCard.untitled')}
+                    query={searchTerm}
+                  />
                 </p>
-                <span className="inline-flex shrink-0 rounded-md bg-amber-500/[12%] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
-                  {t('skillCard.skill')}
-                </span>
+                {showTypeBadge ? (
+                  <span className="inline-flex shrink-0 rounded-md bg-amber-500/[12%] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
+                    {t('skillCard.skill')}
+                  </span>
+                ) : null}
                 <span className="inline-flex shrink-0 rounded-md border border-border bg-muted/50 px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
                   {skill?.version ? `v${skill.version}` : t('skillCard.draft', 'Draft')}
                 </span>
@@ -54,11 +67,14 @@ function MarketplaceSkillCardComponent({ skill, onSelect, onTagClick, onCategory
               </p>
             </div>
           </div>
-          <TargetIconStack targets={skill?.targets} className="shrink-0 pt-0.5" />
         </div>
 
         <p className="line-clamp-3 min-h-[3.75rem] flex-1 text-xs leading-relaxed text-muted-foreground">
-          {skill?.description || t('skillCard.noDescription')}
+          <HighlightedText
+            text={skill?.description || t('skillCard.noDescription')}
+            query={searchTerm}
+            snippet
+          />
         </p>
 
         <div className="flex min-h-[1.625rem] shrink-0 flex-wrap items-center gap-1.5">
@@ -111,6 +127,7 @@ function MarketplaceSkillCardComponent({ skill, onSelect, onTagClick, onCategory
             <Download className="size-3" aria-hidden />
             {skill?.installCount ?? 0}
           </span>
+          <TargetIconStack targets={skill?.targets} className="shrink-0" />
           {(skill?.ratingCount ?? 0) > 0 ? (
             <span className="inline-flex items-center gap-1" data-testid="skill-rating">
               <Star className="size-3 fill-amber-500 text-amber-500" aria-hidden />
@@ -152,6 +169,8 @@ MarketplaceSkillCardComponent.propTypes = {
   onSelect: PropTypes.func,
   onTagClick: PropTypes.func,
   onCategoryClick: PropTypes.func,
+  showTypeBadge: PropTypes.bool,
+  searchTerm: PropTypes.string,
 };
 
 // Memoized: in a stage-grouped browse view the same cards re-render whenever any
