@@ -29,11 +29,8 @@ function ViewToggle({ view, onViewChange }) {
   ];
 
   return (
-    <div
-      role="group"
-      aria-label={t('viewToggle', 'Toggle layout')}
-      className="inline-flex items-center rounded-md border border-input p-0.5 shadow-sm"
-    >
+    <fieldset className="inline-flex items-center rounded-md border border-input p-0.5 shadow-sm">
+      <legend className="sr-only">{t('viewToggle', 'Toggle layout')}</legend>
       {options.map(({ value, icon: Icon, label }) => (
         <button
           key={value}
@@ -52,7 +49,7 @@ function ViewToggle({ view, onViewChange }) {
           <Icon className="size-4" />
         </button>
       ))}
-    </div>
+    </fieldset>
   );
 }
 
