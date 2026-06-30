@@ -1088,23 +1088,24 @@ export function MonthlyRevenueMatrixReport({
       });
     }
 
-    items.push({
-      label: includeProjectFilter
-        ? t('monthlyMatrix.projectsShown')
-        : t('monthlyMatrix.customersShown'),
-      value: rows.length,
-      helperText: t('monthlyMatrix.rowsIncluded', { count: reportRows.length }),
-    });
-
-    items.push({
-      label: t('monthlyMatrix.monthRange'),
-      value:
-        monthColumns.length > 0
-          ? `${formatMonthLabel(monthColumns[0])} - ${formatMonthLabel(
-              monthColumns[monthColumns.length - 1]
-            )}`
-          : '-',
-    });
+    items.push(
+      {
+        label: includeProjectFilter
+          ? t('monthlyMatrix.projectsShown')
+          : t('monthlyMatrix.customersShown'),
+        value: rows.length,
+        helperText: t('monthlyMatrix.rowsIncluded', { count: reportRows.length }),
+      },
+      {
+        label: t('monthlyMatrix.monthRange'),
+        value:
+          monthColumns.length > 0
+            ? `${formatMonthLabel(monthColumns[0])} - ${formatMonthLabel(
+                monthColumns[monthColumns.length - 1]
+              )}`
+            : '-',
+      }
+    );
 
     return items;
   }, [

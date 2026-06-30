@@ -233,7 +233,7 @@ function VaultTableInner({ vaults, loading, onEdit, onDelete }) {
     getSortedRowModel: getSortedRowModel(),
     onRowSelectionChange: setRowSelection,
     getRowId: (row, index) => {
-      return `${row.id}-${index}`;
+      return `${String(row.id)}-${index}`;
     },
     state: { rowSelection },
     defaultColumn: { minSize: 0, size: 0 },

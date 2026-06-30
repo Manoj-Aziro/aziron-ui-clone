@@ -83,15 +83,13 @@ window.global.ResizeObserver = class ResizeObserver {
 // Mock FileReader
 
 window.global.FileReader = class FileReader {
-  constructor() {
-    this.readAsDataURL = vi.fn();
+  readAsDataURL = vi.fn();
 
-    this.onload = null;
+  onload = null;
 
-    this.onerror = null;
+  onerror = null;
 
-    this.result = null;
-  }
+  result = null;
 };
 
 // Mock DOMMatrix (required by pdf.js / react-pdf at module evaluation time;
@@ -100,29 +98,30 @@ window.global.FileReader = class FileReader {
 
 if (globalThis.DOMMatrix === undefined) {
   globalThis.DOMMatrix = class DOMMatrix {
+    a = 1;
+    b = 0;
+    c = 0;
+    d = 1;
+    e = 0;
+    f = 0;
+    m11 = 1;
+    m12 = 0;
+    m13 = 0;
+    m14 = 0;
+    m21 = 0;
+    m22 = 1;
+    m23 = 0;
+    m24 = 0;
+    m31 = 0;
+    m32 = 0;
+    m33 = 1;
+    m34 = 0;
+    m41 = 0;
+    m42 = 0;
+    m43 = 0;
+    m44 = 1;
+
     constructor(init) {
-      this.a = 1;
-      this.b = 0;
-      this.c = 0;
-      this.d = 1;
-      this.e = 0;
-      this.f = 0;
-      this.m11 = 1;
-      this.m12 = 0;
-      this.m13 = 0;
-      this.m14 = 0;
-      this.m21 = 0;
-      this.m22 = 1;
-      this.m23 = 0;
-      this.m24 = 0;
-      this.m31 = 0;
-      this.m32 = 0;
-      this.m33 = 1;
-      this.m34 = 0;
-      this.m41 = 0;
-      this.m42 = 0;
-      this.m43 = 0;
-      this.m44 = 1;
       this._init = init;
     }
 

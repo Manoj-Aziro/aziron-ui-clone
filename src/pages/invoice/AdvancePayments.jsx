@@ -127,7 +127,7 @@ export default function AdvancePayments() {
     }
 
     // Check if invoice already in allocations
-    if (allocations.find((a) => a.invoice_id === invoiceId)) {
+    if (allocations.some((a) => a.invoice_id === invoiceId)) {
       toast.error('Invoice already added to allocations');
       return;
     }
@@ -206,7 +206,7 @@ export default function AdvancePayments() {
   // Filter out already allocated invoices
   const availableInvoices = invoices.filter(
     (invoice) =>
-      invoice.outstanding_amount > 0 && !allocations.find((a) => a.invoice_id === invoice.id)
+      invoice.outstanding_amount > 0 && !allocations.some((a) => a.invoice_id === invoice.id)
   );
 
   const columns = [

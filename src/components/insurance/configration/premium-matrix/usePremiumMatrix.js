@@ -605,7 +605,6 @@ export function usePremiumMatrix() {
     onError: (_err, variables) => {
       if (variables.handleSaveFlow) {
         setMatrixError('Failed to add sum insured column');
-        return;
       }
     },
   });

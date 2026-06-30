@@ -101,7 +101,7 @@ function breakLongTokens(text, maxLen = 80) {
 function parseCells(row) {
   // Split on | and drop the first and last empty entries
   const parts = row.split('|');
-  return parts.slice(1, parts.length - 1).map((c) => stripEmoji(c.trim()));
+  return parts.slice(1, -1).map((c) => stripEmoji(c.trim()));
 }
 
 function isTableRow(line) {
