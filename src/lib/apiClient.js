@@ -205,7 +205,7 @@ apiClient.interceptors.request.use(
 
     const restConfig = config;
     const token = await getValidAccessToken();
-    const headers = { ...(restConfig.headers ?? {}) };
+    const headers = { ...restConfig.headers };
 
     headers.Authorization = headers.Authorization || `Bearer ${token}`;
 
@@ -269,7 +269,7 @@ apiClient.interceptors.response.use(
         return apiClient({
           ...originalRequest,
           headers: {
-            ...(originalRequest.headers ?? {}),
+            ...originalRequest.headers,
             Authorization: `Bearer ${refreshedSession.token}`,
           },
         });

@@ -640,7 +640,7 @@ function InterviewDashboard() {
     setLoading(true);
     try {
       const res = await interviewApiClient.get(API_ENDPOINTS.INTERVIEW.DASHBOARD);
-      setDashboard({ ...EMPTY_DASHBOARD, ...(res.data || {}) });
+      setDashboard({ ...EMPTY_DASHBOARD, ...res.data });
     } catch (error) {
       toast.error(apiErrorMessage(error, 'Failed to load dashboard'));
       setDashboard(EMPTY_DASHBOARD);

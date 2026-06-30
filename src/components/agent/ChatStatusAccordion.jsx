@@ -407,7 +407,7 @@ function FlowStepMarker({ step, isRunning, isOpen, getConfig }) {
         <Icon
           className={`relative z-10 h-3.5 w-3.5${config.iconClassName ? ` ${config.iconClassName}` : ''}`}
           style={{
-            ...(config.iconStyle || {}),
+            ...config.iconStyle,
             ...(isRunning && config.iconAnimation
               ? { animation: config.iconAnimation }
               : undefined),
@@ -544,7 +544,7 @@ function ReasoningRow({ row, isLast, isStreaming, isRowExpanded, onToggle }) {
                       WebkitBoxOrient: 'vertical',
                       overflow: 'hidden',
                     }
-                  : {}
+                  : undefined
               }
             >
               <SmoothText content={row.content} isStreaming={isStreaming && isLast} />
@@ -1212,10 +1212,10 @@ function FlowProgressBlock({
                         transform: 'translateX(-50%)',
                         ...(isLatestVisibleConnector && isActiveStep
                           ? { animation: 'tlConnectorFlowDown .95s linear infinite' }
-                          : {}),
+                          : undefined),
                         ...(isLatestVisibleConnector && latestConnectorColor
                           ? { '--tl-connector-color': latestConnectorColor }
-                          : {}),
+                          : undefined),
                       }}
                     />
                   )}
@@ -1834,10 +1834,10 @@ function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' 
                         zIndex: 0,
                         ...(connectorAnimated
                           ? { animation: 'tlConnectorFlowDown .95s linear infinite' }
-                          : {}),
+                          : undefined),
                         ...(isLatestVisibleConnector && connectorColor
                           ? { '--tl-connector-color': connectorColor }
-                          : {}),
+                          : undefined),
                       }}
                     />
                   )}

@@ -615,8 +615,8 @@ const dashboardChatSlice = createSlice({
           existingMessage.content = content;
         }
         existingMessage.metadata = {
-          ...(existingMessage.metadata ?? {}),
-          ...(metadata ?? {}),
+          ...existingMessage.metadata,
+          ...metadata,
         };
         existingMessage.error = false;
       } else {
@@ -729,7 +729,7 @@ const dashboardChatSlice = createSlice({
           content: '',
           model: 'flow-progress',
           metadata: {
-            ...(existing.metadata || {}),
+            ...existing.metadata,
             eventType: 'flow_progress',
             executionId: resolvedExecutionId,
             flowStatus: resolvedFlowStatus,

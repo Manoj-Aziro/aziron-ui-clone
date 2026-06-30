@@ -868,7 +868,7 @@ const buildDocumentPreviewPayload = ({
 
   const resolvedMetadata = {
     ...metadata,
-    ...(documentData?.metadata || {}),
+    ...documentData?.metadata,
     viewType: PREVIEW_VIEW_TYPE,
     title: metadata?.title || documentData?.metadata?.title || resolvedName,
     size: metadata?.size || documentData?.metadata?.size || resolvedSize,
@@ -876,7 +876,7 @@ const buildDocumentPreviewPayload = ({
   };
 
   return {
-    ...(documentData && typeof documentData === 'object' ? documentData : {}),
+    ...(documentData && typeof documentData === 'object' ? documentData : undefined),
     name: resolvedName,
     type: resolvedType,
     size: resolvedSize,
@@ -2530,7 +2530,7 @@ const chatSlice = createSlice({
             metadata: {
               ...existing.metadata,
               nodeOutput: {
-                ...(existing.metadata?.nodeOutput || {}),
+                ...existing.metadata?.nodeOutput,
                 panels: [...prevPanels, message.panel],
               },
             },
@@ -2559,7 +2559,7 @@ const chatSlice = createSlice({
               nodeName: message?.node_name || message?.nodeName || existing.metadata?.nodeName,
               nodeType: message?.node_type || message?.nodeType || existing.metadata?.nodeType,
               nodeOutput: {
-                ...(effectiveOutput || {}),
+                ...effectiveOutput,
                 ...(mergedPanels ? { panels: mergedPanels } : {}),
               },
             },
@@ -2590,7 +2590,7 @@ const chatSlice = createSlice({
         flowExecution.currentNode = nextAwaitingApproval.nodeId || flowExecution.currentNode;
         flowExecution.nodeStatuses[nextAwaitingApproval.nodeId] = 'Executing';
         flowExecution.nodeDetails[nextAwaitingApproval.nodeId] = {
-          ...(flowExecution.nodeDetails[nextAwaitingApproval.nodeId] || {}),
+          ...flowExecution.nodeDetails[nextAwaitingApproval.nodeId],
           executionId: nextAwaitingApproval.executionId || flowExecution.executionId,
           nodeId: nextAwaitingApproval.nodeId,
           nodeName: nextAwaitingApproval.nodeName,
@@ -2832,7 +2832,7 @@ const chatSlice = createSlice({
             nodeName: nodeName || existing.metadata?.nodeName || '',
             nodeType: nodeType || existing.metadata?.nodeType || '',
             nodeOutput: {
-              ...(nodeOutput || {}),
+              ...nodeOutput,
               ...(mergedPanels ? { panels: mergedPanels } : {}),
             },
           },
@@ -2901,7 +2901,7 @@ const chatSlice = createSlice({
         metadata: {
           ...existing.metadata,
           nodeOutput: {
-            ...(existing.metadata?.nodeOutput || {}),
+            ...existing.metadata?.nodeOutput,
             panels: [...prevPanels, panel],
           },
         },

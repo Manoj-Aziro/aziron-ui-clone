@@ -145,7 +145,7 @@ export const buildDocumentPreviewPayload = ({
 
   const resolvedMetadata = {
     ...metadata,
-    ...(documentData?.metadata || {}),
+    ...documentData?.metadata,
     viewType: PREVIEW_VIEW_TYPE,
     title: metadata?.title || documentData?.metadata?.title || resolvedName,
     size: metadata?.size || documentData?.metadata?.size || resolvedSize,
@@ -153,7 +153,7 @@ export const buildDocumentPreviewPayload = ({
   };
 
   return {
-    ...(documentData && typeof documentData === 'object' ? documentData : {}),
+    ...(documentData && typeof documentData === 'object' ? documentData : undefined),
     name: resolvedName,
     type: resolvedType,
     size: resolvedSize,

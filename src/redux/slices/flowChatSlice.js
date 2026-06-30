@@ -625,7 +625,7 @@ const applyInputRequiredExecutionMessage = (flowState, flowExecution, message, c
   flowExecution.currentNode = nextAwaitingApproval.nodeId || flowExecution.currentNode;
   flowExecution.nodeStatuses[nextAwaitingApproval.nodeId] = 'Executing';
   flowExecution.nodeDetails[nextAwaitingApproval.nodeId] = {
-    ...(flowExecution.nodeDetails[nextAwaitingApproval.nodeId] || {}),
+    ...flowExecution.nodeDetails[nextAwaitingApproval.nodeId],
     executionId: nextAwaitingApproval.executionId || flowExecution.executionId,
     nodeId: nextAwaitingApproval.nodeId,
     nodeName: nextAwaitingApproval.nodeName,
@@ -1265,7 +1265,7 @@ const flowChatSlice = createSlice({
       flowState.messages[existingIdx] = {
         ...existing,
         metadata: {
-          ...(existing.metadata || {}),
+          ...existing.metadata,
           flowStatus: resolvedFlowStatus,
           progress: resolvedProgress || existing.metadata?.progress || null,
           steps: nextSteps.slice(-120),
@@ -1304,7 +1304,7 @@ const flowChatSlice = createSlice({
             nodeName: nodeName || existing.metadata?.nodeName || '',
             nodeType: nodeType || existing.metadata?.nodeType || '',
             nodeOutput: {
-              ...(normalizedNodeOutput || {}),
+              ...normalizedNodeOutput,
               ...(mergedPanels ? { panels: mergedPanels } : {}),
             },
           },
@@ -1378,7 +1378,7 @@ const flowChatSlice = createSlice({
         metadata: {
           ...existing.metadata,
           nodeOutput: {
-            ...(existing.metadata?.nodeOutput || {}),
+            ...existing.metadata?.nodeOutput,
             panels: [...prevPanels, panel],
           },
         },
