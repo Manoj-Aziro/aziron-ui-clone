@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
 import { Download } from 'lucide-react';
+import PropTypes from 'prop-types';
 import {
   BarChart,
   Bar,
@@ -56,6 +57,101 @@ const INITIAL_REVENUE_FILTERS = {
   date_to: '',
   group_by: 'month',
 };
+const REVENUE_CURRENCY_SYMBOL = '₹';
+
+const getRevenueData = (revenue) => {
+  if (Array.isArray(revenue?.data)) {
+    return revenue.data;
+  }
+
+  if (Array.isArray(revenue)) {
+    return revenue;
+  }
+
+  return [];
+};
+
+const getRevenuePeriodHeader = (t, groupBy) => {
+  if (groupBy === 'month') {
+    return t('revenue.month');
+  }
+
+  if (groupBy === 'division') {
+    return t('revenue.division');
+  }
+
+  return t('revenue.team');
+};
+
+const RevenueTooltip = ({ active, payload, label }) => {
+  if (active && payload?.length) {
+    return (
+      <div className="rounded-lg border bg-card p-3 shadow-md">
+        <p className="font-medium mb-1">{label}</p>
+        <p className="text-sm">
+          <span className="text-muted-foreground">Revenue: </span>
+          <span className="font-medium">
+            {REVENUE_CURRENCY_SYMBOL}
+            {payload[0].value.toLocaleString()}
+          </span>
+        </p>
+        <p className="text-sm text-muted-foreground">
+          {payload[0]?.payload.total_invoices || 0} invoice(s)
+        </p>
+      </div>
+    );
+  }
+
+  return null;
+};
+
+RevenueTooltip.propTypes = {
+  active: PropTypes.bool,
+  payload: PropTypes.arrayOf(
+    PropTypes.shape({
+      value: PropTypes.oneOfType([PropTypes.number, PropTypes.string]).isRequired,
+      payload: PropTypes.shape({
+        total_invoices: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+      }),
+    })
+  ),
+  label: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+};
+
+const renderPeriodCell = (info) => <span className="font-medium">{info.getValue()}</span>;
+
+const renderRevenueCell = (info) => <CurrencyDisplay amount={info.getValue()} currency="INR" />;
+
+const renderInvoiceCountCell = (info) => (
+  <span className="text-center w-full block">{info.getValue()}</span>
+);
+
+const renderPercentageCell = (props) => {
+  const totalRevenue = props.table.options.meta?.totalRevenue ?? 0;
+  const percentage = totalRevenue > 0 ? (props.row.original.total_revenue / totalRevenue) * 100 : 0;
+
+  return <span className="text-muted-foreground">{percentage.toFixed(1)}%</span>;
+};
+
+const createRevenueColumns = (t, groupBy) => [
+  columnHelper.accessor('period', {
+    header: getRevenuePeriodHeader(t, groupBy),
+    cell: renderPeriodCell,
+  }),
+  columnHelper.accessor('total_revenue', {
+    header: t('revenue.revenueLabel'),
+    cell: renderRevenueCell,
+  }),
+  columnHelper.accessor('total_invoices', {
+    header: t('revenue.invoicesLabel'),
+    cell: renderInvoiceCountCell,
+  }),
+  columnHelper.display({
+    id: 'percentage',
+    header: t('revenue.percentOfTotal'),
+    cell: renderPercentageCell,
+  }),
+];
 
 export default function RevenueReport() {
   const dispatch = useDispatch();
@@ -83,65 +179,16 @@ export default function RevenueReport() {
     // CSV export is intentionally surfaced as a coming-soon notice.
     toast.info(t('revenue.exportComingSoon'));
   };
-  const revenueData = Array.isArray(revenue?.data)
-    ? revenue.data
-    : Array.isArray(revenue)
-      ? revenue
-      : [];
+  const revenueData = getRevenueData(revenue);
   const totalRevenue = revenueData.reduce((sum, item) => sum + item.total_revenue, 0);
   const averageRevenue = revenueData.length > 0 ? totalRevenue / revenueData.length : 0;
 
-  // Custom tooltip for charts
-  const CustomTooltip = ({ active, payload, label }) => {
-    if (active && payload && payload.length) {
-      return (
-        <div className="rounded-lg border bg-card p-3 shadow-md">
-          <p className="font-medium mb-1">{label}</p>
-          <p className="text-sm">
-            <span className="text-muted-foreground">Revenue: </span>
-            <span className="font-medium">₹{payload[0].value.toLocaleString()}</span>
-          </p>
-          <p className="text-sm text-muted-foreground">
-            {payload[0]?.payload.total_invoices || 0} invoice(s)
-          </p>
-        </div>
-      );
-    }
-    return null;
-  };
-
-  const columns = [
-    columnHelper.accessor('period', {
-      header:
-        filters.group_by === 'month'
-          ? t('revenue.month')
-          : filters.group_by === 'division'
-            ? t('revenue.division')
-            : t('revenue.team'),
-      cell: (info) => <span className="font-medium">{info.getValue()}</span>,
-    }),
-    columnHelper.accessor('total_revenue', {
-      header: t('revenue.revenueLabel'),
-      cell: (info) => <CurrencyDisplay amount={info.getValue()} currency="INR" />,
-    }),
-    columnHelper.accessor('total_invoices', {
-      header: t('revenue.invoicesLabel'),
-      cell: (info) => <span className="text-center w-full block">{info.getValue()}</span>,
-    }),
-    columnHelper.display({
-      id: 'percentage',
-      header: t('revenue.percentOfTotal'),
-      cell: (props) => {
-        const percentage =
-          totalRevenue > 0 ? (props.row.original.total_revenue / totalRevenue) * 100 : 0;
-        return <span className="text-muted-foreground">{percentage.toFixed(1)}%</span>;
-      },
-    }),
-  ];
+  const columns = createRevenueColumns(t, filters.group_by);
 
   const table = useReactTable({
     data: revenueData,
     columns,
+    meta: { totalRevenue },
     state: { sorting },
     onSortingChange: setSorting,
     getCoreRowModel: getCoreRowModel(),
@@ -259,7 +306,7 @@ export default function RevenueReport() {
                     fontSize={12}
                     tickFormatter={(value) => `₹${(value / 1000).toFixed(0)}K`}
                   />
-                  <Tooltip content={<CustomTooltip />} />
+                  <Tooltip content={<RevenueTooltip />} />
                   <Legend />
                   <Line
                     type="monotone"
@@ -279,7 +326,7 @@ export default function RevenueReport() {
                     fontSize={12}
                     tickFormatter={(value) => `₹${(value / 1000).toFixed(0)}K`}
                   />
-                  <Tooltip content={<CustomTooltip />} />
+                  <Tooltip content={<RevenueTooltip />} />
                   <Legend />
                   <Bar
                     dataKey="total_revenue"
