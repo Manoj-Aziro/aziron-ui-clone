@@ -108,12 +108,14 @@ const collectConsecutiveToolGroups = (streamEvents) => {
 const stringifyToolStepContent = (content) =>
   typeof content === 'string' ? content : JSON.stringify(content ?? '');
 
+const FENCED_JSON_BLOCK_PATTERN = /```(?:json)?\s*([\s\S]*?)```/;
+
 const unwrapFencedJsonContent = (content) => {
-  if (typeof content !== 'string' || !content.includes('```')) {
+  if (typeof content !== 'string') {
     return content;
   }
 
-  const match = /```(?:json)?\s*([\s\S]*?)```/.exec(content);
+  const match = FENCED_JSON_BLOCK_PATTERN.exec(content);
   return match ? match[1].trim() : content;
 };
 
@@ -170,25 +172,17 @@ const createToolCallGroup = (group, groupIndex) => {
   };
 };
 
+const getThinkingEventGroups = (streamEvents) => {
+  const thinkingEvents = streamEvents.filter((event) => event.eventType === 'thinking');
+  return thinkingEvents.length > 0 ? [createThinkingEventsGroup(thinkingEvents)] : [];
+};
+
 // Groups dashboard stream events into REASONING and TOOL_CALL accordion items,
 // mirroring the groupImportantEvents logic used in AgentChatSidebar.
-function groupStreamEvents(streamEvents) {
-  if (!streamEvents || streamEvents.length === 0) {
-    return [];
-  }
-
-  const result = [];
-  const thinkingEvents = streamEvents.filter((event) => event.eventType === 'thinking');
-
-  if (thinkingEvents.length > 0) {
-    result.push(createThinkingEventsGroup(thinkingEvents));
-  }
-
-  collectConsecutiveToolGroups(streamEvents).forEach((group, groupIndex) => {
-    result.push(createToolCallGroup(group, groupIndex));
-  });
-
-  return result;
+function groupStreamEvents(streamEvents = []) {
+  return getThinkingEventGroups(streamEvents).concat(
+    collectConsecutiveToolGroups(streamEvents).map(createToolCallGroup)
+  );
 }
 
 function getPreviewTitle(isPreviewLoading, previewData) {
@@ -312,11 +306,12 @@ function ChatView({
   const [previewData, setPreviewData] = useState(null);
   const [isPreviewLoading, setIsPreviewLoading] = useState(false);
 
-  const mentionData = (vaultVariables || []).map((vault) => ({
-    id: vault.key,
-    value: vault.key,
-    display: vault.key,
-  }));
+  const mentionData =
+    vaultVariables?.map((vault) => ({
+      id: vault.key,
+      value: vault.key,
+      display: vault.key,
+    })) ?? [];
 
   const lastMessage = conversation.messages[conversation.messages.length - 1];
   const lastMessageContentLength =
@@ -327,6 +322,11 @@ function ChatView({
   const isVoiceFocusMode = isVoiceActive;
   const hasReadyFiles = uploadedFiles.some((file) => file.status === 'completed');
   const hasUploadingFiles = uploadedFiles.some((file) => file.status === 'uploading');
+  const downloadConversationIcon = isDownloadingConversation ? (
+    <Loader2 className="h-4 w-4 animate-spin" />
+  ) : (
+    <Download className="h-4 w-4" />
+  );
 
   useEffect(() => {
     if (conversation.status === 'loading') {
@@ -495,14 +495,6 @@ function ChatView({
           </div>
         </div>
 
-        {/* <VoiceOverlay */}
-        {/*   isOpen={isVoiceActive} */}
-        {/*   isListening={isVoiceListening} */}
-        {/*   isSpeaking={isVoiceSpeaking} */}
-        {/*   transcript={voiceTranscript} */}
-        {/*   interimTranscript={voiceInterimTranscript} */}
-        {/* /> */}
-
         <div className="sticky bottom-0 px-4 py-4 backdrop-blur supports-[backdrop-filter]:bg-background/60">
           <div
             className={cn(
@@ -647,11 +639,7 @@ function ChatView({
                                 className="h-10 w-10 rounded-full flex-shrink-0"
                                 aria-label="Download conversation"
                               >
-                                {isDownloadingConversation ? (
-                                  <Loader2 className="h-4 w-4 animate-spin" />
-                                ) : (
-                                  <Download className="h-4 w-4" />
-                                )}
+                                {downloadConversationIcon}
                               </Button>
                             </TooltipTrigger>
                             <TooltipContent side="top" className="text-xs">
