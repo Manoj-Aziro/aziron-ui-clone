@@ -231,6 +231,136 @@ const shouldAutoConfirmUpload = ({ autoConfirmIds, confirmedIds, upload }) =>
   !confirmedIds.has(upload.id) &&
   !autoConfirmIds.has(upload.id);
 
+function syncStoredExtractionState(uploadId, newStatus) {
+  if (newStatus === 'completed' || newStatus === 'failed') {
+    deleteFileFromStorage(uploadId).catch(() => {});
+  } else {
+    updateFileRecord(uploadId, { extractionStatus: newStatus });
+  }
+}
+
+async function pollProjectDocumentExtraction({ baseUrl, projectId, setUploads, token, upload }) {
+  try {
+    const res = await fetch(
+      `${baseUrl}/api/v1/ar/projects/${projectId}/documents/${upload.savedDocId}`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    if (!res.ok) return;
+    const json = await res.json();
+    const doc = json.data ?? json;
+    const newStatus = doc.extraction_status ?? upload.extractionStatus;
+    const newMetadata = doc.extracted_metadata ?? {};
+
+    if (newStatus !== upload.extractionStatus) {
+      setUploads((prev) =>
+        applyExtractionDocumentUpdate(prev, upload.id, doc, newStatus, newMetadata)
+      );
+      syncStoredExtractionState(upload.id, newStatus);
+    }
+  } catch {
+    // non-fatal
+  }
+}
+
+function handleAutoConfirmResult({ autoConfirmIds, confirmed, setConfirmedIds, uploadId }) {
+  if (confirmed) {
+    setConfirmedIds((prev) => addIdToSet(prev, uploadId));
+  } else {
+    autoConfirmIds.delete(uploadId);
+  }
+}
+
+function startAutoConfirmUpload({
+  autoConfirmIds,
+  confirmedIds,
+  projectId,
+  setConfirmedIds,
+  upload,
+}) {
+  if (!shouldAutoConfirmUpload({ autoConfirmIds, confirmedIds, upload })) {
+    return;
+  }
+
+  autoConfirmIds.add(upload.id);
+  confirmExtractedProjectDocument({ projectId, upload })
+    .then((confirmed) =>
+      handleAutoConfirmResult({
+        autoConfirmIds,
+        confirmed,
+        setConfirmedIds,
+        uploadId: upload.id,
+      })
+    )
+    .catch(() => {
+      autoConfirmIds.delete(upload.id);
+    });
+}
+
+async function startProjectDocumentUpload({
+  capturedFile,
+  capturedType,
+  projectId,
+  setSavedDocIds,
+  setSavingIds,
+  setUploads,
+  uploadId,
+}) {
+  setSavingIds((prev) => addIdToSet(prev, uploadId));
+  try {
+    const serverDocId = await uploadProjectDocument({ capturedFile, capturedType, projectId });
+    setUploads((prev) => applyPendingDocumentUpdate(prev, uploadId, serverDocId));
+    updateFileRecord(uploadId, { savedDocId: serverDocId, extractionStatus: 'pending' });
+    setSavedDocIds((prev) => addIdToSet(prev, uploadId));
+    toast.success(`${getProjectDocumentTypeLabel(capturedType)} submitted for extraction.`);
+  } catch (err) {
+    setUploads((prev) => applyUploadErrorState(prev, uploadId, err.message));
+    toast.error(`Upload failed: ${err.message}`);
+  } finally {
+    setSavingIds((prev) => removeIdFromSet(prev, uploadId));
+  }
+}
+
+async function loadProjectForUpload({
+  dispatch,
+  id,
+  navigate,
+  project,
+  setIsLoadingProject,
+  shouldCancel,
+}) {
+  if (project) {
+    setIsLoadingProject(false);
+    return;
+  }
+
+  try {
+    setIsLoadingProject(true);
+    await dispatch(fetchProject(id)).unwrap();
+  } catch (error) {
+    console.error('Failed to load project:', error);
+    if (!shouldCancel()) {
+      navigate('/invoice-projects', { replace: true });
+    }
+  } finally {
+    if (!shouldCancel()) {
+      setIsLoadingProject(false);
+    }
+  }
+}
+
+async function restoreStoredProjectUploads({
+  projectId,
+  setSavedDocIds,
+  setUploads,
+  shouldCancel,
+}) {
+  const records = await getFilesForProject(String(projectId));
+  if (shouldCancel() || !records.length) return;
+
+  setUploads((prev) => hydrateStoredUploads(prev, records));
+  setSavedDocIds((prev) => addSavedDocumentRecordIds(prev, records));
+}
+
 function getProgressBarClass({ failed, stepIdx, totalSteps }) {
   if (failed) {
     return 'bg-destructive';
@@ -550,27 +680,14 @@ export default function InvoiceProjectUpload() {
 
     let cancelled = false;
 
-    const loadProject = async () => {
-      if (!project) {
-        try {
-          setIsLoadingProject(true);
-          await dispatch(fetchProject(id)).unwrap();
-        } catch (error) {
-          console.error('Failed to load project:', error);
-          if (!cancelled) {
-            navigate('/invoice-projects', { replace: true });
-          }
-        } finally {
-          if (!cancelled) {
-            setIsLoadingProject(false);
-          }
-        }
-      } else {
-        setIsLoadingProject(false);
-      }
-    };
-
-    loadProject();
+    loadProjectForUpload({
+      dispatch,
+      id,
+      navigate,
+      project,
+      setIsLoadingProject,
+      shouldCancel: () => cancelled,
+    });
 
     return () => {
       cancelled = true;
@@ -582,14 +699,11 @@ export default function InvoiceProjectUpload() {
     if (!projectId) return;
     let cancelled = false;
 
-    getFilesForProject(String(projectId)).then((records) => {
-      if (cancelled || !records.length) return;
-
-      // Only restore records that haven't already been loaded into state
-      setUploads((prev) => hydrateStoredUploads(prev, records));
-
-      // Restore savedDocIds set
-      setSavedDocIds((prev) => addSavedDocumentRecordIds(prev, records));
+    restoreStoredProjectUploads({
+      projectId,
+      setSavedDocIds,
+      setUploads,
+      shouldCancel: () => cancelled,
     });
 
     return () => {
@@ -621,33 +735,15 @@ export default function InvoiceProjectUpload() {
     const baseUrl = getBackendBaseUrl();
 
     await Promise.all(
-      pending.map(async (u) => {
-        try {
-          const res = await fetch(
-            `${baseUrl}/api/v1/ar/projects/${projectId}/documents/${u.savedDocId}`,
-            { headers: { Authorization: `Bearer ${token}` } }
-          );
-          if (!res.ok) return;
-          const json = await res.json();
-          const doc = json.data ?? json;
-          const newStatus = doc.extraction_status ?? u.extractionStatus;
-          const newMetadata = doc.extracted_metadata ?? {};
-
-          if (newStatus !== u.extractionStatus) {
-            setUploads((prev) =>
-              applyExtractionDocumentUpdate(prev, u.id, doc, newStatus, newMetadata)
-            );
-            // B9: keep IDB in sync; clear the record once extraction reaches a terminal state
-            if (newStatus === 'completed' || newStatus === 'failed') {
-              deleteFileFromStorage(u.id).catch(() => {});
-            } else {
-              updateFileRecord(u.id, { extractionStatus: newStatus });
-            }
-          }
-        } catch {
-          // non-fatal
-        }
-      })
+      pending.map((upload) =>
+        pollProjectDocumentExtraction({
+          baseUrl,
+          projectId,
+          setUploads,
+          token,
+          upload,
+        })
+      )
     );
   }, [uploads, projectId]);
 
@@ -664,22 +760,13 @@ export default function InvoiceProjectUpload() {
   // Auto-confirm when extraction completes — saves extracted metadata to the server silently
   useEffect(() => {
     uploads.forEach((upload) => {
-      if (
-        shouldAutoConfirmUpload({ autoConfirmIds: autoConfirmRef.current, confirmedIds, upload })
-      ) {
-        autoConfirmRef.current.add(upload.id);
-        confirmExtractedProjectDocument({ projectId, upload })
-          .then((confirmed) => {
-            if (confirmed) {
-              setConfirmedIds((prev) => addIdToSet(prev, upload.id));
-            } else {
-              autoConfirmRef.current.delete(upload.id);
-            }
-          })
-          .catch(() => {
-            autoConfirmRef.current.delete(upload.id);
-          });
-      }
+      startAutoConfirmUpload({
+        autoConfirmIds: autoConfirmRef.current,
+        confirmedIds,
+        projectId,
+        setConfirmedIds,
+        upload,
+      });
     });
   }, [uploads, confirmedIds, projectId]);
 
@@ -740,24 +827,6 @@ export default function InvoiceProjectUpload() {
       documentType: capturedType,
     };
 
-    // Immediately start backend upload after staging commit
-    const startBackendUpload = async () => {
-      setSavingIds((prev) => addIdToSet(prev, uploadId));
-      try {
-        const serverDocId = await uploadProjectDocument({ capturedFile, capturedType, projectId });
-        setUploads((prev) => applyPendingDocumentUpdate(prev, uploadId, serverDocId));
-        // B10: persist savedDocId back to IDB so a refresh can resume polling
-        updateFileRecord(uploadId, { savedDocId: serverDocId, extractionStatus: 'pending' });
-        setSavedDocIds((prev) => addIdToSet(prev, uploadId));
-        toast.success(`${getProjectDocumentTypeLabel(capturedType)} submitted for extraction.`);
-      } catch (err) {
-        setUploads((prev) => applyUploadErrorState(prev, uploadId, err.message));
-        toast.error(`Upload failed: ${err.message}`);
-      } finally {
-        setSavingIds((prev) => removeIdFromSet(prev, uploadId));
-      }
-    };
-
     const afterStage = () => {
       const nextUploads = [...uploads, entry];
       setUploads(nextUploads);
@@ -765,7 +834,15 @@ export default function InvoiceProjectUpload() {
       resetStaging();
       setShowAddSlot(false);
       setIsUploading(false);
-      startBackendUpload();
+      startProjectDocumentUpload({
+        capturedFile,
+        capturedType,
+        projectId,
+        setSavedDocIds,
+        setSavingIds,
+        setUploads,
+        uploadId,
+      });
     };
 
     // Save to IndexedDB for persistence (non-fatal if it fails)
