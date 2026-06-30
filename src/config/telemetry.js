@@ -26,7 +26,7 @@ const getNormalizedUrl = (url) =>
   String(url || '')
     .trim()
     .replace(/\/+$/, '');
-const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 const getTraceExportUrl = (otelUrl) => {
   const normalizedUrl = getNormalizedUrl(otelUrl);
   if (!normalizedUrl) {

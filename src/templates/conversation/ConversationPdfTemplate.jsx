@@ -67,14 +67,12 @@ function stripInlineMarkup(text) {
 // Strips ANSI escape sequences and other non-printable control characters
 // (except \t and \n). Control chars like ESC (0x1B) cause invalid glyph
 // measurements in Helvetica, producing the yoga -8.5e+21 coordinate crash.
-/* eslint-disable no-control-regex */
-const ANSI_CSI_PATTERN = new RegExp('\\u001B\\[[0-9;]*[A-Za-z]', 'g');
-const ANSI_ESC_PATTERN = new RegExp('\\u001B[^\\[\\]]', 'g');
+const ANSI_CSI_PATTERN = new RegExp(String.raw`\u001B\[[0-9;]*[A-Za-z]`, 'g');
+const ANSI_ESC_PATTERN = new RegExp(String.raw`\u001B[^\[\]]`, 'g');
 const CONTROL_CHAR_PATTERN = new RegExp(
-  '[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]',
+  String.raw`[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]`,
   'g'
 );
-/* eslint-enable no-control-regex */
 
 function stripControlChars(text) {
   if (!text || typeof text !== 'string') return text;
