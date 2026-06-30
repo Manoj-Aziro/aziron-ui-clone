@@ -1,10 +1,35 @@
 import { cn } from '@/lib/utils';
 import { useState } from 'react';
+import PropTypes from 'prop-types';
 import AgeBandCell from './AgeBandCell';
 import MatrixPremiumInput from './MatrixPremiumInput';
 import MatrixNumInput from './MatrixNumInput';
 import { formatMatrixPremiumInr } from './utils';
 import { Check, X, Loader2, Trash2 } from 'lucide-react';
+
+const idPropType = PropTypes.oneOfType([PropTypes.string, PropTypes.number]);
+const premiumsPropType = PropTypes.objectOf(
+  PropTypes.oneOfType([PropTypes.string, PropTypes.number])
+);
+const coverageColumnPropType = PropTypes.shape({
+  id: idPropType,
+  lakh: PropTypes.number,
+});
+const ageBandPropType = PropTypes.shape({
+  id: idPropType,
+  ageFrom: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  ageTo: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  premiums: premiumsPropType,
+});
+const bandDraftPropType = PropTypes.shape({
+  ageFrom: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  ageTo: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  premiums: premiumsPropType,
+});
+const newCoveragePropType = PropTypes.shape({
+  lakh: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  premiums: premiumsPropType,
+});
 
 export default function PremiumMatrixTable({
   coverageColumns,
@@ -352,3 +377,33 @@ export default function PremiumMatrixTable({
     </div>
   );
 }
+
+PremiumMatrixTable.propTypes = {
+  coverageColumns: PropTypes.arrayOf(coverageColumnPropType),
+  ageBands: PropTypes.arrayOf(ageBandPropType),
+  globalEditing: PropTypes.bool,
+  editingAgeBandId: idPropType,
+  bandDraft: bandDraftPropType,
+  addBandMode: PropTypes.bool,
+  newBand: bandDraftPropType,
+  isAddingBand: PropTypes.bool,
+  isDeletingBand: PropTypes.bool,
+  onGlobalPremiumChange: PropTypes.func,
+  onBandChange: PropTypes.func,
+  onAgeBandStartEdit: PropTypes.func,
+  onAgeBandSave: PropTypes.func,
+  onAgeBandCancel: PropTypes.func,
+  onConfirmDeleteBand: PropTypes.func,
+  onAddBand: PropTypes.func,
+  onCancelAddBand: PropTypes.func,
+  onNewBandChange: PropTypes.func,
+  addCoverageMode: PropTypes.bool,
+  newCoverage: newCoveragePropType,
+  isAddingCoverage: PropTypes.bool,
+  isDeletingCoverage: PropTypes.bool,
+  onConfirmDeleteCoverage: PropTypes.func,
+  onAddCoverage: PropTypes.func,
+  onCancelAddCoverage: PropTypes.func,
+  onNewCoverageChange: PropTypes.func,
+  onCoverageDraftChange: PropTypes.func,
+};
