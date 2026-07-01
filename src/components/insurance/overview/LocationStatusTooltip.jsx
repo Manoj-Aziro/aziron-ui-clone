@@ -1,3 +1,4 @@
+import PropTypes from 'prop-types';
 import { CHART, STATUS_STACK } from '../common/data';
 
 function fmtCurrency(n) {
@@ -55,3 +56,19 @@ export default function LocationStatusTooltip({ active, payload }) {
     </div>
   );
 }
+
+LocationStatusTooltip.propTypes = {
+  active: PropTypes.bool,
+  payload: PropTypes.arrayOf(
+    PropTypes.shape({
+      payload: PropTypes.shape({
+        location: PropTypes.string,
+        total: PropTypes.number,
+        completed: PropTypes.number,
+        pending: PropTypes.number,
+        missed: PropTypes.number,
+        cost: PropTypes.number,
+      }),
+    })
+  ),
+};
