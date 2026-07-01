@@ -1,5 +1,6 @@
 import { cn } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
+import PropTypes from 'prop-types';
 
 import { SETTINGS_NOTIFICATION_TABS } from './constants';
 import { getUnreadCountForTab } from './utils';
@@ -47,3 +48,9 @@ export function NotificationTabsBar({ activeTab, notifications, onChange }) {
     </div>
   );
 }
+
+NotificationTabsBar.propTypes = {
+  activeTab: PropTypes.string.isRequired,
+  notifications: PropTypes.arrayOf(PropTypes.object).isRequired,
+  onChange: PropTypes.func.isRequired,
+};
