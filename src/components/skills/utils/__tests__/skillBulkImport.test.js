@@ -5,6 +5,7 @@ import {
   isRecoverableSkillSlugConflict,
   parseSkillMarkdownFrontmatter,
   prepareSkillImportItems,
+  readDroppedFolders,
   SKILL_BULK_IMPORT_REASON,
   SKILL_BULK_IMPORT_STATUS,
 } from '@/components/skills/utils/skillBulkImport';
@@ -71,6 +72,34 @@ description: Use for Aziron UI frontend work.
         name: 'senior-frontend-developer',
         description: 'Use for Aziron UI frontend work.',
       },
+      reason: null,
+    });
+  });
+
+  it('parses frontmatter that contains nested YAML blocks and list items', () => {
+    const parsed = parseSkillMarkdownFrontmatter(`---
+name: "Secret Leak Response"
+description: "Detect committed secrets and drive rotation."
+version: "1.0.0"
+targets: ["claude", "codex"]
+tags: ["secrets", "gitleaks"]
+prerequisites:
+  - id: "gitleaks"
+    label: "gitleaks installed"
+    check:
+      kind: "binary"
+      value: "gitleaks"
+    severity: "warn"
+  - id: "git-repo"
+    label: "Inside a git repository"
+    severity: "block"
+---`);
+
+    expect(parsed).toEqual({
+      metadata: expect.objectContaining({
+        name: 'Secret Leak Response',
+        description: 'Detect committed secrets and drive rotation.',
+      }),
       reason: null,
     });
   });
@@ -189,6 +218,62 @@ description: Includes a binary file.
         status: SKILL_BULK_IMPORT_STATUS.SKIPPED,
       }),
     ]);
+  });
+
+  it('reads dropped folder entries into file-like objects with relativePath', async () => {
+    const makeFileEntry = (name, content, _path) => ({
+      isFile: true,
+      isDirectory: false,
+      name,
+      file: (resolve) => resolve({ name, text: () => Promise.resolve(content) }),
+    });
+
+    const makeFileSystemEntry = (folderName, fileEntries) => ({
+      isFile: false,
+      isDirectory: true,
+      name: folderName,
+      createReader: () => {
+        let called = false;
+        return {
+          readEntries: (resolve) => {
+            if (called) return resolve([]);
+            called = true;
+            resolve(fileEntries);
+          },
+        };
+      },
+    });
+
+    const skillEntry = makeFileSystemEntry('my-skill', [
+      makeFileEntry('SKILL.md', '# content', 'my-skill/SKILL.md'),
+      makeFileEntry('run.sh', '#!/bin/bash', 'my-skill/run.sh'),
+    ]);
+
+    const dataTransfer = {
+      items: [
+        {
+          webkitGetAsEntry: () => skillEntry,
+        },
+      ],
+    };
+
+    const files = await readDroppedFolders(dataTransfer);
+
+    expect(files).toEqual([
+      expect.objectContaining({ relativePath: 'my-skill/SKILL.md', name: 'SKILL.md' }),
+      expect.objectContaining({ relativePath: 'my-skill/run.sh', name: 'run.sh' }),
+    ]);
+    expect(typeof files[0].text).toBe('function');
+  });
+
+  it('returns empty array when dataTransfer has no items', async () => {
+    expect(await readDroppedFolders({})).toEqual([]);
+    expect(await readDroppedFolders(null)).toEqual([]);
+  });
+
+  it('throws when items exist but webkitGetAsEntry is unavailable', async () => {
+    const dataTransfer = { items: [{ getAsFile: () => null }] };
+    await expect(readDroppedFolders(dataTransfer)).rejects.toThrow();
   });
 
   it('only treats the documented slug conflict response as recoverable', () => {

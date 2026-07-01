@@ -10,6 +10,7 @@ import {
   SKILLS_QUERY_KEY,
 } from '@/components/skills/constants';
 import { useSkillFiles } from '@/components/skills/hooks/useSkillFiles';
+import { useSkillUnsavedChangesGuard } from '@/components/skills/hooks/useSkillUnsavedChangesGuard';
 import {
   getDefaultSkillMarkdown,
   slugifySkillName,
@@ -69,6 +70,7 @@ export function useSkillEditor() {
   const [showCreateOverlay, setShowCreateOverlay] = useState(isCreateMode);
   const [releaseDialogOpen, setReleaseDialogOpen] = useState(false);
   const [releasePanelOpen, setReleasePanelOpen] = useState(true);
+  const [saveCompletedAt, setSaveCompletedAt] = useState(null);
   const filesState = useSkillFiles([createBlankSkillFile()]);
   const { resetFiles, updateFileContent } = filesState;
 
@@ -204,8 +206,8 @@ export function useSkillEditor() {
         const created = normalizeSkill(response);
         const createdId = created.id || response?.data?.id || response?.data?.data?.id;
 
-        toast.success(t('editor.created'));
         invalidateSkillQueries(createdId);
+        setSaveCompletedAt(Date.now());
 
         if (createdId) {
           navigate(`/skills/${createdId}/edit`, { replace: true });
@@ -248,9 +250,13 @@ export function useSkillEditor() {
       };
 
       setInitialMetadata(nextMetadata);
-      resetFiles(filesState.files);
-      toast.success(t('editor.updated'));
+      resetFiles(filesState.files, {
+        activePath: filesState.activePath,
+        folders: filesState.folders,
+        openPaths: filesState.openPaths,
+      });
       invalidateSkillQueries(skillId);
+      setSaveCompletedAt(Date.now());
       return true;
     } catch (error) {
       toast.error(error?.response?.data?.message || error?.message || t('list.loadFailed'));
@@ -270,6 +276,22 @@ export function useSkillEditor() {
     updateSkillFilesAsync,
     updateSkillMetadataAsync,
   ]);
+
+  const {
+    confirmOpen: unsavedChangesDialogOpen,
+    requestNavigation: requestUnsavedNavigation,
+    stay: stayOnEditor,
+    discardAndContinue: discardUnsavedChanges,
+    saveAndContinue: saveUnsavedChanges,
+  } = useSkillUnsavedChangesGuard({
+    hasUnsavedChanges,
+    onSave: saveSkill,
+    reloadMessage: t('unsavedChanges.reloadWarning'),
+  });
+
+  const goBack = useCallback(() => {
+    requestUnsavedNavigation(() => navigate('/skills'));
+  }, [navigate, requestUnsavedNavigation]);
 
   const createRelease = useCallback(
     async (version) => {
@@ -380,6 +402,7 @@ export function useSkillEditor() {
     loading: skillQuery.isLoading,
     error: skillQuery.error,
     saving,
+    saveCompletedAt,
     releasing: releasingSkill,
     hasUnsavedChanges,
     canRelease: !isCreateMode && !hasUnsavedChanges,
@@ -387,6 +410,10 @@ export function useSkillEditor() {
     handleCreateOverlaySubmit,
     createRelease,
     downloadVersion,
-    goBack: () => navigate('/skills'),
+    goBack,
+    unsavedChangesDialogOpen,
+    saveUnsavedChanges,
+    discardUnsavedChanges,
+    stayOnEditor,
   };
 }

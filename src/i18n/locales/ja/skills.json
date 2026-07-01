@@ -38,9 +38,10 @@
     "description": "SKILL.md を含むスキルフォルダーを選択します。アップロード前にフォルダーを追加できます。",
     "initialReleaseHint": "有効なスキルは v{{version}} として作成およびリリースされ、すぐにダウンロード可能になります。",
     "chooseFolder": "スキルフォルダーを選択",
-    "chooseHint": "選択したフォルダーは 1 つのスキルとして取り込まれます。複数のスキルフォルダーはまとめて処理されます。",
+    "chooseHint": "クリックして参照するか、スキルフォルダーをここにドラッグ＆ドロップしてください。複数のフォルダーはまとめて処理されます。",
+    "dragHint": "またはフォルダーをドラッグ＆ドロップ",
     "addFolder": "別のスキルフォルダーを追加",
-    "addHint": "別のスキルフォルダーを選択すると、このアップロードに追加されます。",
+    "addHint": "別のフォルダーを選択するか、ドラッグ＆ドロップでこのバッチに追加できます。",
     "reading": "選択したフォルダーを読み込み中...",
     "detected": "検出数",
     "ready": "準備完了",
@@ -157,6 +158,8 @@
     "namePlaceholder": "ブラウザー自動化",
     "descriptionLabel": "説明",
     "descriptionPlaceholder": "Playwright でブラウザー検証を自動化します。",
+    "back": "スキルに戻る",
+    "close": "スキル作成ダイアログを閉じる",
     "continue": "編集を続ける"
   },
   "explorer": {
@@ -167,7 +170,18 @@
     "rename": "名前を変更",
     "delete": "削除",
     "empty": "一致するファイルはありません。",
-    "root": "スキルルート"
+    "root": "スキルルート",
+    "contextMenu": "ファイルエクスプローラーの操作",
+    "inlineFileLabel": "ファイルパス",
+    "inlineFolderLabel": "フォルダーパス",
+    "inlineFilePlaceholder": "scripts/run.sh",
+    "inlineFolderPlaceholder": "scripts",
+    "dropHint": "ファイルまたはフォルダーをドロップして追加",
+    "dropBusy": "ドロップされたファイルを追加中...",
+    "dropAdded": "ドロップされた {{count}} 件のファイルを追加しました。",
+    "dropAdded_other": "ドロップされた {{count}} 件のファイルを追加しました。",
+    "dropSkipped": "ドロップされたファイルは既にこのスキルにあります。",
+    "dropFailed": "ドロップされたファイルを追加できませんでした。"
   },
   "tabs": {
     "close": "{{name}} を閉じる"
@@ -179,23 +193,20 @@
     "emptyTitle": "ファイルが選択されていません",
     "emptyDescription": "エクスプローラーからファイルを選択するか、新規作成してください。"
   },
-  "pathDialog": {
-    "newFileTitle": "新規ファイル",
-    "newFolderTitle": "新規フォルダー",
-    "renameTitle": "名前を変更",
-    "fileLabel": "ファイルパス",
-    "folderLabel": "フォルダーパス",
-    "pathPlaceholder": "scripts/run.sh",
-    "cancel": "キャンセル",
-    "create": "作成",
-    "rename": "名前を変更"
-  },
   "deleteDialog": {
     "title": "{{name}} を削除しますか？",
     "fileDescription": "このファイルを下書きから削除します。APIへ反映するには保存してください。",
     "folderDescription": "このフォルダーと中のファイルを下書きから削除します。",
     "cancel": "キャンセル",
     "confirm": "削除"
+  },
+  "unsavedChanges": {
+    "title": "移動する前に変更を保存しますか？",
+    "description": "このスキルには未保存の変更があります。移動する前に保存するか、破棄するか、このページに残ることができます。",
+    "reloadWarning": "このスキルには未保存の変更があります。",
+    "save": "変更を保存",
+    "discard": "破棄",
+    "stay": "残る"
   },
   "releaseDialog": {
     "title": "新しいリリースを作成",
@@ -224,6 +235,8 @@
     "skillMdRequired": "保存またはリリースの前に SKILL.md が必要です。",
     "pathRequired": "パスは必須です。",
     "pathExists": "そのパスには既にファイルまたはフォルダーがあります。",
+    "sameFolder": "既にこのフォルダー内にあります。",
+    "cannotMoveFolderIntoSelf": "フォルダーを自身の中へ移動することはできません。",
     "cannotDeleteSkillMd": "SKILL.md は必須のため削除できません。"
   }
 }

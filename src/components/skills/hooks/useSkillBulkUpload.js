@@ -8,6 +8,7 @@ import {
   SKILL_BULK_INITIAL_RELEASE_VERSION,
   prepareSkillImportItems,
   isRecoverableSkillSlugConflict,
+  readDroppedFolders,
   SKILL_BULK_IMPORT_REASON,
   SKILL_BULK_IMPORT_STATUS,
 } from '@/components/skills/utils/skillBulkImport';
@@ -185,17 +186,6 @@ export function useSkillBulkUpload() {
     setOpen(true);
   }, []);
 
-  const closeDialog = useCallback(
-    (nextOpen) => {
-      if (!nextOpen && (uploading || hasBlockedConflicts)) {
-        return;
-      }
-
-      setOpen(nextOpen);
-    },
-    [hasBlockedConflicts, uploading]
-  );
-
   const reset = useCallback(() => {
     setItems([]);
 
@@ -203,6 +193,21 @@ export function useSkillBulkUpload() {
       inputRef.current.value = '';
     }
   }, []);
+
+  const closeDialog = useCallback(
+    (nextOpen) => {
+      if (!nextOpen && (uploading || hasBlockedConflicts)) {
+        return;
+      }
+
+      if (!nextOpen) {
+        reset();
+      }
+
+      setOpen(nextOpen);
+    },
+    [hasBlockedConflicts, reset, uploading]
+  );
 
   const browse = useCallback(() => {
     inputRef.current?.click();
@@ -238,6 +243,19 @@ export function useSkillBulkUpload() {
       }
     },
     [items, t]
+  );
+
+  const handleFolderDrop = useCallback(
+    async (dataTransfer) => {
+      if (reading || uploading || hasBlockedConflicts) return;
+      try {
+        const files = await readDroppedFolders(dataTransfer);
+        await handleFilesSelected(files);
+      } catch {
+        toast.error(t('bulk.selectionFailed'));
+      }
+    },
+    [handleFilesSelected, hasBlockedConflicts, reading, t, uploading]
   );
 
   const upload = useCallback(async () => {
@@ -412,6 +430,7 @@ export function useSkillBulkUpload() {
     completedCount,
     counts,
     handleFilesSelected,
+    handleFolderDrop,
     hasBlockedConflicts,
     inputRef,
     items,

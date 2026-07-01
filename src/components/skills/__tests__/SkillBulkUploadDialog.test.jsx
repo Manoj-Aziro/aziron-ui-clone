@@ -2,6 +2,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import * as skillBulkImport from '@/components/skills/utils/skillBulkImport';
+
 import { SkillBulkUploadDialog } from '@/components/skills/SkillBulkUploadDialog';
 import { useSkillBulkUpload } from '@/components/skills/hooks/useSkillBulkUpload';
 import {
@@ -324,6 +326,40 @@ description: Existing skill upload.
     expect(updateSkillMetadata).not.toHaveBeenCalled();
     expect(updateSkillFiles).not.toHaveBeenCalled();
     expect(releaseSkill).not.toHaveBeenCalled();
+  });
+
+  it('processes skill folders dropped onto the upload zone', async () => {
+    createSkill.mockResolvedValueOnce({ data: { id: 'skill-drag-1' } });
+
+    vi.spyOn(skillBulkImport, 'readDroppedFolders').mockResolvedValueOnce([
+      {
+        name: 'SKILL.md',
+        relativePath: 'dragged-skill/SKILL.md',
+        text: () =>
+          Promise.resolve(`---
+name: dragged-skill
+description: Dropped via drag and drop.
+---`),
+      },
+    ]);
+
+    renderHarness(queryClient);
+    fireEvent.click(screen.getByRole('button', { name: 'open bulk uploader' }));
+
+    const dropZone = screen.getByRole('button', { name: /bulk.chooseFolder/ });
+
+    fireEvent.dragEnter(dropZone, { dataTransfer: { items: [] } });
+    fireEvent.drop(dropZone, { dataTransfer: { items: [] } });
+
+    expect(await screen.findByRole('heading', { name: 'dragged-skill' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /bulk.upload$/ }));
+
+    await waitFor(() => {
+      expect(createSkill).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'dragged-skill', slug: 'dragged-skill' })
+      );
+    });
   });
 
   it('updates a blocked skill with exact-replace files and releases without a version', async () => {

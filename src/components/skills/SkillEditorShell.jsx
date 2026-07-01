@@ -12,6 +12,7 @@ import { SkillFileExplorer } from './SkillFileExplorer';
 import { SkillOpenTabs } from './SkillOpenTabs';
 import { SkillReleaseDialog } from './SkillReleaseDialog';
 import { SkillReleasePanel } from './SkillReleasePanel';
+import { SkillUnsavedChangesDialog } from './SkillUnsavedChangesDialog';
 
 export function SkillEditorShell({ editor }) {
   const { t } = useTranslation('skills');
@@ -47,8 +48,8 @@ export function SkillEditorShell({ editor }) {
     <section className="relative flex h-full min-h-0 flex-col overflow-hidden bg-background">
       <SkillEditorHeader
         metadata={editor.metadata}
-        isCreateMode={editor.isCreateMode}
         saving={editor.saving}
+        saveCompletedAt={editor.saveCompletedAt}
         hasUnsavedChanges={editor.hasUnsavedChanges}
         canRelease={editor.canRelease}
         onMetadataChange={(patch) => editor.setMetadata((current) => ({ ...current, ...patch }))}
@@ -92,7 +93,15 @@ export function SkillEditorShell({ editor }) {
 
       <SkillCreateOverlay
         open={editor.showCreateOverlay}
+        onCancel={editor.goBack}
         onSubmit={editor.handleCreateOverlaySubmit}
+      />
+      <SkillUnsavedChangesDialog
+        open={editor.unsavedChangesDialogOpen}
+        busy={editor.saving}
+        onSave={editor.saveUnsavedChanges}
+        onDiscard={editor.discardUnsavedChanges}
+        onStay={editor.stayOnEditor}
       />
       {editor.releaseDialogOpen && (
         <SkillReleaseDialog

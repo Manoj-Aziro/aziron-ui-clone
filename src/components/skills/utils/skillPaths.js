@@ -64,6 +64,20 @@ export const getFileName = (path = '') => {
   return normalized.split('/').filter(Boolean).pop() || normalized;
 };
 
+export const getParentPath = (path = '') => {
+  const segments = normalizeTreePath(path).split('/').filter(Boolean);
+  segments.pop();
+  return segments.join('/');
+};
+
+export const joinTreePath = (...parts) =>
+  normalizeTreePath(
+    parts
+      .map((part) => normalizeTreePath(part))
+      .filter(Boolean)
+      .join('/')
+  );
+
 export const isSkillMarkdownPath = (path = '') => normalizeTreePath(path) === DEFAULT_SKILL_FILE;
 
 export const getFileExtension = (path = '') => {

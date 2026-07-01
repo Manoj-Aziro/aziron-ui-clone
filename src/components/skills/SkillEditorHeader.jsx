@@ -1,5 +1,5 @@
 import PropTypes from 'prop-types';
-import { ArrowLeft, Loader2, Rocket, Save } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Loader2, Rocket, Save } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
@@ -15,8 +15,8 @@ import { getSaveShortcutLabel } from '@/components/skills/hooks/useSkillHotkeys'
 
 export function SkillEditorHeader({
   metadata,
-  isCreateMode,
   saving,
+  saveCompletedAt,
   hasUnsavedChanges,
   canRelease,
   onMetadataChange,
@@ -68,9 +68,15 @@ export function SkillEditorHeader({
       </div>
 
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-        <span className="text-xs text-muted-foreground">
-          {hasUnsavedChanges ? t('editor.dirty') : t('editor.saved')}
-        </span>
+        {saveCompletedAt && !hasUnsavedChanges && (
+          <span
+            className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400"
+            aria-live="polite"
+          >
+            <CheckCircle2 className="size-3.5" />
+            {t('editor.saved')}
+          </span>
+        )}
         <Button
           type="button"
           variant="outline"
@@ -79,7 +85,7 @@ export function SkillEditorHeader({
           onClick={onSave}
         >
           {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
-          {saving ? t('editor.saving') : isCreateMode ? t('editor.save') : t('editor.update')}
+          {saving ? t('editor.saving') : t('editor.save')}
         </Button>
         <Button
           type="button"
@@ -101,8 +107,8 @@ SkillEditorHeader.propTypes = {
     description: PropTypes.string,
     visibility: PropTypes.string,
   }).isRequired,
-  isCreateMode: PropTypes.bool.isRequired,
   saving: PropTypes.bool.isRequired,
+  saveCompletedAt: PropTypes.number,
   hasUnsavedChanges: PropTypes.bool.isRequired,
   canRelease: PropTypes.bool.isRequired,
   onMetadataChange: PropTypes.func.isRequired,

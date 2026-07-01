@@ -8,7 +8,7 @@ import {
   deleteTreePath,
   renameTreePath,
 } from '@/components/skills/utils/skillFileTree';
-import { normalizeTreePath } from '@/components/skills/utils/skillPaths';
+import { getFileName, joinTreePath, normalizeTreePath } from '@/components/skills/utils/skillPaths';
 
 const normalizeFiles = (files = []) =>
   files
@@ -35,18 +35,33 @@ export function useSkillFiles(initialFiles = []) {
   const [openPaths, setOpenPaths] = useState(() => [getInitialActivePath(normalizedInitialFiles)]);
   const [dirtyPaths, setDirtyPaths] = useState(() => new Set());
   const [deletedPaths, setDeletedPaths] = useState(() => new Set());
+  const [structureDirty, setStructureDirty] = useState(false);
   const [treeSearch, setTreeSearch] = useState('');
 
-  const resetFiles = useCallback((nextFiles = []) => {
+  const resetFiles = useCallback((nextFiles = [], options = {}) => {
     const normalized = normalizeFiles(nextFiles);
-    const nextActivePath = getInitialActivePath(normalized);
+    const nextFolders = Array.isArray(options.folders)
+      ? options.folders.map(normalizeTreePath).filter(Boolean)
+      : collectFoldersFromFiles(normalized);
+    const requestedActivePath = normalizeTreePath(options.activePath);
+    const existingPaths = new Set(normalized.map((file) => file.path));
+    const nextActivePath = existingPaths.has(requestedActivePath)
+      ? requestedActivePath
+      : getInitialActivePath(normalized);
+    const requestedOpenPaths = Array.isArray(options.openPaths)
+      ? options.openPaths.map(normalizeTreePath).filter((path) => existingPaths.has(path))
+      : [];
+    const nextOpenPaths = Array.from(
+      new Set([...requestedOpenPaths, nextActivePath].filter(Boolean))
+    );
 
     setFiles(normalized);
-    setFolders(collectFoldersFromFiles(normalized));
+    setFolders(nextFolders);
     setActivePath(nextActivePath);
-    setOpenPaths(nextActivePath ? [nextActivePath] : []);
+    setOpenPaths(nextOpenPaths);
     setDirtyPaths(new Set());
     setDeletedPaths(new Set());
+    setStructureDirty(false);
     setTreeSearch('');
   }, []);
 
@@ -95,13 +110,19 @@ export function useSkillFiles(initialFiles = []) {
   const updateFileContent = useCallback(
     (path, content) => {
       const normalized = normalizeTreePath(path);
+      const nextContent = String(content ?? '');
+      const currentFile = files.find((file) => file.path === normalized);
+
+      if (!currentFile || currentFile.content === nextContent) {
+        return;
+      }
 
       setFiles((current) =>
-        current.map((file) => (file.path === normalized ? { ...file, content } : file))
+        current.map((file) => (file.path === normalized ? { ...file, content: nextContent } : file))
       );
       markDirty(normalized);
     },
-    [markDirty]
+    [files, markDirty]
   );
 
   const addFile = useCallback(
@@ -127,6 +148,7 @@ export function useSkillFiles(initialFiles = []) {
       }
 
       setFolders((current) => [...current, normalized]);
+      setStructureDirty(true);
       return true;
     },
     [folders]
@@ -146,6 +168,7 @@ export function useSkillFiles(initialFiles = []) {
 
       setFiles(renamed.files);
       setFolders(renamed.folders);
+      setStructureDirty(true);
       setDeletedPaths(
         (current) => new Set([...current, ...affectedFiles.map((file) => file.path)])
       );
@@ -178,6 +201,29 @@ export function useSkillFiles(initialFiles = []) {
     [files, folders]
   );
 
+  const movePath = useCallback(
+    ({ path, targetFolder = '', type }) => {
+      const source = normalizeTreePath(path);
+      const destination = normalizeTreePath(targetFolder);
+      const target = joinTreePath(destination, getFileName(source));
+
+      if (!source || !target || source === target) return false;
+      if (type === 'folder' && (destination === source || destination.startsWith(`${source}/`))) {
+        return false;
+      }
+
+      const affectedPath = (itemPath) => type === 'folder' && pathStartsWith(itemPath, source);
+      const targetExists =
+        files.some((file) => normalizeTreePath(file.path) === target && !affectedPath(file.path)) ||
+        folders.some((folder) => normalizeTreePath(folder) === target && !affectedPath(folder));
+
+      if (targetExists) return false;
+
+      return renamePath({ path: source, nextPath: target, type });
+    },
+    [files, folders, renamePath]
+  );
+
   const deletePath = useCallback(
     ({ path, type }) => {
       const target = normalizeTreePath(path);
@@ -191,6 +237,9 @@ export function useSkillFiles(initialFiles = []) {
 
       setFiles(updated.files);
       setFolders(updated.folders);
+      if (type === 'folder') {
+        setStructureDirty(true);
+      }
       setDeletedPaths(
         (current) => new Set([...current, ...affectedFiles.map((file) => file.path)])
       );
@@ -216,7 +265,7 @@ export function useSkillFiles(initialFiles = []) {
     [files, folders]
   );
 
-  const isDirty = dirtyPaths.size > 0 || deletedPaths.size > 0;
+  const isDirty = dirtyPaths.size > 0 || deletedPaths.size > 0 || structureDirty;
 
   return {
     files,
@@ -228,6 +277,7 @@ export function useSkillFiles(initialFiles = []) {
     openPaths,
     dirtyPaths,
     deletedPaths,
+    structureDirty,
     treeSearch,
     setTreeSearch,
     resetFiles,
@@ -238,6 +288,7 @@ export function useSkillFiles(initialFiles = []) {
     addFile,
     addFolder,
     renamePath,
+    movePath,
     deletePath,
     markDirty,
     isDirty,
