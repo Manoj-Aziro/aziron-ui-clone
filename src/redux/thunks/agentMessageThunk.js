@@ -63,6 +63,38 @@ const getAgentStreamEndpoint = ({ agentId, isKHub, existingConversationId }) => 
     : joinBackendUrl(baseStreamPath);
 };
 
+const buildKHubStreamRequestBody = ({ apiMessage, existingConversationId, agent }) =>
+  JSON.stringify({
+    message: apiMessage,
+    ...(existingConversationId && { conversation_id: existingConversationId }),
+    ...(agent?.collectionId && { collection_id: agent.collectionId }),
+    ...(agent?.fileId && { file_ids: [agent.fileId] }),
+  });
+
+const buildDefaultAgentStreamRequestBody = ({
+  apiMessage,
+  hasFileMetadata,
+  fileMetadataIds,
+  voiceMode,
+  webSearchEnabled,
+  databaseIds,
+  resolvedVectorDbCollections,
+}) =>
+  JSON.stringify({
+    message: apiMessage,
+    ...(hasFileMetadata && { file_metadata_ids: fileMetadataIds }),
+    stream: true,
+    ...(voiceMode && { voice_mode: true }),
+    ...(typeof webSearchEnabled === 'boolean' && {
+      web_search_enabled: webSearchEnabled,
+    }),
+    ...(Array.isArray(databaseIds) && databaseIds.length > 0 && { database_ids: databaseIds }),
+    ...(Array.isArray(resolvedVectorDbCollections) &&
+      resolvedVectorDbCollections.length > 0 && {
+        vectordb_collections: resolvedVectorDbCollections,
+      }),
+  });
+
 const buildAgentStreamRequestBody = ({
   isKHub,
   apiMessage,
@@ -74,28 +106,21 @@ const buildAgentStreamRequestBody = ({
   webSearchEnabled,
   databaseIds,
   resolvedVectorDbCollections,
-}) =>
-  isKHub
-    ? JSON.stringify({
-        message: apiMessage,
-        ...(existingConversationId && { conversation_id: existingConversationId }),
-        ...(agent?.collectionId && { collection_id: agent.collectionId }),
-        ...(agent?.fileId && { file_ids: [agent.fileId] }),
-      })
-    : JSON.stringify({
-        message: apiMessage,
-        ...(hasFileMetadata && { file_metadata_ids: fileMetadataIds }),
-        stream: true,
-        ...(voiceMode && { voice_mode: true }),
-        ...(typeof webSearchEnabled === 'boolean' && {
-          web_search_enabled: webSearchEnabled,
-        }),
-        ...(Array.isArray(databaseIds) && databaseIds.length > 0 && { database_ids: databaseIds }),
-        ...(Array.isArray(resolvedVectorDbCollections) &&
-          resolvedVectorDbCollections.length > 0 && {
-            vectordb_collections: resolvedVectorDbCollections,
-          }),
-      });
+}) => {
+  if (isKHub) {
+    return buildKHubStreamRequestBody({ apiMessage, existingConversationId, agent });
+  }
+
+  return buildDefaultAgentStreamRequestBody({
+    apiMessage,
+    hasFileMetadata,
+    fileMetadataIds,
+    voiceMode,
+    webSearchEnabled,
+    databaseIds,
+    resolvedVectorDbCollections,
+  });
+};
 
 const AGENT_STREAM_EVENT_TYPES = new Set([
   'thinking',
@@ -226,6 +251,40 @@ const dispatchAgentStreamEvent = ({ dispatch, agentId, activeRequestId, parsed, 
   );
 };
 
+const shouldIgnoreAgentStreamEvent = ({ eventType, streamConversationId }) =>
+  (eventType === 'create_conversation' || eventType === 'stream_complete') &&
+  Boolean(streamConversationId);
+
+const handleSpecialAgentStreamEvent = ({
+  dispatch,
+  agentId,
+  activeRequestId,
+  parsed,
+  eventType,
+  chunkContent,
+}) => {
+  if (eventType === 'voice_summary' && chunkContent) {
+    dispatch(setVoiceSummary({ agentId, summary: chunkContent }));
+    return true;
+  }
+
+  if (AGENT_STREAM_EVENT_TYPES.has(eventType)) {
+    dispatchAgentStreamEvent({ dispatch, agentId, activeRequestId, parsed, eventType });
+    return true;
+  }
+
+  return false;
+};
+
+const isFinalAgentStreamEvent = ({ eventType, parsed }) =>
+  eventType === 'agent_response_complete' || eventType === 'final_response' || parsed.done === true;
+
+const throwAgentStreamErrorIfNeeded = ({ eventType, parsed, chunkContent }) => {
+  if (eventType === 'error' || parsed.error) {
+    throw new Error(parsed.error || chunkContent || 'Agent streaming failed');
+  }
+};
+
 const handleAgentStreamData = ({ data, dispatch, agentId, activeRequestId, streamState }) => {
   try {
     const parsed = JSON.parse(data);
@@ -233,32 +292,28 @@ const handleAgentStreamData = ({ data, dispatch, agentId, activeRequestId, strea
     const eventType = resolveAgentStreamEventType(parsed, chunkPayload);
     const streamConversationId = updateAgentStreamState({ streamState, parsed, chunkPayload });
 
-    if (eventType === 'create_conversation' && streamConversationId) {
-      return null;
-    }
-    if (eventType === 'stream_complete' && streamConversationId) {
+    if (shouldIgnoreAgentStreamEvent({ eventType, streamConversationId })) {
       return null;
     }
 
     const chunkContent = resolveAgentStreamContent(parsed, chunkPayload);
 
-    if (eventType === 'voice_summary' && chunkContent) {
-      dispatch(setVoiceSummary({ agentId, summary: chunkContent }));
-      return null;
-    }
-
-    if (AGENT_STREAM_EVENT_TYPES.has(eventType)) {
-      dispatchAgentStreamEvent({ dispatch, agentId, activeRequestId, parsed, eventType });
+    if (
+      handleSpecialAgentStreamEvent({
+        dispatch,
+        agentId,
+        activeRequestId,
+        parsed,
+        eventType,
+        chunkContent,
+      })
+    ) {
       return null;
     }
 
     streamState.fullResponse = mergeStreamText(streamState.fullResponse, chunkContent);
 
-    if (
-      eventType === 'agent_response_complete' ||
-      eventType === 'final_response' ||
-      parsed.done === true
-    ) {
+    if (isFinalAgentStreamEvent({ eventType, parsed })) {
       return createAgentFinalStreamResponse({
         agentId,
         streamState,
@@ -266,9 +321,7 @@ const handleAgentStreamData = ({ data, dispatch, agentId, activeRequestId, strea
       });
     }
 
-    if (eventType === 'error' || parsed.error) {
-      throw new Error(parsed.error || chunkContent || 'Agent streaming failed');
-    }
+    throwAgentStreamErrorIfNeeded({ eventType, parsed, chunkContent });
   } catch (parseError) {
     console.error('Failed to parse agent stream data:', parseError, data);
   }
