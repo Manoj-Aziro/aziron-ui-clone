@@ -134,14 +134,24 @@ const resolveAuthHeaders = async (headers) => {
 export const authFetch = async (input, init = {}) => {
   const { headers, skipAuth, skipUnauthorizedLogout, ...restInit } = init;
   const store = getStore();
-  const resolvedHeaders = await resolveAuthHeaders(headers);
+  const resolvedHeaders = skipAuth
+    ? new globalThis.Headers(headers ?? {})
+    : await resolveAuthHeaders(headers);
 
   const response = await fetch(input, {
     ...restInit,
     headers: resolvedHeaders,
   });
 
-  if (response.status !== 401 || skipAuth || !store?.getState()?.auth?.refreshToken) {
+  if (response.status !== 401 || skipAuth) {
+    return response;
+  }
+
+  if (!store?.getState()?.auth?.refreshToken) {
+    if (!skipUnauthorizedLogout) {
+      store?.dispatch(logout());
+      redirectToLogin();
+    }
     return response;
   }
 

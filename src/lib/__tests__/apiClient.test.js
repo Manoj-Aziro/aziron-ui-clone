@@ -267,6 +267,72 @@ describe('apiClient token refresh', () => {
     expect(store.dispatch).not.toHaveBeenCalledWith(logout());
   });
 
+  it('authFetch logs out on a 401 when no refresh token is available', async () => {
+    const replaceSpy = vi.fn();
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { pathname: '/pulse', replace: replaceSpy },
+    });
+    const store = {
+      getState: vi.fn(() => ({
+        auth: {
+          token: 'revoked-access-token',
+          refreshToken: null,
+          expiresAt: '2099-01-01T00:00:00.000Z',
+        },
+      })),
+      dispatch: vi.fn(),
+    };
+
+    fetchMock.mockResolvedValueOnce({ status: 401, ok: false });
+
+    const { authFetch, setApiClientStore } = await import('../apiClient');
+    const { logout } = await import('@/redux/slices/authSlice');
+
+    setApiClientStore(store);
+
+    const response = await authFetch('http://example.test/api/v1/pulse/dashboard');
+
+    expect(response.status).toBe(401);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(store.dispatch).toHaveBeenCalledWith(logout());
+    expect(replaceSpy).toHaveBeenCalledWith('/login');
+  });
+
+  it('authFetch can suppress logout on a 401 without a refresh token', async () => {
+    const replaceSpy = vi.fn();
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { pathname: '/pulse', replace: replaceSpy },
+    });
+    const store = {
+      getState: vi.fn(() => ({
+        auth: {
+          token: 'revoked-access-token',
+          refreshToken: null,
+          expiresAt: '2099-01-01T00:00:00.000Z',
+        },
+      })),
+      dispatch: vi.fn(),
+    };
+
+    fetchMock.mockResolvedValueOnce({ status: 401, ok: false });
+
+    const { authFetch, setApiClientStore } = await import('../apiClient');
+    const { logout } = await import('@/redux/slices/authSlice');
+
+    setApiClientStore(store);
+
+    const response = await authFetch('http://example.test/api/v1/pulse/sessions/s1/pr-review', {
+      skipUnauthorizedLogout: true,
+    });
+
+    expect(response.status).toBe(401);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(store.dispatch).not.toHaveBeenCalledWith(logout());
+    expect(replaceSpy).not.toHaveBeenCalled();
+  });
+
   it('preserves skipAuth on the request config for response interceptors', async () => {
     const { setApiClientStore } = await import('../apiClient');
 
