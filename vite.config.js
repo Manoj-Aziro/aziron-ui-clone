@@ -3,11 +3,34 @@ import react from '@vitejs/plugin-react-swc';
 import { VitePWA } from 'vite-plugin-pwa';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { createRequire } from 'module';
 import fs from 'fs';
 import process from 'node:process';
 import istanbulPlugin from 'vite-plugin-istanbul';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+// Resolve the pdfjs-dist that react-pdf itself uses, regardless of the installer's
+// node_modules layout (pnpm's virtual store nests it differently than npm). We
+// alias bare `pdfjs-dist` imports to this exact directory so the worker URL built
+// via `new URL('pdfjs-dist/...', import.meta.url)` matches react-pdf's pdfjs API
+// version (a root-level pdfjs-dist at a different semver causes an API/Worker
+// mismatch). Falls back to a plain resolve, then to the bare specifier.
+const requireFromConfig = createRequire(import.meta.url);
+const resolvePdfjsDist = () => {
+  try {
+    const reactPdfRequire = createRequire(requireFromConfig.resolve('react-pdf/package.json'));
+    return path.dirname(reactPdfRequire.resolve('pdfjs-dist/package.json'));
+  } catch {
+    try {
+      return path.dirname(requireFromConfig.resolve('pdfjs-dist/package.json'));
+    } catch {
+      return 'pdfjs-dist';
+    }
+  }
+};
+const pdfjsDistPath = resolvePdfjsDist();
+
 const packageJsonPath = path.resolve(__dirname, './package.json');
 const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, 'utf-8'));
 const fallbackBuildNumber = new Date()
@@ -179,7 +202,9 @@ export default defineConfig(({ mode }) => {
         // PdfPreview and OriginalDocumentViewer uses the same version as the
         // react-pdf pdfjs API (otherwise a root-level pdfjs-dist install at a
         // different semver causes an API/Worker version mismatch error).
-        'pdfjs-dist': path.resolve(__dirname, 'node_modules/react-pdf/node_modules/pdfjs-dist'),
+        // Resolved dynamically (see resolvePdfjsDist) so it survives npm/pnpm
+        // layout changes instead of a hardcoded nested path.
+        'pdfjs-dist': pdfjsDistPath,
         ...(isProfilingBuild ? { 'react-dom/client': 'react-dom/profiling' } : {}),
       },
     },

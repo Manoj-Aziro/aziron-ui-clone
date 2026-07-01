@@ -40,6 +40,8 @@ function normalizeValues(values = {}) {
       values.temperature !== undefined && values.temperature !== '' ? values.temperature : 0.7,
     isRag: values.isRag ?? false,
     quickPrompts: values.quickPrompts || [],
+    // Model selection mode: 'explicit' | 'auto'.
+    modelMode: values.modelMode || 'explicit',
   };
 }
 
@@ -104,6 +106,7 @@ export function AgentDetailsStep({ values, onFieldChange }) {
   }, [form, normalizedValues]);
 
   const provider = form.watch('llmProvider');
+  const modelMode = form.watch('modelMode');
   const models = useMemo(() => {
     return provider ? providerToModels[provider] || [] : [];
   }, [provider, providerToModels]);
@@ -132,6 +135,31 @@ export function AgentDetailsStep({ values, onFieldChange }) {
       shouldValidate: true,
     });
     updateState('llmModel', '');
+
+    // Model + mode are provider-scoped; reset to explicit so the merged model
+    // dropdown re-prompts for this provider's selection (model or Auto).
+    form.setValue('modelMode', 'explicit', { shouldDirty: true });
+    updateState('modelMode', 'explicit');
+  };
+
+  // The model dropdown now carries an "Auto" option that encodes model_mode.
+  // Selecting it keeps llmModel as a concrete fallback (the backend stores a real
+  // model id and the auto-router resolves the actual model at request time).
+  const handleModelChange = (value) => {
+    if (value === 'auto') {
+      form.setValue('modelMode', 'auto', { shouldDirty: true });
+      updateState('modelMode', 'auto');
+      const current = form.getValues('llmModel');
+      if (!current && models.length > 0) {
+        form.setValue('llmModel', models[0], { shouldDirty: true, shouldValidate: true });
+        updateState('llmModel', models[0]);
+      }
+      return;
+    }
+    form.setValue('modelMode', 'explicit', { shouldDirty: true });
+    updateState('modelMode', 'explicit');
+    form.setValue('llmModel', value, { shouldDirty: true, shouldValidate: true });
+    updateState('llmModel', value);
   };
 
   return (
@@ -267,11 +295,8 @@ export function AgentDetailsStep({ values, onFieldChange }) {
                 <FormLabel htmlFor="llm-model">{t('llmModelLabel')}</FormLabel>
                 {/* <FormControl> */}
                 <Select
-                  value={field.value || ''}
-                  onValueChange={(value) => {
-                    field.onChange(value);
-                    updateState('llmModel', value);
-                  }}
+                  value={modelMode === 'auto' ? 'auto' : field.value || ''}
+                  onValueChange={handleModelChange}
                   disabled={!provider}
                 >
                   <SelectTrigger id="llm-model" className="w-full" isError={formErrors.llmModel}>
@@ -284,6 +309,11 @@ export function AgentDetailsStep({ values, onFieldChange }) {
                   <SelectContent>
                     <SelectGroup>
                       <SelectLabel>{t('llmModelsLabel')}</SelectLabel>
+                      {/* Auto: top option, encodes model_mode="auto". The backend
+                          scores request complexity to pick the model at request time. */}
+                      <SelectItem value="auto">
+                        {t('llmModelAuto', 'Auto — pick by request complexity')}
+                      </SelectItem>
                       {models.map((model) => (
                         <SelectItem key={model} value={model}>
                           {model}
@@ -378,6 +408,10 @@ export function AgentDetailsStep({ values, onFieldChange }) {
                 </FormItem>
               )}
             />
+
+            {/* Model selection mode is folded into the model dropdown above (its
+                "Auto" option sets model_mode); no separate control needed. */}
+
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <div className="w-2/3">
@@ -543,6 +577,7 @@ AgentDetailsStep.propTypes = {
         prompt: PropTypes.string,
       })
     ),
+    modelMode: PropTypes.oneOf(['explicit', 'auto']),
   }).isRequired,
   onFieldChange: PropTypes.func.isRequired,
 };

@@ -16,6 +16,7 @@
   "selectorDatabase": "Database",
   "selectorTools": "Tools",
   "selectorSelectModel": "Select a model",
+  "selectorAutoModel": "Auto",
   "selectorSelectDatabase": "Select a database",
   "selectorSelectTool": "Select a tool",
   "selectorNoModelsAvail": "No models available",
