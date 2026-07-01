@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
-import { fetchAccessibleRepositories, fetchAppConnections } from '@/lib/appConnections';
+import {
+  fetchAppConnections,
+  fetchGitHubAppRepositories,
+  fetchGitHubRepositories,
+  getGitHubAppConfigs,
+} from '@/lib/appConnections';
 import { pulseApi, pulseIndexEventsUrl } from '@/services/pulseApiService';
 
 // usePulseRepos is the single source of truth for Pulse repository management — linked git
@@ -52,8 +57,10 @@ export function usePulseRepos() {
   const noteIndex = (connectionId, event) =>
     setIndexLog((current) => ({ ...current, [connectionId]: event }));
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async ({ showLoading = true } = {}) => {
+    if (showLoading) {
+      setLoading(true);
+    }
     setGithubError('');
     setPulseError('');
     try {
@@ -86,19 +93,53 @@ export function usePulseRepos() {
       setPackageDependencies(dependenciesRes?.dependencies || []);
       setGithubAccounts(githubOnly);
 
-      // The ONLY repo source is the GitHub App installation repos the admin selected, filtered
-      // server-side to the ones this user can access. A user's other GitHub repos are never shown —
-      // if a repo wasn't selected during app install, it isn't linkable here.
-      const { repositories, githubConnectionRequired: required } =
-        await fetchAccessibleRepositories().catch((error) => {
+      // GitHub repos come from two sources: per-user OAuth connections AND installed GitHub Apps
+      // (many). GitHub App repos work without any OAuth account (installation-token based); each is
+      // tagged with the app it belongs to so linking can pick the right installation.
+      const appReposPromise = getGitHubAppConfigs()
+        .then((appList) =>
+          Promise.all(
+            (appList || [])
+              .filter((a) => a.installed)
+              .map((a) =>
+                fetchGitHubAppRepositories(a.app_id)
+                  .then((repos) =>
+                    (repos || []).map((r) => ({
+                      ...r,
+                      source: 'github_app',
+                      github_app_id: a.app_id,
+                      github_app_name: a.app_name || a.app_slug,
+                    }))
+                  )
+                  .catch(() => [])
+              )
+          ).then((lists) => lists.flat())
+        )
+        .catch(() => []);
+
+      let oauthRepos = [];
+      if (githubOnly.length > 0) {
+        try {
+          const results = await Promise.all(
+            githubOnly.map((c) =>
+              fetchGitHubRepositories(c.id)
+                .then((repos) =>
+                  (repos || []).map((r) => ({
+                    ...r,
+                    app_connection_id: r.app_connection_id || c.id,
+                    github_account_email: c.account_email,
+                    github_account_name: c.account_name || c.account_email,
+                  }))
+                )
+                .catch(() => [])
+            )
+          );
+          oauthRepos = results.flat().map((r) => ({ ...r, source: 'oauth' }));
+        } catch (error) {
           setGithubError(error.message || 'Failed to load repositories from GitHub');
-          return { repositories: [], githubConnectionRequired: false };
-        });
-      const accessibleRepos = (repositories || []).map((r) => ({
-        ...r,
-        source: 'github_app',
-        github_app_id: r.github_app_id,
-      }));
+        }
+      }
+      const appRepos = await appReposPromise;
 
       // Gerrit projects from the configured server are offered in the SAME picker (source='gerrit'),
       // exactly like the GitHub-App repos. Best-effort: a missing/unreachable Gerrit config just
@@ -121,26 +162,24 @@ export function usePulseRepos() {
         Boolean(gerritRes) && gerritRes.gerrit_connection_required !== true && 'count' in gerritRes;
       setGerritConfigured(gerritConfiguredNow);
 
-      setGithubRepos([...accessibleRepos, ...gerritRepos]);
+      // One picker list for every source: OAuth repos, GitHub App repos, and Gerrit projects.
+      setGithubRepos([...oauthRepos, ...appRepos, ...gerritRepos]);
       setGithubConnectionRequired(
-        required && accessibleRepos.length === 0 && gerritRepos.length === 0
+        githubOnly.length === 0 && appRepos.length === 0 && gerritRepos.length === 0
       );
 
-      // Auto-sync: a user's accessible repos are linked automatically (their own per-user
-      // connections) — no manual "add" needed. Only sync repos not already linked, so this is a
-      // no-op on subsequent loads. Best-effort: failures here don't disrupt the page.
+      // Auto-sync: a user's accessible GitHub App repos AND enabled Gerrit projects are linked
+      // automatically (their own per-user connections) — no manual "add" needed. Only sync repos not
+      // already linked, so this is a no-op on subsequent loads. Best-effort: failures don't disrupt
+      // the page. Gerrit sync also prunes connections no longer enabled/accessible (server-side
+      // convergence), so run it whenever a server is configured even if nothing new is linkable.
       const linkedNames = new Set(
         (response?.connections || []).map((c) => c.repo_full_name?.toLowerCase())
       );
-      const toSync = accessibleRepos.filter(
+      const toSync = appRepos.filter(
         (r) => r.full_name && !linkedNames.has(r.full_name.toLowerCase())
       );
-      // Gerrit: whenever a server is configured, run the sync — it both links the admin-enabled
-      // projects the user can access AND prunes any gerrit connections that are no longer
-      // enabled/accessible (server-side convergence). Run it even when nothing is linkable so stale
-      // connections from a previous policy get cleaned up.
-      const hasGerritWork = gerritConfiguredNow;
-      if (toSync.length > 0 || hasGerritWork) {
+      if (toSync.length > 0 || gerritConfiguredNow) {
         try {
           if (toSync.length > 0) {
             await pulseApi.syncGitConnectionsFromGitHubApp(
@@ -152,7 +191,7 @@ export function usePulseRepos() {
               }))
             );
           }
-          if (hasGerritWork) {
+          if (gerritConfiguredNow) {
             await pulseApi.syncGerritProjects(gerritEmailRef.current);
           }
           const refreshed = await pulseApi.gitConnections().catch(() => null);
@@ -164,7 +203,9 @@ export function usePulseRepos() {
     } catch (error) {
       toast.error(error.message || 'Failed to load repositories');
     } finally {
-      setLoading(false);
+      if (showLoading) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -210,7 +251,7 @@ export function usePulseRepos() {
           window.clearTimeout(timer);
           source.close();
           indexSourcesRef.current.delete(connectionId);
-          window.setTimeout(load, 600);
+          window.setTimeout(() => load({ showLoading: false }), 600);
         };
         const timer = window.setTimeout(close, 180000);
         source.addEventListener('index_log', (event) => {
@@ -225,7 +266,7 @@ export function usePulseRepos() {
         });
         source.onerror = close;
       } catch {
-        window.setTimeout(load, 600);
+        window.setTimeout(() => load({ showLoading: false }), 600);
       }
     },
     [load]
@@ -259,16 +300,32 @@ export function usePulseRepos() {
             app_connection_id: repo.app_connection_id,
           });
         }
+        const createdConnection =
+          connection?.connection || connection?.git_connection || connection;
         toast.success(`${repo.full_name} added to Pulse`);
-        if (connection?.id) {
-          noteIndex(connection.id, {
+        if (createdConnection?.id) {
+          const normalizedConnection = {
+            ...createdConnection,
+            repo_full_name: createdConnection.repo_full_name || repo.full_name,
+            default_branch: createdConnection.default_branch || repo.default_branch || 'main',
+            review_enabled: createdConnection.review_enabled ?? true,
+            fix_enabled: createdConnection.fix_enabled ?? false,
+          };
+          setConnections((current) => {
+            if (current.some((item) => item.id === normalizedConnection.id)) {
+              return current;
+            }
+            return [normalizedConnection, ...current];
+          });
+          noteIndex(normalizedConnection.id, {
             step: 'queue',
             status: 'running',
             message: 'Indexing queued',
           });
-          void followIndex(connection.id);
+          void followIndex(normalizedConnection.id);
+        } else {
+          void load({ showLoading: false });
         }
-        load();
       } catch (error) {
         toast.error(error.message || 'Failed to add repository');
       } finally {

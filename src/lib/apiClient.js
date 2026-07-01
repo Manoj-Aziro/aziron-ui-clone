@@ -2,7 +2,7 @@ import axios from 'axios';
 import { jwtDecode } from 'jwt-decode';
 
 import { API_ENDPOINTS } from '@/constants';
-import { logout, setAuthSession } from '@/redux/slices/authSlice';
+import { logout, normalizeAuthSessionPayload, setAuthSession } from '@/redux/slices/authSlice';
 import { getBackendBaseUrl, joinBackendUrl } from '@/lib/backendUrl';
 import { recordApiFailure } from '@/lib/rumClient';
 import { propagation, trace, context as otContext, SpanStatusCode } from '@opentelemetry/api';
@@ -11,6 +11,7 @@ const LOGIN_PATH = '/login';
 const TOKEN_REFRESH_BUFFER_MS = 60 * 1000;
 
 const tracer = trace.getTracer('aziron-ui/api-client');
+const AUTH_STORAGE_KEY = 'aziron-auth';
 
 // Lazy store injection to avoid circular imports
 let _store = null;
@@ -21,6 +22,32 @@ export const setApiClientStore = (store) => {
 
 const getStore = () => _store;
 let refreshPromise = null;
+
+const readNewerPersistedSession = (attemptedRefreshToken) => {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return null;
+  }
+
+  try {
+    const serialized = window.localStorage.getItem(AUTH_STORAGE_KEY);
+    if (!serialized) {
+      return null;
+    }
+
+    const persisted = JSON.parse(serialized);
+    if (!persisted?.token || !persisted?.refreshToken) {
+      return null;
+    }
+
+    if (persisted.refreshToken === attemptedRefreshToken) {
+      return null;
+    }
+
+    return normalizeAuthSessionPayload(persisted);
+  } catch {
+    return null;
+  }
+};
 
 const redirectToLogin = () => {
   if (typeof window === 'undefined') {
@@ -63,6 +90,11 @@ const shouldRefreshToken = (token, expiresAt) => {
   return expiryTime - Date.now() <= TOKEN_REFRESH_BUFFER_MS;
 };
 
+const isRefreshAuthFailure = (error) => {
+  const status = error?.response?.status;
+  return status === 400 || status === 401 || status === 403;
+};
+
 const requestTokenRefresh = async (store) => {
   if (refreshPromise) {
     return refreshPromise;
@@ -86,16 +118,27 @@ const requestTokenRefresh = async (store) => {
       }
     )
     .then((response) => {
-      const nextSession = {
-        ...response.data,
-        refresh_token: response.data?.refresh_token ?? refreshToken,
-      };
+      const authState = store?.getState()?.auth;
+      const nextSession = normalizeAuthSessionPayload(response.data, {
+        user: authState?.user ?? null,
+        refreshToken,
+        expiresAt: authState?.expiresAt ?? null,
+      });
       store?.dispatch(setAuthSession(nextSession));
       return nextSession;
     })
     .catch((error) => {
-      store?.dispatch(logout());
-      redirectToLogin();
+      const adoptedSession = readNewerPersistedSession(refreshToken);
+      if (adoptedSession) {
+        store?.dispatch(setAuthSession(adoptedSession));
+        return adoptedSession;
+      }
+
+      if (isRefreshAuthFailure(error)) {
+        store?.dispatch(logout());
+        redirectToLogin();
+      }
+
       throw error;
     })
     .finally(() => {
@@ -168,11 +211,6 @@ export const authFetch = async (input, init = {}) => {
       ...restInit,
       headers: retryHeaders,
     });
-
-    if (retryResponse.status === 401 && !skipUnauthorizedLogout) {
-      store?.dispatch(logout());
-      redirectToLogin();
-    }
 
     return retryResponse;
   } catch {
@@ -318,7 +356,11 @@ apiClient.interceptors.response.use(
       }
     }
 
-    if (error.response?.status === 401 && !originalRequest?.skipUnauthorizedLogout) {
+    if (
+      error.response?.status === 401 &&
+      !originalRequest?._retry &&
+      !originalRequest?.skipUnauthorizedLogout
+    ) {
       store?.dispatch(logout());
       redirectToLogin();
     }

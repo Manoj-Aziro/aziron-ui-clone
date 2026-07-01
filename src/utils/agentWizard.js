@@ -23,6 +23,8 @@ export const initialWizardState = {
     category: 'recruitment',
     useCase: 'cv_processing',
     quickPrompts: [],
+    // Model selection mode: 'explicit' | 'auto'. Auto routes via request-complexity scoring.
+    modelMode: 'explicit',
   },
   tools: {
     categoryConfigurations: {},
@@ -219,6 +221,8 @@ export function buildAgentPayload(state) {
       max_tokens: 4096,
       tool_invocation_mode: 'auto',
       max_tool_calls: 10,
+      // Auto mode: 'auto' lets the backend pick the model by scoring request complexity.
+      model_mode: agentDetails.modelMode || 'explicit',
     },
     status: DEFAULT_AGENT_STATUS,
     visibility: DEFAULT_AGENT_VISIBILITY,
@@ -246,21 +250,27 @@ export function buildAgentUpdatePayload(state) {
     description: agentDetails.description?.trim() || '',
     provider: agentDetails.llmProvider || '',
     model: agentDetails.llmModel || '',
+    // The config block IS sent: the edit form repopulates every field from the
+    // saved agent (mapApiToWizardState), so these are current values, not blanks.
+    // The backend always-applies the boolean config fields, so omitting the block
+    // would silently disable mcp_tools_enabled on every edit.
     config: {
       system_prompt: agentDetails.systemPrompt || '',
+      mcp_tools_enabled: mcpToolsEnabled,
+      tool_categories: toolCategories,
+      quick_prompts: agentDetails.quickPrompts || [],
       temperature:
         agentDetails.temperature !== undefined && agentDetails.temperature !== ''
-          ? Number.parseFloat(agentDetails.temperature)
+          ? parseFloat(agentDetails.temperature)
           : DEFAULT_TEMPERATURE,
       vector_search_enabled: agentDetails.vectorSearchEnabled ?? false,
       is_rag: agentDetails.isRag ?? false,
-      quick_prompts: agentDetails.quickPrompts || [],
-      mcp_tools_enabled: mcpToolsEnabled,
-      tool_categories: toolCategories,
-      allowed_tools: allowedTools,
       goal: state?.configurations?.goal || '',
       handoff: state?.configurations?.handoff || '',
       escalationContact: state?.configurations?.escalationContact || '',
+      allowed_tools: allowedTools,
+      // Auto mode — without this, editing the mode has no effect (previous value persists).
+      model_mode: agentDetails.modelMode || 'explicit',
     },
     database_ids: vector.vectorDbIds || [],
     vectordb_collections: vector.collectionIds || [],
@@ -292,6 +302,8 @@ export function mapApiToWizardState(agent) {
       category: agent.category || 'recruitment',
       useCase: agent.use_case || 'cv_processing',
       quickPrompts: config.quick_prompts || [],
+      // Auto mode (read from config for display).
+      modelMode: config.model_mode || 'explicit',
     },
     tools: {
       categoryConfigurations: agent.category_configurations || config.category_configurations || {},

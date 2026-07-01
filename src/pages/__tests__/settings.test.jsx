@@ -54,7 +54,6 @@ vi.mock('@/constants', () => ({
     { value: 'account', label: 'Account' },
     { value: 'appearance', label: 'Appearance' },
     { value: 'notification', label: 'Notification' },
-    { value: 'api-keys', label: 'API Keys' },
     { value: 'integration', label: 'Integration' },
     { value: 'support', label: 'Support' },
   ],
@@ -72,11 +71,11 @@ vi.mock('@/components/setting/AppConnectSection', () => ({
 vi.mock('@/components/setting/NotificationSection', () => ({
   default: () => <div>Notification Section</div>,
 }));
-vi.mock('@/components/setting/api-key/KeySection', () => ({
-  default: () => <div>Keys Section</div>,
-}));
 vi.mock('@/components/setting/SupportSection', () => ({
   default: () => <div>Support Section</div>,
+}));
+vi.mock('@/components/setting/llm-providers/LlmProvidersSection', () => ({
+  default: () => <div>LLM Providers Section</div>,
 }));
 
 vi.mock('@/components/setting/SettingsTabList', () => ({
@@ -208,11 +207,10 @@ describe('Settings page', () => {
     });
   });
 
-  it('renders appearance, api-keys and support tab content', () => {
+  it('renders appearance and support tab content', () => {
     mocks.tabName = 'appearance';
     render(<Settings />);
     expect(screen.getByText('Appearance Section')).toBeInTheDocument();
-    expect(screen.getByText('Keys Section')).toBeInTheDocument();
     expect(screen.getByText('Support Section')).toBeInTheDocument();
   });
 
@@ -233,7 +231,7 @@ describe('Settings page', () => {
 
     render(<Settings />);
 
-    // featureDisable filters out notification, api-keys, integration, support tabs
+    // featureDisable filters out notification, integration, support tabs
     expect(screen.queryByText('Notification Section')).not.toBeInTheDocument();
     expect(screen.queryByText('App Connect Section')).not.toBeInTheDocument();
     expect(screen.getByText('Account:Auth User')).toBeInTheDocument();

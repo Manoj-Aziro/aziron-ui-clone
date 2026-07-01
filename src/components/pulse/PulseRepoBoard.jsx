@@ -267,25 +267,33 @@ export default function PulseRepoBoard({
   if (largeRepoSet) {
     return (
       <div className="space-y-3" data-testid="pulse-repo-board-accordion">
-        <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-lg border bg-background/95 px-3 py-2 shadow-sm backdrop-blur">
-          <div className="min-w-0">
-            <div className="text-sm font-semibold">Repo lanes</div>
-            <div className="text-xs text-muted-foreground">
-              {groups.length} repos · accordion view for large inboxes
-            </div>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="ml-auto"
-            onClick={() => updateOpenRepos(groups.map((lane) => lane.repo))}
+        <div
+          className="sticky -top-3 z-30 -mx-3 -mt-3 bg-card px-3 py-3"
+          data-testid="pulse-repo-board-toolbar-mask"
+        >
+          <div
+            className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 shadow-lg ring-1 ring-border/40"
+            data-testid="pulse-repo-board-toolbar"
           >
-            Expand visible
-          </Button>
-          <Button type="button" variant="ghost" size="sm" onClick={() => updateOpenRepos([])}>
-            Collapse visible
-          </Button>
+            <div className="min-w-0">
+              <div className="text-sm font-semibold">Repo lanes</div>
+              <div className="text-xs text-muted-foreground">
+                {groups.length} repos · accordion view for large inboxes
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="ml-auto"
+              onClick={() => updateOpenRepos(groups.map((lane) => lane.repo))}
+            >
+              Expand visible
+            </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={() => updateOpenRepos([])}>
+              Collapse visible
+            </Button>
+          </div>
         </div>
         <Accordion
           type="multiple"
@@ -330,32 +338,37 @@ export default function PulseRepoBoard({
         groups.length === 3 && 'xl:grid-cols-3'
       );
   return (
-    <div className={laneGridClass} data-testid="pulse-repo-board-lanes">
-      {groups.map((lane) => {
-        const repoStatus = repoStatusByName?.get(lane.repo?.toLowerCase());
-        return (
-          <div
-            key={lane.repo}
-            className={cn(
-              'flex max-h-[42rem] min-w-0 flex-col overflow-hidden rounded-xl border bg-muted/30',
-              scrollableLanes
-                ? 'w-[340px] shrink-0 snap-start sm:w-[380px] xl:w-[420px]'
-                : 'w-full'
-            )}
-          >
-            <div className="flex items-center gap-2 rounded-t-xl border-b bg-card/95 px-3 py-2.5 backdrop-blur">
-              <RepoHeader lane={lane} repoStatus={repoStatus} />
+    <div
+      className="w-full min-w-0 overflow-x-auto overscroll-x-contain"
+      data-testid="pulse-repo-board-lanes"
+    >
+      <div className={laneGridClass} data-testid="pulse-repo-board-lane-track">
+        {groups.map((lane) => {
+          const repoStatus = repoStatusByName?.get(lane.repo?.toLowerCase());
+          return (
+            <div
+              key={lane.repo}
+              className={cn(
+                'flex max-h-[42rem] min-w-0 flex-col overflow-hidden rounded-xl border bg-muted/30',
+                scrollableLanes
+                  ? 'w-[340px] shrink-0 snap-start sm:w-[380px] xl:w-[420px]'
+                  : 'w-full'
+              )}
+            >
+              <div className="flex items-center gap-2 rounded-t-xl border-b bg-card/95 px-3 py-2.5 backdrop-blur">
+                <RepoHeader lane={lane} repoStatus={repoStatus} />
+              </div>
+              <RepoLaneCards
+                lane={lane}
+                startingItem={startingItem}
+                onStart={onStart}
+                sessionByItemId={sessionByItemId}
+                onViewSession={onViewSession}
+              />
             </div>
-            <RepoLaneCards
-              lane={lane}
-              startingItem={startingItem}
-              onStart={onStart}
-              sessionByItemId={sessionByItemId}
-              onViewSession={onViewSession}
-            />
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
     </div>
   );
 }
