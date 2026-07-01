@@ -1,0 +1,192 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ShieldAlert, ArrowLeft, RefreshCw } from 'lucide-react';
+import { toast } from 'sonner';
+
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Separator } from '@/components/ui/separator';
+
+import { useAuthUser, isSuperUser } from '@/hooks/use-auth';
+import { listLlmProviders } from '@/services/llmProvidersService';
+
+import ProvidersList from './ProvidersList';
+import ProviderDetail from './ProviderDetail';
+import OrgNetworkConfig from './OrgNetworkConfig';
+import KeysManager from './KeysManager';
+import ModelsRegistry from './ModelsRegistry';
+import FallbackChainEditor from './FallbackChainEditor';
+import StatusDashboard from './StatusDashboard';
+import { errMsg } from './utils';
+
+const orgIdOf = (user) =>
+  user?.org_id ?? user?.organization_id ?? user?.orgId ?? user?.organizationId ?? '';
+
+// Top-level super-admin area for LLM provider/key configuration (Phase 1).
+// Hosts: providers list (A), provider detail (B), per-org network config (C),
+// and the keys manager (D). Gated to super-admins.
+export default function LlmProvidersSection() {
+  const authUser = useAuthUser();
+  const isAdmin = isSuperUser(authUser); // super-admin only (matches backend guard)
+
+  const [orgId, setOrgId] = useState(orgIdOf(authUser));
+  const [providers, setProviders] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [selected, setSelected] = useState(null);
+  const [view, setView] = useState('providers'); // 'providers' | 'status'
+
+  useEffect(() => {
+    if (!orgId && orgIdOf(authUser)) setOrgId(orgIdOf(authUser));
+  }, [authUser, orgId]);
+
+  const loadProviders = useCallback(async () => {
+    setLoading(true);
+    try {
+      const { data } = await listLlmProviders(orgId);
+      const list = Array.isArray(data) ? data : [];
+      setProviders(list);
+      // Keep the selected provider in sync with refreshed data.
+      setSelected((prev) => (prev ? list.find((p) => p.id === prev.id) || null : null));
+    } catch (err) {
+      toast.error(errMsg(err, 'Failed to load providers'));
+    } finally {
+      setLoading(false);
+    }
+  }, [orgId]);
+
+  useEffect(() => {
+    if (isAdmin) loadProviders();
+  }, [isAdmin, loadProviders]);
+
+  const headerRight = useMemo(
+    () => (
+      <div className="flex items-end gap-2">
+        <div className="space-y-1">
+          <Label htmlFor="scope-org" className="text-xs">
+            Organization ID (key scope)
+          </Label>
+          <Input
+            id="scope-org"
+            className="h-9 w-[280px]"
+            value={orgId}
+            placeholder="org UUID"
+            onChange={(e) => setOrgId(e.target.value.trim())}
+          />
+        </div>
+        <Button variant="outline" size="sm" className="h-9" onClick={loadProviders}>
+          <RefreshCw className="h-4 w-4 mr-1" /> Refresh
+        </Button>
+      </div>
+    ),
+    [orgId, loadProviders]
+  );
+
+  if (!isAdmin) {
+    return (
+      <Card className="border-border/60 bg-card hover:bg-card">
+        <CardContent className="py-12 flex flex-col items-center text-center gap-3">
+          <ShieldAlert className="h-10 w-10 text-muted-foreground" />
+          <div>
+            <p className="font-medium">Super-admin access required</p>
+            <p className="text-sm text-muted-foreground">
+              LLM provider configuration is restricted to super-admins.
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card className="border-border/60 bg-card hover:bg-card">
+      <CardHeader className="flex flex-row items-start justify-between gap-4">
+        <div>
+          <CardTitle className="text-xl">LLM Providers</CardTitle>
+          <CardDescription>
+            Configure providers, per-org network settings, and the CLI→API credential ladder.
+          </CardDescription>
+        </div>
+        {headerRight}
+      </CardHeader>
+      <CardContent className="space-y-5">
+        <div className="flex gap-2">
+          <Button
+            size="sm"
+            variant={view === 'providers' ? 'default' : 'outline'}
+            onClick={() => setView('providers')}
+          >
+            Providers
+          </Button>
+          <Button
+            size="sm"
+            variant={view === 'status' ? 'default' : 'outline'}
+            onClick={() => {
+              setView('status');
+              setSelected(null);
+            }}
+          >
+            Status
+          </Button>
+        </div>
+
+        {view === 'status' ? (
+          <StatusDashboard />
+        ) : !selected ? (
+          <ProvidersList
+            providers={providers}
+            loading={loading}
+            selectedId={selected?.id}
+            onSelect={setSelected}
+            onChanged={loadProviders}
+          />
+        ) : (
+          <div className="space-y-4">
+            <div className="flex items-center gap-2">
+              <Button variant="ghost" size="sm" onClick={() => setSelected(null)}>
+                <ArrowLeft className="h-4 w-4 mr-1" /> All providers
+              </Button>
+              <Separator orientation="vertical" className="h-5" />
+              <span className="font-medium">{selected.display_name || selected.name}</span>
+              <Badge variant={selected.enabled ? 'success' : 'inactive'}>
+                {selected.enabled ? 'enabled' : 'disabled'}
+              </Badge>
+              {selected.has_cli && <Badge variant="secondary">CLI</Badge>}
+            </div>
+
+            <Tabs defaultValue="keys" className="w-full">
+              <TabsList>
+                <TabsTrigger value="keys">Keys</TabsTrigger>
+                <TabsTrigger value="models">Models</TabsTrigger>
+                <TabsTrigger value="fallback">Fallback</TabsTrigger>
+                <TabsTrigger value="detail">Detail</TabsTrigger>
+                <TabsTrigger value="network">Network config</TabsTrigger>
+              </TabsList>
+              <TabsContent value="keys" className="mt-4">
+                <KeysManager provider={selected} orgId={orgId} onChanged={loadProviders} />
+              </TabsContent>
+              <TabsContent value="models" className="mt-4">
+                <ModelsRegistry provider={selected} />
+              </TabsContent>
+              <TabsContent value="fallback" className="mt-4">
+                <FallbackChainEditor
+                  provider={selected}
+                  allProviders={providers}
+                  onSaved={loadProviders}
+                />
+              </TabsContent>
+              <TabsContent value="detail" className="mt-4">
+                <ProviderDetail provider={selected} onChanged={loadProviders} />
+              </TabsContent>
+              <TabsContent value="network" className="mt-4">
+                <OrgNetworkConfig provider={selected} orgId={orgId} />
+              </TabsContent>
+            </Tabs>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

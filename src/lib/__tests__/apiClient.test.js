@@ -140,6 +140,99 @@ describe('apiClient token refresh', () => {
     expect(result).toEqual({ data: { ok: true } });
   });
 
+  it('preserves the existing refresh token when refresh response omits one', async () => {
+    const refreshedSession = {
+      user: { id: '1', username: 'admin' },
+      token: 'retried-access-token',
+      expires_at: '2099-01-01T00:00:00.000Z',
+    };
+    const store = {
+      getState: vi.fn(() => ({
+        auth: {
+          token: 'expired-access-token',
+          refreshToken: 'refresh-token-2',
+          expiresAt: '2099-01-01T00:00:00.000Z',
+        },
+      })),
+      dispatch: vi.fn(),
+    };
+
+    axiosPostMock.mockResolvedValue({ data: refreshedSession });
+    apiClientInstance.mockResolvedValue({ data: { ok: true } });
+
+    const { setApiClientStore } = await import('../apiClient');
+    const { setAuthSession } = await import('@/redux/slices/authSlice');
+
+    setApiClientStore(store);
+
+    await responseInterceptors[0].onRejected({
+      message: 'Unauthorized',
+      response: { status: 401 },
+      config: {
+        url: '/api/v1/agents',
+        method: 'get',
+        headers: {
+          Authorization: 'Bearer expired-access-token',
+        },
+      },
+    });
+
+    expect(store.dispatch).toHaveBeenCalledWith(
+      setAuthSession({
+        ...refreshedSession,
+        refresh_token: 'refresh-token-2',
+      })
+    );
+  });
+
+  it('adopts a newer persisted session when refresh fails after another tab rotated it', async () => {
+    const newerPersistedSession = {
+      user: { id: '1', username: 'admin' },
+      token: 'newer-tab-access-token',
+      refreshToken: 'newer-tab-refresh-token',
+      expiresAt: '2099-01-01T00:00:00.000Z',
+    };
+    const store = {
+      getState: vi.fn(() => ({
+        auth: {
+          token: 'expired-access-token',
+          refreshToken: 'old-refresh-token',
+          expiresAt: '2000-01-01T00:00:00.000Z',
+        },
+      })),
+      dispatch: vi.fn(),
+    };
+
+    window.localStorage.setItem('aziron-auth', JSON.stringify(newerPersistedSession));
+    axiosPostMock.mockRejectedValue(new Error('refresh token not found or has been revoked'));
+
+    const { setApiClientStore } = await import('../apiClient');
+    const { logout, setAuthSession } = await import('@/redux/slices/authSlice');
+
+    setApiClientStore(store);
+
+    const config = await requestInterceptors[0].onFulfilled({
+      url: '/api/v1/pulse/repo-intelligence/suggestions',
+      method: 'get',
+    });
+
+    expect(axiosPostMock).toHaveBeenCalledWith(
+      'http://example.test/api/v1/auth/refresh',
+      { refresh_token: 'old-refresh-token' },
+      expect.any(Object)
+    );
+    expect(store.dispatch).toHaveBeenCalledWith(
+      setAuthSession({
+        user: newerPersistedSession.user,
+        token: newerPersistedSession.token,
+        refresh_token: newerPersistedSession.refreshToken,
+        expires_at: newerPersistedSession.expiresAt,
+      })
+    );
+    expect(store.dispatch).not.toHaveBeenCalledWith(logout());
+    expect(config.headers.Authorization).toBe('Bearer newer-tab-access-token');
+  });
+
   it('adds the refreshed bearer token to authFetch requests', async () => {
     const refreshedSession = {
       user: { id: '1', username: 'admin' },

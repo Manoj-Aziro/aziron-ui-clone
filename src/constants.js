@@ -10,7 +10,7 @@ import {
   WorkflowIcon,
 } from '@/components/icons/sidebar-icons';
 import { FlowTileIcon } from '@/components/icons/flow-tile-icon';
-import { Brain, Wrench, Palette, Bell, Grid3x3, HelpCircle, KeySquare } from 'lucide-react';
+import { Brain, Wrench, Palette, Bell, Grid3x3, HelpCircle, Server } from 'lucide-react';
 
 import professionalTemplate from './templates/resume/preview/professionalTemplate';
 
@@ -29,6 +29,21 @@ export const API_ENDPOINTS = {
     LOGIN: '/api/v1/auth/login',
     REFRESH: '/api/v1/auth/refresh',
     LOGOUT: '/api/v1/auth/logout',
+  },
+  // Super-admin LLM provider/key configuration (Bifrost-style fallback). All
+  // routes require user.super_user; secrets are never returned (has_secret only).
+  LLM_PROVIDERS: {
+    LIST: '/api/admin/llm-providers', // GET (?org_id= for per-provider key counts) / POST create
+    GET_ONE: (id) => `/api/admin/llm-providers/${id}`, // GET / PUT / DELETE
+    ORG_CONFIG: (id, orgId) => `/api/admin/llm-providers/${id}/org-config/${orgId}`, // GET / PUT / DELETE
+    KEYS: (id) => `/api/admin/llm-providers/${id}/keys`, // GET (?org_id=) / POST
+    KEY: (id, keyId) => `/api/admin/llm-providers/${id}/keys/${keyId}`, // PUT / DELETE
+    KEY_ORDER: (id) => `/api/admin/llm-providers/${id}/keys/order`, // PUT [{id, priority}]
+    MODELS: (id) => `/api/admin/llm-providers/${id}/models`, // GET / POST (P2)
+    MODEL: (id, modelId) => `/api/admin/llm-providers/${id}/models/${modelId}`, // PUT / DELETE (P2)
+    FALLBACK: (id) => `/api/admin/llm-providers/${id}/fallback`, // PUT {chain, advance_on} (P2)
+    COOLDOWN_STATUS: '/api/admin/llm-providers/cooldown-status', // GET
+    HEALTH: '/api/admin/llm-providers/health', // GET breaker snapshot (P2)
   },
   USERS: {
     GET_ONE: (userId) => `/api/v1/users/${userId}`,
@@ -168,26 +183,6 @@ export const API_ENDPOINTS = {
     PROMOTE: (name) => `/api/v1/models/${encodeURIComponent(name)}/promote`,
     PREDICT: (name) => `/api/v1/models/${encodeURIComponent(name)}/predict`,
     DELETE: (name) => `/api/v1/models/${encodeURIComponent(name)}`,
-  },
-  SETTINGS: {
-    API_KEY: {
-      KEYS: '/api/v1/admin/settings/providers/keys',
-      KEY_DETAIL: (keyName) =>
-        `/api/v1/admin/settings/providers/keys/${encodeURIComponent(keyName)}`,
-      PROVIDERS: '/api/v1/admin/settings/providers',
-      ALLOWED_PROVIDERS: '/api/v1/users/allowed-providers',
-      CREATE_KEY: '/api/v1/admin/settings/providers/key',
-      VALIDATE_PROVIDER_KEY: '/api/v1/admin/settings/providers/key/validate',
-      DELETE_KEY: (keyName) =>
-        `/api/v1/admin/settings/providers/keys/${encodeURIComponent(keyName)}`,
-      GRANT_USER_PERMISSION: '/api/v1/admin/settings/user/provider-permissions',
-      REVOKE_USER_PERMISSION: (keyName, userName) =>
-        `/api/v1/admin/settings/user/provider-permissions/${encodeURIComponent(keyName)}?username=${encodeURIComponent(
-          userName
-        )}`,
-      KEY_ALLOWED_MODELS: (keyName) =>
-        `/api/v1/users/allowed-apikeys/${encodeURIComponent(keyName)}/models`,
-    },
   },
   INVOICE: {
     // Customers
@@ -645,8 +640,9 @@ export const PROFILE_TABS = [
   // { value: 'security', label: 'Security', icon: Shield },
   // { value: 'data-privacy', label: 'Data & Privacy', icon: Lock },
   // { value: 'billing', label: 'Billing & Usage', icon: CreditCard },
-  { value: 'api-keys', label: 'API Keys', icon: KeySquare },
   { value: 'integration', label: 'Integration', icon: Grid3x3 },
+  // Super-admin only — filtered in Settings.jsx via isAdminUser.
+  { value: 'llm-providers', label: 'LLM Providers', icon: Server },
   { value: 'support', label: 'Support', icon: HelpCircle },
 ];
 
@@ -657,7 +653,6 @@ export const THEME_STORAGE_KEY = 'aziron-ui-theme';
 export const ENV_VALUE = 'prod';
 
 export const DISABLE_FEATURES = [
-  'api-keys',
   'notification',
   'integration',
   'support',

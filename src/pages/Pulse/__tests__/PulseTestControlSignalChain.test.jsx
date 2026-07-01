@@ -252,6 +252,29 @@ const SELECTION_PAYLOAD = {
   ],
 };
 
+const CHANGE_GRAPH_PAYLOAD = {
+  run_id: RUN,
+  pr_number: 686,
+  changed_files: 2,
+  changed_symbols: 3,
+  exported: 2,
+  cross_repo_edges: 0,
+  candidate_suites: 2,
+  index_status: 'ready',
+  files: [
+    { path: 'cmd/server/main_with_db.go', status: 'modified', changes: 18 },
+    { path: 'internal/agent/manager.go', status: 'modified', changes: 9 },
+  ],
+  edges: [
+    { edge: 'cmd/server/main_with_db.go → internal/agent.Manager', detail: 'dependency' },
+    { edge: 'internal/agent/manager.go → context', detail: 'call' },
+  ],
+  served_routes: [],
+  cross_repo_impacts: [],
+  unlinked_dependencies: [],
+  impacted_services: [],
+};
+
 const RISK_COLD_PAYLOAD = {
   run_id: RUN,
   repo: 'MsysTechnologiesllc/aziron-ui',
@@ -374,6 +397,16 @@ function renderSelectionPage() {
   );
 }
 
+function renderChangeGraphPage() {
+  return render(
+    <MemoryRouter initialEntries={[`/pulse/change-graph?run=${RUN}`]}>
+      <Routes>
+        <Route path="/pulse/change-graph" element={<PulseTestControlPage />} />
+      </Routes>
+    </MemoryRouter>
+  );
+}
+
 function renderRiskPage(initialEntry = `/pulse/risk-model?run=${RUN}`) {
   return render(
     <MemoryRouter initialEntries={[initialEntry]}>
@@ -433,6 +466,25 @@ describe('Run-scoped lens navigation', () => {
 
     expect(mocks.runLens).toHaveBeenCalledWith(RUN, 'shadow');
     expect(mocks.runLens).not.toHaveBeenCalledWith(RUN, 'shadow-replay');
+  });
+
+  it('does not force optional run-detail metadata on the change-graph route', async () => {
+    mocks.runLens.mockImplementation((_run, lens) =>
+      Promise.resolve(lens === 'selection' ? SELECTION_PAYLOAD : CHANGE_GRAPH_PAYLOAD)
+    );
+
+    renderChangeGraphPage();
+
+    expect(await screen.findByText('Blast radius')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(mocks.runLens.mock.calls.some(([, lens]) => lens === 'selection')).toBe(true)
+    );
+    expect(mocks.testRun).not.toHaveBeenCalled();
+    expect(mocks.runLens.mock.calls).toContainEqual([
+      RUN,
+      'selection',
+      { skipUnauthorizedLogout: true },
+    ]);
   });
 });
 
@@ -640,6 +692,7 @@ describe('Selection lens — QA-friendly summary', () => {
     renderSelectionPage();
 
     await screen.findByText('QA summary');
+    expect(mocks.testRun).toHaveBeenCalledWith(RUN, { skipUnauthorizedLogout: true });
     screen.getAllByRole('link', { name: 'PR 686' }).forEach((link) => {
       expect(link).toHaveAttribute(
         'href',
