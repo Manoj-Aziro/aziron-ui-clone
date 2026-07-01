@@ -24,14 +24,13 @@ describe('VersionHistoryPanel', () => {
     expect(
       screen.getByText(/No saved revisions yet\. Edit the flow and press Save/i)
     ).toBeInTheDocument();
-    // No listbox should be rendered in the empty state
-    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
   });
 
   it('renders the empty state when versionHistory is explicitly an empty array', () => {
     render(<VersionHistoryPanel versionHistory={[]} />);
     expect(screen.getByText(/No saved revisions yet/i)).toBeInTheDocument();
-    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
   });
 
   it('renders a list of versions and formats savedAt with step count', () => {
@@ -46,8 +45,8 @@ describe('VersionHistoryPanel', () => {
 
     render(<VersionHistoryPanel versionHistory={versionHistory} />);
 
-    const listbox = screen.getByRole('listbox');
-    expect(listbox).toBeInTheDocument();
+    const list = screen.getByRole('list');
+    expect(list).toBeInTheDocument();
     expect(screen.getByText('Initial version')).toBeInTheDocument();
 
     // The formatted savedAt date plus " · 4 steps" should be present.
@@ -118,7 +117,7 @@ describe('VersionHistoryPanel', () => {
       />
     );
 
-    const item = within(screen.getByRole('listbox')).getByRole('button', {
+    const item = within(screen.getByRole('list')).getByRole('button', {
       name: 'Restore',
     });
     fireEvent.click(item);
