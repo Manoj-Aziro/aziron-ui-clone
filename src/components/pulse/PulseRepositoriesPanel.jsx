@@ -211,6 +211,18 @@ function Segmented({ tab, setTab, counts }) {
   );
 }
 
+const repoSearchText = (repo) =>
+  [
+    repo.full_name,
+    repo.name,
+    typeof repo.owner === 'string' ? repo.owner : repo.owner?.login,
+    repo.default_branch,
+    repo.language,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+
 function RepositoryCardSkeleton() {
   return (
     <div className="flex h-full flex-col overflow-hidden rounded-lg border bg-card">
@@ -437,11 +449,12 @@ export default function PulseRepositoriesPanel() {
   };
 
   const connectedNames = new Set(repos.connections.map((c) => c.repo_full_name?.toLowerCase()));
+  const hasBrowseableRepos = repos.githubRepos.length > 0;
   const filteredRepos = repos.githubRepos
     .filter((repo) => {
       const q = query.trim().toLowerCase();
       if (!q) return true;
-      return repo.full_name?.toLowerCase().includes(q) || repo.language?.toLowerCase().includes(q);
+      return repoSearchText(repo).includes(q);
     })
     .slice(0, 50);
 
@@ -566,7 +579,7 @@ export default function PulseRepositoriesPanel() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={`Search ${repos.githubRepos.length} repositories…`}
-                disabled={githubAccounts.length === 0}
+                disabled={!hasBrowseableRepos}
               />
             </div>
           </div>
@@ -575,7 +588,7 @@ export default function PulseRepositoriesPanel() {
               Array.from({ length: 4 }).map((_, index) => <RepositoryCardSkeleton key={index} />)
             ) : filteredRepos.length === 0 ? (
               <div className="p-8 text-center text-sm text-muted-foreground">
-                {githubAccounts.length === 0
+                {!hasBrowseableRepos && githubAccounts.length === 0
                   ? 'Connect a GitHub account to browse repositories.'
                   : 'No repositories match.'}
               </div>
