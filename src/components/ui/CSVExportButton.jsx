@@ -1,5 +1,6 @@
 import { Button } from '@/components/ui/button';
 import { Download } from 'lucide-react';
+import PropTypes from 'prop-types';
 
 import { generateCsv, downloadCsv } from '@/utils/csvHelper';
 
@@ -15,6 +16,12 @@ const CsvExportButton = ({ data = [], filename = 'data.csv', headerMap = {} }) =
       Export CSV
     </Button>
   );
+};
+
+CsvExportButton.propTypes = {
+  data: PropTypes.arrayOf(PropTypes.object),
+  filename: PropTypes.string,
+  headerMap: PropTypes.object,
 };
 
 export default CsvExportButton;
