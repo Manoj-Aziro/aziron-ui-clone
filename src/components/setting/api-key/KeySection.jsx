@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import PropTypes from 'prop-types';
 import { Search, Plus, Trash2 } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -378,10 +379,12 @@ function KeySection({ routeAction: _routeAction = null }) {
     const matchesStatus = statusFilter === 'all' || key.status === statusFilter;
     return matchesSearch && matchesStatus;
   });
+  const showViewCard = showCreateCard === false && viewMode === 'view';
+  const showTableCard = showCreateCard === false && viewMode !== 'view';
 
   return (
     <div className="space-y-6 pl-1">
-      {showCreateCard ? (
+      {showCreateCard && (
         <CreateApiKeyCard
           apiKeyName={createForm.apiKeyName}
           description={createForm.description}
@@ -393,13 +396,15 @@ function KeySection({ routeAction: _routeAction = null }) {
           onCreate={handleCreateSubmit}
           mode={tabAction}
         />
-      ) : viewMode === 'view' ? (
+      )}
+      {showViewCard && (
         <ViewApiKeyCard
           apiKey={selectedApiKey}
           apiKeyName={activeKeyName}
           onBack={handleBackToTable}
         />
-      ) : (
+      )}
+      {showTableCard && (
         <Card className="border-secondary bg-card hover:bg-card shadow-none hover:shadow-none min-h-[calc(100vh-100px)]">
           <CardHeader className="py-4 border-b border-secondary space-y-0 hidden md:flex">
             <CardTitle className="text-lg text-foreground font-medium">
@@ -479,5 +484,9 @@ function KeySection({ routeAction: _routeAction = null }) {
     </div>
   );
 }
+
+KeySection.propTypes = {
+  routeAction: PropTypes.string,
+};
 
 export default KeySection;
