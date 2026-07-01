@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { HighlightedText } from '@/components/marketplace/highlighted-text';
 import { cn } from '@/lib/utils';
 
 function getBadgeClassName(value) {
@@ -20,7 +21,14 @@ function getBadgeClassName(value) {
   return 'border-border bg-muted/40 text-muted-foreground';
 }
 
-export function MarketplaceAgentCard({ agent, onFork, onUnpublish, onSelect }) {
+export function MarketplaceAgentCard({
+  agent,
+  onFork,
+  onUnpublish,
+  onSelect,
+  showTypeBadge = true,
+  searchTerm = '',
+}) {
   const { t } = useTranslation('marketplace');
   const canFork = agent?.can_fork || false;
   const isOwned = Boolean(agent?.is_owned_by_me);
@@ -45,25 +53,30 @@ export function MarketplaceAgentCard({ agent, onFork, onUnpublish, onSelect }) {
       tabIndex={0}
       onClick={handleCardSelect}
       onKeyDown={handleCardKeyDown}
-      className="group relative flex h-full min-h-[17.5rem] flex-col overflow-hidden rounded-xl border border-transparent bg-card shadow-sm transition-all duration-200 hover:border-primary/35 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="group relative flex h-full max-h-[20rem] min-h-[17.5rem] flex-col overflow-hidden rounded-xl border border-transparent bg-card shadow-sm transition-all duration-200 hover:border-primary/35 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] origin-left scale-x-0 bg-gradient-to-r from-primary to-primary/50 transition-transform duration-200 group-hover:scale-x-100" />
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
         <div className="shrink-0">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex items-start gap-3">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
               <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
                 <Bot className="size-4" aria-hidden />
               </div>
               <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <p className="truncate text-sm font-semibold text-foreground">
-                    {agent?.name || t('card.untitledAgent')}
+                <div className="flex min-w-0 items-center gap-2">
+                  <p className="min-w-0 truncate text-sm font-semibold text-foreground">
+                    <HighlightedText
+                      text={agent?.name || t('card.untitledAgent')}
+                      query={searchTerm}
+                    />
                   </p>
-                  <span className="inline-flex shrink-0 rounded-md bg-primary/[12%] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">
-                    {t('card.agent')}
-                  </span>
+                  {showTypeBadge ? (
+                    <span className="inline-flex shrink-0 rounded-md bg-primary/[12%] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">
+                      {t('card.agent')}
+                    </span>
+                  ) : null}
                 </div>
                 <p className="mt-0.5 text-[11px] text-muted-foreground">
                   {agent?.provider || t('card.unknownProvider')}
@@ -72,7 +85,7 @@ export function MarketplaceAgentCard({ agent, onFork, onUnpublish, onSelect }) {
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="ml-auto flex min-w-[6.25rem] shrink-0 items-start justify-end gap-1.5">
               {agent?.is_owned_by_me ? (
                 <span className="inline-flex shrink-0 items-center rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
                   {t('card.owned')}
@@ -85,7 +98,7 @@ export function MarketplaceAgentCard({ agent, onFork, onUnpublish, onSelect }) {
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="size-8 text-muted-foreground hover:text-foreground"
+                    className="-mt-1 size-7 text-muted-foreground hover:text-foreground"
                     aria-label={t('card.openActions', {
                       name: agent?.name || t('card.agent').toLowerCase(),
                     })}
@@ -134,7 +147,11 @@ export function MarketplaceAgentCard({ agent, onFork, onUnpublish, onSelect }) {
         </div>
 
         <p className="line-clamp-3 min-h-[3.75rem] flex-1 text-xs leading-relaxed text-muted-foreground">
-          {agent?.description || t('card.noDescription')}
+          <HighlightedText
+            text={agent?.description || t('card.noDescription')}
+            query={searchTerm}
+            snippet
+          />
         </p>
 
         <div className="flex min-h-[1.625rem] shrink-0 flex-wrap items-center gap-1.5">
@@ -205,4 +222,6 @@ MarketplaceAgentCard.propTypes = {
   onFork: PropTypes.func.isRequired,
   onUnpublish: PropTypes.func,
   onSelect: PropTypes.func,
+  showTypeBadge: PropTypes.bool,
+  searchTerm: PropTypes.string,
 };

@@ -1,0 +1,112 @@
+import PropTypes from 'prop-types';
+import { ArrowLeft, Loader2, Rocket, Save } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { getSaveShortcutLabel } from '@/components/skills/hooks/useSkillHotkeys';
+
+export function SkillEditorHeader({
+  metadata,
+  isCreateMode,
+  saving,
+  hasUnsavedChanges,
+  canRelease,
+  onMetadataChange,
+  onSave,
+  onCreateRelease,
+  onBack,
+}) {
+  const { t } = useTranslation('skills');
+
+  return (
+    <header className="flex shrink-0 flex-col gap-3 border-b border-border bg-card px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="size-9 shrink-0"
+          aria-label={t('editor.backToSkills')}
+          onClick={onBack}
+        >
+          <ArrowLeft className="size-4" />
+        </Button>
+        <div className="grid min-w-0 flex-1 gap-2 lg:grid-cols-[minmax(180px,260px)_minmax(220px,1fr)_130px]">
+          <Input
+            value={metadata.name}
+            onChange={(event) => onMetadataChange({ name: event.target.value })}
+            placeholder={t('editor.fallbackName')}
+            className="h-9 font-semibold"
+          />
+          <Input
+            value={metadata.description}
+            onChange={(event) => onMetadataChange({ description: event.target.value })}
+            placeholder={t('editor.descriptionFallback')}
+            className="h-9"
+          />
+          <Select
+            value={metadata.visibility || 'private'}
+            onValueChange={(value) => onMetadataChange({ visibility: value })}
+          >
+            <SelectTrigger className="h-9">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="private">{t('editor.private')}</SelectItem>
+              <SelectItem value="public">{t('editor.public')}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+        <span className="text-xs text-muted-foreground">
+          {hasUnsavedChanges ? t('editor.dirty') : t('editor.saved')}
+        </span>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={saving}
+          title={t('editor.saveShortcut', { shortcut: getSaveShortcutLabel() })}
+          onClick={onSave}
+        >
+          {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+          {saving ? t('editor.saving') : isCreateMode ? t('editor.save') : t('editor.update')}
+        </Button>
+        <Button
+          type="button"
+          variant="primary"
+          disabled={!canRelease || saving}
+          onClick={onCreateRelease}
+        >
+          <Rocket className="size-4" />
+          {t('editor.newRelease')}
+        </Button>
+      </div>
+    </header>
+  );
+}
+
+SkillEditorHeader.propTypes = {
+  metadata: PropTypes.shape({
+    name: PropTypes.string,
+    description: PropTypes.string,
+    visibility: PropTypes.string,
+  }).isRequired,
+  isCreateMode: PropTypes.bool.isRequired,
+  saving: PropTypes.bool.isRequired,
+  hasUnsavedChanges: PropTypes.bool.isRequired,
+  canRelease: PropTypes.bool.isRequired,
+  onMetadataChange: PropTypes.func.isRequired,
+  onSave: PropTypes.func.isRequired,
+  onCreateRelease: PropTypes.func.isRequired,
+  onBack: PropTypes.func.isRequired,
+};

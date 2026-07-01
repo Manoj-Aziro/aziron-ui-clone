@@ -43,6 +43,18 @@ describe('Sheet', () => {
     expect(screen.getByText('Default')).toBeInTheDocument();
   });
 
+  it('applies custom classes to the default close button', () => {
+    render(
+      <Sheet open>
+        <SheetContent closeClassName="custom-close">
+          <SheetTitle>Custom close</SheetTitle>
+        </SheetContent>
+      </Sheet>
+    );
+
+    expect(screen.getByText('Close').closest('button')).toHaveClass('custom-close');
+  });
+
   it('renders closed sheet (trigger only)', () => {
     render(
       <Sheet>

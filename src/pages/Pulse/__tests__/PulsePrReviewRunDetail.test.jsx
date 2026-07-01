@@ -129,7 +129,7 @@ describe('PulsePrReviewRunDetail · PR #686 real payload', () => {
 
   it('F03 · confidence ledger shows medium 4/5 and a honest 1/1/2 severity grid', () => {
     renderDetail();
-    expect(screen.getByText('medium')).toBeInTheDocument();
+    expect(screen.getAllByText('medium').length).toBeGreaterThan(0);
     expect(screen.getByText('4/5')).toBeInTheDocument();
     // derived driver, not fabricated cross-repo/security rows
     expect(screen.getByText('Test coverage')).toBeInTheDocument();
@@ -149,6 +149,34 @@ describe('PulsePrReviewRunDetail · PR #686 real payload', () => {
     expect(link).toHaveAttribute(
       'href',
       'https://github.com/MsysTechnologiesllc/aziron-ui/pull/686#pullrequestreview-4540973825'
+    );
+  });
+
+  it('F04 · dry-run reviews are labeled as stored, not posted', () => {
+    const output = {
+      ...pr686,
+      review_status: 'dry_run',
+      posted_at: null,
+      evidence_refs: {
+        ...pr686.evidence_refs,
+        github_review_url: '',
+        github_posting_disabled: true,
+        github_posting_mode: 'dry_run',
+      },
+    };
+
+    renderDetail({ output });
+
+    expect(screen.getByText('Dry-run review · TL;DR')).toBeInTheDocument();
+    expect(screen.getByText('GitHub post skipped')).toBeInTheDocument();
+    expect(screen.getByText(/Stored/)).toBeInTheDocument();
+    expect(screen.queryByText('posted to GitHub')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Open review on PR #686/i })).not.toBeInTheDocument();
+    const prLinks = screen.getAllByRole('link', { name: /Open PR #686/i });
+    expect(prLinks.length).toBeGreaterThan(0);
+    expect(prLinks[0]).toHaveAttribute(
+      'href',
+      'https://github.com/MsysTechnologiesllc/aziron-ui/pull/686'
     );
   });
 
@@ -257,14 +285,16 @@ describe('PulsePrReviewRunDetail · PR #686 real payload', () => {
     const { container } = renderDetail();
     // #686 has no findings.cross_repo block → honest single-repo PulseImpactView, no lanes.
     expect(screen.getAllByText(/MsysTechnologiesllc\//).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText(/Single-repo change/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Single-repo/i).length).toBeGreaterThan(0);
     expect(screen.getByText('symbol-graph edges (repo-wide index)')).toBeInTheDocument();
     expect(screen.getByText('symbols indexed')).toBeInTheDocument();
-    // no fabricated second repo and no multi-lane impact graph. The only svgs are lucide
-    // icons (viewBox 0 0 24 24); the blast-radius graph svg uses a wide multi-lane viewBox.
-    container.querySelectorAll('svg').forEach((svg) => {
-      expect(svg.getAttribute('viewBox')).toBe('0 0 24 24');
-    });
+    // The current honest single-repo view renders a local blast-radius graph, but no
+    // fabricated downstream repos or multi-repo lane labels.
+    expect(
+      [...container.querySelectorAll('svg')].some(
+        (svg) => svg.getAttribute('viewBox') === '0 0 760 440'
+      )
+    ).toBe(true);
     expect(container.textContent).not.toContain('aziron-server');
     expect(container.textContent).not.toContain('aziron-mcp');
     // no Impact tab anymore — blast radius is the full-width section

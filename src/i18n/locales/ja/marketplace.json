@@ -6,14 +6,18 @@
     "jumpToSearch": "を押すと検索に移動"
   },
   "search": {
-    "placeholder": "エージェント、フロー、タグを検索...",
+    "placeholder": "エージェント、フロー、スキルを検索...",
     "aria": "マーケットプレイスを検索",
     "clear": "検索をクリア"
   },
   "toolbar": {
     "all": "すべて",
     "agents": "エージェント",
-    "flows": "フロー"
+    "flows": "フロー",
+    "skills": "スキル"
+  },
+  "skillFilters": {
+    "aria": "スキルカテゴリ"
   },
   "filters": {
     "remove": "フィルターを削除: {{label}}",
@@ -26,6 +30,7 @@
     "assets": "アセット",
     "agents": "エージェント",
     "flows": "フロー",
+    "skills": "スキル",
     "noneFound": "{{type}}が見つかりません。",
     "summary": "{{total}} 件中 {{start}}-{{end}} 件の {{type}}",
     "loadMore": "さらに読み込む",
@@ -51,6 +56,22 @@
     "uses": "{{count}} 回使用",
     "steps": "{{count}} ステップ",
     "openActions": "{{name}} のアクションを開く"
+  },
+  "skillCard": {
+    "skill": "スキル",
+    "untitled": "無題のスキル",
+    "source": "Aziron所有のスキル",
+    "noDescription": "説明がありません。",
+    "noPrompt": "システムプロンプトが保存されていません。",
+    "unknownCategory": "未分類",
+    "popularity": "{{label}}",
+    "promptPreview": "システムプロンプト",
+    "copyPrompt": "システムプロンプトをコピー",
+    "rank": "ランク #{{rank}}",
+    "directory": "スキルディレクトリ",
+    "skillUpdated": "{{date}} 更新",
+    "updatedAt": "カタログ更新日 {{date}}。",
+    "attribution": "Azironスキルライブラリ。"
   },
   "forkModal": {
     "assetAgent": "エージェント",
