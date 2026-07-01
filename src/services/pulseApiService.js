@@ -155,6 +155,25 @@ export const pulseApi = {
       method: 'POST',
       body: JSON.stringify({ repositories }),
     }),
+  // Gerrit repo picker — the mirror of the GitHub-App picker. Lists the configured server's projects
+  // and links one (provider=gerrit, bot creds from the saved Gerrit config; no per-repo token).
+  // email (optional) is the Gerrit email the user entered on the integrations page; it overrides the
+  // session email so Gerrit resolves THAT identity's accessible projects via RunAs.
+  gerritProjects: (email) =>
+    request(`/api/v1/pulse/gerrit/projects${email ? `?email=${encodeURIComponent(email)}` : ''}`),
+  createGitConnectionFromGerrit: (data) =>
+    request('/api/v1/pulse/git-connections/from-gerrit', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  // Per-user auto-link of the caller's RunAs-accessible Gerrit projects (computed server-side); the
+  // analog of syncGitConnectionsFromGitHubApp. Not admin-gated. email (optional) overrides the
+  // session email, matching the address used in gerritProjects.
+  syncGerritProjects: (email) =>
+    request('/api/v1/pulse/git-connections/sync-gerrit', {
+      method: 'POST',
+      body: JSON.stringify(email ? { email } : {}),
+    }),
   rotateGitToken: (id, token) =>
     request(`/api/v1/pulse/git-connections/${id}/rotate-token`, {
       method: 'POST',

@@ -98,6 +98,35 @@ export async function fetchGitHubAppRepositories(appId) {
   };
 }
 
+const GERRIT_CONFIG_PATH = '/api/v1/gerrit-config';
+
+// Returns the SINGLE Gerrit server config (or null when none is configured). Admin-only.
+export async function getGerritConfig() {
+  const res = await apiClient.get(`${GERRIT_CONFIG_PATH}/config`);
+  return res.data?.config ?? null;
+}
+
+export async function saveGerritConfig(payload) {
+  const res = await apiClient.post(`${GERRIT_CONFIG_PATH}/config`, payload);
+  return res.data?.config ?? null;
+}
+
+export async function removeGerritConfig() {
+  await apiClient.delete(`${GERRIT_CONFIG_PATH}/config`);
+}
+
+export async function testGerritConfig(payload) {
+  const res = await apiClient.post(`${GERRIT_CONFIG_PATH}/test`, payload);
+  return res.data;
+}
+
+// Installs the Gerrit "webhooks" plugin remote so the server posts patchset/comment events to Pulse.
+// Registers with the stored bot account (which must hold the Gerrit webhooks capability). Admin-only.
+export async function installGerritIntegration(payload) {
+  const res = await apiClient.post(`${GERRIT_CONFIG_PATH}/install`, payload);
+  return res.data;
+}
+
 export async function connectAppConnection(provider, payload) {
   const res = await apiClient.post(`${APP_CONNECTIONS_PATH}/${provider}/connect`, payload);
   return res.data?.connection ?? null;

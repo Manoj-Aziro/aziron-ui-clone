@@ -58,6 +58,7 @@ import { pulseApi } from '@/services/pulseApiService';
 import { usePulseRepos } from '@/components/pulse/usePulseRepos';
 import PulseRepositoriesPanel from '@/components/pulse/PulseRepositoriesPanel';
 import GitHubAppCard from '@/components/setting/GitHubAppCard';
+import GerritConfigCard from '@/components/setting/GerritConfigCard';
 import { isAdminUser, useAuthUser } from '@/hooks/use-auth';
 
 const TABS = [
@@ -473,6 +474,25 @@ function ConnectionsPanel() {
           </div>
           <div className="p-4">
             <GitHubAppCard />
+          </div>
+        </PanelCard>
+      ) : null}
+
+      {isAdmin ? (
+        <PanelCard
+          icon={Server}
+          title="Gerrit"
+          action={
+            <Badge variant="outline" className="gap-1 text-[10px]">
+              bot account
+            </Badge>
+          }
+        >
+          <div className="border-b px-4 py-3 text-xs leading-relaxed text-muted-foreground">
+            Connect a Gerrit server with a bot account for change reviews, webhooks and automation.
+          </div>
+          <div className="p-4">
+            <GerritConfigCard />
           </div>
         </PanelCard>
       ) : null}

@@ -730,6 +730,26 @@ const DRILLDOWNS = {
   },
 };
 
+// SourceBadge labels where an inbox item came from (GitHub vs Gerrit) so the
+// overview makes the provider obvious at a glance. Unknown/empty sources render
+// nothing.
+function SourceBadge({ source }) {
+  const key = String(source || '').toLowerCase();
+  const label = key === 'gerrit' ? 'Gerrit' : key === 'github' ? 'GitHub' : '';
+  if (!label) return null;
+  return (
+    <Badge
+      variant="outline"
+      className={cn(
+        'shrink-0 text-[10px] font-medium uppercase',
+        key === 'gerrit' ? 'border-sky-500/40 text-sky-600' : 'border-border text-muted-foreground'
+      )}
+    >
+      {label}
+    </Badge>
+  );
+}
+
 function InboxItemRow({ item, startingItem, onStart }) {
   const owner = inboxOwner(item);
   const age = relativeTime(item.created_at);
@@ -760,6 +780,7 @@ function InboxItemRow({ item, startingItem, onStart }) {
         )}
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
           <span className="uppercase">{(item.item_type || '').replace('_', ' ') || 'item'}</span>
+          <SourceBadge source={item.source} />
           {item.repo_full_name ? <span>{item.repo_full_name}</span> : null}
           {owner ? (
             <span className="inline-flex items-center gap-1">

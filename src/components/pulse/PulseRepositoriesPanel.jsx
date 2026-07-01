@@ -305,18 +305,37 @@ function LinkedRepoRow({ repo, intel, indexEvent, busy, actions, isAdmin }) {
               <span className="min-w-0 truncate" title={repo.repo_full_name}>
                 {repo.repo_full_name}
               </span>
-              <a
-                href={`https://github.com/${repo.repo_full_name}`}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-0.5 inline-flex shrink-0 rounded-sm p-0.5 text-muted-foreground/60 hover:bg-background hover:text-foreground"
-                title="Open on GitHub"
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-                <span className="sr-only">Open on GitHub</span>
-              </a>
+              {(() => {
+                const isGerrit = repo.provider === 'gerrit';
+                const href =
+                  repo.repo_url || (isGerrit ? null : `https://github.com/${repo.repo_full_name}`);
+                if (!href) return null;
+                const label = isGerrit ? 'Open on Gerrit' : 'Open on GitHub';
+                return (
+                  <a
+                    href={href}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-0.5 inline-flex shrink-0 rounded-sm p-0.5 text-muted-foreground/60 hover:bg-background hover:text-foreground"
+                    title={label}
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    <span className="sr-only">{label}</span>
+                  </a>
+                );
+              })()}
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-2">
+              <span
+                className={cn(
+                  'rounded-md border bg-background px-1.5 py-0.5 text-[10px] font-medium',
+                  repo.provider === 'gerrit'
+                    ? 'border-sky-500/40 text-sky-600'
+                    : 'text-muted-foreground'
+                )}
+              >
+                {repo.provider === 'gerrit' ? 'Gerrit' : 'GitHub'}
+              </span>
               <span
                 className={cn('inline-flex items-center gap-1.5 text-xs font-medium', style.text)}
               >
@@ -631,6 +650,14 @@ export default function PulseRepositoriesPanel() {
                               : 'GitHub App'}
                           </Badge>
                         ) : null}
+
+                        {repo.source === 'gerrit' ? (
+                          <Badge variant="outline" className="shrink-0 text-[10px]">
+                            {repo.gerrit_server_name
+                              ? `Gerrit · ${repo.gerrit_server_name}`
+                              : 'Gerrit'}
+                          </Badge>
+                        ) : null}
                       </div>
 
                       <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
@@ -782,11 +809,20 @@ export default function PulseRepositoriesPanel() {
         icon={Unlink2}
       >
         {unlinkTarget ? (
-          <span>
-            Remove{' '}
-            <span className="font-medium text-foreground">{unlinkTarget.repo_full_name}</span> from
-            Pulse. The GitHub account connection stays active.
-          </span>
+          unlinkTarget.provider === 'gerrit' ? (
+            <span>
+              Remove{' '}
+              <span className="font-medium text-foreground">{unlinkTarget.repo_full_name}</span>{' '}
+              from Pulse. This unlinks it for <span className="font-medium">all users</span> in your
+              organization, and it won&apos;t re-link automatically until an admin adds it again.
+            </span>
+          ) : (
+            <span>
+              Remove{' '}
+              <span className="font-medium text-foreground">{unlinkTarget.repo_full_name}</span>{' '}
+              from Pulse. The GitHub account connection stays active.
+            </span>
+          )
         ) : null}
       </ConfirmDialog>
     </div>
