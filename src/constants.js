@@ -10,10 +10,9 @@ import {
   WorkflowIcon,
 } from '@/components/icons/sidebar-icons';
 import { FlowTileIcon } from '@/components/icons/flow-tile-icon';
-import { Brain, Wrench } from 'lucide-react';
+import { Brain, Wrench, Palette, Bell, Grid3x3, HelpCircle, Server } from 'lucide-react';
 
 import professionalTemplate from './templates/resume/preview/professionalTemplate';
-import { Palette, Bell, Grid3x3, HelpCircle, Server } from 'lucide-react';
 
 export const APP_NAME = 'Aziron';
 export const APP_DESCRIPTION =
@@ -75,6 +74,24 @@ export const API_ENDPOINTS = {
     UPDATE: (flowId) => `/api/v1/flows/${flowId}`, // PUT/PATCH update flow
     DELETE: (flowId) => `/api/v1/flows/${flowId}`, // DELETE flow
     PUBLISH: (flowId) => `/api/v1/flows/${flowId}/publish`, // POST publish / DELETE unpublish
+  },
+  SKILLS: {
+    GET_ALL: '/api/v1/skills',
+    RESOLVE: (slug) => `/api/v1/skills/resolve/${encodeURIComponent(slug)}`,
+    GET_ONE: (skillId) => `/api/v1/skills/${skillId}`,
+    CREATE: '/api/v1/skills',
+    UPDATE: (skillId) => `/api/v1/skills/${skillId}`,
+    DELETE: (skillId) => `/api/v1/skills/${skillId}`,
+    UPDATE_FILES: (skillId) => `/api/v1/skills/${skillId}/files`,
+    RELEASE: (skillId) => `/api/v1/skills/${skillId}/release`,
+    LINT: (skillId) => `/api/v1/skills/${skillId}/lint`,
+    RATE: (skillId) => `/api/v1/skills/${skillId}/rating`,
+    COLLECTIONS: '/api/v1/skills/collections',
+    GET_VERSIONS: (skillId) => `/api/v1/skills/${skillId}/versions`,
+    GET_VERSION: (skillId, version) =>
+      `/api/v1/skills/${skillId}/versions/${encodeURIComponent(version)}`,
+    DOWNLOAD_VERSION: (skillId, version) =>
+      `/api/v1/skills/${skillId}/versions/${encodeURIComponent(version)}/download`,
   },
   MARKETPLACE: {
     LIST: '/api/v1/marketplace',

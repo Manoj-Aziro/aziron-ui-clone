@@ -1,13 +1,13 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
-const { authFetchMock, getValidAccessTokenMock, getBackendBaseUrlMock } = vi.hoisted(() => ({
-  authFetchMock: vi.fn(),
+const { apiClientMock, getValidAccessTokenMock, getBackendBaseUrlMock } = vi.hoisted(() => ({
+  apiClientMock: vi.fn(),
   getValidAccessTokenMock: vi.fn(),
   getBackendBaseUrlMock: vi.fn(),
 }));
 
 vi.mock('@/lib/apiClient', () => ({
-  authFetch: authFetchMock,
+  default: apiClientMock,
   getValidAccessToken: getValidAccessTokenMock,
 }));
 
@@ -22,127 +22,130 @@ import {
   pulseTestRunEventsUrl,
 } from '../pulseApiService';
 
-const okResponse = (payload, { status = 200 } = {}) => ({
-  ok: status >= 200 && status < 300,
-  status,
-  text: () => Promise.resolve(payload == null ? '' : JSON.stringify(payload)),
+const okResponse = (payload) => ({
+  data: payload ?? null,
 });
 
-const rawResponse = (text, { ok = true, status = 200 } = {}) => ({
-  ok,
-  status,
-  text: () => Promise.resolve(text),
+const rawResponse = (text) => ({
+  data: text,
+});
+
+const errorResponse = (payload, status) => ({
+  response: {
+    data: payload,
+    status,
+  },
 });
 
 describe('pulseApiService - request internals', () => {
   beforeEach(() => {
-    authFetchMock.mockReset();
+    apiClientMock.mockReset();
     getValidAccessTokenMock.mockReset();
     getBackendBaseUrlMock.mockReset().mockReturnValue('https://pulse.test/');
   });
 
-  it('builds an absolute URL stripping trailing slashes and sends JSON content-type', async () => {
-    authFetchMock.mockResolvedValue(okResponse({ ok: true }));
+  it('uses the shared apiClient and sends JSON content-type', async () => {
+    apiClientMock.mockResolvedValue(okResponse({ ok: true }));
     await pulseApi.dashboard();
-    expect(authFetchMock).toHaveBeenCalledWith(
-      'https://pulse.test/api/v1/pulse/dashboard',
+    expect(apiClientMock).toHaveBeenCalledWith(
       expect.objectContaining({
+        url: '/api/v1/pulse/dashboard',
+        method: 'GET',
         headers: expect.objectContaining({ 'Content-Type': 'application/json' }),
       })
     );
   });
 
   it('parses a JSON body and returns the payload', async () => {
-    authFetchMock.mockResolvedValue(okResponse({ items: [1, 2] }));
+    apiClientMock.mockResolvedValue(okResponse({ items: [1, 2] }));
     await expect(pulseApi.dashboard()).resolves.toEqual({ items: [1, 2] });
   });
 
   it('returns null when the response body is empty', async () => {
-    authFetchMock.mockResolvedValue(okResponse(null));
+    apiClientMock.mockResolvedValue(okResponse(null));
     await expect(pulseApi.dashboard()).resolves.toBeNull();
   });
 
   it('wraps non-JSON bodies in an error field', async () => {
-    authFetchMock.mockResolvedValue(rawResponse('pulse-service unavailable'));
+    apiClientMock.mockResolvedValue(rawResponse('pulse-service unavailable'));
     await expect(pulseApi.dashboard()).resolves.toEqual({ error: 'pulse-service unavailable' });
   });
 
   it('throws the payload error message on a non-ok response', async () => {
-    authFetchMock.mockResolvedValue(okResponse({ error: 'boom' }, { status: 500 }));
+    apiClientMock.mockRejectedValue(errorResponse({ error: 'boom' }, 500));
     await expect(pulseApi.dashboard()).rejects.toThrow('boom');
   });
 
   it('throws a status-based message when no error field is present', async () => {
-    authFetchMock.mockResolvedValue(okResponse({}, { status: 503 }));
+    apiClientMock.mockRejectedValue(errorResponse({}, 503));
     await expect(pulseApi.dashboard()).rejects.toThrow('Pulse request failed (503)');
   });
 
   it('merges custom headers with the default content type', async () => {
-    authFetchMock.mockResolvedValue(okResponse({}));
+    apiClientMock.mockResolvedValue(okResponse({}));
     await pulseApi.createInboxItem({ name: 'x' });
-    const opts = authFetchMock.mock.calls[0][1];
+    const opts = apiClientMock.mock.calls[0][0];
     expect(opts.method).toBe('POST');
-    expect(opts.body).toBe(JSON.stringify({ name: 'x' }));
+    expect(opts.data).toBe(JSON.stringify({ name: 'x' }));
     expect(opts.headers['Content-Type']).toBe('application/json');
   });
 });
 
 describe('pulseApiService - endpoint mapping', () => {
   beforeEach(() => {
-    authFetchMock.mockReset().mockResolvedValue(okResponse({}));
+    apiClientMock.mockReset().mockResolvedValue(okResponse({}));
     getBackendBaseUrlMock.mockReset().mockReturnValue('https://pulse.test');
   });
 
-  const urlOf = () => authFetchMock.mock.calls[0][0];
-  const optsOf = () => authFetchMock.mock.calls[0][1];
+  const urlOf = () => apiClientMock.mock.calls[0][0].url;
+  const optsOf = () => apiClientMock.mock.calls[0][0];
 
   it('GET inbox with query params', async () => {
     await pulseApi.inbox({ status: 'open', page: 2 });
-    expect(urlOf()).toBe('https://pulse.test/api/v1/pulse/inbox?status=open&page=2');
+    expect(urlOf()).toBe('/api/v1/pulse/inbox?status=open&page=2');
   });
 
   it('GET sessions and session detail', async () => {
     await pulseApi.sessions({ q: 'a' });
-    expect(urlOf()).toBe('https://pulse.test/api/v1/pulse/sessions?q=a');
-    authFetchMock.mockClear();
+    expect(urlOf()).toBe('/api/v1/pulse/sessions?q=a');
+    apiClientMock.mockClear();
     await pulseApi.session('s1');
-    expect(urlOf()).toBe('https://pulse.test/api/v1/pulse/sessions/s1');
+    expect(urlOf()).toBe('/api/v1/pulse/sessions/s1');
   });
 
   it('session sub-resources', async () => {
     await pulseApi.sessionEvents('s1');
     expect(urlOf()).toContain('/sessions/s1/events');
-    authFetchMock.mockClear();
+    apiClientMock.mockClear();
     await pulseApi.prReview('s1');
     expect(urlOf()).toContain('/sessions/s1/pr-review');
-    authFetchMock.mockClear();
+    expect(optsOf().skipUnauthorizedLogout).toBe(true);
+    apiClientMock.mockClear();
     await pulseApi.rca('s1');
     expect(urlOf()).toContain('/sessions/s1/rca');
-    authFetchMock.mockClear();
+    apiClientMock.mockClear();
     await pulseApi.fix('s1');
     expect(urlOf()).toContain('/sessions/s1/fix');
-    authFetchMock.mockClear();
+    apiClientMock.mockClear();
     await pulseApi.sessionContext('s1');
     expect(urlOf()).toContain('/sessions/s1/context');
-    authFetchMock.mockClear();
+    apiClientMock.mockClear();
     await pulseApi.sessionEvidence('s1');
     expect(urlOf()).toContain('/sessions/s1/evidence');
   });
 
   it('getChanges with and without base branch', async () => {
     await pulseApi.getChanges('s1');
-    expect(urlOf()).toBe('https://pulse.test/api/v1/pulse/sessions/s1/changes');
-    authFetchMock.mockClear();
+    expect(urlOf()).toBe('/api/v1/pulse/sessions/s1/changes');
+    apiClientMock.mockClear();
     await pulseApi.getChanges('s1', 'feature/x y');
-    expect(urlOf()).toBe(
-      'https://pulse.test/api/v1/pulse/sessions/s1/changes?base=feature%2Fx%20y'
-    );
+    expect(urlOf()).toBe('/api/v1/pulse/sessions/s1/changes?base=feature%2Fx%20y');
   });
 
   it('getBranches and getIdeStatus', async () => {
     await pulseApi.getBranches('s1');
     expect(urlOf()).toContain('/sessions/s1/branches');
-    authFetchMock.mockClear();
+    apiClientMock.mockClear();
     await pulseApi.getIdeStatus('s1');
     expect(urlOf()).toContain('/sessions/s1/ide/status');
   });
@@ -151,7 +154,7 @@ describe('pulseApiService - endpoint mapping', () => {
     await pulseApi.raiseFixPR('s1', { base_branch: 'main' });
     expect(urlOf()).toContain('/sessions/s1/fix/complete');
     expect(optsOf().method).toBe('POST');
-    expect(optsOf().body).toBe(JSON.stringify({ base_branch: 'main' }));
+    expect(optsOf().data).toBe(JSON.stringify({ base_branch: 'main' }));
   });
 
   it('POST start/retrigger/cancel actions', async () => {
@@ -166,7 +169,7 @@ describe('pulseApiService - endpoint mapping', () => {
       [() => pulseApi.startAgent({ a: 1 }), '/sessions/agent'],
     ];
     for (const [fn, fragment] of cases) {
-      authFetchMock.mockClear();
+      apiClientMock.mockClear();
       await fn();
       expect(urlOf()).toContain(fragment);
       expect(optsOf().method).toBe('POST');
@@ -175,40 +178,47 @@ describe('pulseApiService - endpoint mapping', () => {
 
   it('startFindingFix encodes ids', async () => {
     await pulseApi.startFindingFix('s 1', 'f/2', { x: 1 });
-    expect(urlOf()).toBe('https://pulse.test/api/v1/pulse/sessions/s%201/findings/f%2F2/fix');
+    expect(urlOf()).toBe('/api/v1/pulse/sessions/s%201/findings/f%2F2/fix');
+  });
+
+  it('submitFindingFeedback encodes ids and posts action', async () => {
+    await pulseApi.submitFindingFeedback('s 1', 'f/2', { action: 'always_flag' });
+    expect(urlOf()).toBe('/api/v1/pulse/sessions/s%201/findings/f%2F2/feedback');
+    expect(optsOf().method).toBe('POST');
+    expect(optsOf().data).toBe(JSON.stringify({ action: 'always_flag' }));
   });
 
   it('sendSteer wraps the message in a body', async () => {
     await pulseApi.sendSteer('s1', 'hello');
     expect(urlOf()).toContain('/sessions/s1/steer');
-    expect(optsOf().body).toBe(JSON.stringify({ message: 'hello' }));
+    expect(optsOf().data).toBe(JSON.stringify({ message: 'hello' }));
   });
 
   it('autonomy GET and PUT', async () => {
     await pulseApi.autonomy();
     expect(urlOf()).toContain('/autonomy');
-    authFetchMock.mockClear();
+    apiClientMock.mockClear();
     await pulseApi.updateAutonomy({ master: true });
     expect(optsOf().method).toBe('PUT');
-    expect(optsOf().body).toBe(JSON.stringify({ master: true }));
+    expect(optsOf().data).toBe(JSON.stringify({ master: true }));
   });
 
   it('git connection endpoints', async () => {
     await pulseApi.gitConnections();
     expect(urlOf()).toContain('/git-connections');
-    authFetchMock.mockClear();
+    apiClientMock.mockClear();
     await pulseApi.createGitConnection({ a: 1 });
     expect(optsOf().method).toBe('POST');
-    authFetchMock.mockClear();
+    apiClientMock.mockClear();
     await pulseApi.createGitConnectionFromAppConnection({ a: 1 });
     expect(urlOf()).toContain('/git-connections/from-app-connection');
-    authFetchMock.mockClear();
+    apiClientMock.mockClear();
     await pulseApi.rotateGitToken('g1', 'tok');
-    expect(optsOf().body).toBe(JSON.stringify({ token: 'tok' }));
-    authFetchMock.mockClear();
+    expect(optsOf().data).toBe(JSON.stringify({ token: 'tok' }));
+    apiClientMock.mockClear();
     await pulseApi.unlinkGitConnection('g1');
     expect(optsOf().method).toBe('DELETE');
-    authFetchMock.mockClear();
+    apiClientMock.mockClear();
     await pulseApi.backfillInbox('g1');
     expect(urlOf()).toContain('/git-connections/g1/backfill-inbox');
   });
@@ -216,25 +226,25 @@ describe('pulseApiService - endpoint mapping', () => {
   it('repo intelligence endpoints', async () => {
     await pulseApi.repoIntelligence();
     expect(urlOf()).toContain('/repo-intelligence');
-    authFetchMock.mockClear();
+    apiClientMock.mockClear();
     await pulseApi.triggerRepoIndex('r1');
     expect(urlOf()).toContain('/repo-intelligence/r1/index');
-    authFetchMock.mockClear();
+    apiClientMock.mockClear();
     await pulseApi.repoLinks({ x: 1 });
     expect(urlOf()).toContain('/repo-intelligence/links?x=1');
-    authFetchMock.mockClear();
+    apiClientMock.mockClear();
     await pulseApi.createRepoLink({ a: 1 });
     expect(optsOf().method).toBe('POST');
-    authFetchMock.mockClear();
+    apiClientMock.mockClear();
     await pulseApi.repoSuggestions({ a: 1 });
     expect(urlOf()).toContain('/repo-intelligence/suggestions?a=1');
-    authFetchMock.mockClear();
+    apiClientMock.mockClear();
     await pulseApi.packageDependencies({ a: 1 });
     expect(urlOf()).toContain('/repo-intelligence/dependencies?a=1');
-    authFetchMock.mockClear();
+    apiClientMock.mockClear();
     await pulseApi.approveRepoSuggestion('sg1');
     expect(urlOf()).toContain('/repo-intelligence/suggestions/sg1/approve');
-    authFetchMock.mockClear();
+    apiClientMock.mockClear();
     await pulseApi.rejectRepoSuggestion('sg1');
     expect(urlOf()).toContain('/repo-intelligence/suggestions/sg1/reject');
   });
@@ -242,42 +252,53 @@ describe('pulseApiService - endpoint mapping', () => {
   it('ticket endpoints', async () => {
     await pulseApi.tickets({ a: 1 });
     expect(urlOf()).toContain('/tickets?a=1');
-    authFetchMock.mockClear();
+    apiClientMock.mockClear();
     await pulseApi.ticket('t1');
     expect(urlOf()).toContain('/tickets/t1');
-    authFetchMock.mockClear();
+    apiClientMock.mockClear();
     await pulseApi.createTicket({ a: 1 });
     expect(optsOf().method).toBe('POST');
-    authFetchMock.mockClear();
+    apiClientMock.mockClear();
     await pulseApi.updateTicket('t1', { a: 1 });
     expect(optsOf().method).toBe('PATCH');
-    authFetchMock.mockClear();
+    apiClientMock.mockClear();
     await pulseApi.launchTicketFix('t1', { a: 1 });
     expect(urlOf()).toContain('/tickets/t1/launch-fix');
-    authFetchMock.mockClear();
+    apiClientMock.mockClear();
     await pulseApi.syncTickets({ a: 1 });
     expect(urlOf()).toContain('/tickets/sync');
+  });
+
+  it('run detail and lens reads forward optional auth handling flags', async () => {
+    await pulseApi.testRun('r1', { skipUnauthorizedLogout: true });
+    expect(urlOf()).toBe('/api/v1/pulse/test-runs/r1');
+    expect(optsOf().skipUnauthorizedLogout).toBe(true);
+
+    apiClientMock.mockClear();
+    await pulseApi.runLens('r1', 'change-graph', { skipUnauthorizedLogout: true });
+    expect(urlOf()).toBe('/api/v1/pulse/test-runs/r1/lens/change-graph');
+    expect(optsOf().skipUnauthorizedLogout).toBe(true);
   });
 
   it('flow/mode endpoints', async () => {
     await pulseApi.modes();
     expect(urlOf()).toContain('/modes');
-    authFetchMock.mockClear();
+    apiClientMock.mockClear();
     await pulseApi.flows();
     expect(urlOf()).toContain('/flows');
-    authFetchMock.mockClear();
+    apiClientMock.mockClear();
     await pulseApi.flow('fl1');
     expect(urlOf()).toContain('/flows/fl1');
-    authFetchMock.mockClear();
+    apiClientMock.mockClear();
     await pulseApi.createFlow({ a: 1 });
     expect(optsOf().method).toBe('POST');
-    authFetchMock.mockClear();
+    apiClientMock.mockClear();
     await pulseApi.runFlow('fl1', { a: 1 });
     expect(urlOf()).toContain('/flows/fl1/run');
-    authFetchMock.mockClear();
+    apiClientMock.mockClear();
     await pulseApi.flowRuns('fl1');
     expect(urlOf()).toContain('/flows/fl1/runs');
-    authFetchMock.mockClear();
+    apiClientMock.mockClear();
     await pulseApi.flowRun('run1');
     expect(urlOf()).toContain('/flow-runs/run1');
   });

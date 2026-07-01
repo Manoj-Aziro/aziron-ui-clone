@@ -9,30 +9,31 @@ import { toast } from 'sonner';
 const INSTALL_PROMPT_COOLDOWN_MS = 1000 * 60 * 60 * 24 * 30; // 30 days for mobile snooze
 
 const isMobileDevice = () => {
-  if (typeof window === 'undefined') return false;
-  return /android|iphone|ipad/i.test(window.navigator.userAgent);
+  if (typeof globalThis.window === 'undefined') return false;
+  return /android|iphone|ipad/i.test(globalThis.window.navigator.userAgent);
 };
 
 const isStandaloneMode = () => {
-  if (typeof window === 'undefined') {
+  if (typeof globalThis.window === 'undefined') {
     return false;
   }
 
   return (
-    window.matchMedia?.('(display-mode: standalone)')?.matches ||
-    window.navigator.standalone === true
+    globalThis.window.matchMedia?.('(display-mode: standalone)')?.matches ||
+    globalThis.window.navigator.standalone === true
   );
 };
 
 const isIosSafari = () => {
-  if (typeof window === 'undefined') {
+  if (typeof globalThis.window === 'undefined') {
     return false;
   }
 
-  const userAgent = window.navigator.userAgent;
+  const userAgent = globalThis.window.navigator.userAgent;
   const isIosDevice =
     /iphone|ipad|ipod/i.test(userAgent) ||
-    (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1);
+    (globalThis.window.navigator.platform === 'MacIntel' &&
+      globalThis.window.navigator.maxTouchPoints > 1);
   const isSafariBrowser =
     /safari/i.test(userAgent) && !/chrome|crios|fxios|edgios|android/i.test(userAgent);
 
@@ -79,7 +80,7 @@ export function PwaInstallPrompt() {
   });
 
   useEffect(() => {
-    if (typeof window === 'undefined') {
+    if (typeof globalThis.window === 'undefined') {
       return undefined;
     }
 
@@ -88,12 +89,12 @@ export function PwaInstallPrompt() {
       setDeferredPrompt(event);
     };
 
-    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-    window.addEventListener('appinstalled', handleAppInstallEvent);
+    globalThis.window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    globalThis.window.addEventListener('appinstalled', handleAppInstallEvent);
 
     return () => {
-      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-      window.removeEventListener('appinstalled', handleAppInstallEvent);
+      globalThis.window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      globalThis.window.removeEventListener('appinstalled', handleAppInstallEvent);
     };
   }, []);
 
@@ -152,10 +153,17 @@ export function PwaInstallPrompt() {
     return null;
   }
 
+  const handlePromptEnter = () => setIsHovered(true);
+  const handlePromptLeave = () => setIsHovered(false);
+
   return (
     <div
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
+      role="region"
+      aria-label="Install app prompt"
+      onMouseEnter={handlePromptEnter}
+      onMouseLeave={handlePromptLeave}
+      onFocus={handlePromptEnter}
+      onBlur={handlePromptLeave}
       className="pointer-events-none fixed inset-x-4 bottom-4 z-[220] flex justify-center sm:justify-end"
     >
       <Card className="pointer-events-auto w-full max-w-sm border-border/80 bg-background shadow-xl backdrop-blur supports-[backdrop-filter]:bg-background/85">

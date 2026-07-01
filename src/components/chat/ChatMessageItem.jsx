@@ -83,9 +83,8 @@ function FlowStatusMessage({ status, text }) {
   const visual = FLOW_STATUS_VISUALS[status] || FLOW_STATUS_VISUALS.completed;
 
   return (
-    <div
+    <output
       className={cn('flex min-w-0 items-center gap-2 text-sm', visual.className)}
-      role="status"
       aria-label={text}
     >
       <span
@@ -101,13 +100,570 @@ function FlowStatusMessage({ status, text }) {
         />
       </span>
       <span>{text}</span>
-    </div>
+    </output>
   );
 }
 
 FlowStatusMessage.propTypes = {
   status: PropTypes.oneOf(['completed', 'failed', 'cancelled', 'error']).isRequired,
   text: PropTypes.string.isRequired,
+};
+
+function FlowNotificationMessage({ message }) {
+  return (
+    <div className="flex w-full animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out justify-start">
+      <div className="w-full mb-2">
+        <FlowNotificationCard message={message} />
+      </div>
+    </div>
+  );
+}
+
+FlowNotificationMessage.propTypes = {
+  message: PropTypes.object.isRequired,
+};
+
+function FlowProgressMessage({ approvalControls, isStreaming, message, onFlowStepOpen }) {
+  const steps = Array.isArray(message?.metadata?.steps) ? message.metadata.steps : [];
+
+  return (
+    <div className="flex w-full animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out justify-start">
+      <div className="w-full mb-4">
+        <ChatStatusAccordion
+          steps={steps}
+          eventType={VITAL_EVENTS_GROUPS.FLOW_PROGRESS}
+          isStreaming={isStreaming}
+          progress={message?.metadata?.progress || null}
+          flowStatus={message?.metadata?.flowStatus || ''}
+          approvalControls={approvalControls}
+          onFlowStepOpen={onFlowStepOpen}
+        />
+      </div>
+    </div>
+  );
+}
+
+FlowProgressMessage.propTypes = {
+  approvalControls: PropTypes.shape({
+    awaitingApproval: PropTypes.object,
+    disabled: PropTypes.bool,
+    onApprove: PropTypes.func,
+    onReject: PropTypes.func,
+  }),
+  isStreaming: PropTypes.bool,
+  message: PropTypes.object.isRequired,
+  onFlowStepOpen: PropTypes.func,
+};
+
+function FlowNodeResultMessage({ message }) {
+  return (
+    <div className="flex w-full animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out justify-start">
+      <div className="w-full mb-4">
+        <FlowNodeResultCard
+          nodeOutput={message?.metadata?.nodeOutput}
+          nodeName={message?.metadata?.nodeName}
+          nodeType={message?.metadata?.nodeType}
+          executionId={message?.metadata?.executionId}
+        />
+      </div>
+    </div>
+  );
+}
+
+FlowNodeResultMessage.propTypes = {
+  message: PropTypes.object.isRequired,
+};
+
+function DocumentUnavailableMessage() {
+  return (
+    <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 dark:border-amber-800 dark:bg-amber-950/30">
+      <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-500" />
+      <div>
+        <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
+          Document preview unavailable
+        </p>
+        <p className="mt-0.5 text-xs text-amber-700 dark:text-amber-300">
+          The document was generated but could not be displayed. Please try again.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+const createDocumentHandler = (handler, documentData) => {
+  if (typeof handler === 'function') {
+    return () => handler(documentData);
+  }
+
+  return undefined;
+};
+
+function AgentMessageContent({
+  content,
+  documentData,
+  flowStatusMessage,
+  generatedImage,
+  isError,
+  onDocumentDownload,
+  onDocumentPreview,
+  onGeneratedImageClick,
+  onImagePreview,
+  revealedContent,
+  shikiTheme,
+  shouldAnimate,
+}) {
+  if (isError) {
+    return (
+      <div className="flex items-start gap-2">
+        <AlertCircle className="h-4 w-4 flex-shrink-0 mt-0.5" />
+        <span>{content}</span>
+      </div>
+    );
+  }
+
+  if (flowStatusMessage) {
+    return <FlowStatusMessage status={flowStatusMessage.status} text={flowStatusMessage.text} />;
+  }
+
+  if (documentData) {
+    return (
+      <DocumentPreview
+        documentData={documentData}
+        onDownload={createDocumentHandler(onDocumentDownload, documentData)}
+        onPreview={createDocumentHandler(onDocumentPreview, documentData)}
+      />
+    );
+  }
+
+  if (hasDocumentDataMarkers(content)) {
+    return <DocumentUnavailableMessage />;
+  }
+
+  return (
+    <ImagePreviewProvider onImagePreview={onImagePreview}>
+      <div className="min-w-0">
+        <Streamdown
+          // Keep prose classes explicit for streamed markdown theming.
+          className="prose prose-sm max-w-none dark:prose-invert text-foreground/90 dark:text-foreground/85
+                    prose-p:text-foreground/90 dark:prose-p:text-foreground/85
+                    prose-li:text-foreground/85 dark:prose-li:text-foreground/80
+                    prose-strong:text-foreground"
+          animated={{ animation: 'fadeIn' }}
+          isAnimating={shouldAnimate}
+          plugins={{
+            code,
+          }}
+          rehypePlugins={STREAMDOWN_REHYPE_PLUGINS}
+          components={STREAMDOWN_COMPONENTS}
+          shikiTheme={shikiTheme}
+        >
+          {revealedContent}
+        </Streamdown>
+        {generatedImage && (
+          <GeneratedImagePreview image={generatedImage} onPreview={onGeneratedImageClick} />
+        )}
+      </div>
+    </ImagePreviewProvider>
+  );
+}
+
+AgentMessageContent.propTypes = {
+  content: PropTypes.string.isRequired,
+  documentData: PropTypes.object,
+  flowStatusMessage: PropTypes.shape({
+    status: PropTypes.oneOf(['completed', 'failed', 'cancelled', 'error']).isRequired,
+    text: PropTypes.string.isRequired,
+  }),
+  generatedImage: PropTypes.object,
+  isError: PropTypes.bool,
+  onDocumentDownload: PropTypes.func,
+  onDocumentPreview: PropTypes.func,
+  onGeneratedImageClick: PropTypes.func,
+  onImagePreview: PropTypes.func,
+  revealedContent: PropTypes.string.isRequired,
+  shikiTheme: PropTypes.arrayOf(PropTypes.string).isRequired,
+  shouldAnimate: PropTypes.bool,
+};
+
+const createFilePreviewObject = (fileAttachment, index) => ({
+  id: fileAttachment.id || `file-${index}`,
+  name: fileAttachment.name || 'Unknown file',
+  size: fileAttachment.size || 0,
+  type: fileAttachment.type || '',
+  status: fileAttachment.uploadStatus || 'completed',
+  progress: fileAttachment.uploadProgress || 100,
+  error: fileAttachment.error,
+  fileRefId: fileAttachment.fileRefId,
+  data: fileAttachment.data,
+  preview: fileAttachment.preview,
+});
+
+function FileAttachmentPreview({ fileAttachment, index, messageId, onFileAttachmentClick }) {
+  const file = resolveAttachmentFile(fileAttachment);
+  const fileObj = createFilePreviewObject(fileAttachment, index);
+
+  const openAttachment = () => {
+    if (typeof onFileAttachmentClick === 'function') {
+      onFileAttachmentClick(fileAttachment);
+    }
+  };
+
+  const handleKeyDown = (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && typeof onFileAttachmentClick === 'function') {
+      e.preventDefault();
+      onFileAttachmentClick(fileAttachment);
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      className="border rounded p-2 cursor-pointer bg-transparent text-left hover:bg-accent/50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+      key={`${messageId ?? 'message'}-file-${index}`}
+      onClick={openAttachment}
+      onKeyDown={handleKeyDown}
+      aria-label={`Open attachment ${fileAttachment.name || 'file'}`}
+    >
+      <FilePreviewThumbnail file={file} fileObj={fileObj} onRemove={null} />
+    </button>
+  );
+}
+
+FileAttachmentPreview.propTypes = {
+  fileAttachment: PropTypes.object.isRequired,
+  index: PropTypes.number.isRequired,
+  messageId: PropTypes.string,
+  onFileAttachmentClick: PropTypes.func,
+};
+
+function UserMessageContent({
+  content,
+  hasFileAttachments,
+  messageId,
+  onFileAttachmentClick,
+  resolvedAttachments,
+  vaultKeys,
+}) {
+  if (!hasFileAttachments) {
+    return (
+      <div className="rounded-lg bg-primary px-3 py-2 text-primary-foreground">
+        <MentionText text={content} vaultKeys={vaultKeys} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-2 w-full items-end">
+      <div className="flex flex-wrap gap-2 justify-end">
+        {resolvedAttachments.map((fileAttachment, index) => (
+          <FileAttachmentPreview
+            key={`${messageId ?? 'message'}-file-${index}`}
+            fileAttachment={fileAttachment}
+            index={index}
+            messageId={messageId}
+            onFileAttachmentClick={onFileAttachmentClick}
+          />
+        ))}
+      </div>
+      {content.trim() && (
+        <div className="rounded-lg bg-primary px-3 py-2 text-primary-foreground">
+          <MentionText text={content} vaultKeys={vaultKeys} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+UserMessageContent.propTypes = {
+  content: PropTypes.string.isRequired,
+  hasFileAttachments: PropTypes.bool,
+  messageId: PropTypes.string,
+  onFileAttachmentClick: PropTypes.func,
+  resolvedAttachments: PropTypes.array.isRequired,
+  vaultKeys: PropTypes.arrayOf(PropTypes.string).isRequired,
+};
+
+const getMessageWrapperClass = ({ isAgentMessage, isError }) => {
+  if (!isAgentMessage) {
+    return cn('text-sm break-words ', ' text-primary-foreground w-full');
+  }
+
+  if (isError) {
+    return cn('text-sm break-words ', 'rounded-lg bg-destructive/10 px-4 py-2 text-destructive');
+  }
+
+  return cn('text-sm break-words ', 'text-foreground');
+};
+
+const getContainerMaxWidth = ({ isAgentMessage, isDocumentLike }) => {
+  if (!isAgentMessage) {
+    return 'max-w-[80%]';
+  }
+
+  if (isDocumentLike) {
+    return 'max-w-md';
+  }
+
+  return 'w-full';
+};
+
+const getShikiTheme = (resolvedTheme) => {
+  if (resolvedTheme?.includes('dark')) {
+    return ['dracula'];
+  }
+
+  return ['github-light'];
+};
+
+const resolveFormattedContent = ({ content, isAgentMessage }) => {
+  if (isAgentMessage) {
+    return formatJsonMarkdown(content);
+  }
+
+  return content;
+};
+
+const resolveFlowStatusMessage = ({ content, isAgentMessage, message }) => {
+  if (isAgentMessage) {
+    return parseFlowStatusMessage(message, content);
+  }
+
+  return null;
+};
+
+const resolveGeneratedImage = ({ isAgentMessage, message }) => {
+  if (isAgentMessage) {
+    return message?.metadata?.generated_image;
+  }
+
+  return null;
+};
+
+const normalizeFileAttachments = (rawFileAttachments) => {
+  if (Array.isArray(rawFileAttachments)) {
+    return rawFileAttachments;
+  }
+
+  return [];
+};
+
+const resolveAttachmentFile = (fileAttachment) => {
+  if (fileAttachment.fileRefId) {
+    return fileRegistry.get(fileAttachment.fileRefId);
+  }
+
+  return null;
+};
+
+const resolveAttachmentsWithFetchedData = ({ fetchedData, fetchFailedIds, fileAttachments }) => {
+  if (!fetchedData.size && !fetchFailedIds.size) {
+    return fileAttachments;
+  }
+
+  return fileAttachments.map((att) => {
+    if (fetchedData.has(att.fileMetadataId)) {
+      return { ...att, ...fetchedData.get(att.fileMetadataId) };
+    }
+
+    if (fetchFailedIds.has(att.fileMetadataId)) {
+      return { ...att, fetchError: true };
+    }
+
+    return att;
+  });
+};
+
+const getContextFilesToFetch = ({ fileAttachments, isAgentMessage }) => {
+  if (!fileAttachments.length || isAgentMessage) {
+    return [];
+  }
+
+  return fileAttachments.filter((fileAttachment) => {
+    return fileAttachment.isContext && !fileAttachment.data && fileAttachment.fileMetadataId;
+  });
+};
+
+const fetchContextFileContent = (fileAttachment) =>
+  fileUploadService
+    .getFileContent(fileAttachment.fileMetadataId)
+    .then((res) => ({ fileMetadataId: fileAttachment.fileMetadataId, res }))
+    .catch(() => ({ fileMetadataId: fileAttachment.fileMetadataId, res: null }));
+
+const collectFileFetchResults = (results) => {
+  const dataMap = new Map();
+  const failedSet = new Set();
+
+  results.forEach((result) => {
+    const { fileMetadataId, res } = result.value;
+
+    if (res?.base64_content && res?.content_type) {
+      const { content_type, base64_content } = res;
+      dataMap.set(fileMetadataId, {
+        data: `data:${content_type};base64,${base64_content}`,
+        type: content_type,
+      });
+      return;
+    }
+
+    failedSet.add(fileMetadataId);
+  });
+
+  return { dataMap, failedSet };
+};
+
+const applyFetchedFileResults = ({ dataMap, failedSet, setFetchedData, setFetchFailedIds }) => {
+  if (dataMap.size > 0) {
+    setFetchedData(dataMap);
+  }
+
+  if (failedSet.size > 0) {
+    setFetchFailedIds(failedSet);
+  }
+};
+
+const useResolvedFileAttachments = ({ fileAttachments, isAgentMessage }) => {
+  const [fetchedData, setFetchedData] = useState(() => new Map());
+  const [fetchFailedIds, setFetchFailedIds] = useState(() => new Set());
+  const resolvedAttachments = useMemo(
+    () => resolveAttachmentsWithFetchedData({ fetchedData, fetchFailedIds, fileAttachments }),
+    [fileAttachments, fetchedData, fetchFailedIds]
+  );
+
+  useEffect(() => {
+    const toFetch = getContextFilesToFetch({ fileAttachments, isAgentMessage });
+    if (toFetch.length === 0) {
+      return undefined;
+    }
+
+    let cancelled = false;
+
+    Promise.allSettled(toFetch.map(fetchContextFileContent)).then((results) => {
+      if (cancelled) {
+        return;
+      }
+
+      applyFetchedFileResults({
+        ...collectFileFetchResults(results),
+        setFetchedData,
+        setFetchFailedIds,
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [fileAttachments, isAgentMessage]);
+
+  return resolvedAttachments;
+};
+
+const renderFlowMessage = ({
+  approvalControls,
+  isFlowNodeResult,
+  isFlowNotification,
+  isFlowProgress,
+  isStreaming,
+  message,
+  onFlowStepOpen,
+}) => {
+  if (isFlowNotification) {
+    return <FlowNotificationMessage message={message} />;
+  }
+
+  if (isFlowProgress) {
+    return (
+      <FlowProgressMessage
+        approvalControls={approvalControls}
+        isStreaming={isStreaming}
+        message={message}
+        onFlowStepOpen={onFlowStepOpen}
+      />
+    );
+  }
+
+  if (isFlowNodeResult) {
+    return <FlowNodeResultMessage message={message} />;
+  }
+
+  return null;
+};
+
+const resolveDocumentData = ({ content, isAgentMessage, isError, message }) => {
+  if (!isAgentMessage || isError) {
+    return null;
+  }
+
+  const documentData = extractDocumentData(content);
+  if (!documentData || !message?.metadata) {
+    return documentData;
+  }
+
+  return {
+    ...documentData,
+    metadata: {
+      ...documentData.metadata,
+      ...message.metadata,
+    },
+  };
+};
+
+const getMessageAlignment = (isAgentMessage) => {
+  if (isAgentMessage) {
+    return 'justify-start';
+  }
+
+  return 'justify-end';
+};
+
+const renderMessageContent = ({
+  content,
+  documentData,
+  flowStatusMessage,
+  generatedImage,
+  hasFileAttachments,
+  isAgentMessage,
+  isError,
+  message,
+  onDocumentDownload,
+  onDocumentPreview,
+  onFileAttachmentClick,
+  onGeneratedImageClick,
+  onImagePreview,
+  resolvedAttachments,
+  revealedContent,
+  shikiTheme,
+  shouldAnimate,
+  vaultKeys,
+}) => {
+  if (isAgentMessage) {
+    return (
+      <AgentMessageContent
+        content={content}
+        documentData={documentData}
+        flowStatusMessage={flowStatusMessage}
+        generatedImage={generatedImage}
+        isError={isError}
+        onDocumentDownload={onDocumentDownload}
+        onDocumentPreview={onDocumentPreview}
+        onGeneratedImageClick={onGeneratedImageClick}
+        onImagePreview={onImagePreview}
+        revealedContent={revealedContent}
+        shikiTheme={shikiTheme}
+        shouldAnimate={shouldAnimate}
+      />
+    );
+  }
+
+  return (
+    <UserMessageContent
+      content={content}
+      hasFileAttachments={hasFileAttachments}
+      messageId={message?.id}
+      onFileAttachmentClick={onFileAttachmentClick}
+      resolvedAttachments={resolvedAttachments}
+      vaultKeys={vaultKeys}
+    />
+  );
 };
 
 export const ChatMessageItem = memo(function ChatMessageItem({
@@ -130,13 +686,13 @@ export const ChatMessageItem = memo(function ChatMessageItem({
 }) {
   const { resolvedTheme } = useTheme();
 
-  const shikiTheme = resolvedTheme?.includes('dark') ? ['dracula'] : ['github-light'];
+  const shikiTheme = getShikiTheme(resolvedTheme);
 
   const sender = resolveSender(message);
   const content = resolveContent(message);
   const isAgentMessage = sender === 'agent';
-  const formattedContent = isAgentMessage ? formatJsonMarkdown(content) : content;
-  const flowStatusMessage = isAgentMessage ? parseFlowStatusMessage(message, content) : null;
+  const formattedContent = resolveFormattedContent({ content, isAgentMessage });
+  const flowStatusMessage = resolveFlowStatusMessage({ content, isAgentMessage, message });
   const isFlowStatusMessage = Boolean(flowStatusMessage);
 
   // Only smooth-reveal active streaming text. Completed responses should render immediately.
@@ -148,66 +704,17 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   const isError = isAgentMessage && Boolean(message?.error);
   const rawFileAttachments = message?.fileAttachments;
   const fileAttachments = useMemo(
-    () => (Array.isArray(rawFileAttachments) ? rawFileAttachments : []),
+    () => normalizeFileAttachments(rawFileAttachments),
     [rawFileAttachments]
   );
   const hasFileAttachments = !isAgentMessage && fileAttachments.length > 0;
-  const generatedImage = isAgentMessage ? message?.metadata?.generated_image : null;
+  const generatedImage = resolveGeneratedImage({ isAgentMessage, message });
 
   // Context files (sent via file_metadata_ids) have no local data. Fetch it lazily from the
   // server so thumbnails can render and click-to-preview works without a separate roundtrip.
   // Only the fetched base64 payloads live in state; resolvedAttachments is derived via useMemo
   // so it stays in sync with fileAttachments automatically (no synchronous setState in effect).
-  const [fetchedData, setFetchedData] = useState(() => new Map());
-  const [fetchFailedIds, setFetchFailedIds] = useState(() => new Set());
-  const resolvedAttachments = useMemo(() => {
-    if (!fetchedData.size && !fetchFailedIds.size) return fileAttachments;
-    return fileAttachments.map((att) => {
-      if (fetchedData.has(att.fileMetadataId)) {
-        return { ...att, ...fetchedData.get(att.fileMetadataId) };
-      }
-      if (fetchFailedIds.has(att.fileMetadataId)) {
-        return { ...att, fetchError: true };
-      }
-      return att;
-    });
-  }, [fileAttachments, fetchedData, fetchFailedIds]);
-  useEffect(() => {
-    if (!fileAttachments.length || isAgentMessage) return;
-    const toFetch = fileAttachments.filter((f) => f.isContext && !f.data && f.fileMetadataId);
-    if (toFetch.length === 0) return;
-
-    let cancelled = false;
-    Promise.allSettled(
-      toFetch.map((f) =>
-        fileUploadService
-          .getFileContent(f.fileMetadataId)
-          .then((res) => ({ fileMetadataId: f.fileMetadataId, res }))
-          .catch(() => ({ fileMetadataId: f.fileMetadataId, res: null }))
-      )
-    ).then((results) => {
-      if (cancelled) return;
-      const dataMap = new Map();
-      const failedSet = new Set();
-      results.forEach((r) => {
-        const { fileMetadataId, res } = r.value;
-        if (res?.base64_content && res?.content_type) {
-          const { content_type, base64_content } = res;
-          dataMap.set(fileMetadataId, {
-            data: `data:${content_type};base64,${base64_content}`,
-            type: content_type,
-          });
-        } else {
-          failedSet.add(fileMetadataId);
-        }
-      });
-      if (dataMap.size > 0) setFetchedData(dataMap);
-      if (failedSet.size > 0) setFetchFailedIds(failedSet);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [fileAttachments, isAgentMessage]);
+  const resolvedAttachments = useResolvedFileAttachments({ fileAttachments, isAgentMessage });
 
   // For flow agents: only show actions on the final completion message (model: 'flow'),
   // not on intermediate notification messages (model: 'flow-notification') or node result cards
@@ -215,83 +722,50 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   const isFlowNodeResult = message?.model === 'flow-node-result';
   const isFlowProgress = message?.model === 'flow-progress';
   const shouldShowActions = showActions && !isFlowNotification && !isFlowNodeResult;
+  const flowMessage = renderFlowMessage({
+    approvalControls,
+    isFlowNodeResult,
+    isFlowNotification,
+    isFlowProgress,
+    isStreaming,
+    message,
+    onFlowStepOpen,
+  });
 
-  if (isFlowNotification) {
-    return (
-      <div className="flex w-full animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out justify-start">
-        <div className="w-full mb-2">
-          <FlowNotificationCard message={message} />
-        </div>
-      </div>
-    );
-  }
-
-  if (isFlowProgress) {
-    const steps = Array.isArray(message?.metadata?.steps) ? message.metadata.steps : [];
-    return (
-      <div className="flex w-full animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out justify-start">
-        <div className="w-full mb-4">
-          <ChatStatusAccordion
-            steps={steps}
-            eventType={VITAL_EVENTS_GROUPS.FLOW_PROGRESS}
-            isStreaming={isStreaming}
-            progress={message?.metadata?.progress || null}
-            flowStatus={message?.metadata?.flowStatus || ''}
-            approvalControls={approvalControls}
-            onFlowStepOpen={onFlowStepOpen}
-          />
-        </div>
-      </div>
-    );
-  }
-
-  if (isFlowNodeResult) {
-    return (
-      <div className="flex w-full animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out justify-start">
-        <div className="w-full mb-4">
-          <FlowNodeResultCard
-            nodeOutput={message?.metadata?.nodeOutput}
-            nodeName={message?.metadata?.nodeName}
-            nodeType={message?.metadata?.nodeType}
-            executionId={message?.metadata?.executionId}
-          />
-        </div>
-      </div>
-    );
+  if (flowMessage) {
+    return flowMessage;
   }
 
   if (isError && typeof content !== 'string') {
     return null;
   }
 
-  let documentData = isAgentMessage && !isError ? extractDocumentData(content) : null;
-
-  if (documentData && message?.metadata) {
-    documentData = {
-      ...documentData,
-      metadata: {
-        ...documentData.metadata,
-        ...message.metadata,
-      },
-    };
-  }
-
-  const messageAlignment = isAgentMessage ? 'justify-start' : 'justify-end';
-  const wrapperClass = cn(
-    'text-sm break-words ',
-    isAgentMessage
-      ? isError
-        ? 'rounded-lg bg-destructive/10 px-4 py-2 text-destructive'
-        : 'text-foreground'
-      : ' text-primary-foreground w-full'
-  );
+  const documentData = resolveDocumentData({ content, isAgentMessage, isError, message });
+  const messageAlignment = getMessageAlignment(isAgentMessage);
+  const wrapperClass = getMessageWrapperClass({ isAgentMessage, isError });
 
   const isDocumentLike = Boolean(documentData) || hasDocumentDataMarkers(content);
-  const containerMaxWidth = isAgentMessage
-    ? isDocumentLike
-      ? 'max-w-md'
-      : 'w-full'
-    : 'max-w-[80%]';
+  const containerMaxWidth = getContainerMaxWidth({ isAgentMessage, isDocumentLike });
+  const messageContent = renderMessageContent({
+    content,
+    documentData,
+    flowStatusMessage,
+    generatedImage,
+    hasFileAttachments,
+    isAgentMessage,
+    isError,
+    message,
+    onDocumentDownload,
+    onDocumentPreview,
+    onFileAttachmentClick,
+    onGeneratedImageClick,
+    onImagePreview,
+    resolvedAttachments,
+    revealedContent,
+    shikiTheme,
+    shouldAnimate,
+    vaultKeys,
+  });
 
   return (
     <div
@@ -307,132 +781,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
           !isAgentMessage && 'items-end'
         )}
       >
-        <div className={wrapperClass}>
-          {isAgentMessage ? (
-            isError ? (
-              <div className="flex items-start gap-2">
-                <AlertCircle className="h-4 w-4 flex-shrink-0 mt-0.5" />
-                <span>{content}</span>
-              </div>
-            ) : flowStatusMessage ? (
-              <FlowStatusMessage status={flowStatusMessage.status} text={flowStatusMessage.text} />
-            ) : documentData ? (
-              <DocumentPreview
-                documentData={documentData}
-                onDownload={
-                  typeof onDocumentDownload === 'function'
-                    ? () => onDocumentDownload(documentData)
-                    : undefined
-                }
-                onPreview={
-                  typeof onDocumentPreview === 'function'
-                    ? () => onDocumentPreview(documentData)
-                    : undefined
-                }
-              />
-            ) : hasDocumentDataMarkers(content) ? (
-              <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 dark:border-amber-800 dark:bg-amber-950/30">
-                <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-500" />
-                <div>
-                  <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
-                    Document preview unavailable
-                  </p>
-                  <p className="mt-0.5 text-xs text-amber-700 dark:text-amber-300">
-                    The document was generated but could not be displayed. Please try again.
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <ImagePreviewProvider onImagePreview={onImagePreview}>
-                <div className="min-w-0">
-                  <Streamdown
-                    //! DO NOT DELETE THIS CLASS //TODO - remove later if not needed
-                    // className="prose prose-sm max-w-none dark:prose-invert prose-pre:max-w-full prose-pre:overflow-x-hidden"
-                    className="prose prose-sm max-w-none dark:prose-invert text-foreground/90 dark:text-foreground/85
-                    prose-p:text-foreground/90 dark:prose-p:text-foreground/85
-                    prose-li:text-foreground/85 dark:prose-li:text-foreground/80
-                    prose-strong:text-foreground"
-                    animated={{ animation: 'fadeIn' }}
-                    isAnimating={shouldAnimate}
-                    plugins={{
-                      code,
-                    }}
-                    rehypePlugins={STREAMDOWN_REHYPE_PLUGINS}
-                    components={STREAMDOWN_COMPONENTS}
-                    shikiTheme={shikiTheme}
-                  >
-                    {revealedContent}
-                  </Streamdown>
-                  {generatedImage && (
-                    <GeneratedImagePreview
-                      image={generatedImage}
-                      onPreview={onGeneratedImageClick}
-                    />
-                  )}
-                </div>
-              </ImagePreviewProvider>
-            )
-          ) : hasFileAttachments ? (
-            <div className="flex flex-col gap-2 w-full items-end">
-              <div className="flex flex-wrap gap-2 justify-end">
-                {resolvedAttachments.map((fileAttachment, index) => {
-                  // Get File object from registry if available
-                  const file = fileAttachment.fileRefId
-                    ? fileRegistry.get(fileAttachment.fileRefId)
-                    : null;
-
-                  // Create a fileObj structure compatible with FilePreviewThumbnail
-                  const fileObj = {
-                    id: fileAttachment.id || `file-${index}`,
-                    name: fileAttachment.name || 'Unknown file',
-                    size: fileAttachment.size || 0,
-                    type: fileAttachment.type || '',
-                    status: fileAttachment.uploadStatus || 'completed',
-                    progress: fileAttachment.uploadProgress || 100,
-                    error: fileAttachment.error,
-                    fileRefId: fileAttachment.fileRefId,
-                    data: fileAttachment.data,
-                  };
-
-                  return (
-                    <div
-                      role="button"
-                      tabIndex={0}
-                      className="border rounded p-2 cursor-pointer hover:bg-accent/50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                      key={`${message?.id ?? 'message'}-file-${index}`}
-                      onClick={() => {
-                        if (typeof onFileAttachmentClick === 'function') {
-                          onFileAttachmentClick(fileAttachment);
-                        }
-                      }}
-                      onKeyDown={(e) => {
-                        if (
-                          (e.key === 'Enter' || e.key === ' ') &&
-                          typeof onFileAttachmentClick === 'function'
-                        ) {
-                          e.preventDefault();
-                          onFileAttachmentClick(fileAttachment);
-                        }
-                      }}
-                      aria-label={`Open attachment ${fileAttachment.name || 'file'}`}
-                    >
-                      <FilePreviewThumbnail file={file} fileObj={fileObj} onRemove={null} />
-                    </div>
-                  );
-                })}
-              </div>
-              {content.trim() && (
-                <div className="rounded-lg bg-primary px-3 py-2 text-primary-foreground">
-                  <MentionText text={content} vaultKeys={vaultKeys} />
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="rounded-lg bg-primary px-3 py-2 text-primary-foreground">
-              <MentionText text={content} vaultKeys={vaultKeys} />
-            </div>
-          )}
-        </div>
+        <div className={wrapperClass}>{messageContent}</div>
 
         {/* Abort info - Shows first for user messages */}
         {!isAgentMessage && message?.aborted && (

@@ -50,6 +50,7 @@ import {
 } from './shared/invoicePresentation';
 
 const roundCurrencyAmount = (value) => Math.round(value * 100) / 100;
+const hasValue = (value) => value !== null && value !== undefined;
 
 const toNumber = (value) => {
   const parsed = Number(value);
@@ -59,7 +60,7 @@ const toNumber = (value) => {
 const mergeRecordsById = (...recordGroups) => {
   const mergedRecordsMap = new Map();
   recordGroups.flat().forEach((record) => {
-    if (!record || !record.id) return;
+    if (!record?.id) return;
     mergedRecordsMap.set(record.id, record);
   });
   return Array.from(mergedRecordsMap.values());
@@ -76,6 +77,265 @@ const calculatePaymentTotal = (invoicePayments) =>
     const amount = toNumber(payment.payment_amount ?? payment.amount);
     return payment.is_reversal ? sum - amount : sum + amount;
   }, 0);
+
+const getInvoicePayments = ({ invoice, payments }) => {
+  const fetchedInvoicePayments = payments.filter(
+    (payment) =>
+      payment.invoice_id === invoice?.id ||
+      payment.allocations?.some((alloc) => alloc.invoice_id === invoice?.id)
+  );
+  const embeddedInvoicePayments = Array.isArray(invoice?.payments) ? invoice.payments : [];
+
+  return mergeRecordsById(embeddedInvoicePayments, fetchedInvoicePayments);
+};
+
+const getInvoiceCreditNotes = ({ creditNotes, invoice }) => {
+  const fetchedInvoiceCreditNotes = Array.isArray(creditNotes) ? creditNotes : [];
+  const embeddedInvoiceCreditNotes = Array.isArray(invoice?.credit_notes)
+    ? invoice.credit_notes
+    : [];
+
+  return mergeRecordsById(embeddedInvoiceCreditNotes, fetchedInvoiceCreditNotes);
+};
+
+const getSettledAmountFromInvoice = ({ backendOutstandingAmount, invoice, totalInvoiceAmount }) => {
+  if (invoice?.received_amount === null || invoice?.received_amount === undefined) {
+    return Math.max(totalInvoiceAmount - backendOutstandingAmount, 0);
+  }
+
+  return toNumber(invoice.received_amount);
+};
+
+const calculateInvoiceFinancialSummary = ({ invoice, invoiceCreditNotes, invoicePayments }) => {
+  const totalInvoiceAmount = toNumber(invoice?.total_amount ?? invoice?.total_invoice_value);
+  const originalGrossRevenue = toNumber(invoice?.gross_revenue);
+  const reimbursementAmount = toNumber(invoice?.reimbursement ?? invoice?.reimbursement_amount);
+  const originalGst = toNumber(invoice?.gst_amount);
+  const originalSaleValue = originalGrossRevenue + reimbursementAmount;
+  const gstRate = originalSaleValue > 0 && originalGst > 0 ? originalGst / originalSaleValue : 0;
+  const gstPct = Math.round(gstRate * 100);
+  const gstMultiplier =
+    originalSaleValue > 0 && totalInvoiceAmount > 0 ? totalInvoiceAmount / originalSaleValue : 1;
+  const totalCreditedAmount = calculateCreditNoteTotals(invoiceCreditNotes);
+  const hasCreditNotes = totalCreditedAmount > 0;
+  const backendOutstandingAmount = toNumber(invoice?.outstanding_amount ?? invoice?.outstanding);
+  const settledAmountFromInvoice = getSettledAmountFromInvoice({
+    backendOutstandingAmount,
+    invoice,
+    totalInvoiceAmount,
+  });
+  const totalReceivedFromPayments = calculatePaymentTotal(invoicePayments);
+  const totalReceived = invoicePayments.length > 0 ? Math.max(totalReceivedFromPayments, 0) : 0;
+  const creditAdjustmentFromSettlement = Math.max(settledAmountFromInvoice - totalReceived, 0);
+  const creditAdjustmentFromRate = hasCreditNotes
+    ? roundCurrencyAmount(totalCreditedAmount * gstMultiplier)
+    : 0;
+  const totalCreditImpact =
+    hasCreditNotes && creditAdjustmentFromSettlement > 0
+      ? roundCurrencyAmount(creditAdjustmentFromSettlement)
+      : creditAdjustmentFromRate;
+  const creditGstImpact = Math.max(roundCurrencyAmount(totalCreditImpact - totalCreditedAmount), 0);
+  const revisedGrossRevenue = Math.max(originalGrossRevenue - totalCreditedAmount, 0);
+  const revisedTaxableValue = Math.max(originalSaleValue - totalCreditedAmount, 0);
+  const revisedGst = Math.max(roundCurrencyAmount(originalGst - creditGstImpact), 0);
+  const revisedInvoiceTotal = Math.max(
+    roundCurrencyAmount(totalInvoiceAmount - totalCreditImpact),
+    0
+  );
+  const hasBackendOutstandingAmount =
+    hasValue(invoice?.outstanding_amount) || hasValue(invoice?.outstanding);
+  const outstandingAmount = hasBackendOutstandingAmount
+    ? backendOutstandingAmount
+    : Math.max(revisedInvoiceTotal - totalReceived, 0);
+
+  return {
+    creditGstImpact,
+    gstMultiplier,
+    gstPct,
+    hasCreditNotes,
+    outstandingAmount,
+    originalGrossRevenue,
+    originalGst,
+    originalSaleValue,
+    reimbursementAmount,
+    revisedGrossRevenue,
+    revisedGst,
+    revisedInvoiceTotal,
+    revisedTaxableValue,
+    totalCreditedAmount,
+    totalCreditImpact,
+    totalInvoiceAmount,
+    totalReceived,
+  };
+};
+
+const buildLockActionPayload = ({ invoiceNumber, isUnlockDialog, trimmedLockReason }) =>
+  isUnlockDialog
+    ? {
+        invoice_number: invoiceNumber,
+        reason: trimmedLockReason,
+        unlock_reason: trimmedLockReason,
+      }
+    : {
+        invoice_number: invoiceNumber,
+        reason: trimmedLockReason,
+        lock_reason: trimmedLockReason,
+      };
+
+const getCreditNoteFinancials = ({ creditNote, gstMultiplier }) => {
+  const normalizedStatus = String(creditNote?.status || '').toLowerCase();
+  const isCancelled = normalizedStatus === 'cancelled';
+  const baseAmount = toNumber(creditNote?.amount);
+  const totalImpact = isCancelled ? 0 : roundCurrencyAmount(baseAmount * gstMultiplier);
+  const gstImpact = isCancelled ? 0 : Math.max(roundCurrencyAmount(totalImpact - baseAmount), 0);
+
+  return {
+    baseAmount,
+    gstImpact,
+    totalImpact,
+  };
+};
+
+const getCreditNoteStatusClass = (status) => {
+  const normalizedStatus = String(status || '').toLowerCase();
+
+  switch (normalizedStatus) {
+    case 'approved':
+      return 'bg-green-100 text-green-800';
+    case 'cancelled':
+      return 'bg-red-100 text-red-800';
+    case 'draft':
+      return 'bg-yellow-100 text-yellow-800';
+    default:
+      return 'bg-slate-100 text-slate-700';
+  }
+};
+
+const renderCreditNoteEditButton = ({ creditNote, setEditingCreditNote }) => {
+  if (creditNote.status === 'cancelled') {
+    return null;
+  }
+
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="h-7 w-7"
+      onClick={() => setEditingCreditNote(creditNote)}
+      title="Edit credit note"
+    >
+      <Pencil className="h-3.5 w-3.5" />
+    </Button>
+  );
+};
+
+const renderCreditNotesTable = ({
+  currency,
+  gstMultiplier,
+  invoiceCreditNotes,
+  setEditingCreditNote,
+  userIsArAdmin,
+}) => (
+  <Table>
+    <TableHeader>
+      <TableRow>
+        <TableHead>Credit Note #</TableHead>
+        <TableHead>Credit Date</TableHead>
+        <TableHead>Base Amount</TableHead>
+        <TableHead>GST Reversal</TableHead>
+        <TableHead>Total Impact</TableHead>
+        <TableHead>Type</TableHead>
+        <TableHead>Reason</TableHead>
+        <TableHead>Status</TableHead>
+        {userIsArAdmin && <TableHead />}
+      </TableRow>
+    </TableHeader>
+    <TableBody>
+      {invoiceCreditNotes.map((creditNote) => {
+        const noteFinancials = getCreditNoteFinancials({ creditNote, gstMultiplier });
+
+        return (
+          <TableRow key={creditNote.id}>
+            <TableCell className="font-medium">{creditNote.credit_note_number || '-'}</TableCell>
+            <TableCell>
+              <DateDisplay date={creditNote.credit_date} />
+            </TableCell>
+            <TableCell className="font-medium">
+              <CurrencyDisplay amount={noteFinancials.baseAmount} currency={currency} />
+            </TableCell>
+            <TableCell className="font-medium">
+              <CurrencyDisplay amount={noteFinancials.gstImpact} currency={currency} />
+            </TableCell>
+            <TableCell className="font-medium">
+              <CurrencyDisplay amount={noteFinancials.totalImpact} currency={currency} />
+            </TableCell>
+            <TableCell className="capitalize">{creditNote.credit_type || 'partial'}</TableCell>
+            <TableCell className="text-muted-foreground max-w-xs truncate">
+              {creditNote.reason || '-'}
+            </TableCell>
+            <TableCell>
+              <span
+                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getCreditNoteStatusClass(
+                  creditNote.status
+                )}`}
+              >
+                {creditNote.status || 'draft'}
+              </span>
+            </TableCell>
+            {userIsArAdmin && (
+              <TableCell>
+                <div className="flex items-center gap-1">
+                  {renderCreditNoteEditButton({ creditNote, setEditingCreditNote })}
+                </div>
+              </TableCell>
+            )}
+          </TableRow>
+        );
+      })}
+    </TableBody>
+  </Table>
+);
+
+const renderCreditNotesBody = ({
+  canCreateCreditNote,
+  creditNotesLoading,
+  currency,
+  gstMultiplier,
+  invoiceCreditNotes,
+  onCreateCreditNote,
+  setEditingCreditNote,
+  userIsArAdmin,
+}) => {
+  if (creditNotesLoading) {
+    return (
+      <div className="p-8">
+        <Skeleton className="h-8 w-full" />
+      </div>
+    );
+  }
+
+  if (invoiceCreditNotes.length === 0) {
+    return (
+      <div className="p-12 text-center">
+        <p className="text-muted-foreground mb-4">No credit notes created yet</p>
+        {canCreateCreditNote && userIsArAdmin && (
+          <Button variant="outline" onClick={onCreateCreditNote}>
+            <FileMinus className="h-4 w-4 mr-2" />
+            Create First Credit Note
+          </Button>
+        )}
+      </div>
+    );
+  }
+
+  return renderCreditNotesTable({
+    currency,
+    gstMultiplier,
+    invoiceCreditNotes,
+    setEditingCreditNote,
+    userIsArAdmin,
+  });
+};
 
 export default function InvoiceDetail() {
   const { t } = useTranslation(['invoice-detail', 'invoice-common']);
@@ -130,73 +390,27 @@ export default function InvoiceDetail() {
   const billingBook = getInvoiceBillingBook(invoice, allCustomers);
   const teamName = getInvoiceTeamName(invoice, allCustomers);
 
-  // Get payment allocations for this invoice
-  const fetchedInvoicePayments = payments.filter(
-    (payment) =>
-      payment.invoice_id === invoice?.id ||
-      payment.allocations?.some((alloc) => alloc.invoice_id === invoice?.id)
-  );
-
-  const embeddedInvoicePayments = Array.isArray(invoice?.payments) ? invoice.payments : [];
-  const invoicePayments = mergeRecordsById(embeddedInvoicePayments, fetchedInvoicePayments);
-
-  const fetchedInvoiceCreditNotes = Array.isArray(creditNotes) ? creditNotes : [];
-  const embeddedInvoiceCreditNotes = Array.isArray(invoice?.credit_notes)
-    ? invoice.credit_notes
-    : [];
-  const invoiceCreditNotes = mergeRecordsById(
-    embeddedInvoiceCreditNotes,
-    fetchedInvoiceCreditNotes
-  );
-
-  // Original invoice values
-  const totalInvoiceAmount = toNumber(invoice?.total_amount ?? invoice?.total_invoice_value);
-  const originalGrossRevenue = toNumber(invoice?.gross_revenue);
-  const reimbursementAmount = toNumber(invoice?.reimbursement ?? invoice?.reimbursement_amount);
-  const originalGst = toNumber(invoice?.gst_amount);
-  const originalSaleValue = originalGrossRevenue + reimbursementAmount;
-  // Derive GST rate from stored amounts (e.g. 0.18)
-  const gstRate = originalSaleValue > 0 && originalGst > 0 ? originalGst / originalSaleValue : 0;
-  const gstPct = Math.round(gstRate * 100);
-  const gstMultiplier =
-    originalSaleValue > 0 && totalInvoiceAmount > 0 ? totalInvoiceAmount / originalSaleValue : 1;
-
-  // Credit notes total (exclude cancelled)
-  const totalCreditedAmount = calculateCreditNoteTotals(invoiceCreditNotes);
-
-  const hasCreditNotes = totalCreditedAmount > 0;
-  const backendOutstandingAmount = toNumber(invoice?.outstanding_amount ?? invoice?.outstanding);
-  const settledAmountFromInvoice =
-    invoice?.received_amount != null
-      ? toNumber(invoice.received_amount)
-      : Math.max(totalInvoiceAmount - backendOutstandingAmount, 0);
-
-  // Payments
-  const totalReceivedFromPayments = calculatePaymentTotal(invoicePayments);
-  const totalReceived = invoicePayments.length > 0 ? Math.max(totalReceivedFromPayments, 0) : 0;
-
-  const creditAdjustmentFromSettlement = Math.max(settledAmountFromInvoice - totalReceived, 0);
-  const creditAdjustmentFromRate = hasCreditNotes
-    ? roundCurrencyAmount(totalCreditedAmount * gstMultiplier)
-    : 0;
-  const totalCreditImpact =
-    hasCreditNotes && creditAdjustmentFromSettlement > 0
-      ? roundCurrencyAmount(creditAdjustmentFromSettlement)
-      : creditAdjustmentFromRate;
-  const creditGstImpact = Math.max(roundCurrencyAmount(totalCreditImpact - totalCreditedAmount), 0);
-  const revisedGrossRevenue = Math.max(originalGrossRevenue - totalCreditedAmount, 0);
-  const revisedTaxableValue = Math.max(originalSaleValue - totalCreditedAmount, 0);
-  const revisedGst = Math.max(roundCurrencyAmount(originalGst - creditGstImpact), 0);
-  const revisedInvoiceTotal = Math.max(
-    roundCurrencyAmount(totalInvoiceAmount - totalCreditImpact),
-    0
-  );
-
-  // Prefer the backend-calculated outstanding when present so the UI matches BE settlement logic.
-  const outstandingAmount =
-    invoice?.outstanding_amount != null || invoice?.outstanding != null
-      ? backendOutstandingAmount
-      : Math.max(revisedInvoiceTotal - totalReceived, 0);
+  const invoicePayments = getInvoicePayments({ invoice, payments });
+  const invoiceCreditNotes = getInvoiceCreditNotes({ creditNotes, invoice });
+  const {
+    creditGstImpact,
+    gstMultiplier,
+    gstPct,
+    hasCreditNotes,
+    outstandingAmount,
+    originalGrossRevenue,
+    originalGst,
+    originalSaleValue,
+    reimbursementAmount,
+    revisedGrossRevenue,
+    revisedGst,
+    revisedInvoiceTotal,
+    revisedTaxableValue,
+    totalCreditedAmount,
+    totalCreditImpact,
+    totalInvoiceAmount,
+    totalReceived,
+  } = calculateInvoiceFinancialSummary({ invoice, invoiceCreditNotes, invoicePayments });
 
   const canEdit = canEditInvoice(invoice);
   const normalizedInvoiceStatus = String(invoice?.status || '').toLowerCase();
@@ -239,17 +453,11 @@ export default function InvoiceDetail() {
     setLockSubmitting(true);
     try {
       const action = isUnlockDialog ? unlockInvoice : lockInvoice;
-      const actionPayload = isUnlockDialog
-        ? {
-            invoice_number: invoice.invoice_number,
-            reason: trimmedLockReason,
-            unlock_reason: trimmedLockReason,
-          }
-        : {
-            invoice_number: invoice.invoice_number,
-            reason: trimmedLockReason,
-            lock_reason: trimmedLockReason,
-          };
+      const actionPayload = buildLockActionPayload({
+        invoiceNumber: invoice.invoice_number,
+        isUnlockDialog,
+        trimmedLockReason,
+      });
 
       await dispatch(
         action({
@@ -267,20 +475,6 @@ export default function InvoiceDetail() {
     }
   };
 
-  const getCreditNoteFinancials = (creditNote) => {
-    const normalizedStatus = String(creditNote?.status || '').toLowerCase();
-    const isCancelled = normalizedStatus === 'cancelled';
-    const baseAmount = toNumber(creditNote?.amount);
-    const totalImpact = isCancelled ? 0 : roundCurrencyAmount(baseAmount * gstMultiplier);
-    const gstImpact = isCancelled ? 0 : Math.max(roundCurrencyAmount(totalImpact - baseAmount), 0);
-
-    return {
-      baseAmount,
-      gstImpact,
-      totalImpact,
-    };
-  };
-
   const handleDeleteCreditNote = async () => {
     if (!userIsArAdmin) {
       showUnauthorizedMessage();
@@ -296,21 +490,6 @@ export default function InvoiceDetail() {
       toast.error(getErrorMessage(err, t('detail.creditNotes.cancelError')));
     } finally {
       setDeleteCreditNoteLoading(false);
-    }
-  };
-
-  const getCreditNoteStatusClass = (status) => {
-    const normalizedStatus = String(status || '').toLowerCase();
-
-    switch (normalizedStatus) {
-      case 'approved':
-        return 'bg-green-100 text-green-800';
-      case 'cancelled':
-        return 'bg-red-100 text-red-800';
-      case 'draft':
-        return 'bg-yellow-100 text-yellow-800';
-      default:
-        return 'bg-slate-100 text-slate-700';
     }
   };
 
@@ -958,105 +1137,16 @@ export default function InvoiceDetail() {
                 )}
               </div>
 
-              {creditNotesLoading ? (
-                <div className="p-8">
-                  <Skeleton className="h-8 w-full" />
-                </div>
-              ) : invoiceCreditNotes.length === 0 ? (
-                <div className="p-12 text-center">
-                  <p className="text-muted-foreground mb-4">No credit notes created yet</p>
-                  {canCreateCreditNote && userIsArAdmin && (
-                    <Button variant="outline" onClick={() => setCreditNoteDialogOpen(true)}>
-                      <FileMinus className="h-4 w-4 mr-2" />
-                      Create First Credit Note
-                    </Button>
-                  )}
-                </div>
-              ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Credit Note #</TableHead>
-                      <TableHead>Credit Date</TableHead>
-                      <TableHead>Base Amount</TableHead>
-                      <TableHead>GST Reversal</TableHead>
-                      <TableHead>Total Impact</TableHead>
-                      <TableHead>Type</TableHead>
-                      <TableHead>Reason</TableHead>
-                      <TableHead>Status</TableHead>
-                      {userIsArAdmin && <TableHead />}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {invoiceCreditNotes.map((creditNote) => {
-                      const noteFinancials = getCreditNoteFinancials(creditNote);
-
-                      return (
-                        <TableRow key={creditNote.id}>
-                          <TableCell className="font-medium">
-                            {creditNote.credit_note_number || '-'}
-                          </TableCell>
-                          <TableCell>
-                            <DateDisplay date={creditNote.credit_date} />
-                          </TableCell>
-                          <TableCell className="font-medium">
-                            <CurrencyDisplay
-                              amount={noteFinancials.baseAmount}
-                              currency={invoice.currency}
-                            />
-                          </TableCell>
-                          <TableCell className="font-medium">
-                            <CurrencyDisplay
-                              amount={noteFinancials.gstImpact}
-                              currency={invoice.currency}
-                            />
-                          </TableCell>
-                          <TableCell className="font-medium">
-                            <CurrencyDisplay
-                              amount={noteFinancials.totalImpact}
-                              currency={invoice.currency}
-                            />
-                          </TableCell>
-                          <TableCell className="capitalize">
-                            {creditNote.credit_type || 'partial'}
-                          </TableCell>
-                          <TableCell className="text-muted-foreground max-w-xs truncate">
-                            {creditNote.reason || '-'}
-                          </TableCell>
-                          <TableCell>
-                            <span
-                              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getCreditNoteStatusClass(
-                                creditNote.status
-                              )}`}
-                            >
-                              {creditNote.status || 'draft'}
-                            </span>
-                          </TableCell>
-                          {userIsArAdmin && (
-                            <TableCell>
-                              <div className="flex items-center gap-1">
-                                {creditNote.status !== 'cancelled' && (
-                                  <>
-                                    <Button
-                                      variant="ghost"
-                                      size="icon"
-                                      className="h-7 w-7"
-                                      onClick={() => setEditingCreditNote(creditNote)}
-                                      title="Edit credit note"
-                                    >
-                                      <Pencil className="h-3.5 w-3.5" />
-                                    </Button>
-                                  </>
-                                )}
-                              </div>
-                            </TableCell>
-                          )}
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              )}
+              {renderCreditNotesBody({
+                canCreateCreditNote,
+                creditNotesLoading,
+                currency: invoice.currency,
+                gstMultiplier,
+                invoiceCreditNotes,
+                onCreateCreditNote: () => setCreditNoteDialogOpen(true),
+                setEditingCreditNote,
+                userIsArAdmin,
+              })}
             </div>
           </div>
         </TabsContent>

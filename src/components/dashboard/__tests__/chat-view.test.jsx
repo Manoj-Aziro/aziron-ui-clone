@@ -1,16 +1,44 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  handleFilePreview: vi.fn(),
+  toastError: vi.fn(),
+}));
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (_k, fallback) => fallback ?? _k }),
+}));
+
+vi.mock('sonner', () => ({
+  toast: {
+    error: (...args) => mocks.toastError(...args),
+  },
 }));
 
 vi.mock('@/components/ui/button', () => ({
   Button: ({ children, ...props }) => <button {...props}>{children}</button>,
 }));
 
+vi.mock('@/components/document/DocumentViewer', () => ({
+  default: ({ file }) => <div data-testid="document-viewer">{file?.name || 'Preview'}</div>,
+}));
+
+vi.mock('@/components/agent/utils', () => ({
+  MAX_FILES_PER_UPLOAD: 5,
+  handleFilePreview: (...args) => mocks.handleFilePreview(...args),
+}));
+
 vi.mock('@/components/agent/CustomMentionsEditor', () => ({
-  default: ({ value, onChange, onKeyDown, mentionData, onVaultCreated }) => (
+  default: ({
+    value,
+    onChange,
+    onKeyDown,
+    mentionData,
+    onVaultCreated,
+    agentOptions,
+    onAgentSelect,
+  }) => (
     <div>
       <textarea
         data-testid="chat-editor"
@@ -19,6 +47,10 @@ vi.mock('@/components/agent/CustomMentionsEditor', () => ({
         onKeyDown={onKeyDown}
       />
       <span data-testid="chat-mention-count">{mentionData?.length ?? 0}</span>
+      <span data-testid="chat-agent-count">{agentOptions?.length ?? 0}</span>
+      <button type="button" onClick={() => onAgentSelect?.({ id: 'agent-from-chat' })}>
+        chat-select-agent
+      </button>
       <button type="button" onClick={() => onVaultCreated?.({ key: 'vault-from-chat' })}>
         chat-create-vault
       </button>
@@ -27,7 +59,7 @@ vi.mock('@/components/agent/CustomMentionsEditor', () => ({
 }));
 
 vi.mock('../chat-message', () => ({
-  default: ({ message, isStreaming }) => (
+  default: ({ message, isStreaming, onFileAttachmentClick }) => (
     <div data-testid="chat-message-row" data-model={message.model || ''}>
       {message.role}:{message.content}
       {message.model === 'flow-progress' && (
@@ -36,6 +68,11 @@ vi.mock('../chat-message', () => ({
         </span>
       )}
       <span data-testid="chat-message-streaming">{String(isStreaming)}</span>
+      {message.fileAttachments?.[0] && (
+        <button type="button" onClick={() => onFileAttachmentClick(message.fileAttachments[0])}>
+          open-file-preview
+        </button>
+      )}
     </div>
   ),
 }));
@@ -113,6 +150,9 @@ const baseProps = {
   databaseOptions: [],
   isDatabaseLoading: false,
   vaultVariables: [{ key: 'vault_chat_1' }],
+  agentOptions: [{ id: 'agent-1', name: 'Agent One' }],
+  isAgentLoading: false,
+  onAgentSelect: vi.fn(),
   onVaultCreated: vi.fn(),
   onEditMessage: vi.fn(),
   onRetryMessage: vi.fn(),
@@ -130,6 +170,21 @@ const baseProps = {
 describe('ChatView', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    mocks.handleFilePreview.mockReset();
+    mocks.toastError.mockReset();
+    mocks.handleFilePreview.mockResolvedValue({
+      success: true,
+      data: {
+        originalFile: {
+          name: 'report.pdf',
+          type: 'application/pdf',
+          data: 'data:application/pdf;base64,JVBERi0=',
+          size: 128,
+        },
+        convertedData: null,
+        showOriginal: true,
+      },
+    });
     Element.prototype.scrollIntoView = vi.fn();
   });
 
@@ -180,6 +235,7 @@ describe('ChatView', () => {
     expect(screen.getByText(/search executed/i)).toBeInTheDocument();
     expect(screen.getByText(/browser executed/i)).toBeInTheDocument();
     expect(screen.getByTestId('chat-mention-count')).toHaveTextContent('1');
+    expect(screen.getByTestId('chat-agent-count')).toHaveTextContent('1');
   });
 
   it('handles enter submit, loading state and stop button behavior', () => {
@@ -256,7 +312,7 @@ describe('ChatView', () => {
     );
 
     expect(screen.queryByTestId('chat-editor')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'VoiceOrbImp' }));
+    fireEvent.click(screen.getByRole('button', { name: 'End voice session' }));
     expect(onVoiceDeactivate).toHaveBeenCalled();
   });
 
@@ -321,6 +377,92 @@ describe('ChatView', () => {
     expect(screen.getAllByTestId('chat-status-row').length).toBe(1);
     expect(screen.getByText(/tool executed/i)).toBeInTheDocument();
     expect(screen.queryAllByTestId('chat-message-row').length).toBe(0);
+  });
+
+  it('opens sent file attachments in the dashboard document preview', async () => {
+    const fileAttachment = {
+      id: 'file-1',
+      name: 'report.pdf',
+      type: 'application/pdf',
+      fileRefId: 'ref-1',
+    };
+    let resolvePreview;
+    mocks.handleFilePreview.mockReturnValue(
+      new Promise((resolve) => {
+        resolvePreview = resolve;
+      })
+    );
+
+    render(
+      <ChatView
+        {...baseProps}
+        conversation={{
+          id: 'c-files',
+          status: 'idle',
+          messages: [
+            {
+              id: 'u-file',
+              role: 'user',
+              content: 'see attached',
+              fileAttachments: [fileAttachment],
+            },
+          ],
+        }}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'open-file-preview' }));
+
+    expect(screen.getByTestId('dashboard-file-preview')).toBeInTheDocument();
+    expect(screen.getByText('Opening your document...')).toBeInTheDocument();
+    expect(screen.getByText('Preparing a crisp preview for you.')).toBeInTheDocument();
+
+    await act(async () => {
+      resolvePreview({
+        success: true,
+        data: {
+          originalFile: {
+            name: 'report.pdf',
+            type: 'application/pdf',
+            data: 'data:application/pdf;base64,JVBERi0=',
+            size: 128,
+          },
+          convertedData: null,
+          showOriginal: true,
+        },
+      });
+    });
+
+    await waitFor(() => {
+      expect(mocks.handleFilePreview).toHaveBeenCalledWith(fileAttachment, expect.any(Boolean));
+      expect(screen.getByTestId('dashboard-file-preview')).toBeInTheDocument();
+    });
+    expect(screen.getByTestId('dashboard-file-preview')).toHaveClass('border-r');
+    expect(screen.getByTestId('dashboard-file-preview')).toHaveClass('md:relative');
+    expect(screen.getByTestId('document-viewer')).toHaveTextContent('report.pdf');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close file preview' }));
+
+    expect(screen.queryByTestId('dashboard-file-preview')).not.toBeInTheDocument();
+  });
+
+  it('orders composer actions like agent chat with attachment next to send', () => {
+    render(<ChatView {...baseProps} inputValue="ready to send" />);
+
+    const voiceButton = screen.getByRole('button', { name: 'VoiceMicButton' });
+    const voiceOptionsButton = screen.getByRole('button', { name: 'Voice options' });
+    const attachButton = screen.getByRole('button', { name: 'Attach file' });
+    const sendButton = screen.getByRole('button', { name: 'chatSendMessage' });
+
+    expect(
+      voiceButton.compareDocumentPosition(voiceOptionsButton) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(
+      voiceOptionsButton.compareDocumentPosition(attachButton) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(
+      attachButton.compareDocumentPosition(sendButton) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
   });
 
   it('keeps same-tool executions split when separated by non-tool events', () => {

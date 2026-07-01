@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import PropTypes from 'prop-types';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,6 +21,10 @@ function MicrosoftIcon({ className }) {
     </svg>
   );
 }
+
+MicrosoftIcon.propTypes = {
+  className: PropTypes.string,
+};
 
 export function LoginForm({
   className,
@@ -205,10 +210,10 @@ export function LoginForm({
                             showPassword ? t('login.hidePassword') : t('login.showPassword')
                           }
                         >
-                          {!showPassword ? (
-                            <EyeOff className="h-4 w-4" />
-                          ) : (
+                          {showPassword ? (
                             <Eye className="h-4 w-4 text-[#64748B]" />
+                          ) : (
+                            <EyeOff className="h-4 w-4" />
                           )}
                         </button>
                       </div>
@@ -268,3 +273,30 @@ export function LoginForm({
     </div>
   );
 }
+
+LoginForm.propTypes = {
+  className: PropTypes.string,
+  values: PropTypes.shape({
+    serverUrl: PropTypes.string,
+    username: PropTypes.string,
+    password: PropTypes.string,
+  }),
+  errors: PropTypes.shape({
+    serverUrl: PropTypes.string,
+    username: PropTypes.string,
+    password: PropTypes.string,
+  }),
+  touched: PropTypes.shape({
+    serverUrl: PropTypes.bool,
+    username: PropTypes.bool,
+    password: PropTypes.bool,
+  }),
+  formError: PropTypes.string,
+  isSubmitting: PropTypes.bool,
+  isValid: PropTypes.bool,
+  onChange: PropTypes.func,
+  onBlur: PropTypes.func,
+  onSSOLogin: PropTypes.func,
+  onSubmit: PropTypes.func,
+  showUrlField: PropTypes.bool,
+};

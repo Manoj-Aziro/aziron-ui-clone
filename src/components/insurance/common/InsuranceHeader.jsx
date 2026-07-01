@@ -1,5 +1,6 @@
 import { ArrowRight, RefreshCw, Settings } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
+import PropTypes from 'prop-types';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
@@ -10,6 +11,21 @@ import { DatePicker } from '@/components/invoice/DatePicker';
 import { fetchBatchConfigs, getMonthConfig, buildBatchConfig } from './api-batches';
 import { INSURANCE_PAGES } from './constants';
 import { MonthPicker } from '@/components/ui/month-picker';
+
+const batchPropType = PropTypes.shape({
+  label: PropTypes.string,
+  dateRange: PropTypes.string,
+  status: PropTypes.string,
+});
+
+const batchConfigsPropType = PropTypes.shape({
+  monthPickerData: PropTypes.shape({
+    value: PropTypes.string,
+    minDate: PropTypes.string,
+    maxDate: PropTypes.string,
+    latestBatch: PropTypes.string,
+  }),
+});
 
 export default function InsuranceHeader({
   filterMode,
@@ -62,7 +78,7 @@ function InsuranceTitle({ year }) {
 
   const handleRefresh = () => {
     setIsRefreshing(true);
-    window.setTimeout(() => setIsRefreshing(false), 1200);
+    globalThis.setTimeout(() => setIsRefreshing(false), 1200);
   };
 
   return (
@@ -101,6 +117,10 @@ function InsuranceTitle({ year }) {
     </div>
   );
 }
+
+InsuranceTitle.propTypes = {
+  year: PropTypes.number,
+};
 
 function EnrollmentFilterBar({
   filterMode,
@@ -178,34 +198,15 @@ function EnrollmentFilterBar({
       <div className="hidden sm:block w-px h-6 bg-border flex-shrink-0" />
 
       {filterMode === 'batch' ? (
-        isLoading ? (
-          <div className="flex items-center gap-2 flex-1">
-            <Skeleton className="size-8 rounded-md bg-secondary" />
-            <div className="grid flex-1 min-w-0 grid-cols-2 gap-2">
-              <Skeleton className="h-[38px] w-full rounded-lg bg-secondary" />
-              <Skeleton className="h-[38px] w-full rounded-lg bg-secondary" />
-            </div>
-            <Skeleton className="size-8 rounded-md bg-secondary" />
-          </div>
-        ) : isError ? (
-          <div className="flex items-center gap-2">
-            <p className="text-xs text-destructive">Failed to load batches</p>
-            <button
-              type="button"
-              onClick={() => refetch()}
-              className="text-xs text-muted-foreground hover:text-foreground underline"
-            >
-              Retry
-            </button>
-          </div>
-        ) : (
-          <BatchFilterSection
-            batchConfigs={batchConfigs}
-            selectedMonth={selectedMonth}
-            activeBatch={activeBatch}
-            setActiveBatch={setActiveBatch}
-          />
-        )
+        <BatchFilterContent
+          activeBatch={activeBatch}
+          batchConfigs={batchConfigs}
+          isError={isError}
+          isLoading={isLoading}
+          refetch={refetch}
+          selectedMonth={selectedMonth}
+          setActiveBatch={setActiveBatch}
+        />
       ) : (
         <DateRangeFilter
           fromDate={fromDate}
@@ -214,15 +215,91 @@ function EnrollmentFilterBar({
           setToDate={setToDate}
         />
       )}
-
-      {/*{employeeCount > 0 && (
-        <span className="ml-auto flex-shrink-0 bg-primary/10 text-primary hover:bg-primary/10">
-          {employeeCount} employee{employeeCount !== 1 ? 's' : ''} in view
-        </span>
-      )}*/}
     </Card>
   );
 }
+
+InsuranceHeader.propTypes = {
+  filterMode: PropTypes.string,
+  setFilterMode: PropTypes.func,
+  activeBatch: PropTypes.string,
+  setActiveBatch: PropTypes.func,
+  selectedMonth: PropTypes.instanceOf(Date),
+  setSelectedMonth: PropTypes.func,
+  fromDate: PropTypes.instanceOf(Date),
+  setFromDate: PropTypes.func,
+  toDate: PropTypes.instanceOf(Date),
+  setToDate: PropTypes.func,
+};
+
+EnrollmentFilterBar.propTypes = {
+  filterMode: PropTypes.string,
+  activeBatch: PropTypes.string,
+  setActiveBatch: PropTypes.func,
+  selectedMonth: PropTypes.instanceOf(Date),
+  setSelectedMonth: PropTypes.func,
+  fromDate: PropTypes.instanceOf(Date),
+  setFromDate: PropTypes.func,
+  toDate: PropTypes.instanceOf(Date),
+  setToDate: PropTypes.func,
+};
+
+function BatchFilterContent({
+  activeBatch,
+  batchConfigs,
+  isError,
+  isLoading,
+  refetch,
+  selectedMonth,
+  setActiveBatch,
+}) {
+  if (isLoading) {
+    return (
+      <div className="flex items-center gap-2 flex-1">
+        <Skeleton className="size-8 rounded-md bg-secondary" />
+        <div className="grid flex-1 min-w-0 grid-cols-2 gap-2">
+          <Skeleton className="h-[38px] w-full rounded-lg bg-secondary" />
+          <Skeleton className="h-[38px] w-full rounded-lg bg-secondary" />
+        </div>
+        <Skeleton className="size-8 rounded-md bg-secondary" />
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="flex items-center gap-2">
+        <p className="text-xs text-destructive">Failed to load batches</p>
+        <button
+          type="button"
+          onClick={() => refetch()}
+          className="text-xs text-muted-foreground hover:text-foreground underline"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <BatchFilterSection
+      batchConfigs={batchConfigs}
+      selectedMonth={selectedMonth}
+      activeBatch={activeBatch}
+      setActiveBatch={setActiveBatch}
+    />
+  );
+}
+
+BatchFilterContent.propTypes = {
+  activeBatch: PropTypes.string,
+  batchConfigs: batchConfigsPropType,
+  isError: PropTypes.bool,
+  isLoading: PropTypes.bool,
+  refetch: PropTypes.func,
+  selectedMonth: PropTypes.instanceOf(Date),
+  setActiveBatch: PropTypes.func,
+};
 
 function BatchFilterSection({ batchConfigs, selectedMonth, activeBatch, setActiveBatch }) {
   const monthConfig = selectedMonth ? getMonthConfig(batchConfigs, selectedMonth) : null;
@@ -245,11 +322,18 @@ function BatchFilterSection({ batchConfigs, selectedMonth, activeBatch, setActiv
   );
 }
 
+BatchFilterSection.propTypes = {
+  batchConfigs: batchConfigsPropType,
+  selectedMonth: PropTypes.instanceOf(Date),
+  activeBatch: PropTypes.string,
+  setActiveBatch: PropTypes.func,
+};
+
 function DateRangeFilter({ fromDate, setFromDate, toDate, setToDate }) {
   return (
     <div className="flex flex-1 flex-wrap items-center gap-3">
       <div className="flex items-center gap-2">
-        <label className="text-xs font-medium text-muted-foreground">From</label>
+        <span className="text-xs font-medium text-muted-foreground">From</span>
         <DatePicker
           value={fromDate}
           onChange={setFromDate}
@@ -260,7 +344,7 @@ function DateRangeFilter({ fromDate, setFromDate, toDate, setToDate }) {
       </div>
       <ArrowRight size={13} className="flex-shrink-0 text-muted-foreground" />
       <div className="flex items-center gap-2">
-        <label className="text-xs font-medium text-muted-foreground">To</label>
+        <span className="text-xs font-medium text-muted-foreground">To</span>
 
         <DatePicker
           value={toDate}
@@ -273,6 +357,13 @@ function DateRangeFilter({ fromDate, setFromDate, toDate, setToDate }) {
     </div>
   );
 }
+
+DateRangeFilter.propTypes = {
+  fromDate: PropTypes.instanceOf(Date),
+  setFromDate: PropTypes.func,
+  toDate: PropTypes.instanceOf(Date),
+  setToDate: PropTypes.func,
+};
 
 function BatchSlotCard({ batch, isSelected, onSelect }) {
   if (!batch) {
@@ -326,6 +417,12 @@ function BatchSlotCard({ batch, isSelected, onSelect }) {
     </Button>
   );
 }
+
+BatchSlotCard.propTypes = {
+  batch: batchPropType,
+  isSelected: PropTypes.bool,
+  onSelect: PropTypes.func,
+};
 
 const { OVERVIEW, FINANCES } = INSURANCE_PAGES;
 

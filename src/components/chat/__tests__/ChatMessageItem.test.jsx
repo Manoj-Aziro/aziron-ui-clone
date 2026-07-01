@@ -86,7 +86,15 @@ vi.mock('../MessageActionBar', () => ({
 }));
 
 vi.mock('../../agent/FilePreviewThumbnail', () => ({
-  default: ({ fileObj }) => <div data-testid="file-preview-thumbnail">{fileObj.name}</div>,
+  default: ({ fileObj }) => (
+    <div
+      data-testid="file-preview-thumbnail"
+      data-file-data={fileObj.data || ''}
+      data-file-preview={fileObj.preview || ''}
+    >
+      {fileObj.name}
+    </div>
+  ),
 }));
 
 vi.mock('../MentionText', () => ({
@@ -553,6 +561,35 @@ describe('ChatMessageItem', () => {
 
       expect(screen.getByTestId('file-preview-thumbnail')).toBeInTheDocument();
       expect(screen.getByText('document.pdf')).toBeInTheDocument();
+    });
+
+    it('should pass persisted attachment data to refreshed file thumbnails', () => {
+      const msg = {
+        id: '1',
+        sender: 'user',
+        content: 'Check this file',
+        fileAttachments: [
+          {
+            id: 'f1',
+            name: 'document.pdf',
+            size: 1024,
+            type: 'application/pdf',
+            data: 'data:application/pdf;base64,JVBERi0x',
+            preview: 'pdf-preview',
+          },
+        ],
+      };
+
+      render(<ChatMessageItem message={msg} />);
+
+      expect(screen.getByTestId('file-preview-thumbnail')).toHaveAttribute(
+        'data-file-data',
+        'data:application/pdf;base64,JVBERi0x'
+      );
+      expect(screen.getByTestId('file-preview-thumbnail')).toHaveAttribute(
+        'data-file-preview',
+        'pdf-preview'
+      );
     });
 
     it('should handle multiple file attachments', () => {

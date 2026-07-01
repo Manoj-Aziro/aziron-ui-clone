@@ -271,7 +271,7 @@ const postMessageWithStreaming = async ({ payload, token, signal, onChunk }) => 
 export async function sendMessage(payload, options = {}) {
   const requestBody = {
     ...DEFAULT_SEARCH_PAYLOAD,
-    ...(payload ?? {}),
+    ...payload,
   };
 
   if (!requestBody.stream_direct_response) {

@@ -1,4 +1,11 @@
+import PropTypes from 'prop-types';
+
 import { cn } from '@/lib/utils';
+
+const refPropType = PropTypes.oneOfType([
+  PropTypes.func,
+  PropTypes.shape({ current: PropTypes.any }),
+]);
 
 function Empty({ ref, className, ...props }) {
   return (
@@ -13,22 +20,37 @@ function Empty({ ref, className, ...props }) {
   );
 }
 Empty.displayName = 'Empty';
+Empty.propTypes = {
+  ref: refPropType,
+  className: PropTypes.string,
+};
 
 function EmptyHeader({ ref, className, ...props }) {
   return <div ref={ref} className={cn('flex flex-col items-center gap-3', className)} {...props} />;
 }
 EmptyHeader.displayName = 'EmptyHeader';
+EmptyHeader.propTypes = {
+  ref: refPropType,
+  className: PropTypes.string,
+};
 
-function EmptyTitle({ ref, className, ...props }) {
+function EmptyTitle({ ref, className, children, ...props }) {
   return (
     <h2
       ref={ref}
       className={cn('text-xl font-semibold tracking-tight text-foreground md:text-2xl', className)}
       {...props}
-    />
+    >
+      {children}
+    </h2>
   );
 }
 EmptyTitle.displayName = 'EmptyTitle';
+EmptyTitle.propTypes = {
+  ref: refPropType,
+  className: PropTypes.string,
+  children: PropTypes.node,
+};
 
 function EmptyDescription({ ref, className, ...props }) {
   return (
@@ -40,6 +62,10 @@ function EmptyDescription({ ref, className, ...props }) {
   );
 }
 EmptyDescription.displayName = 'EmptyDescription';
+EmptyDescription.propTypes = {
+  ref: refPropType,
+  className: PropTypes.string,
+};
 
 function EmptyMedia({ ref, className, variant = 'default', ...props }) {
   return (
@@ -55,6 +81,11 @@ function EmptyMedia({ ref, className, variant = 'default', ...props }) {
   );
 }
 EmptyMedia.displayName = 'EmptyMedia';
+EmptyMedia.propTypes = {
+  ref: refPropType,
+  className: PropTypes.string,
+  variant: PropTypes.string,
+};
 
 function EmptyContent({ ref, className, ...props }) {
   return (
@@ -66,5 +97,9 @@ function EmptyContent({ ref, className, ...props }) {
   );
 }
 EmptyContent.displayName = 'EmptyContent';
+EmptyContent.propTypes = {
+  ref: refPropType,
+  className: PropTypes.string,
+};
 
 export { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle };

@@ -8,7 +8,7 @@ vi.mock('@/utils/download-util', () => ({
 }));
 
 vi.mock('@/components/chat/ChatMessageItem', () => ({
-  default: ({ onDocumentDownload, isStreaming, vaultKeys }) => (
+  default: ({ onDocumentDownload, onFileAttachmentClick, isStreaming, vaultKeys }) => (
     <div>
       <span data-testid="streaming-flag">{String(isStreaming)}</span>
       <span data-testid="vault-keys">{vaultKeys.join(',')}</span>
@@ -41,6 +41,12 @@ vi.mock('@/components/chat/ChatMessageItem', () => ({
       </button>
       <button type="button" onClick={() => onDocumentDownload({ id: 'raw-doc', name: 'raw.pdf' })}>
         download-raw
+      </button>
+      <button
+        type="button"
+        onClick={() => onFileAttachmentClick?.({ id: 'file-1', name: 'report.pdf' })}
+      >
+        preview-file
       </button>
     </div>
   ),
@@ -102,5 +108,20 @@ describe('ChatMessage', () => {
     expect(errorSpy).toHaveBeenCalled();
 
     errorSpy.mockRestore();
+  });
+
+  it('forwards sent file attachment clicks to the shared chat item', () => {
+    const onFileAttachmentClick = vi.fn();
+
+    render(
+      <ChatMessage
+        message={{ id: 'm-3', role: 'user', content: 'See file' }}
+        onFileAttachmentClick={onFileAttachmentClick}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'preview-file' }));
+
+    expect(onFileAttachmentClick).toHaveBeenCalledWith({ id: 'file-1', name: 'report.pdf' });
   });
 });

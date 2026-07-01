@@ -2,6 +2,7 @@ import { describe, expect, it, beforeEach, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   sendSearchMessage: vi.fn(),
+  sendAgentStreamMessage: vi.fn(),
   convertVaultMentions: vi.fn((x) => x),
   extractErrorMessage: vi.fn(() => 'normalized-error'),
   isAbortError: vi.fn(() => false),
@@ -19,6 +20,9 @@ vi.mock('@/lib/live-voice-config', () => ({
 }));
 vi.mock('@/services/searchService', () => ({
   sendMessage: (...args) => mocks.sendSearchMessage(...args),
+}));
+vi.mock('@/services/agentStreamService', () => ({
+  sendAgentStreamMessage: (...args) => mocks.sendAgentStreamMessage(...args),
 }));
 vi.mock('@/utils/vault-mentions', () => ({
   convertVaultMentions: (...args) => mocks.convertVaultMentions(...args),
@@ -46,6 +50,10 @@ import dashboardChatReducer, {
 } from '../dashboardChatSlice';
 
 const initial = () => dashboardChatReducer(undefined, { type: '@@INIT' });
+
+const getDispatchedUserMessageContent = (dispatch) =>
+  dispatch.mock.calls.map(([action]) => action).find((action) => action?.type === addMessage.type)
+    ?.payload?.message?.content;
 
 describe('dashboardChatSlice reducers', () => {
   beforeEach(() => {
@@ -83,10 +91,7 @@ describe('dashboardChatSlice reducers', () => {
         hydrateFromStorage({
           conversations: {
             c1: {
-              messages: [
-                { id: 'm1', role: 'user', content: 'hi' },
-                { content: 'no-id-no-role' },
-              ],
+              messages: [{ id: 'm1', role: 'user', content: 'hi' }, { content: 'no-id-no-role' }],
               status: 'succeeded',
             },
           },
@@ -114,7 +119,10 @@ describe('dashboardChatSlice reducers', () => {
 
   describe('ensureConversationExists', () => {
     it('creates a conversation', () => {
-      const state = dashboardChatReducer(initial(), ensureConversationExists({ conversationId: 'c1' }));
+      const state = dashboardChatReducer(
+        initial(),
+        ensureConversationExists({ conversationId: 'c1' })
+      );
       expect(state.conversations.c1.status).toBe('idle');
       expect(state.conversationOrder).toContain('c1');
     });
@@ -438,7 +446,11 @@ describe('dashboardChatSlice reducers', () => {
     it('fulfilled replaces an existing assistant message', () => {
       let state = dashboardChatReducer(
         initial(),
-        upsertStreamingAssistantMessage({ conversationId: 'c1', messageId: 'a1', content: 'streaming' })
+        upsertStreamingAssistantMessage({
+          conversationId: 'c1',
+          messageId: 'a1',
+          content: 'streaming',
+        })
       );
       state = dashboardChatReducer(state, {
         type: 'dashboardChat/sendMessage/fulfilled',
@@ -471,7 +483,11 @@ describe('dashboardChatSlice reducers', () => {
     it('rejected with non-empty streaming message appends a new error message', () => {
       let state = dashboardChatReducer(
         initial(),
-        upsertStreamingAssistantMessage({ conversationId: 'c1', messageId: 'a1', content: 'partial' })
+        upsertStreamingAssistantMessage({
+          conversationId: 'c1',
+          messageId: 'a1',
+          content: 'partial',
+        })
       );
       state = dashboardChatReducer(state, {
         type: 'dashboardChat/sendMessage/rejected',
@@ -566,6 +582,66 @@ describe('sendDashboardMessage thunk', () => {
     expect(payload.config.tool_categories).toEqual(['search']);
     expect(payload.config.allowed_tools).toEqual(['calc']);
     expect(payload.config.max_iterations).toBe(9);
+  });
+
+  it('uses the selected agent stream API when an agent is attached', async () => {
+    mocks.sendAgentStreamMessage.mockImplementation(async (_payload, { onChunk }) => {
+      onChunk({ content: 'Agent says hi', model: 'agent-model', conversationId: 'agent-conv-1' });
+      return { content: 'Agent says hi', conversation_id: 'agent-conv-1', streaming: true };
+    });
+    const dispatch = vi.fn();
+
+    const action = await sendDashboardMessage({
+      conversationId: 'c1',
+      message: 'Say hi',
+      model: 'gpt-x',
+      attachedAgent: { id: 'agent-123', name: 'Policy Agent' },
+      webSearchEnabled: true,
+      databaseId: 'db-1',
+      vectordbCollections: ['collection-1'],
+    })(dispatch, () => baseState, undefined);
+
+    expect(action.type).toBe('dashboardChat/sendMessage/fulfilled');
+    expect(mocks.sendSearchMessage).not.toHaveBeenCalled();
+    expect(mocks.sendAgentStreamMessage).toHaveBeenCalledTimes(1);
+    expect(getDispatchedUserMessageContent(dispatch)).toBe('/Policy Agent Say hi');
+    const [payload] = mocks.sendAgentStreamMessage.mock.calls[0];
+    expect(payload).toMatchObject({
+      agentId: 'agent-123',
+      message: 'Say hi',
+      conversationId: null,
+      webSearchEnabled: true,
+      databaseIds: ['db-1'],
+      vectordbCollections: ['collection-1'],
+    });
+    expect(action.payload.agentMessage.metadata).toMatchObject({
+      attachedAgentId: 'agent-123',
+      attachedAgentName: 'Policy Agent',
+      conversationId: 'agent-conv-1',
+    });
+  });
+
+  it('does not require a dashboard model when an agent is attached', async () => {
+    mocks.sendAgentStreamMessage.mockResolvedValue({
+      content: 'Agent answer',
+      conversation_id: 'agent-conv-2',
+      streaming: true,
+    });
+    const dispatch = vi.fn();
+
+    const action = await sendDashboardMessage({
+      conversationId: 'c1',
+      message: 'Use the agent',
+      attachedAgent: { id: 'agent-123', name: 'Policy Agent' },
+    })(dispatch, () => baseState, undefined);
+
+    expect(action.type).toBe('dashboardChat/sendMessage/fulfilled');
+    expect(mocks.sendSearchMessage).not.toHaveBeenCalled();
+    expect(mocks.sendAgentStreamMessage).toHaveBeenCalledTimes(1);
+    expect(mocks.sendAgentStreamMessage.mock.calls[0][0]).toMatchObject({
+      agentId: 'agent-123',
+      message: 'Use the agent',
+    });
   });
 
   it('dispatches voice summary chunks and a flow progress event', async () => {

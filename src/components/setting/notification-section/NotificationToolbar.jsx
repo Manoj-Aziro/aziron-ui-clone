@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
+import PropTypes from 'prop-types';
 import { CheckCheck, Filter, SlidersHorizontal } from 'lucide-react';
 import { Trans, useTranslation } from 'react-i18next';
 
@@ -8,6 +9,35 @@ import { cn } from '@/lib/utils';
 
 import { EMPTY_FILTERS, FILTER_STATUS_OPTIONS } from './constants';
 import { countActiveFilters, getNotificationTagOptions, getNotificationTypeOptions } from './utils';
+
+const filtersPropType = PropTypes.shape({
+  types: PropTypes.arrayOf(PropTypes.string),
+  statuses: PropTypes.arrayOf(PropTypes.string),
+  tags: PropTypes.arrayOf(PropTypes.string),
+});
+
+const notificationPropType = PropTypes.shape({
+  type: PropTypes.string,
+  status: PropTypes.string,
+  tags: PropTypes.arrayOf(PropTypes.string),
+});
+
+const typeOptionPropType = PropTypes.shape({
+  value: PropTypes.string,
+  label: PropTypes.string,
+  color: PropTypes.string,
+});
+
+const tagOptionPropType = PropTypes.shape({
+  tag: PropTypes.string,
+  color: PropTypes.string,
+});
+
+const anchorRefPropType = PropTypes.shape({
+  current: PropTypes.shape({
+    contains: PropTypes.func,
+  }),
+});
 
 function NotificationFilterPanel({
   filters,
@@ -227,6 +257,17 @@ function NotificationFilterPanel({
   );
 }
 
+NotificationFilterPanel.propTypes = {
+  filters: filtersPropType,
+  notifications: PropTypes.arrayOf(notificationPropType),
+  onChange: PropTypes.func,
+  onClose: PropTypes.func,
+  anchorRef: anchorRefPropType,
+  typeOptions: PropTypes.arrayOf(typeOptionPropType),
+  tagOptions: PropTypes.arrayOf(tagOptionPropType),
+  t: PropTypes.func,
+};
+
 export function NotificationToolbar({
   unreadCount,
   notifications,
@@ -254,7 +295,7 @@ export function NotificationToolbar({
               i18nKey="toolbar.unread_summary"
               values={{
                 count: unreadCount,
-                plural: unreadCount !== 1 ? 's' : '',
+                plural: unreadCount === 1 ? '' : 's',
               }}
               components={{
                 strong: <strong className="font-semibold text-foreground" />,
@@ -316,3 +357,14 @@ export function NotificationToolbar({
     </div>
   );
 }
+
+NotificationToolbar.propTypes = {
+  unreadCount: PropTypes.number,
+  notifications: PropTypes.arrayOf(notificationPropType),
+  filters: filtersPropType,
+  onFiltersChange: PropTypes.func,
+  isFilterOpen: PropTypes.bool,
+  onFilterToggle: PropTypes.func,
+  onFilterClose: PropTypes.func,
+  onMarkAllRead: PropTypes.func,
+};

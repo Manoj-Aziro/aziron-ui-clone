@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MessageCircle } from 'lucide-react';
+import PropTypes from 'prop-types';
 
 import PolicyAssistantChat from '../insurance-tab/PolicyAssistantChat';
 import { MemberCoverageCard } from './common';
@@ -30,7 +31,7 @@ export default function SubmittedEnrollmentView({ submission, policyAgentId = ''
     [policyAgentId]
   );
 
-  const fabButton = !chatOpen ? (
+  const fabButton = chatOpen ? null : (
     <button
       type="button"
       onClick={() => setChatOpen(true)}
@@ -49,23 +50,23 @@ export default function SubmittedEnrollmentView({ submission, policyAgentId = ''
         <span className="relative inline-flex size-3.5 rounded-full border-2 border-white bg-success" />
       </span>
     </button>
-  ) : null;
+  );
 
   const chatOverlay = chatOpen ? (
-    <div className="fixed inset-0 z-[210]" role="presentation">
+    <div className="fixed inset-0 z-[210]">
       <button
         type="button"
         className="absolute inset-0 bg-background/70 backdrop-blur-sm"
         onClick={() => setChatOpen(false)}
         aria-label="Close policy assistant"
       />
-      <div
-        className="absolute z-10 flex flex-col overflow-hidden rounded-2xl border border-white/20 p-5 shadow-2xl inset-x-4 bottom-4 top-auto max-h-[min(85vh,720px)] h-[min(72vh,640px)] sm:inset-x-auto sm:right-6 sm:bottom-6 sm:left-auto sm:top-auto sm:h-[min(80vh,680px)] sm:w-[min(420px,calc(100vw-2rem))]"
+      <dialog
+        open
+        className="absolute z-10 m-0 flex flex-col overflow-hidden rounded-2xl border border-white/20 p-5 shadow-2xl inset-x-4 bottom-4 top-auto max-h-[min(85vh,720px)] h-[min(72vh,640px)] sm:inset-x-auto sm:right-6 sm:bottom-6 sm:left-auto sm:top-auto sm:h-[min(80vh,680px)] sm:w-[min(420px,calc(100vw-2rem))]"
         style={{
           background: 'linear-gradient(127.24deg, var(--primary) 0%, var(--destructive) 100%)',
           boxShadow: '0px 24px 48px -12px rgba(15,23,42,0.35)',
         }}
-        role="dialog"
         aria-modal="true"
         aria-label="Policy assistant"
         onClick={(e) => e.stopPropagation()}
@@ -76,7 +77,7 @@ export default function SubmittedEnrollmentView({ submission, policyAgentId = ''
             <span className="flex size-4 items-center justify-center rounded-full bg-white/20">
               <MessageCircle className="size-2.5 text-white" />
             </span>
-            Policy Assistant
+            <span>Policy Assistant</span>
           </div>
           <button
             type="button"
@@ -91,7 +92,7 @@ export default function SubmittedEnrollmentView({ submission, policyAgentId = ''
             <PolicyAssistantChat agent={agent} />
           </div>
         </div>
-      </div>
+      </dialog>
     </div>
   ) : null;
 
@@ -236,3 +237,21 @@ export default function SubmittedEnrollmentView({ submission, policyAgentId = ''
     </div>
   );
 }
+
+SubmittedEnrollmentView.propTypes = {
+  submission: PropTypes.shape({
+    premium: PropTypes.string,
+    coverageAmount: PropTypes.string,
+    plan: PropTypes.string,
+    submittedOn: PropTypes.string,
+    provider: PropTypes.string,
+    policyStartDate: PropTypes.string,
+    validity: PropTypes.string,
+    members: PropTypes.arrayOf(
+      PropTypes.shape({
+        id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+      })
+    ).isRequired,
+  }).isRequired,
+  policyAgentId: PropTypes.string,
+};

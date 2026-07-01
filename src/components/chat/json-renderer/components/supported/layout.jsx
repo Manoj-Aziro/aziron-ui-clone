@@ -1,5 +1,20 @@
+import PropTypes from 'prop-types';
+
 import { extractJsonRendererStyle } from '../../utils/getProps';
 import { propsOf, str } from './helpers';
+
+const elementPropType = PropTypes.shape({
+  props: PropTypes.shape({
+    title: PropTypes.oneOfType([PropTypes.string, PropTypes.number, PropTypes.bool]),
+    columns: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  }),
+});
+
+const getGridColumnsClass = (columns) => {
+  if (columns >= 4) return 'md:grid-cols-4';
+  if (columns === 2) return 'md:grid-cols-2';
+  return 'md:grid-cols-3';
+};
 
 export function RootRenderer({ element, children }) {
   const props = propsOf(element);
@@ -42,8 +57,7 @@ export function ColumnRenderer({ children }) {
 export function GridRenderer({ element, children }) {
   const props = propsOf(element);
   const columns = Number(props.columns || 3);
-  const colsClass =
-    columns >= 4 ? 'md:grid-cols-4' : columns === 2 ? 'md:grid-cols-2' : 'md:grid-cols-3';
+  const colsClass = getGridColumnsClass(columns);
   return <div className={`grid gap-2 ${colsClass}`}>{children}</div>;
 }
 
@@ -68,3 +82,40 @@ export function CardRenderer({ element, children }) {
     </div>
   );
 }
+
+RootRenderer.propTypes = {
+  element: elementPropType,
+  children: PropTypes.node,
+};
+
+ContainerRenderer.propTypes = {
+  children: PropTypes.node,
+};
+
+SectionRenderer.propTypes = {
+  element: elementPropType,
+  children: PropTypes.node,
+};
+
+RowRenderer.propTypes = {
+  element: elementPropType,
+  children: PropTypes.node,
+};
+
+ColumnRenderer.propTypes = {
+  children: PropTypes.node,
+};
+
+GridRenderer.propTypes = {
+  element: elementPropType,
+  children: PropTypes.node,
+};
+
+StackRenderer.propTypes = {
+  children: PropTypes.node,
+};
+
+CardRenderer.propTypes = {
+  element: elementPropType,
+  children: PropTypes.node,
+};

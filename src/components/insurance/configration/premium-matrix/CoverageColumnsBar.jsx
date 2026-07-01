@@ -1,7 +1,13 @@
 import { Plus } from 'lucide-react';
+import PropTypes from 'prop-types';
 import ManageCoveragesDialog from './ManageCoverageDialog';
 import MatrixStatusChip from './MatrixStatusChip';
 import { coverageColumnLabel, coverageColumnsSummary, coverageSumInsuredInr } from './utils';
+
+const coverageColumnPropType = PropTypes.shape({
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  lakh: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+});
 
 export default function CoverageColumnsBar({
   columns,
@@ -73,22 +79,20 @@ export default function CoverageColumnsBar({
           </div>
         </div>
 
-        <div
+        <ul
           className="mt-3 flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1"
-          role="list"
           aria-label="Sum insured amounts"
         >
           {columns.map((col) => (
-            <span
+            <li
               key={col.id}
-              role="listitem"
               className="shrink-0 px-2.5 py-1 rounded-md border border-border bg-card text-[11px] font-semibold tabular-nums text-foreground"
               title={coverageSumInsuredInr(col.lakh)}
             >
               {coverageColumnLabel(col.lakh)}
-            </span>
+            </li>
           ))}
-        </div>
+        </ul>
       </div>
 
       <ManageCoveragesDialog
@@ -108,3 +112,21 @@ export default function CoverageColumnsBar({
     </>
   );
 }
+
+CoverageColumnsBar.propTypes = {
+  columns: PropTypes.arrayOf(coverageColumnPropType),
+  matrix: PropTypes.object,
+  editing: PropTypes.bool,
+  manageOpen: PropTypes.bool,
+  onManageOpenChange: PropTypes.func,
+  onChangeLakh: PropTypes.func,
+  onRemove: PropTypes.func,
+  onAdd: PropTypes.func,
+  onAddInline: PropTypes.func,
+  canRemove: PropTypes.bool,
+  isAddingColumn: PropTypes.bool,
+  isDeletingColumn: PropTypes.bool,
+  addBandMode: PropTypes.bool,
+  addCoverageMode: PropTypes.bool,
+  onAddBand: PropTypes.func,
+};

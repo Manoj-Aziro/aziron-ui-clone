@@ -510,7 +510,7 @@ export function prepareCronVariableForBackend(
 
   if (syncDefaultValue) {
     next.default_value = cronExpression;
-    if (Object.prototype.hasOwnProperty.call(variable, 'default')) {
+    if (Object.hasOwn(variable, 'default')) {
       next.default = cronExpression;
     }
   } else if (next.value && (next.default_value == null || next.default_value === '')) {

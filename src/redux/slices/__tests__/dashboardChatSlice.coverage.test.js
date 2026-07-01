@@ -10,6 +10,10 @@ vi.mock('@/services/searchService', () => ({
   sendMessage: vi.fn(),
 }));
 
+vi.mock('@/services/agentStreamService', () => ({
+  sendAgentStreamMessage: vi.fn(),
+}));
+
 vi.mock('@/utils/vault-mentions', () => ({
   convertVaultMentions: (message) => `API::${message}`,
 }));
@@ -27,6 +31,7 @@ vi.mock('@/utils/flow-stream-display', () => ({
 }));
 
 import { sendMessage as mockSendMessage } from '@/services/searchService';
+import { sendAgentStreamMessage as mockSendAgentStreamMessage } from '@/services/agentStreamService';
 
 import dashboardChatReducer, {
   DASHBOARD_CHAT_STORAGE_KEY,
@@ -802,6 +807,51 @@ describe('sendDashboardMessage thunk', () => {
     expect(assistant.content).toBe('streamed answer');
     expect(conv.status).toBe('succeeded');
     expect(result.payload.agentMessage.metadata.conversationId).toBe('srv-conv');
+  });
+
+  it('routes attached-agent dashboard prompts through the agent stream API', async () => {
+    mockSendAgentStreamMessage.mockImplementation(async (payload, opts) => {
+      opts.onChunk({
+        content: 'agent answer',
+        model: 'agent-model',
+        conversationId: 'agent-conv',
+        id: 'agent-msg',
+      });
+      return { content: 'agent answer', conversation_id: 'agent-conv', streaming: true };
+    });
+
+    const store = makeStore({ user: { id: 'user-9' }, token: 'tok' });
+    const result = await store.dispatch(
+      sendDashboardMessage({
+        conversationId: 'c',
+        message: 'question',
+        provider: 'openai',
+        model: 'gpt',
+        databaseId: 'db1',
+        vectordbCollections: ['col1'],
+        webSearchEnabled: true,
+        attachedAgent: { id: 'agent-1', name: 'Agent One' },
+      })
+    );
+
+    expect(result.type).toBe('dashboardChat/sendMessage/fulfilled');
+    expect(mockSendMessage).not.toHaveBeenCalled();
+    expect(mockSendAgentStreamMessage).toHaveBeenCalledTimes(1);
+    const [sentPayload, sentOpts] = mockSendAgentStreamMessage.mock.calls[0];
+    expect(sentPayload).toMatchObject({
+      agentId: 'agent-1',
+      message: 'API::question',
+      conversationId: null,
+      databaseIds: ['db1'],
+      vectordbCollections: ['col1'],
+      webSearchEnabled: true,
+    });
+    expect(sentOpts.token).toBe('tok');
+    expect(result.payload.agentMessage.metadata).toMatchObject({
+      attachedAgentId: 'agent-1',
+      attachedAgentName: 'Agent One',
+      conversationId: 'agent-conv',
+    });
   });
 
   it('handles voice_summary, flow, and stream-event chunks', async () => {

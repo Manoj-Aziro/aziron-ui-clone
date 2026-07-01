@@ -11,6 +11,7 @@ const LOGIN_PATH = '/login';
 const TOKEN_REFRESH_BUFFER_MS = 60 * 1000;
 
 const tracer = trace.getTracer('aziron-ui/api-client');
+const AUTH_STORAGE_KEY = 'aziron-auth';
 
 // Lazy store injection to avoid circular imports
 let _store = null;
@@ -21,6 +22,37 @@ export const setApiClientStore = (store) => {
 
 const getStore = () => _store;
 let refreshPromise = null;
+
+const readNewerPersistedSession = (attemptedRefreshToken) => {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return null;
+  }
+
+  try {
+    const serialized = window.localStorage.getItem(AUTH_STORAGE_KEY);
+    if (!serialized) {
+      return null;
+    }
+
+    const persisted = JSON.parse(serialized);
+    if (!persisted?.token || !persisted?.refreshToken) {
+      return null;
+    }
+
+    if (persisted.refreshToken === attemptedRefreshToken) {
+      return null;
+    }
+
+    return {
+      user: persisted.user ?? null,
+      token: persisted.token,
+      refresh_token: persisted.refreshToken,
+      expires_at: persisted.expiresAt ?? null,
+    };
+  } catch {
+    return null;
+  }
+};
 
 const redirectToLogin = () => {
   if (typeof window === 'undefined') {
@@ -86,10 +118,20 @@ const requestTokenRefresh = async (store) => {
       }
     )
     .then((response) => {
-      store?.dispatch(setAuthSession(response.data));
-      return response.data;
+      const nextSession = {
+        ...response.data,
+        refresh_token: response.data?.refresh_token ?? refreshToken,
+      };
+      store?.dispatch(setAuthSession(nextSession));
+      return nextSession;
     })
     .catch((error) => {
+      const adoptedSession = readNewerPersistedSession(refreshToken);
+      if (adoptedSession) {
+        store?.dispatch(setAuthSession(adoptedSession));
+        return adoptedSession;
+      }
+
       store?.dispatch(logout());
       redirectToLogin();
       throw error;
@@ -132,12 +174,48 @@ const resolveAuthHeaders = async (headers) => {
 };
 
 export const authFetch = async (input, init = {}) => {
-  const { headers, ...restInit } = init;
+  const { headers, skipAuth, skipUnauthorizedLogout, ...restInit } = init;
+  const store = getStore();
+  const resolvedHeaders = skipAuth
+    ? new globalThis.Headers(headers ?? {})
+    : await resolveAuthHeaders(headers);
 
-  return fetch(input, {
+  const response = await fetch(input, {
     ...restInit,
-    headers: await resolveAuthHeaders(headers),
+    headers: resolvedHeaders,
   });
+
+  if (response.status !== 401 || skipAuth) {
+    return response;
+  }
+
+  if (!store?.getState()?.auth?.refreshToken) {
+    if (!skipUnauthorizedLogout) {
+      store?.dispatch(logout());
+      redirectToLogin();
+    }
+    return response;
+  }
+
+  try {
+    const refreshedSession = await requestTokenRefresh(store);
+    const retryHeaders = new globalThis.Headers(resolvedHeaders);
+    retryHeaders.set('Authorization', `Bearer ${refreshedSession.token}`);
+
+    const retryResponse = await fetch(input, {
+      ...restInit,
+      headers: retryHeaders,
+    });
+
+    if (retryResponse.status === 401 && !skipUnauthorizedLogout) {
+      store?.dispatch(logout());
+      redirectToLogin();
+    }
+
+    return retryResponse;
+  } catch {
+    return response;
+  }
 };
 
 const finishResponseSpan = (response) => {
@@ -205,7 +283,7 @@ apiClient.interceptors.request.use(
 
     const restConfig = config;
     const token = await getValidAccessToken();
-    const headers = { ...(restConfig.headers ?? {}) };
+    const headers = { ...restConfig.headers };
 
     headers.Authorization = headers.Authorization || `Bearer ${token}`;
 
@@ -269,7 +347,7 @@ apiClient.interceptors.response.use(
         return apiClient({
           ...originalRequest,
           headers: {
-            ...(originalRequest.headers ?? {}),
+            ...originalRequest.headers,
             Authorization: `Bearer ${refreshedSession.token}`,
           },
         });
@@ -278,7 +356,7 @@ apiClient.interceptors.response.use(
       }
     }
 
-    if (error.response?.status === 401) {
+    if (error.response?.status === 401 && !originalRequest?.skipUnauthorizedLogout) {
       store?.dispatch(logout());
       redirectToLogin();
     }

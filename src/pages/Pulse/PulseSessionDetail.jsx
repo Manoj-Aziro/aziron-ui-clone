@@ -556,6 +556,24 @@ function PulseSessionDetailContent({ sessionId }) {
     [currentSessionId, navigate]
   );
 
+  const submitFindingFeedback = useCallback(
+    async (finding, action) => {
+      if (!currentSessionId || !finding?.finding_id) return null;
+      try {
+        const ack = await pulseApi.submitFindingFeedback(currentSessionId, finding.finding_id, {
+          action,
+          category: finding.category,
+        });
+        toast.success(ack?.message || 'Feedback recorded');
+        return ack;
+      } catch (error) {
+        toast.error(error.message || 'Failed to record feedback');
+        throw error;
+      }
+    },
+    [currentSessionId]
+  );
+
   const openWorkspace = useCallback((tab) => {
     setWorkspaceTab(tab);
     setWorkspaceOpen(true);
@@ -639,6 +657,7 @@ function PulseSessionDetailContent({ sessionId }) {
           sessionActive={sessionActive}
           onGenerateFix={generateFindingFix}
           fixingFindingID={fixingFindingID}
+          onSubmitFeedback={submitFindingFeedback}
           onRetrigger={retrigger}
           retriggering={retriggering}
         />
@@ -844,6 +863,7 @@ function PulseSessionDetailContent({ sessionId }) {
           sessionActive={sessionActive}
           onGenerateFix={generateFindingFix}
           fixingFindingID={fixingFindingID}
+          onSubmitFeedback={submitFindingFeedback}
         />
       ) : (
         <>

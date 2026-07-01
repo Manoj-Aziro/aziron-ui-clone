@@ -1,24 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
-import { ChevronDown, Download, Loader2, Send, Square } from 'lucide-react';
-// import { Loader2, Send, Square } from 'lucide-react';
+import { ChevronDown, Download, Loader2, Paperclip, Send, Square, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
+import DocumentViewer from '@/components/document/DocumentViewer';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import CustomMentionsEditor from '@/components/agent/CustomMentionsEditor';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
 import { PromptEnhanceButton } from '@/components/chat/PromptEnhanceButton';
+import FileUploadPreview from '@/components/file-upload-preview';
 import { VITAL_EVENTS_GROUPS } from '@/constants';
 import { cn } from '@/lib/utils';
+import { handleFilePreview, MAX_FILES_PER_UPLOAD } from '@/components/agent/utils';
 
 import ChatMessage from './chat-message';
 import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
 import { conversationPropType, databaseOptionPropType, toolCategoryPropType } from './prop-types';
 import ToolSelector from './tool-selector';
+import UploadedFilesStrip from './uploaded-files-strip';
 import WebSearchToggle from './web-search-toggle';
 import LoadingMessage from '../LoadingMessage';
 import { VoiceMicButton } from '@/components/voice/VoiceMicButton';
@@ -59,6 +63,113 @@ function processMessagesForRender(messages) {
   return result;
 }
 
+const createThinkingEventsGroup = (thinkingEvents) => ({
+  type: `${VITAL_EVENTS_GROUPS.REASONING}-group`,
+  eventType: VITAL_EVENTS_GROUPS.REASONING,
+  id: `${VITAL_EVENTS_GROUPS.REASONING}-group-${thinkingEvents[0].id}`,
+  eventGroupSteps: thinkingEvents.map((event) => ({
+    id: event.id,
+    content: event.content,
+    timestamp: event.timestamp,
+  })),
+});
+
+const flushCurrentToolGroup = (consecutiveToolGroups, currentGroup) => {
+  if (currentGroup) {
+    consecutiveToolGroups.push(currentGroup);
+  }
+};
+
+const collectConsecutiveToolGroups = (streamEvents) => {
+  const consecutiveToolGroups = [];
+  let currentGroup = null;
+
+  streamEvents.forEach((event) => {
+    if (event.eventType !== 'tool_execution_complete') {
+      flushCurrentToolGroup(consecutiveToolGroups, currentGroup);
+      currentGroup = null;
+      return;
+    }
+
+    const toolName = event.tool_name || 'tool';
+    if (currentGroup?.toolName === toolName) {
+      currentGroup.steps.push(event);
+      return;
+    }
+
+    flushCurrentToolGroup(consecutiveToolGroups, currentGroup);
+    currentGroup = { toolName, steps: [event] };
+  });
+
+  flushCurrentToolGroup(consecutiveToolGroups, currentGroup);
+  return consecutiveToolGroups;
+};
+
+const stringifyToolStepContent = (content) =>
+  typeof content === 'string' ? content : JSON.stringify(content ?? '');
+
+const unwrapFencedJsonContent = (content) => {
+  if (typeof content !== 'string' || !content.includes('```')) {
+    return content;
+  }
+
+  const match = /```(?:json)?\s*([\s\S]*?)```/.exec(content);
+  return match ? match[1].trim() : content;
+};
+
+const collectToolGroupContent = (steps) => {
+  const combinedData = [];
+  let hasNonJsonContent = false;
+  const allContents = [];
+
+  steps.forEach((step) => {
+    allContents.push(stringifyToolStepContent(step.content));
+    try {
+      combinedData.push(JSON.parse(unwrapFencedJsonContent(step.content)));
+    } catch {
+      hasNonJsonContent = true;
+    }
+  });
+
+  return {
+    allContents,
+    combinedData,
+    hasNonJsonContent,
+  };
+};
+
+const formatToolGroupContent = ({ allContents, combinedData, hasNonJsonContent }) => {
+  if (hasNonJsonContent) {
+    return allContents.join('\n\n---\n\n');
+  }
+
+  const formattedJson = JSON.stringify(
+    combinedData.length === 1 ? combinedData[0] : combinedData,
+    null,
+    2
+  );
+  return `\`\`\`json\n${formattedJson}\n\`\`\``;
+};
+
+const createToolCallGroup = (group, groupIndex) => {
+  const content = formatToolGroupContent(collectToolGroupContent(group.steps));
+  const firstStep = group.steps[0];
+
+  return {
+    type: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group`,
+    eventType: VITAL_EVENTS_GROUPS.TOOL_CALL,
+    id: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group-${groupIndex}-${firstStep.id}`,
+    eventGroupSteps: [
+      {
+        id: firstStep.id,
+        title: `${group.toolName} executed`,
+        content,
+        timestamp: firstStep.timestamp,
+      },
+    ],
+  };
+};
+
 // Groups dashboard stream events into REASONING and TOOL_CALL accordion items,
 // mirroring the groupImportantEvents logic used in AgentChatSidebar.
 function groupStreamEvents(streamEvents) {
@@ -67,103 +178,74 @@ function groupStreamEvents(streamEvents) {
   }
 
   const result = [];
+  const thinkingEvents = streamEvents.filter((event) => event.eventType === 'thinking');
 
-  // Thinking events → single REASONING accordion
-  const thinkingEvents = streamEvents.filter((e) => e.eventType === 'thinking');
   if (thinkingEvents.length > 0) {
-    result.push({
-      type: `${VITAL_EVENTS_GROUPS.REASONING}-group`,
-      eventType: VITAL_EVENTS_GROUPS.REASONING,
-      id: `${VITAL_EVENTS_GROUPS.REASONING}-group-${thinkingEvents[0].id}`,
-      eventGroupSteps: thinkingEvents.map((e) => ({
-        id: e.id,
-        content: e.content,
-        timestamp: e.timestamp,
-      })),
-    });
+    result.push(createThinkingEventsGroup(thinkingEvents));
   }
 
-  // tool_execution_complete events → one TOOL_CALL accordion per consecutive run of the same tool_name,
-  // preserving stream order (A→B→A produces three groups, not two).
-  const consecutiveToolGroups = [];
-  let currentGroup = null;
-
-  streamEvents.forEach((e) => {
-    if (e.eventType === 'tool_execution_complete') {
-      const toolName = e.tool_name || 'tool';
-      if (currentGroup && currentGroup.toolName === toolName) {
-        currentGroup.steps.push(e);
-      } else {
-        if (currentGroup) {
-          consecutiveToolGroups.push(currentGroup);
-        }
-        currentGroup = { toolName, steps: [e] };
-      }
-      return;
-    }
-
-    if (currentGroup) {
-      consecutiveToolGroups.push(currentGroup);
-      currentGroup = null;
-    }
-  });
-  if (currentGroup) {
-    consecutiveToolGroups.push(currentGroup);
-  }
-
-  consecutiveToolGroups.forEach((group, groupIndex) => {
-    const toolName = group.toolName;
-    const steps = group.steps;
-    const combinedData = [];
-    let hasNonJsonContent = false;
-    const allContents = [];
-
-    steps.forEach((step) => {
-      allContents.push(
-        typeof step.content === 'string' ? step.content : JSON.stringify(step.content ?? '')
-      );
-      try {
-        let contentToParse = step.content;
-        if (typeof contentToParse === 'string' && contentToParse.includes('```')) {
-          const match = contentToParse.match(/```(?:json)?\s*([\s\S]*?)```/);
-          if (match) {
-            contentToParse = match[1].trim();
-          }
-        }
-        combinedData.push(JSON.parse(contentToParse));
-      } catch {
-        hasNonJsonContent = true;
-      }
-    });
-
-    let content;
-    if (hasNonJsonContent) {
-      content = allContents.join('\n\n---\n\n');
-    } else {
-      const formattedJson = JSON.stringify(
-        combinedData.length === 1 ? combinedData[0] : combinedData,
-        null,
-        2
-      );
-      content = `\`\`\`json\n${formattedJson}\n\`\`\``;
-    }
-
-    result.push({
-      type: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group`,
-      eventType: VITAL_EVENTS_GROUPS.TOOL_CALL,
-      id: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group-${groupIndex}-${steps[0].id}`,
-      eventGroupSteps: [
-        {
-          id: steps[0].id,
-          title: `${toolName} executed`,
-          content,
-          timestamp: steps[0].timestamp,
-        },
-      ],
-    });
+  collectConsecutiveToolGroups(streamEvents).forEach((group, groupIndex) => {
+    result.push(createToolCallGroup(group, groupIndex));
   });
 
   return result;
+}
+
+function getPreviewTitle(isPreviewLoading, previewData) {
+  if (isPreviewLoading) {
+    return 'Loading preview';
+  }
+
+  return previewData?.showOriginal ? 'Original Document' : 'Converted Document';
+}
+
+function PreviewPanelBody({ isPreviewLoading, previewData }) {
+  if (isPreviewLoading) {
+    return (
+      <div
+        className="flex h-full min-h-[280px] flex-col items-center justify-center gap-3 px-6 text-center text-muted-foreground"
+        role="status"
+        aria-live="polite"
+      >
+        <Loader2 className="h-7 w-7 animate-spin text-primary" />
+        <div className="space-y-1">
+          <p className="text-sm font-semibold text-foreground">Opening your document...</p>
+          <p className="text-xs text-muted-foreground">Preparing a crisp preview for you.</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <DocumentViewer
+      file={previewData?.originalFile}
+      convertedData={previewData?.convertedData}
+      showOriginal={previewData?.showOriginal}
+      documentType={previewData?.documentType}
+      documentTemplate={previewData?.documentTemplate}
+    />
+  );
+}
+
+PreviewPanelBody.propTypes = {
+  isPreviewLoading: PropTypes.bool.isRequired,
+  previewData: PropTypes.shape({
+    convertedData: PropTypes.oneOfType([PropTypes.string, PropTypes.object]),
+    documentTemplate: PropTypes.oneOfType([PropTypes.string, PropTypes.object]),
+    documentType: PropTypes.string,
+    originalFile: PropTypes.object,
+    showOriginal: PropTypes.bool,
+  }),
+};
+
+function hasActiveStreamingEventGroup(renderMessages, conversationStatus) {
+  if (conversationStatus !== 'loading') {
+    return false;
+  }
+
+  return renderMessages.some(
+    (item, index) => item.type?.endsWith('-group') && index >= renderMessages.length - 2
+  );
 }
 
 function ChatView({
@@ -191,6 +273,9 @@ function ChatView({
   getEnhanceMetadata,
   vaultVariables,
   onVaultCreated,
+  agentOptions,
+  isAgentLoading,
+  onAgentSelect,
   onEditMessage,
   onRetryMessage,
   onShareMessage,
@@ -207,16 +292,25 @@ function ChatView({
   voiceNoiseGateStatus,
   voicePreferences,
   onVoicePreferencesChange,
+  uploadedFiles = [],
+  uploadError = null,
+  onFileSelect,
+  onFileValidationError,
+  onFileRemove,
+  onClearUploadedFiles,
 }) {
   const { t } = useTranslation('dashboard');
   const resolvedVoicePreferences = voicePreferences || LIVE_VOICE_DEFAULT_PREFERENCES;
   const endRef = useRef(null);
   const lastStreamingScrollAtRef = useRef(0);
   const formRef = useRef(null);
+  const previewRequestIdRef = useRef(0);
   // True while a prompt enhancement request is in flight — used to block sending
   // so an enhancement isn't applied over an already-sent/changed draft.
   const [isEnhancing, setIsEnhancing] = useState(false);
   const [voiceOptionsOpen, setVoiceOptionsOpen] = useState(false);
+  const [previewData, setPreviewData] = useState(null);
+  const [isPreviewLoading, setIsPreviewLoading] = useState(false);
 
   const mentionData = (vaultVariables || []).map((vault) => ({
     id: vault.key,
@@ -231,6 +325,8 @@ function ChatView({
     (message) => message.role === 'user'
   ).length;
   const isVoiceFocusMode = isVoiceActive;
+  const hasReadyFiles = uploadedFiles.some((file) => file.status === 'completed');
+  const hasUploadingFiles = uploadedFiles.some((file) => file.status === 'uploading');
 
   useEffect(() => {
     if (conversation.status === 'loading') {
@@ -268,247 +364,373 @@ function ChatView({
     }
   }, [isVoiceActive, onVoiceActivate, onVoiceDeactivate]);
 
+  const handleClosePreview = useCallback(() => {
+    previewRequestIdRef.current += 1;
+    setPreviewData(null);
+    setIsPreviewLoading(false);
+  }, []);
+
+  const handleFileAttachmentClick = useCallback(async (fileAttachment) => {
+    const requestId = previewRequestIdRef.current + 1;
+    previewRequestIdRef.current = requestId;
+    setPreviewData(null);
+    setIsPreviewLoading(true);
+
+    try {
+      const result = await handleFilePreview(fileAttachment, import.meta.env.DEV);
+      if (previewRequestIdRef.current !== requestId) {
+        return;
+      }
+
+      if (!result.success) {
+        toast.error(result.error.title, {
+          description: result.error.description,
+        });
+        return;
+      }
+
+      setPreviewData(result.data);
+    } finally {
+      if (previewRequestIdRef.current === requestId) {
+        setIsPreviewLoading(false);
+      }
+    }
+  }, []);
+
   const renderMessages = processMessagesForRender(conversation.messages);
-  const hasActiveEventGroup =
-    renderMessages.length > 0 &&
-    renderMessages.some(
-      (item, index) =>
-        item.type?.endsWith('-group') &&
-        conversation.status === 'loading' &&
-        index >= renderMessages.length - 2
-    );
+  const hasActiveEventGroup = hasActiveStreamingEventGroup(renderMessages, conversation.status);
 
   return (
-    <div className="relative flex h-full min-h-[calc(100vh-4rem)] flex-col">
-      <div
-        className={cn(
-          'flex-1 overflow-y-auto px-4 py-6 lg:px-8 transition-all duration-200',
-          isVoiceFocusMode && 'pointer-events-none select-none blur-[3px] opacity-35'
-        )}
-        aria-hidden={isVoiceFocusMode}
-      >
-        <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
-          {renderMessages.map((item, index, arr) => {
-            const isLastItem = index === arr.length - 1;
-            const isActivelyStreaming = conversation.status === 'loading' && isLastItem;
-            if (item.type && item.type.endsWith('-group')) {
-              return (
-                <div
-                  key={item.id}
-                  className="flex w-full justify-start animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out"
-                >
-                  <div className="w-full max-w-full">
-                    <ChatStatusAccordion
-                      steps={item.eventGroupSteps}
-                      eventType={item.eventType}
-                      isStreaming={isActivelyStreaming}
-                    />
-                  </div>
-                </div>
-              );
-            }
-            return (
-              <ChatMessage
-                key={item.id}
-                message={item}
-                isStreaming={isActivelyStreaming}
-                vaultKeys={vaultVariables.map((v) => v.key)}
-                onEdit={onEditMessage}
-                onRetry={onRetryMessage}
-                onShare={onShareMessage}
-                allMessages={conversation.messages}
-                agentName="Assistant"
-              />
-            );
-          })}
-          {conversation.status === 'loading' && !hasActiveEventGroup && (
-            <div className="flex w-full justify-start" role="status" aria-live="polite">
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <img src={AgentLoadingSvg} alt="Loading" className="h-6 w-6" aria-hidden="true" />
-                <span className="font-medium text-muted-foreground">
-                  <LoadingMessage userMessageCount={userMessageCount} />
-                </span>
-              </div>
+    <div className="relative flex h-full min-h-[calc(100vh-4rem)] overflow-hidden bg-background">
+      {(previewData || isPreviewLoading) && (
+        <aside
+          className="absolute inset-0 z-30 flex flex-col border-r border-border bg-background shadow-xl md:relative md:z-auto md:w-[52vw] md:min-w-[28rem] md:max-w-[52rem] md:shadow-none"
+          data-testid="dashboard-file-preview"
+        >
+          <div className="flex h-14 items-center justify-between border-b border-border/60 px-4">
+            <div className="min-w-0">
+              <h2 className="truncate text-base font-semibold">
+                {getPreviewTitle(isPreviewLoading, previewData)}
+              </h2>
+              <p className="truncate text-xs text-muted-foreground">
+                {previewData?.originalFile?.name || 'Preparing document preview'}
+              </p>
             </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={handleClosePreview}
+              className="h-9 w-9 flex-shrink-0 rounded-full"
+              aria-label="Close file preview"
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-hidden">
+            <PreviewPanelBody isPreviewLoading={isPreviewLoading} previewData={previewData} />
+          </div>
+        </aside>
+      )}
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div
+          className={cn(
+            'min-h-0 flex-1 overflow-y-auto px-4 py-6 transition-all duration-200 lg:px-8',
+            isVoiceFocusMode && 'pointer-events-none select-none blur-[3px] opacity-35'
           )}
-          <div ref={endRef} />
-        </div>
-      </div>
-
-      {/* <VoiceOverlay */}
-      {/*   isOpen={isVoiceActive} */}
-      {/*   isListening={isVoiceListening} */}
-      {/*   isSpeaking={isVoiceSpeaking} */}
-      {/*   transcript={voiceTranscript} */}
-      {/*   interimTranscript={voiceInterimTranscript} */}
-      {/* /> */}
-
-      <div className="sticky bottom-0 px-4 py-4 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-        <div className="mx-auto w-full max-w-5xl rounded-2xl border border-border bg-background/50 p-4 backdrop-blur-sm @container">
-          {!isVoiceActive && (
-            <form ref={formRef} onSubmit={onSubmit}>
-              <div className="relative rounded-2xl">
-                <div className="min-h-[3.5rem] max-h-32 overflow-y-auto">
-                  <CustomMentionsEditor
-                    value={inputValue}
-                    onChange={onInputChange}
-                    onKeyDown={handleKeyDown}
-                    placeholder={t('chatPlaceholder')}
-                    testId="chat-input"
-                    className="border-0 bg-transparent text-base placeholder:text-xs placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:placeholder:text-base"
-                    mentionData={mentionData}
-                    mentionTriggers={['/', '{{']}
-                    menuHeader={t('chatVaultVariables')}
-                    onVaultCreated={onVaultCreated}
-                  />
+          aria-hidden={isVoiceFocusMode}
+        >
+          <div
+            className={cn(
+              'mx-auto flex w-full flex-col gap-4',
+              previewData ? 'max-w-4xl' : 'max-w-5xl'
+            )}
+          >
+            {renderMessages.map((item, index, arr) => {
+              const isLastItem = index === arr.length - 1;
+              const isActivelyStreaming = conversation.status === 'loading' && isLastItem;
+              if (item.type?.endsWith('-group')) {
+                return (
+                  <div
+                    key={item.id}
+                    className="flex w-full justify-start animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out"
+                  >
+                    <div className="w-full max-w-full">
+                      <ChatStatusAccordion
+                        steps={item.eventGroupSteps}
+                        eventType={item.eventType}
+                        isStreaming={isActivelyStreaming}
+                      />
+                    </div>
+                  </div>
+                );
+              }
+              return (
+                <ChatMessage
+                  key={item.id}
+                  message={item}
+                  isStreaming={isActivelyStreaming}
+                  vaultKeys={vaultVariables.map((v) => v.key)}
+                  onEdit={onEditMessage}
+                  onRetry={onRetryMessage}
+                  onShare={onShareMessage}
+                  onFileAttachmentClick={handleFileAttachmentClick}
+                  allMessages={conversation.messages}
+                  agentName="Assistant"
+                />
+              );
+            })}
+            {conversation.status === 'loading' && !hasActiveEventGroup && (
+              <div className="flex w-full justify-start" role="status" aria-live="polite">
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <img src={AgentLoadingSvg} alt="Loading" className="h-6 w-6" aria-hidden="true" />
+                  <span className="font-medium text-muted-foreground">
+                    <LoadingMessage userMessageCount={userMessageCount} />
+                  </span>
                 </div>
+              </div>
+            )}
+            <div ref={endRef} />
+          </div>
+        </div>
 
-                <div className="mt-4 flex items-center gap-3">
-                  <div className="flex flex-1 flex-nowrap items-center gap-3 overflow-x-auto">
-                    <ModelSelector
-                      selectedModel={selectedModel}
-                      onSelectModel={onSelectModel}
-                      modelSections={modelSections}
-                      isLoading={isModelLoading}
-                    />
+        {/* <VoiceOverlay */}
+        {/*   isOpen={isVoiceActive} */}
+        {/*   isListening={isVoiceListening} */}
+        {/*   isSpeaking={isVoiceSpeaking} */}
+        {/*   transcript={voiceTranscript} */}
+        {/*   interimTranscript={voiceInterimTranscript} */}
+        {/* /> */}
 
-                    <DatabaseSelector
-                      selectedDatabase={selectedDatabase}
-                      onSelectDatabase={onSelectDatabase}
-                      options={databaseOptions}
-                      isLoading={isDatabaseLoading}
-                    />
+        <div className="sticky bottom-0 px-4 py-4 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+          <div
+            className={cn(
+              'mx-auto w-full rounded-2xl border border-border bg-background/50 p-4 backdrop-blur-sm @container',
+              previewData ? 'max-w-4xl' : 'max-w-5xl'
+            )}
+          >
+            {!isVoiceActive && (
+              <form ref={formRef} onSubmit={onSubmit}>
+                <div className="relative rounded-2xl">
+                  {uploadError && (
+                    <div className="mb-3 rounded-lg border border-destructive bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                      {uploadError}
+                    </div>
+                  )}
 
-                    <ToolSelector
-                      selectedTool={selectedTool}
-                      onSelectTool={onSelectTool}
-                      categories={toolCategories}
-                      isLoading={isToolLoading}
+                  <UploadedFilesStrip
+                    files={uploadedFiles}
+                    onRemoveFile={onFileRemove}
+                    onClearAll={onClearUploadedFiles}
+                    className="mb-3"
+                  />
+
+                  <div className="min-h-[3.5rem] max-h-32 overflow-y-auto">
+                    <CustomMentionsEditor
+                      value={inputValue}
+                      onChange={onInputChange}
+                      onKeyDown={handleKeyDown}
+                      placeholder={t('chatPlaceholder')}
+                      testId="chat-input"
+                      className="border-0 bg-transparent text-base placeholder:text-xs placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:placeholder:text-base"
+                      mentionData={mentionData}
+                      mentionTriggers={['{{']}
+                      agentOptions={agentOptions}
+                      agentOptionsLoading={isAgentLoading}
+                      onAgentSelect={onAgentSelect}
+                      menuHeader={t('chatVaultVariables')}
+                      onVaultCreated={onVaultCreated}
                     />
                   </div>
 
-                  <div className="flex flex-shrink-0 items-center gap-2">
-                    <WebSearchToggle enabled={webSearchEnabled} onToggle={onToggleWebSearch} />
-
-                    {typeof onEnhancePrompt === 'function' && (
-                      <PromptEnhanceButton
-                        getValue={() => inputValue}
-                        onEnhanced={onEnhancePrompt}
-                        getMetadata={getEnhanceMetadata}
-                        onLoadingChange={setIsEnhancing}
-                        disabled={isSubmitting || !inputValue.trim()}
-                        label={t('chatEnhancePrompt')}
+                  <div className="mt-4 flex items-center gap-3">
+                    <div className="flex flex-1 flex-nowrap items-center gap-3 overflow-x-auto">
+                      <ModelSelector
+                        selectedModel={selectedModel}
+                        onSelectModel={onSelectModel}
+                        modelSections={modelSections}
+                        isLoading={isModelLoading}
                       />
-                    )}
 
-                    <VoiceMicButton
-                      isActive={isVoiceActive}
-                      isListening={isVoiceListening}
-                      isProcessing={isVoiceConnecting || (isVoiceSpeaking && !isVoiceListening)}
-                      onClick={handleVoiceToggle}
-                      disabled={isEnhancing}
-                    />
-                    <Popover open={voiceOptionsOpen} onOpenChange={setVoiceOptionsOpen}>
-                      <TooltipProvider delayDuration={300}>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <PopoverTrigger asChild>
+                      <DatabaseSelector
+                        selectedDatabase={selectedDatabase}
+                        onSelectDatabase={onSelectDatabase}
+                        options={databaseOptions}
+                        isLoading={isDatabaseLoading}
+                      />
+
+                      <ToolSelector
+                        selectedTool={selectedTool}
+                        onSelectTool={onSelectTool}
+                        categories={toolCategories}
+                        isLoading={isToolLoading}
+                      />
+                    </div>
+
+                    <div className="flex flex-shrink-0 items-center gap-2">
+                      <WebSearchToggle enabled={webSearchEnabled} onToggle={onToggleWebSearch} />
+
+                      {typeof onEnhancePrompt === 'function' && (
+                        <PromptEnhanceButton
+                          getValue={() => inputValue}
+                          onEnhanced={onEnhancePrompt}
+                          getMetadata={getEnhanceMetadata}
+                          onLoadingChange={setIsEnhancing}
+                          disabled={isSubmitting || !inputValue.trim()}
+                          label={t('chatEnhancePrompt')}
+                        />
+                      )}
+
+                      <VoiceMicButton
+                        isActive={isVoiceActive}
+                        isListening={isVoiceListening}
+                        isProcessing={isVoiceConnecting || (isVoiceSpeaking && !isVoiceListening)}
+                        onClick={handleVoiceToggle}
+                        disabled={isEnhancing}
+                      />
+                      <Popover open={voiceOptionsOpen} onOpenChange={setVoiceOptionsOpen}>
+                        <TooltipProvider delayDuration={300}>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <PopoverTrigger asChild>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-10 w-10 rounded-full flex-shrink-0"
+                                  aria-label="Voice options"
+                                >
+                                  <ChevronDown className="h-4 w-4" />
+                                </Button>
+                              </PopoverTrigger>
+                            </TooltipTrigger>
+                            <TooltipContent side="top" className="text-xs">
+                              Voice options
+                            </TooltipContent>
+                          </Tooltip>
+                        </TooltipProvider>
+                        <PopoverContent
+                          align="end"
+                          side="top"
+                          className="w-[340px] border-0 bg-transparent p-0 shadow-none"
+                        >
+                          <VoiceSettingsControl
+                            languageMode={resolvedVoicePreferences.languageMode}
+                            suppressionProfile={resolvedVoicePreferences.suppressionProfile}
+                            onLanguageModeChange={(languageMode) =>
+                              onVoicePreferencesChange?.((current) => ({
+                                ...current,
+                                languageMode,
+                              }))
+                            }
+                            onSuppressionProfileChange={(suppressionProfile) =>
+                              onVoicePreferencesChange?.((current) => ({
+                                ...current,
+                                suppressionProfile,
+                              }))
+                            }
+                          />
+                        </PopoverContent>
+                      </Popover>
+
+                      {typeof onDownloadConversation === 'function' && (
+                        <TooltipProvider delayDuration={300}>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
                               <Button
                                 type="button"
                                 variant="ghost"
                                 size="icon"
+                                onClick={onDownloadConversation}
+                                disabled={isDownloadingConversation}
                                 className="h-10 w-10 rounded-full flex-shrink-0"
-                                aria-label="Voice options"
+                                aria-label="Download conversation"
                               >
-                                <ChevronDown className="h-4 w-4" />
+                                {isDownloadingConversation ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                  <Download className="h-4 w-4" />
+                                )}
                               </Button>
-                            </PopoverTrigger>
-                          </TooltipTrigger>
-                          <TooltipContent side="top" className="text-xs">
-                            Voice options
-                          </TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
-                      <PopoverContent
-                        align="end"
-                        side="top"
-                        className="w-[340px] border-0 bg-transparent p-0 shadow-none"
-                      >
-                        <VoiceSettingsControl
-                          languageMode={resolvedVoicePreferences.languageMode}
-                          suppressionProfile={resolvedVoicePreferences.suppressionProfile}
-                          onLanguageModeChange={(languageMode) =>
-                            onVoicePreferencesChange?.((current) => ({ ...current, languageMode }))
-                          }
-                          onSuppressionProfileChange={(suppressionProfile) =>
-                            onVoicePreferencesChange?.((current) => ({
-                              ...current,
-                              suppressionProfile,
-                            }))
-                          }
-                        />
-                      </PopoverContent>
-                    </Popover>
-
-                    {typeof onDownloadConversation === 'function' && (
-                      <TooltipProvider delayDuration={300}>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              onClick={onDownloadConversation}
-                              disabled={isDownloadingConversation}
-                              className="h-10 w-10 rounded-full flex-shrink-0"
-                              aria-label="Download conversation"
-                            >
-                              {isDownloadingConversation ? (
-                                <Loader2 className="h-4 w-4 animate-spin" />
-                              ) : (
-                                <Download className="h-4 w-4" />
-                              )}
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent side="top" className="text-xs">
-                            Download conversation
-                          </TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
-                    )}
-
-                    <Button
-                      type={isSubmitting ? 'button' : 'submit'}
-                      onClick={isSubmitting ? onStopMessage : undefined}
-                      variant="primary"
-                      className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0 sm:h-10 sm:w-10"
-                      disabled={!isSubmitting && (!inputValue.trim() || isEnhancing)}
-                      aria-label={isSubmitting ? t('chatStopMessage') : t('chatSendMessage')}
-                      data-testid="send-button"
-                    >
-                      {isSubmitting ? (
-                        <Square className="h-4 w-4" fill="currentColor" />
-                      ) : (
-                        <Send className="h-4 w-4" />
+                            </TooltipTrigger>
+                            <TooltipContent side="top" className="text-xs">
+                              Download conversation
+                            </TooltipContent>
+                          </Tooltip>
+                        </TooltipProvider>
                       )}
-                    </Button>
+
+                      <FileUploadPreview
+                        uploadedFiles={uploadedFiles}
+                        onFileSelect={onFileSelect}
+                        onValidationError={onFileValidationError}
+                        maxFiles={MAX_FILES_PER_UPLOAD}
+                        disabled={isSubmitting || isEnhancing}
+                        hidePreview
+                      >
+                        {({ onClick, disabled }) => (
+                          <TooltipProvider delayDuration={300}>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={onClick}
+                                  disabled={disabled}
+                                  className="h-10 w-10 rounded-full flex-shrink-0"
+                                  aria-label="Attach file"
+                                >
+                                  <Paperclip className="h-4 w-4" />
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent side="top" className="text-xs">
+                                Attach file
+                              </TooltipContent>
+                            </Tooltip>
+                          </TooltipProvider>
+                        )}
+                      </FileUploadPreview>
+
+                      <Button
+                        type={isSubmitting ? 'button' : 'submit'}
+                        onClick={isSubmitting ? onStopMessage : undefined}
+                        variant="primary"
+                        className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0 sm:h-10 sm:w-10"
+                        disabled={
+                          !isSubmitting &&
+                          (hasUploadingFiles ||
+                            (!inputValue.trim() && !hasReadyFiles) ||
+                            isEnhancing)
+                        }
+                        aria-label={isSubmitting ? t('chatStopMessage') : t('chatSendMessage')}
+                        data-testid="send-button"
+                      >
+                        {isSubmitting ? (
+                          <Square className="h-4 w-4" fill="currentColor" />
+                        ) : (
+                          <Send className="h-4 w-4" />
+                        )}
+                      </Button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            </form>
-          )}
+              </form>
+            )}
 
-          {isVoiceActive && (
-            <VoiceSessionCompact
-              isConnecting={isVoiceConnecting}
-              isListening={isVoiceListening}
-              isSpeaking={isVoiceSpeaking}
-              transcript={voiceTranscript}
-              interimTranscript={voiceInterimTranscript}
-              noiseGateStatus={voiceNoiseGateStatus}
-              onEnd={handleVoiceToggle}
-            />
-          )}
+            {isVoiceActive && (
+              <VoiceSessionCompact
+                isConnecting={isVoiceConnecting}
+                isListening={isVoiceListening}
+                isSpeaking={isVoiceSpeaking}
+                transcript={voiceTranscript}
+                interimTranscript={voiceInterimTranscript}
+                noiseGateStatus={voiceNoiseGateStatus}
+                onEnd={handleVoiceToggle}
+              />
+            )}
+          </div>
         </div>
       </div>
     </div>
@@ -550,6 +772,9 @@ ChatView.propTypes = {
     })
   ),
   onVaultCreated: PropTypes.func,
+  agentOptions: PropTypes.arrayOf(PropTypes.object),
+  isAgentLoading: PropTypes.bool,
+  onAgentSelect: PropTypes.func,
   onEditMessage: PropTypes.func,
   onRetryMessage: PropTypes.func,
   onShareMessage: PropTypes.func,
@@ -570,6 +795,12 @@ ChatView.propTypes = {
     suppressionProfile: PropTypes.string.isRequired,
   }),
   onVoicePreferencesChange: PropTypes.func,
+  uploadedFiles: PropTypes.arrayOf(PropTypes.object),
+  uploadError: PropTypes.string,
+  onFileSelect: PropTypes.func,
+  onFileValidationError: PropTypes.func,
+  onFileRemove: PropTypes.func,
+  onClearUploadedFiles: PropTypes.func,
 };
 
 ChatView.defaultProps = {
@@ -579,6 +810,15 @@ ChatView.defaultProps = {
   voiceNoiseGateStatus: '',
   voicePreferences: undefined,
   onVoicePreferencesChange: undefined,
+  agentOptions: [],
+  isAgentLoading: false,
+  onAgentSelect: undefined,
+  uploadedFiles: [],
+  uploadError: null,
+  onFileSelect: undefined,
+  onFileValidationError: undefined,
+  onFileRemove: undefined,
+  onClearUploadedFiles: undefined,
 };
 
 export default ChatView;

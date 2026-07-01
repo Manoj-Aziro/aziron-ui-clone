@@ -1,12 +1,55 @@
-import { authFetch, getValidAccessToken } from '@/lib/apiClient';
+import apiClient, { getValidAccessToken } from '@/lib/apiClient';
 import { getBackendBaseUrl } from '@/lib/backendUrl';
 
 const pulseBaseUrl = () => getBackendBaseUrl().replace(/\/+$/, '');
 
 const pulseUrl = (path) => `${pulseBaseUrl()}${path.startsWith('/') ? path : `/${path}`}`;
 
+const normalizePayload = (data) => {
+  if (data == null || data === '') {
+    return null;
+  }
+
+  if (typeof data === 'string') {
+    return { error: data };
+  }
+
+  return data;
+};
+
 async function request(path, options = {}) {
-  const response = await authFetch(pulseUrl(path), {
+  const { body, headers, method = 'GET', ...config } = options;
+
+  try {
+    const response = await apiClient({
+      ...config,
+      url: path,
+      method,
+      data: body,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(headers || {}),
+      },
+    });
+
+    return normalizePayload(response?.data);
+  } catch (error) {
+    const status = error?.response?.status;
+    const payload = normalizePayload(error?.response?.data);
+    const message =
+      payload?.error ||
+      payload?.message ||
+      error?.message ||
+      `Pulse request failed${status ? ` (${status})` : ''}`;
+    const requestError = new Error(message);
+    requestError.status = status;
+    requestError.payload = payload;
+    throw requestError;
+  }
+}
+
+async function keepaliveRequest(path, options = {}) {
+  const response = await fetch(pulseUrl(path), {
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -24,7 +67,10 @@ async function request(path, options = {}) {
     }
   }
   if (!response.ok) {
-    throw new Error(payload?.error || `Pulse request failed (${response.status})`);
+    const error = new Error(payload?.error || `Pulse request failed (${response.status})`);
+    error.status = response.status;
+    error.payload = payload;
+    throw error;
   }
   return payload;
 }
@@ -40,7 +86,8 @@ export const pulseApi = {
   // EARLIEST steps once an agent run gets chatty — the timeline then appears to "lose"
   // the plan/searches that happened first.
   sessionEvents: (id) => request(`/api/v1/pulse/sessions/${id}/events?limit=2000`),
-  prReview: (id) => request(`/api/v1/pulse/sessions/${id}/pr-review`),
+  prReview: (id) =>
+    request(`/api/v1/pulse/sessions/${id}/pr-review`, { skipUnauthorizedLogout: true }),
   rca: (id) => request(`/api/v1/pulse/sessions/${id}/rca`),
   fix: (id) => request(`/api/v1/pulse/sessions/${id}/fix`),
   sessionContext: (id) => request(`/api/v1/pulse/sessions/${id}/context`),
@@ -77,6 +124,11 @@ export const pulseApi = {
   startFindingFix: (sessionId, findingId, data = {}) =>
     request(
       `/api/v1/pulse/sessions/${encodeURIComponent(sessionId)}/findings/${encodeURIComponent(findingId)}/fix`,
+      { method: 'POST', body: JSON.stringify(data) }
+    ),
+  submitFindingFeedback: (sessionId, findingId, data = {}) =>
+    request(
+      `/api/v1/pulse/sessions/${encodeURIComponent(sessionId)}/findings/${encodeURIComponent(findingId)}/feedback`,
       { method: 'POST', body: JSON.stringify(data) }
     ),
   // Global Auto Mode (master + PR review / RCA / fix gates). PATCH-style: send only the
@@ -145,12 +197,13 @@ export const pulseApi = {
   // Pulse-owned test runs. Manual Mode creates these from a connected GitHub PR; Fleet will reuse
   // the same run lifecycle later by setting triggerSource=fleet server-side.
   testRuns: (params = {}) => request(`/api/v1/pulse/test-runs?${new URLSearchParams(params)}`),
-  testRun: (id) => request(`/api/v1/pulse/test-runs/${id}`),
+  testRun: (id, options = {}) => request(`/api/v1/pulse/test-runs/${id}`, options),
   createTestRun: (data) =>
     request('/api/v1/pulse/test-runs', { method: 'POST', body: JSON.stringify(data) }),
   cancelTestRun: (id) => request(`/api/v1/pulse/test-runs/${id}/cancel`, { method: 'POST' }),
   // Per-run lens slice (selection | change-graph | signalchain | coverage | flake | risk | code-intel | shadow)
-  runLens: (id, lens) => request(`/api/v1/pulse/test-runs/${id}/lens/${lens}`),
+  runLens: (id, lens, options = {}) =>
+    request(`/api/v1/pulse/test-runs/${id}/lens/${lens}`, options),
   // Estate-wide lens slice (no run selected) — recent-run rollups + durable signal/cross-repo data.
   testControlLens: (lens) => request(`/api/v1/pulse/test-control/${lens}`),
   // Train the faulty-change risk model from accumulated REAL/FLAKE labels (the "Calibrate" action on
@@ -204,11 +257,10 @@ export const pulseApi = {
         message: '__pulse_stop__',
         ...(clientId ? { client_id: clientId } : {}),
       };
-      return fetch(pulseUrl(`/api/v1/pulse/sessions/${sessionId}/steer`), {
+      return keepaliveRequest(`/api/v1/pulse/sessions/${sessionId}/steer`, {
         method: 'POST',
         keepalive: true,
         headers: {
-          'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify(body),

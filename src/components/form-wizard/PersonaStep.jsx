@@ -1,3 +1,5 @@
+import PropTypes from 'prop-types';
+
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
@@ -106,3 +108,20 @@ export function PersonaStep({ values, errors, showValidation, onFieldChange }) {
     </div>
   );
 }
+
+PersonaStep.propTypes = {
+  values: PropTypes.shape({
+    tone: PropTypes.string,
+    language: PropTypes.string,
+    responseLength: PropTypes.string,
+    audience: PropTypes.string,
+  }).isRequired,
+  errors: PropTypes.shape({
+    tone: PropTypes.string,
+    language: PropTypes.string,
+    responseLength: PropTypes.string,
+    audience: PropTypes.string,
+  }).isRequired,
+  showValidation: PropTypes.bool.isRequired,
+  onFieldChange: PropTypes.func.isRequired,
+};

@@ -55,10 +55,9 @@ export function FlowsBuilderView() {
     : Boolean(
         flowId &&
         isAgentSidebarOpen &&
-        selectedAgent &&
-        selectedAgent.isFlow &&
-        selectedAgent.flowChatMode !== 'create' &&
-        String(selectedAgent.id) === String(flowId)
+        selectedAgent?.isFlow &&
+        selectedAgent?.flowChatMode !== 'create' &&
+        String(selectedAgent?.id) === String(flowId)
       );
 
   const handleToggleBuilderSidebar = useCallback(() => {

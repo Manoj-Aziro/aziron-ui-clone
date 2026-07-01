@@ -153,14 +153,14 @@ export function validateGeneral(values, t = (key) => key) {
   if (!values?.llmProvider) errors.llmProvider = t('agent-validation:llmProviderRequired');
   if (!values?.llmModel) errors.llmModel = t('agent-validation:llmModelRequired');
 
-  const temp = parseFloat(values?.temperature);
+  const temp = Number.parseFloat(values?.temperature);
   if (
     values?.temperature === '' ||
     values?.temperature === null ||
     values?.temperature === undefined
   ) {
     errors.temperature = t('agent-validation:temperatureRequired');
-  } else if (isNaN(temp) || temp < 0 || temp > 1) {
+  } else if (Number.isNaN(temp) || temp < 0 || temp > 1) {
     errors.temperature = t('agent-validation:temperatureRange');
   }
 
@@ -211,7 +211,7 @@ export function buildAgentPayload(state) {
       quick_prompts: agentDetails.quickPrompts || [],
       temperature:
         agentDetails.temperature !== undefined && agentDetails.temperature !== ''
-          ? parseFloat(agentDetails.temperature)
+          ? Number.parseFloat(agentDetails.temperature)
           : DEFAULT_TEMPERATURE,
       vector_search_enabled: agentDetails.vectorSearchEnabled ?? false,
       is_rag: agentDetails.isRag ?? false,

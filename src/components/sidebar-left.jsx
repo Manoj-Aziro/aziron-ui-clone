@@ -23,6 +23,7 @@ import {
   BrainCircuit,
   Filter,
   GitFork,
+  GitPullRequest,
   History,
   Layers,
   Network,
@@ -30,6 +31,7 @@ import {
   SlidersHorizontal,
   Target,
   Tickets,
+  Wrench,
 } from 'lucide-react';
 
 import { ConnectorsIcon, StorageIcon, TextFileIcon } from '@/components/icons/sidebar-icons';
@@ -181,6 +183,15 @@ export function SidebarLeft({ data, ...props }) {
             ),
           },
           {
+            title: t('navigation:sidebar.items.skills.label', 'Skills'),
+            url: '/skills',
+            icon: Wrench,
+            description: t(
+              'navigation:sidebar.items.skills.description',
+              'Create and release reusable AI skill bundles.'
+            ),
+          },
+          {
             title: t('navigation:sidebar.items.marketplace.label', 'Marketplace'),
             url: '/marketplace',
             icon: Store,
@@ -249,6 +260,7 @@ export function SidebarLeft({ data, ...props }) {
             pulseOnly: true,
             items: [
               { title: 'Overview', url: '/pulse', icon: LayoutDashboard, exact: true },
+              { title: 'PR Review', url: '/pulse/pr-review', icon: GitPullRequest },
               { title: 'Runs', url: '/pulse/runs', icon: RadioTower },
               { title: 'SignalChain', url: '/pulse/signalchain', icon: GitFork },
               { title: 'Selection', url: '/pulse/selection', icon: Filter },
