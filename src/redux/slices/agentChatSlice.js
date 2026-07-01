@@ -2,6 +2,7 @@ import { createSlice } from '@reduxjs/toolkit';
 
 import { fileRegistry } from './chat/fileRegistry';
 import { sendAgentMessage } from '../thunks/agentMessageThunk';
+import { resumeAgentHumanInput } from '../thunks/agentResumeThunk';
 import { checkFilesStatus, uploadAgentFiles } from '../thunks/fileThunk';
 import {
   addAgentStreamEvent,
@@ -30,6 +31,8 @@ const createInitialAgentChatState = () => ({
   voiceSummary: null,
   activeContextSourceId: null,
   selectedContextFiles: [],
+  awaitingHumanInput: false,
+  pendingPauseId: null,
 });
 
 export const ensureAgentChatState = (state, agentId) => {
@@ -60,9 +63,28 @@ const addAgentStreamEventReducer = (state, action) => {
     return;
   }
 
-  const eventType = event?.event_type || '';
+  const eventType = event?.eventType || event?.event_type || '';
   let content = event?.content || '';
   const visualStatus = event?.visual_status || '';
+
+  // Human-in-the-loop: render an interactive multiple-choice card and mark the
+  // chat as awaiting the user's answer. The card is its own message type.
+  if (eventType === 'ask_human') {
+    const payload = event?.payload || event?.metadata || {};
+    const pauseId = payload?.pause_id || event?.id || generateId();
+    agentState.messages.push({
+      id: pauseId,
+      sender: 'agent',
+      data: '',
+      model: 'ask-human-question',
+      error: false,
+      metadata: { eventType: 'ask_human', payload, answered: false },
+    });
+    agentState.awaitingHumanInput = true;
+    agentState.pendingPauseId = pauseId;
+    agentState.status = 'idle';
+    return;
+  }
 
   if (eventType === 'thinking' || eventType === 'agent_thinking') {
     if (content) {
@@ -483,6 +505,17 @@ const agentChatSlice = createSlice({
           return;
         }
 
+        // Paused for human input: the ask_human card was already appended via the
+        // stream event. Don't append an empty assistant message; just settle state.
+        if (!response) {
+          if (targetConversationId !== null) {
+            agentState.conversationId = targetConversationId;
+          }
+          agentState.status = 'idle';
+          agentState.error = null;
+          return;
+        }
+
         agentState.messages.push({
           id: response?.id ?? generateId(),
           sender: 'agent',
@@ -547,6 +580,86 @@ const agentChatSlice = createSlice({
         agentState.status = 'failed';
         agentState.error = errorMessage;
 
+        agentState.messages.push({
+          id: generateId(),
+          sender: 'agent',
+          data: errorMessage,
+          model: undefined,
+          error: true,
+        });
+      })
+      .addCase(resumeAgentHumanInput.pending, (state, action) => {
+        const { agentId, pauseId } = action.meta.arg;
+        const agentState = ensureAgentChatState(state, agentId);
+        agentState.activeRequestId = action.meta.requestId;
+        agentState.awaitingHumanInput = false;
+        agentState.status = 'loading';
+        agentState.error = null;
+        agentState.voiceSummary = null;
+
+        // Disable the answered card so it can't be submitted twice.
+        const card = agentState.messages.find(
+          (m) => m.model === 'ask-human-question' && (m.id === pauseId || !pauseId)
+        );
+        if (card?.metadata) {
+          card.metadata.answered = true;
+        }
+        agentState.pendingPauseId = null;
+      })
+      .addCase(resumeAgentHumanInput.fulfilled, (state, action) => {
+        const { agentId, response, conversationId } = action.payload;
+        const agentState = ensureAgentChatState(state, agentId);
+        const targetConversationId = conversationId ?? agentState.conversationId ?? null;
+
+        if (action.meta.requestId !== agentState.activeRequestId) {
+          return;
+        }
+        agentState.activeRequestId = null;
+
+        // Chained pause: another ask_human card was appended via the stream event.
+        if (!response) {
+          if (targetConversationId !== null) {
+            agentState.conversationId = targetConversationId;
+          }
+          agentState.status = 'idle';
+          agentState.error = null;
+          return;
+        }
+
+        agentState.messages.push({
+          id: response?.id ?? generateId(),
+          sender: 'agent',
+          data: response?.content ?? '',
+          model: response?.model ?? undefined,
+          error: false,
+          metadata: response?.metadata ?? undefined,
+        });
+        agentState.status = 'succeeded';
+        agentState.error = null;
+        if (targetConversationId !== null) {
+          agentState.conversationId = targetConversationId;
+        }
+      })
+      .addCase(resumeAgentHumanInput.rejected, (state, action) => {
+        const { payload, meta } = action;
+        const agentId = meta?.arg?.agentId;
+        if (!agentId) return;
+        const agentState = ensureAgentChatState(state, agentId);
+
+        if (meta.requestId !== agentState.activeRequestId) {
+          return;
+        }
+        agentState.activeRequestId = null;
+
+        if (meta.aborted) {
+          agentState.status = 'idle';
+          return;
+        }
+
+        const errorMessage =
+          payload?.error || action.error?.message || 'Something went wrong. Please try again.';
+        agentState.status = 'failed';
+        agentState.error = errorMessage;
         agentState.messages.push({
           id: generateId(),
           sender: 'agent',

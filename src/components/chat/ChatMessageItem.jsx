@@ -26,6 +26,7 @@ import { GeneratedImagePreview } from './generated-image/GeneratedImagePreview';
 import { ImagePreviewProvider } from './generated-image/ImagePreviewContext';
 import { useSmoothReveal } from '@/hooks/useSmoothReveal';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
+import { MultipleChoiceQuestionCard } from '@/components/agent/MultipleChoiceQuestionCard';
 import { VITAL_EVENTS_GROUPS } from '@/constants';
 
 const resolveSender = (message) => {
@@ -127,6 +128,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   agentName = '',
   approvalControls = null,
   onFlowStepOpen = null,
+  onAskHumanAnswer = null,
 }) {
   const { resolvedTheme } = useTheme();
 
@@ -214,7 +216,22 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   const isFlowNotification = message?.model === 'flow-notification';
   const isFlowNodeResult = message?.model === 'flow-node-result';
   const isFlowProgress = message?.model === 'flow-progress';
-  const shouldShowActions = showActions && !isFlowNotification && !isFlowNodeResult;
+  const isAskHuman = message?.model === 'ask-human-question';
+  const shouldShowActions =
+    showActions && !isFlowNotification && !isFlowNodeResult && !isAskHuman;
+
+  if (isAskHuman) {
+    return (
+      <div className="flex w-full animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out justify-start">
+        <div className="w-full mb-4">
+          <MultipleChoiceQuestionCard
+            message={message}
+            onSubmit={(answers) => onAskHumanAnswer?.(message, answers)}
+          />
+        </div>
+      </div>
+    );
+  }
 
   if (isFlowNotification) {
     return (
@@ -494,6 +511,7 @@ ChatMessageItem.propTypes = {
     onReject: PropTypes.func,
   }),
   onFlowStepOpen: PropTypes.func,
+  onAskHumanAnswer: PropTypes.func,
 };
 
 export default ChatMessageItem;

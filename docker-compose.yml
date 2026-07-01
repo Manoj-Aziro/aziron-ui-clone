@@ -1,0 +1,24 @@
+# Standalone build & run of the Aziron UI from your local source — FRONTEND ONLY.
+# Nothing else from the stack is started; nginx proxies /api/ to the backend at
+# 172.30.36.100:8080 (see nginx/default.conf), so the backend just needs to be
+# reachable at that address.
+#
+# Run from the aziron-ui/ directory:
+#
+#   docker compose up -d --build        # build from your code + start
+#   docker compose logs -f              # watch logs
+#   docker compose down                 # stop & remove
+#
+# Re-run `docker compose up -d --build` after each UI code change.
+# UI: http://localhost:81
+
+services:
+  aziron-ui:
+    build:
+      context: .
+      dockerfile: Dockerfile.local
+    image: aziron-ui:local
+    container_name: aziron-ui-local
+    ports:
+      - "81:80"
+    restart: unless-stopped

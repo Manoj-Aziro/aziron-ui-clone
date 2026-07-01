@@ -1,0 +1,29 @@
+# Local build of the Aziron UI from your working-tree source — NOT the published
+# dominic097/aziron-ui:latest image. Use this when you want your own code to run.
+#
+# Mirrors the canonical Dockerfile but adds --legacy-peer-deps so the install
+# survives the react@19 vs @json-render/react peer-dependency conflict (a plain
+# `npm install` fails with ERESOLVE).
+
+# Build stage
+FROM node:20-slim AS builder
+
+WORKDIR /app
+
+# Install deps first for better layer caching. No package-lock.json is committed,
+# so this resolves fresh; --legacy-peer-deps accepts the known react peer conflict.
+COPY package*.json ./
+RUN npm install --legacy-peer-deps
+
+# Copy the rest of the working tree (node_modules/dist excluded via .dockerignore)
+COPY . .
+
+# Build the static bundle
+RUN npm run build
+
+# Production stage
+FROM nginx:alpine
+COPY --from=builder /app/dist /usr/share/nginx/html
+COPY nginx/default.conf /etc/nginx/conf.d/default.conf
+EXPOSE 80
+CMD ["nginx", "-g", "daemon off;"]

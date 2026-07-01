@@ -96,6 +96,7 @@ import WebSearchToggle from '@/components/dashboard/web-search-toggle';
 import apiClient from '@/lib/apiClient';
 
 import { sendAgentMessage } from '../../redux/thunks/agentMessageThunk';
+import { resumeAgentHumanInput } from '../../redux/thunks/agentResumeThunk';
 import { sendFlowMessage } from '../../redux/thunks/flowChatThunk';
 import { convertFilesToBase64 } from '@/redux/thunks/fileThunk';
 import { useStickToBottomContext } from '@/hooks/use-stick-to-bottom';
@@ -1521,6 +1522,18 @@ export function AgentChatSidebar({
     submitAwaitingApproval('reject');
   };
 
+  const handleAskHumanAnswer = (message, answers) => {
+    const pauseId = message?.metadata?.payload?.pause_id ?? message?.id ?? null;
+    dispatch(
+      resumeAgentHumanInput({
+        agentId: activeConversationAgent?.id,
+        conversationId,
+        pauseId,
+        answers,
+      })
+    );
+  };
+
   const handleQuickPromptClick = (promptText) => {
     // Extract vault variables from the prompt text (both {{VAR}} and /VAR formats)
     const bracePattern = /\{\{([A-Z_][A-Z0-9_]*)\}\}/g;
@@ -2126,6 +2139,7 @@ export function AgentChatSidebar({
                                 allMessages={messages}
                                 agentName={agentName}
                                 onFlowStepOpen={handleFlowStepOpen}
+                                onAskHumanAnswer={handleAskHumanAnswer}
                                 approvalControls={
                                   shouldRenderHumanApprovalCard
                                     ? {
