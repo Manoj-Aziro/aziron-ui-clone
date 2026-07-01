@@ -18,7 +18,7 @@ export default function SsoHandoff() {
   const { isAuthenticated, token } = useAuth();
 
   const redirect = useMemo(
-    () => new window.URLSearchParams(window.location.search).get('redirect') || '',
+    () => new globalThis.URLSearchParams(globalThis.location.search).get('redirect') || '',
     []
   );
   const allowed = isAllowedExternalRedirect(redirect);
@@ -26,7 +26,7 @@ export default function SsoHandoff() {
   useEffect(() => {
     if (!allowed) return;
     if (isAuthenticated && token) {
-      window.location.replace(buildExternalCallbackUrl(redirect, token));
+      globalThis.location.replace(buildExternalCallbackUrl(redirect, token));
     } else {
       // Not signed in yet — go to the normal Aziron login. After signing in the
       // user re-initiates from the requesting app, which returns here authenticated.
@@ -37,7 +37,7 @@ export default function SsoHandoff() {
   return (
     <div className="h-full p-2">
       <div className="h-full flex items-center justify-center gap-2 rounded-sm p-4">
-        {!allowed ? (
+        {allowed === false ? (
           <div className="text-center text-foreground">
             <div className="text-lg font-semibold">Sign-in request not allowed</div>
             <p className="text-sm text-muted-foreground mt-2">
