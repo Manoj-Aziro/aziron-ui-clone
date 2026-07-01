@@ -24,7 +24,10 @@ async function request(path, options = {}) {
     }
   }
   if (!response.ok) {
-    throw new Error(payload?.error || `Pulse request failed (${response.status})`);
+    const error = new Error(payload?.error || `Pulse request failed (${response.status})`);
+    error.status = response.status;
+    error.payload = payload;
+    throw error;
   }
   return payload;
 }
