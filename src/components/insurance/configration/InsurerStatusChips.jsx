@@ -1,3 +1,4 @@
+import PropTypes from 'prop-types';
 import { CheckCircle2, AlertCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -41,3 +42,10 @@ export function InsurerStatusChips({ data }) {
     </div>
   );
 }
+
+InsurerStatusChips.propTypes = {
+  data: PropTypes.shape({
+    expiry_date: PropTypes.string,
+    is_active: PropTypes.bool,
+  }).isRequired,
+};
