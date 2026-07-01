@@ -59,13 +59,17 @@ function ToolSelector({ selectedTool, onSelectTool, categories, isLoading }) {
     }
   };
 
-  const displayLabel = selectedToolEntry
-    ? selectedToolEntry.label
-    : isLoading
-      ? t('LoadingTools', 'Loading tools...')
-      : hasOptions
-        ? t('selectorSelectTool', 'Select a tool')
-        : t('selectorNoTools', 'No tools');
+  let fallbackLabel = t('selectorNoTools', 'No tools');
+
+  if (hasOptions) {
+    fallbackLabel = t('selectorSelectTool', 'Select a tool');
+  }
+
+  if (isLoading) {
+    fallbackLabel = t('LoadingTools', 'Loading tools...');
+  }
+
+  const displayLabel = selectedToolEntry ? selectedToolEntry.label : fallbackLabel;
   const buttonTitle = selectedToolEntry?.description ? selectedToolEntry.label : displayLabel;
 
   return (
@@ -104,9 +108,10 @@ function ToolSelector({ selectedTool, onSelectTool, categories, isLoading }) {
         align="start"
         className="w-56 max-h-56 overflow-y-auto sm:w-72 sm:max-h-64"
       >
-        {isLoading ? (
+        {isLoading && (
           <div className="px-3 py-2 text-sm text-muted-foreground">Loading tools...</div>
-        ) : hasOptions ? (
+        )}
+        {!isLoading && hasOptions && (
           <DropdownMenuRadioGroup value={selectedTool} onValueChange={handleToolValueChange}>
             {categories.map((category, index) => (
               <div key={category.category}>
@@ -133,7 +138,8 @@ function ToolSelector({ selectedTool, onSelectTool, categories, isLoading }) {
               </div>
             ))}
           </DropdownMenuRadioGroup>
-        ) : (
+        )}
+        {!isLoading && !hasOptions && (
           <div className="px-3 py-2 text-sm text-muted-foreground">
             {t('selectorNoToolsAvail', 'No tools available')}
           </div>
