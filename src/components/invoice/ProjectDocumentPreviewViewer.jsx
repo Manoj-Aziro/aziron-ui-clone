@@ -1,11 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, FileText } from 'lucide-react';
+import PropTypes from 'prop-types';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { getDocumentPreviewKind, normalizePreviewBlob } from '@/lib/projectDocumentPreview';
 import { getFileFromStorage } from '@/lib/projectFileStorage';
 import { sanitizeHTML } from '@/utils';
 import { cn } from '@/lib/utils';
+
+const uploadPropType = PropTypes.shape({
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  file: PropTypes.object,
+  fileName: PropTypes.string,
+  previewUrl: PropTypes.string,
+});
 
 async function resolveBlob(upload) {
   if (upload.file instanceof File) {
@@ -96,10 +104,10 @@ export function ProjectDocumentPreviewViewer({ upload, className }) {
           if (cancelled || uploadId !== upload.id) return;
 
           const html = result.value?.trim();
-          if (!html) {
-            setError('This document has no readable preview content.');
-          } else {
+          if (html) {
             setDocxHtml(sanitizeHTML(html));
+          } else {
+            setError('This document has no readable preview content.');
           }
 
           const dl = URL.createObjectURL(blob);
@@ -220,3 +228,8 @@ export function ProjectDocumentPreviewViewer({ upload, className }) {
     </div>
   );
 }
+
+ProjectDocumentPreviewViewer.propTypes = {
+  upload: uploadPropType,
+  className: PropTypes.string,
+};

@@ -1,6 +1,7 @@
 import { Skeleton } from '@/components/ui/skeleton';
 import { Card } from '@/components/ui/card';
 import { TrendingDown, TrendingUp } from 'lucide-react';
+import PropTypes from 'prop-types';
 import { cn } from '@/lib/utils';
 
 const METRIC_VARIANT_STYLES = {
@@ -57,7 +58,7 @@ export function MetricCard({
       onClick={onClick}
       className={cn(
         'relative overflow-hidden cursor-default flex-1 min-w-0 rounded-2xl hover:cursor-pointer',
-        active && 'ring-primary ring-2',
+        active && 'ring-primary ring-2'
       )}
       style={{
         background: active ? bg : undefined,
@@ -99,3 +100,18 @@ export function MetricCard({
     </Card>
   );
 }
+
+MetricCard.propTypes = {
+  active: PropTypes.bool,
+  bg: PropTypes.string,
+  color: PropTypes.string,
+  icon: PropTypes.elementType.isRequired,
+  isError: PropTypes.bool,
+  isLoading: PropTypes.bool,
+  label: PropTypes.string.isRequired,
+  onClick: PropTypes.func,
+  sub: PropTypes.node,
+  trend: PropTypes.number,
+  value: PropTypes.node.isRequired,
+  variant: PropTypes.string,
+};

@@ -1,4 +1,5 @@
 import { Zap } from 'lucide-react';
+import PropTypes from 'prop-types';
 
 export default function InsuranceCycleCard({ cycle, completion }) {
   return (
@@ -56,3 +57,16 @@ export default function InsuranceCycleCard({ cycle, completion }) {
     </div>
   );
 }
+
+InsuranceCycleCard.propTypes = {
+  completion: PropTypes.shape({
+    percentage: PropTypes.number,
+  }).isRequired,
+  cycle: PropTypes.shape({
+    cutoffDate: PropTypes.string,
+    dateRange: PropTypes.string,
+    daysToProgram: PropTypes.number,
+    inBatch: PropTypes.number,
+    title: PropTypes.string,
+  }).isRequired,
+};
