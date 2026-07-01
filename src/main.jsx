@@ -31,8 +31,9 @@ const releaseInfo = getAppReleaseInfo();
 console.info(
   `[Aziron] release=${releaseInfo.release} version=${releaseInfo.version} build=${releaseInfo.buildNumber}`
 );
-if (typeof window !== 'undefined') {
-  window.__AZIRON_RELEASE__ = releaseInfo;
+const browserWindow = globalThis.window;
+if (typeof browserWindow !== 'undefined') {
+  browserWindow.__AZIRON_RELEASE__ = releaseInfo;
   stripChunkRecoverySearchParam();
   installChunkLoadRecoveryListeners();
   setupRumTelemetry();
@@ -42,10 +43,16 @@ if (import.meta.env.PROD) {
   registerSW({ immediate: true });
 }
 
-if (import.meta.env?.VITE_ENV?.includes(ENV_VALUE)) {
-  setupTelemetry().catch((error) => {
+async function initializeTelemetry() {
+  try {
+    await setupTelemetry();
+  } catch (error) {
     console.error('Error setting up telemetry:', error);
-  });
+  }
+}
+
+if (import.meta.env?.VITE_ENV?.includes(ENV_VALUE)) {
+  void initializeTelemetry();
 }
 
 ReactDOM.createRoot(document.getElementById('root')).render(
