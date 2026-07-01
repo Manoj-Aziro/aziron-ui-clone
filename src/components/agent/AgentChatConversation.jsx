@@ -9,7 +9,6 @@ import { FlowGenerationProgress } from '@/components/agent/FlowGenerationProgres
 import HumanApprovalCard from '@/components/agent/HumanApprovalCard';
 import { ChatFooter } from '@/components/chat/ChatFooter';
 import ChatContainer from '@/components/chat/ChatContainer';
-import { ChatStreamer } from '@/components/chat/ChatStreamer';
 import { useChatStateField, useChatActions } from '@/hooks/useChatState';
 import { useVaults } from '@/hooks/useVaults';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
@@ -369,7 +368,6 @@ export function AgentChatConversation({
 
   return (
     <>
-      <ChatStreamer />
       <div className={cn('flex h-full [container-type:size] [container-style:height]', className)}>
         <div
           className={cn(
@@ -434,7 +432,6 @@ export function AgentChatConversation({
                 contentClassName={contentClassName}
                 followKey={approvalFollowKey}
                 messageWrapperClassName={isExpanded ? 'max-w-3xl mx-auto' : undefined}
-                data-testid="agent-chat-messages"
               />
               {isCreateFlowAgent && flowGenerationEvents.length > 0 && (
                 <div

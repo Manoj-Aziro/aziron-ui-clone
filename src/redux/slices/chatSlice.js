@@ -11,6 +11,7 @@ const generateId = () =>
     ? globalThis.crypto.randomUUID()
     : `msg_${Date.now()}_${Math.random().toString(36).slice(2)}`;
 
+// TODO: move activestream and streamCommand to separate slice
 const createInitialChatState = () => ({
   messages: [],
   currentQuery: '',

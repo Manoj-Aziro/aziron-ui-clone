@@ -1,4 +1,8 @@
-import { resolveAgentStreamContent, resolveAgentStreamEventType, resolveAgentStreamPayload } from './agent-util';
+import {
+  resolveAgentStreamContent,
+  resolveAgentStreamEventType,
+  resolveAgentStreamPayload,
+} from './agent-util';
 import { resolveFlowEventType } from './flow-util';
 
 export const AGENT_STREAM_EVENT_TYPES = new Set([
@@ -11,10 +15,7 @@ export const AGENT_STREAM_EVENT_TYPES = new Set([
   'vector_search_complete',
 ]);
 
-export const AGENT_FINAL_EVENT_TYPES = new Set([
-  'agent_response_complete',
-  'final_response',
-]);
+export const AGENT_FINAL_EVENT_TYPES = new Set(['agent_response_complete', 'final_response']);
 
 // Metadata-only lifecycle events. They carry the conversation id but have no
 // user-facing content — they must never be rendered as agent text.
@@ -101,7 +102,8 @@ export const parseStreamEvent = (data) => {
       messageId: payload?.id || parsed?.id || null,
       model: payload?.model || parsed?.model || null,
       usage: payload?.usage || parsed?.usage || null,
-      generatedImage: parsed?.metadata?.generated_image || payload?.metadata?.generated_image || null,
+      generatedImage:
+        parsed?.metadata?.generated_image || payload?.metadata?.generated_image || null,
       executionId: parsed?.execution_id || parsed?.event?.execution_id || null,
       status: parsed?.status || parsed?.event?.status || null,
     };

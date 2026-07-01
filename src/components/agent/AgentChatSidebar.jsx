@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { getChatSidebarClasses } from './utils';
 import { useHeaderActions } from '../app-layout';
+import { SidebarContent } from '../ui/sidebar';
 
 /**
  * AgentChatSidebar's single responsibility is the right-hand chat sidebar:
@@ -104,6 +105,7 @@ export function AgentChatSidebar({
   const headerContent = (
     <>
       <AgentIcon avatar={avatar} />
+
       <div className="flex min-w-0 flex-col">
         <span
           data-testid="agent-chat-header-name"
@@ -136,9 +138,7 @@ export function AgentChatSidebar({
         closePan();
         onClose?.();
       }}
-      onToggleExpand={() => {
-        onToggle();
-      }}
+      onToggleExpand={onToggle}
       headerContent={headerContent}
       headerActions={headerActions}
       showHeader={!isFlowContext}
@@ -154,20 +154,25 @@ export function AgentChatSidebar({
       onSelectedNodeChange={onSelectedNodeChange}
       {...props}
     >
-      <AgentChatConversation
-        agent={activeConversationAgent}
-        flowId={flowBuilderCtx?.flowId ?? null}
-        isCreateFlowAgent={isCreateFlowAgent}
-        onGeneratedFlowExecute={resolvedOnGeneratedFlowExecute}
-        contentClassName={classes.contentContainer}
-        isVoiceFocusMode={isVoiceFocusMode}
-        classNames={{
-          contentWrapper: classes.contentWrapper,
-          chatSection: classes.chatSection,
-          quickPromptsOuter: classes.quickPromptsOuter,
-          quickPromptsInner: classes.quickPromptsInner,
-        }}
-      />
+      <SidebarContent
+        className={cn('w-full transition-all duration-200 h-full py-4')}
+        data-testid="agent-chat-messages"
+      >
+        <AgentChatConversation
+          agent={activeConversationAgent}
+          flowId={flowBuilderCtx?.flowId ?? null}
+          isCreateFlowAgent={isCreateFlowAgent}
+          onGeneratedFlowExecute={resolvedOnGeneratedFlowExecute}
+          contentClassName={classes.contentContainer}
+          isVoiceFocusMode={isVoiceFocusMode}
+          classNames={{
+            contentWrapper: classes.contentWrapper,
+            chatSection: classes.chatSection,
+            quickPromptsOuter: classes.quickPromptsOuter,
+            quickPromptsInner: classes.quickPromptsInner,
+          }}
+        />
+      </SidebarContent>
     </SidebarRight>
   );
 }

@@ -24,7 +24,9 @@ export const getRendererKey = (message) => {
   }
 
   const model = message?.model;
-  if (model === 'flow-progress' || model === 'flow-notification' || model === 'flow-node-result') {
+  const isFlowModel = ['flow-progress', 'flow-notification', 'flow-node-result'].includes(model);
+
+  if (isFlowModel) {
     return model;
   }
 
