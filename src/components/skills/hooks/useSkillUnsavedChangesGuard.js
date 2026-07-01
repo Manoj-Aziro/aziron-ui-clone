@@ -2,7 +2,38 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 export function useSkillUnsavedChangesGuard({ hasUnsavedChanges, onSave, reloadMessage }) {
   const pendingNavigationRef = useRef(null);
+  // Suppresses re-entrant popstate fired by our own history.go(-1) call.
+  const skipNextPopStateRef = useRef(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+
+  // Block browser back/forward when there are unsaved changes.
+  // useBlocker is data-router-only and cannot be used with BrowserRouter/HashRouter,
+  // so we intercept popstate directly and restore the URL on the spot.
+  useEffect(() => {
+    if (!hasUnsavedChanges) return undefined;
+
+    const savedHref = window.location.href;
+
+    const handlePopState = () => {
+      if (skipNextPopStateRef.current) {
+        skipNextPopStateRef.current = false;
+        return;
+      }
+
+      // Restore the URL without firing another popstate (pushState is silent).
+      window.history.pushState(null, '', savedHref);
+
+      // go(-1) undoes our pushState and lands on the original target.
+      pendingNavigationRef.current = () => {
+        skipNextPopStateRef.current = true;
+        window.history.go(-1);
+      };
+      setConfirmOpen(true);
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [hasUnsavedChanges]);
 
   useEffect(() => {
     if (!hasUnsavedChanges) return undefined;

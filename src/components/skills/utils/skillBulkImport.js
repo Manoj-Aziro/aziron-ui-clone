@@ -376,9 +376,18 @@ const collectFileEntries = async (entry, prefix = '') => {
 };
 
 export const readDroppedFolders = async (dataTransfer) => {
-  const entries = Array.from(dataTransfer?.items ?? [])
+  const items = Array.from(dataTransfer?.items ?? []);
+
+  if (items.length === 0) return [];
+
+  const entries = items
     .map((item) => (typeof item.webkitGetAsEntry === 'function' ? item.webkitGetAsEntry() : null))
     .filter(Boolean);
+
+  // If items were present but none yielded an entry, the File and Directory
+  // Entries API is unavailable in this browser. Throw so the caller can show
+  // an explicit failure instead of silently no-oping.
+  if (entries.length === 0) throw new Error('webkitGetAsEntry unavailable');
 
   const groups = await Promise.all(entries.map((entry) => collectFileEntries(entry)));
   return groups.flat();

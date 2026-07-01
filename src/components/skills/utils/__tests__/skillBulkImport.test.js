@@ -221,7 +221,7 @@ description: Includes a binary file.
   });
 
   it('reads dropped folder entries into file-like objects with relativePath', async () => {
-    const makeFileEntry = (name, content, path) => ({
+    const makeFileEntry = (name, content, _path) => ({
       isFile: true,
       isDirectory: false,
       name,
@@ -269,6 +269,11 @@ description: Includes a binary file.
   it('returns empty array when dataTransfer has no items', async () => {
     expect(await readDroppedFolders({})).toEqual([]);
     expect(await readDroppedFolders(null)).toEqual([]);
+  });
+
+  it('throws when items exist but webkitGetAsEntry is unavailable', async () => {
+    const dataTransfer = { items: [{ getAsFile: () => null }] };
+    await expect(readDroppedFolders(dataTransfer)).rejects.toThrow();
   });
 
   it('only treats the documented slug conflict response as recoverable', () => {
