@@ -51,7 +51,7 @@ const FLAG_LABELS = {
 const humanizeFlag = (flag) =>
   FLAG_LABELS[flag] ||
   String(flag)
-    .replace(/_/g, ' ')
+    .replaceAll('_', ' ')
     .replace(/^\w/, (c) => c.toUpperCase());
 
 const AI_STATE_META = {

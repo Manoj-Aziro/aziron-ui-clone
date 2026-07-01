@@ -140,6 +140,51 @@ describe('apiClient token refresh', () => {
     expect(result).toEqual({ data: { ok: true } });
   });
 
+  it('preserves the existing refresh token when refresh response omits one', async () => {
+    const refreshedSession = {
+      user: { id: '1', username: 'admin' },
+      token: 'retried-access-token',
+      expires_at: '2099-01-01T00:00:00.000Z',
+    };
+    const store = {
+      getState: vi.fn(() => ({
+        auth: {
+          token: 'expired-access-token',
+          refreshToken: 'refresh-token-2',
+          expiresAt: '2099-01-01T00:00:00.000Z',
+        },
+      })),
+      dispatch: vi.fn(),
+    };
+
+    axiosPostMock.mockResolvedValue({ data: refreshedSession });
+    apiClientInstance.mockResolvedValue({ data: { ok: true } });
+
+    const { setApiClientStore } = await import('../apiClient');
+    const { setAuthSession } = await import('@/redux/slices/authSlice');
+
+    setApiClientStore(store);
+
+    await responseInterceptors[0].onRejected({
+      message: 'Unauthorized',
+      response: { status: 401 },
+      config: {
+        url: '/api/v1/agents',
+        method: 'get',
+        headers: {
+          Authorization: 'Bearer expired-access-token',
+        },
+      },
+    });
+
+    expect(store.dispatch).toHaveBeenCalledWith(
+      setAuthSession({
+        ...refreshedSession,
+        refresh_token: 'refresh-token-2',
+      })
+    );
+  });
+
   it('adds the refreshed bearer token to authFetch requests', async () => {
     const refreshedSession = {
       user: { id: '1', username: 'admin' },
@@ -227,6 +272,110 @@ describe('apiClient token refresh', () => {
     expect(fetchMock.mock.calls[1][1].headers.get('authorization')).toBe(
       'Bearer retried-fetch-token'
     );
+  });
+
+  it('authFetch can suppress logout after a retried 401 for optional detail requests', async () => {
+    const refreshedSession = {
+      user: { id: '1', username: 'admin' },
+      token: 'fresh-but-still-unauthorized',
+      refresh_token: 'refresh-token-5',
+      expires_at: '2099-01-01T00:00:00.000Z',
+    };
+    const store = {
+      getState: vi.fn(() => ({
+        auth: {
+          token: 'stale-access-token',
+          refreshToken: 'refresh-token-5',
+          expiresAt: '2099-01-01T00:00:00.000Z',
+        },
+      })),
+      dispatch: vi.fn(),
+    };
+
+    axiosPostMock.mockResolvedValue({ data: refreshedSession });
+    fetchMock
+      .mockResolvedValueOnce({ status: 401, ok: false })
+      .mockResolvedValueOnce({ status: 401, ok: false });
+
+    const { authFetch, setApiClientStore } = await import('../apiClient');
+    const { logout, setAuthSession } = await import('@/redux/slices/authSlice');
+
+    setApiClientStore(store);
+
+    const response = await authFetch('http://example.test/api/v1/pulse/sessions/s1/pr-review', {
+      skipUnauthorizedLogout: true,
+    });
+
+    expect(response.status).toBe(401);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(store.dispatch).toHaveBeenCalledWith(setAuthSession(refreshedSession));
+    expect(store.dispatch).not.toHaveBeenCalledWith(logout());
+  });
+
+  it('authFetch logs out on a 401 when no refresh token is available', async () => {
+    const replaceSpy = vi.fn();
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { pathname: '/pulse', replace: replaceSpy },
+    });
+    const store = {
+      getState: vi.fn(() => ({
+        auth: {
+          token: 'revoked-access-token',
+          refreshToken: null,
+          expiresAt: '2099-01-01T00:00:00.000Z',
+        },
+      })),
+      dispatch: vi.fn(),
+    };
+
+    fetchMock.mockResolvedValueOnce({ status: 401, ok: false });
+
+    const { authFetch, setApiClientStore } = await import('../apiClient');
+    const { logout } = await import('@/redux/slices/authSlice');
+
+    setApiClientStore(store);
+
+    const response = await authFetch('http://example.test/api/v1/pulse/dashboard');
+
+    expect(response.status).toBe(401);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(store.dispatch).toHaveBeenCalledWith(logout());
+    expect(replaceSpy).toHaveBeenCalledWith('/login');
+  });
+
+  it('authFetch can suppress logout on a 401 without a refresh token', async () => {
+    const replaceSpy = vi.fn();
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { pathname: '/pulse', replace: replaceSpy },
+    });
+    const store = {
+      getState: vi.fn(() => ({
+        auth: {
+          token: 'revoked-access-token',
+          refreshToken: null,
+          expiresAt: '2099-01-01T00:00:00.000Z',
+        },
+      })),
+      dispatch: vi.fn(),
+    };
+
+    fetchMock.mockResolvedValueOnce({ status: 401, ok: false });
+
+    const { authFetch, setApiClientStore } = await import('../apiClient');
+    const { logout } = await import('@/redux/slices/authSlice');
+
+    setApiClientStore(store);
+
+    const response = await authFetch('http://example.test/api/v1/pulse/sessions/s1/pr-review', {
+      skipUnauthorizedLogout: true,
+    });
+
+    expect(response.status).toBe(401);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(store.dispatch).not.toHaveBeenCalledWith(logout());
+    expect(replaceSpy).not.toHaveBeenCalled();
   });
 
   it('preserves skipAuth on the request config for response interceptors', async () => {

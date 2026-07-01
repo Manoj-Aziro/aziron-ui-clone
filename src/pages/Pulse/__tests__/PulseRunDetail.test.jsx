@@ -96,8 +96,29 @@ describe('PulseRunDetail', () => {
     renderDetail('completed');
 
     await waitFor(() => {
-      expect(screen.getByText('UNKNOWN')).toBeInTheDocument();
+      expect(screen.getByText('completed')).toBeInTheDocument();
     });
     expect(screen.queryByTestId('pulse-run-active-progress')).not.toBeInTheDocument();
+  });
+
+  it('shows API load failures separately from a missing run', async () => {
+    const error = new Error('Invalid or expired token');
+    error.status = 401;
+    mocks.pulseApi.testRun.mockRejectedValue(error);
+    mocks.pulseApi.runLens.mockResolvedValue({});
+
+    render(
+      <MemoryRouter initialEntries={['/pulse/runs/15a05a8b-16b3-4eea-be81-3b0d8737a91e']}>
+        <Routes>
+          <Route path="/pulse/runs/:runId" element={<PulseRunDetail />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Could not load run')).toBeInTheDocument();
+    });
+    expect(screen.getByText(/HTTP 401: Invalid or expired token/)).toBeInTheDocument();
+    expect(screen.queryByText('Run not found')).not.toBeInTheDocument();
   });
 });

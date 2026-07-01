@@ -10,7 +10,7 @@ let queue = [];
 let flushTimer = null;
 let installed = false;
 
-const hasWindow = () => typeof window !== 'undefined';
+const hasWindow = () => typeof globalThis.window !== 'undefined';
 
 export const setRumAccessTokenProvider = (provider) => {
   accessTokenProvider = typeof provider === 'function' ? provider : null;
@@ -28,11 +28,14 @@ const normalizeRoute = (value = '/') => {
   let route = String(value || '').trim();
 
   if (!route) {
-    route = hasWindow() ? window.location.pathname : '/';
+    route = hasWindow() ? globalThis.window.location.pathname : '/';
   }
 
   try {
-    const parsed = new URL(route, hasWindow() ? window.location.origin : 'http://localhost');
+    const parsed = new URL(
+      route,
+      hasWindow() ? globalThis.window.location.origin : 'http://localhost'
+    );
     route = parsed.pathname || '/';
   } catch {
     // Keep the original route below.
@@ -51,7 +54,7 @@ const normalizeRoute = (value = '/') => {
 
 const getBrowser = () => {
   if (!hasWindow()) return 'unknown';
-  const ua = window.navigator?.userAgent || '';
+  const ua = globalThis.window.navigator?.userAgent || '';
   if (/edg\//i.test(ua)) return 'edge';
   if (/chrome|chromium|crios/i.test(ua)) return 'chrome';
   if (/firefox|fxios/i.test(ua)) return 'firefox';
@@ -62,7 +65,7 @@ const getBrowser = () => {
 
 const getDevice = () => {
   if (!hasWindow()) return 'unknown';
-  const ua = window.navigator?.userAgent || '';
+  const ua = globalThis.window.navigator?.userAgent || '';
   if (/ipad|tablet/i.test(ua)) return 'tablet';
   if (/mobi|android|iphone/i.test(ua)) return 'mobile';
   return 'desktop';
@@ -86,7 +89,7 @@ const enqueue = (event) => {
   }
 
   if (!flushTimer) {
-    flushTimer = window.setTimeout(() => {
+    flushTimer = globalThis.window.setTimeout(() => {
       flushTimer = null;
       flushRumQueue();
     }, FLUSH_INTERVAL_MS);
@@ -134,17 +137,17 @@ export const recordSessionStart = () => {
   if (!hasWindow()) return;
 
   try {
-    if (window.sessionStorage?.getItem(SESSION_KEY) === '1') {
+    if (globalThis.window.sessionStorage?.getItem(SESSION_KEY) === '1') {
       return;
     }
-    window.sessionStorage?.setItem(SESSION_KEY, '1');
+    globalThis.window.sessionStorage?.setItem(SESSION_KEY, '1');
   } catch {
     // Session storage can be unavailable in private browsing or embedded contexts.
   }
 
   enqueue({
     type: 'session_start',
-    route: normalizeRoute(window.location.pathname),
+    route: normalizeRoute(globalThis.window.location.pathname),
   });
 };
 
@@ -196,11 +199,11 @@ export const recordApiFailure = ({ route, apiRoute, statusCode } = {}) => {
 };
 
 const observePaintMetrics = () => {
-  if (!('PerformanceObserver' in window)) {
+  if (!('PerformanceObserver' in globalThis.window)) {
     return;
   }
 
-  const Observer = window.PerformanceObserver;
+  const Observer = globalThis.window.PerformanceObserver;
 
   try {
     const paintObserver = new Observer((list) => {
@@ -218,7 +221,7 @@ const observePaintMetrics = () => {
   try {
     const lcpObserver = new Observer((list) => {
       const entries = list.getEntries();
-      const latest = entries[entries.length - 1];
+      const latest = entries.at(-1);
       if (latest) {
         recordWebVital({ metric: 'LCP', valueMS: latest.startTime });
       }
@@ -243,7 +246,7 @@ const observePaintMetrics = () => {
 };
 
 const recordInitialNavigationTiming = () => {
-  const navigation = window.performance?.getEntriesByType?.('navigation')?.[0];
+  const navigation = globalThis.window.performance?.getEntriesByType?.('navigation')?.[0];
   if (!navigation) {
     return;
   }
@@ -266,15 +269,15 @@ export const setupRumTelemetry = () => {
   recordInitialNavigationTiming();
   observePaintMetrics();
 
-  window.addEventListener('error', () => {
+  globalThis.window.addEventListener('error', () => {
     recordUiError({ source: 'window', errorType: 'error' });
   });
 
-  window.addEventListener('unhandledrejection', () => {
+  globalThis.window.addEventListener('unhandledrejection', () => {
     recordUiError({ source: 'promise', errorType: 'unhandled_rejection' });
   });
 
-  window.addEventListener('pagehide', () => {
+  globalThis.window.addEventListener('pagehide', () => {
     flushRumQueue();
   });
 
@@ -290,7 +293,7 @@ export const __resetRumForTests = () => {
   installed = false;
   accessTokenProvider = null;
   if (flushTimer && hasWindow()) {
-    window.clearTimeout(flushTimer);
+    globalThis.window.clearTimeout(flushTimer);
   }
   flushTimer = null;
 };

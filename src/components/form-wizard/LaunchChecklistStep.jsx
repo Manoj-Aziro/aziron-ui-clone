@@ -1,5 +1,6 @@
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import PropTypes from 'prop-types';
 import { StepFieldHint } from './StepFieldHint';
 
 export function LaunchChecklistStep({ values, errors, showValidation, onFieldChange }) {
@@ -11,6 +12,7 @@ export function LaunchChecklistStep({ values, errors, showValidation, onFieldCha
         <label className="flex items-start gap-3 text-sm">
           <input
             type="checkbox"
+            aria-label="Notify workspace members"
             className="mt-1 h-4 w-4 rounded border-border text-primary"
             checked={values.notifyTeam}
             onChange={(event) => onFieldChange('notifyTeam', event.target.checked)}
@@ -25,6 +27,7 @@ export function LaunchChecklistStep({ values, errors, showValidation, onFieldCha
         <label className="flex items-start gap-3 text-sm">
           <input
             type="checkbox"
+            aria-label="Require human review for first week"
             className="mt-1 h-4 w-4 rounded border-border text-primary"
             checked={values.requireHumanReview}
             onChange={(event) => onFieldChange('requireHumanReview', event.target.checked)}
@@ -56,6 +59,7 @@ export function LaunchChecklistStep({ values, errors, showValidation, onFieldCha
       <label className="flex items-start gap-3 rounded-lg border border-border/70 bg-muted/20 p-4 text-sm">
         <input
           type="checkbox"
+          aria-label="Everything looks good — launch this agent."
           className="mt-1 h-4 w-4 rounded border-border text-primary"
           checked={values.confirmLaunch}
           onChange={(event) => onFieldChange('confirmLaunch', event.target.checked)}
@@ -74,3 +78,18 @@ export function LaunchChecklistStep({ values, errors, showValidation, onFieldCha
     </div>
   );
 }
+
+LaunchChecklistStep.propTypes = {
+  errors: PropTypes.shape({
+    confirmLaunch: PropTypes.string,
+    launchNotes: PropTypes.string,
+  }).isRequired,
+  onFieldChange: PropTypes.func.isRequired,
+  showValidation: PropTypes.bool.isRequired,
+  values: PropTypes.shape({
+    confirmLaunch: PropTypes.bool,
+    launchNotes: PropTypes.string,
+    notifyTeam: PropTypes.bool,
+    requireHumanReview: PropTypes.bool,
+  }).isRequired,
+};

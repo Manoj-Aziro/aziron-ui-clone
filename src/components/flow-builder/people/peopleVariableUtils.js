@@ -73,7 +73,7 @@ export function preparePeopleVariableForBackend(variable, { syncDefaultValue = f
 
   if (syncDefaultValue) {
     next.default_value = emails;
-    if (Object.prototype.hasOwnProperty.call(variable, 'default')) {
+    if (Object.hasOwn(variable, 'default')) {
       next.default = emails;
     }
   } else if (

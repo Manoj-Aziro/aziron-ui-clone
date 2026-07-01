@@ -1,9 +1,34 @@
+import PropTypes from 'prop-types';
+
 import { Button } from '@/components/ui/button';
 
 export const PAGE_SIZE = 25;
 
+const sortOptionPropType = PropTypes.shape({
+  value: PropTypes.string,
+  label: PropTypes.string,
+});
+
+const paginationMetaPropType = PropTypes.shape({
+  total: PropTypes.number,
+  page: PropTypes.number,
+  limit: PropTypes.number,
+});
+
+const resolveRows = (payload) => {
+  if (Array.isArray(payload?.data)) {
+    return payload.data;
+  }
+
+  if (Array.isArray(payload)) {
+    return payload;
+  }
+
+  return [];
+};
+
 export function normalizePagedResponse(payload, fallbackLimit = PAGE_SIZE) {
-  const rows = Array.isArray(payload?.data) ? payload.data : Array.isArray(payload) ? payload : [];
+  const rows = resolveRows(payload);
   return {
     rows,
     meta: {
@@ -64,6 +89,12 @@ export function PaginationFooter({ meta, onPageChange, label = 'records' }) {
   );
 }
 
+PaginationFooter.propTypes = {
+  meta: paginationMetaPropType,
+  onPageChange: PropTypes.func.isRequired,
+  label: PropTypes.string,
+};
+
 export function SortSelect({ value, onChange, options }) {
   return (
     <select
@@ -79,3 +110,9 @@ export function SortSelect({ value, onChange, options }) {
     </select>
   );
 }
+
+SortSelect.propTypes = {
+  value: PropTypes.string,
+  onChange: PropTypes.func.isRequired,
+  options: PropTypes.arrayOf(sortOptionPropType),
+};

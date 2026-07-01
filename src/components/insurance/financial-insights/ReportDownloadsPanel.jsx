@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Download, FileSpreadsheet, FileText, RefreshCw, CheckCircle2 } from 'lucide-react';
+import PropTypes from 'prop-types';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -7,6 +8,37 @@ import { cn } from '@/lib/utils';
 import { REPORT_DEFS } from '../common/data';
 import { getActiveBatchConfig } from '../common/api-batches';
 import { getFilteredEmployees, buildReportScope } from './utils';
+
+const LOADING_REPORT_KEYS = ['report-download-loading-summary', 'report-download-loading-detail'];
+
+const pluralSuffix = (count, suffix = 's') => (count === 1 ? '' : suffix);
+
+const renderDownloadButtonContent = ({ isBusy, isReady, formatLabel }) => {
+  if (isBusy) {
+    return (
+      <>
+        <RefreshCw size={14} className="animate-spin" aria-hidden />
+        Building your {formatLabel} fileâ€¦
+      </>
+    );
+  }
+
+  if (isReady) {
+    return (
+      <>
+        <Download size={14} aria-hidden />
+        Download again
+      </>
+    );
+  }
+
+  return (
+    <>
+      <Download size={14} aria-hidden />
+      Download as {formatLabel}
+    </>
+  );
+};
 
 export function ReportDownloadsPanel({
   filterMode,
@@ -46,8 +78,8 @@ export function ReportDownloadsPanel({
 
   useEffect(() => {
     if (!readyId) return undefined;
-    const t = window.setTimeout(() => setReadyId(null), 5000);
-    return () => window.clearTimeout(t);
+    const t = globalThis.window.setTimeout(() => setReadyId(null), 5000);
+    return () => globalThis.window.clearTimeout(t);
   }, [readyId]);
 
   const filterContext = useMemo(() => {
@@ -64,7 +96,7 @@ export function ReportDownloadsPanel({
   const handleDownload = (reportId) => {
     setBusyId(reportId);
     setReadyId(null);
-    window.setTimeout(() => {
+    globalThis.window.setTimeout(() => {
       setBusyId(null);
       setReadyId(reportId);
     }, 900);
@@ -86,8 +118,11 @@ export function ReportDownloadsPanel({
           </div>
         </CardHeader>
         <CardContent className="p-4 space-y-3">
-          {Array.from({ length: 2 }).map((_, i) => (
-            <div key={i} className="rounded-xl border border-border bg-muted/20 p-4 space-y-3">
+          {LOADING_REPORT_KEYS.map((loadingKey) => (
+            <div
+              key={loadingKey}
+              className="rounded-xl border border-border bg-muted/20 p-4 space-y-3"
+            >
               <div className="flex items-start gap-3">
                 <Skeleton className="size-9 rounded-lg bg-secondary" />
                 <div className="space-y-2 flex-1">
@@ -126,11 +161,7 @@ export function ReportDownloadsPanel({
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <span className="hidden text-xs text-muted-foreground sm:inline">Format</span>
-            <div
-              className="inline-flex rounded-lg bg-muted p-0.5"
-              role="group"
-              aria-label="Export format"
-            >
+            <fieldset className="inline-flex rounded-lg bg-muted p-0.5" aria-label="Export format">
               {[
                 ['xlsx', 'Excel', FileSpreadsheet],
                 ['pdf', 'PDF', FileText],
@@ -151,7 +182,7 @@ export function ReportDownloadsPanel({
                   {label}
                 </Button>
               ))}
-            </div>
+            </fieldset>
           </div>
         </div>
       </CardHeader>
@@ -199,11 +230,11 @@ export function ReportDownloadsPanel({
                 <p className="mt-3 text-xs text-muted-foreground">
                   <span className="font-medium text-foreground">{scope.subtitle}</span>
                   {' · '}
-                  {scope.employees} employee{scope.employees !== 1 ? 's' : ''}
-                  {scope.batches != null && (
+                  {scope.employees} employee{pluralSuffix(scope.employees)}
+                  {scope.batches == null ? null : (
                     <>
                       {' '}
-                      · {scope.batches} batch{scope.batches !== 1 ? 'es' : ''}
+                      · {scope.batches} batch{pluralSuffix(scope.batches, 'es')}
                     </>
                   )}
                 </p>
@@ -239,22 +270,7 @@ export function ReportDownloadsPanel({
                   disabled={isDisabled}
                   aria-busy={isBusy}
                 >
-                  {isBusy ? (
-                    <>
-                      <RefreshCw size={14} className="animate-spin" aria-hidden />
-                      Building your {formatLabel} file…
-                    </>
-                  ) : isReady ? (
-                    <>
-                      <Download size={14} aria-hidden />
-                      Download again
-                    </>
-                  ) : (
-                    <>
-                      <Download size={14} aria-hidden />
-                      Download as {formatLabel}
-                    </>
-                  )}
+                  {renderDownloadButtonContent({ isBusy, isReady, formatLabel })}
                 </Button>
               </div>
             );
@@ -264,3 +280,16 @@ export function ReportDownloadsPanel({
     </Card>
   );
 }
+
+ReportDownloadsPanel.propTypes = {
+  filterMode: PropTypes.string.isRequired,
+  activeBatch: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  selectedMonth: PropTypes.string,
+  fromDate: PropTypes.string,
+  toDate: PropTypes.string,
+  layout: PropTypes.string,
+  employees: PropTypes.arrayOf(PropTypes.shape({})),
+  batchConfigs: PropTypes.arrayOf(PropTypes.shape({})),
+  employeeDependents: PropTypes.objectOf(PropTypes.arrayOf(PropTypes.shape({}))),
+  isLoading: PropTypes.bool,
+};

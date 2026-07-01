@@ -704,6 +704,7 @@ export default function PulseRunDetail() {
   const navigate = useNavigate();
   const [bundle, setBundle] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
   const [cancelling, setCancelling] = useState(false);
   const [showRaw, setShowRaw] = useState(false);
   // Command-center lenses, fetched at page level (hero + KPIs + stepper + blast all read them).
@@ -715,10 +716,13 @@ export default function PulseRunDetail() {
 
   const load = useCallback(async () => {
     try {
+      setLoadError(null);
       const data = await pulseApi.testRun(runId);
       setBundle(data || null);
       return data?.run?.status;
     } catch (error) {
+      setLoadError(error);
+      setBundle(null);
       toast.error(error.message || 'Failed to load run');
       return null;
     } finally {
@@ -834,6 +838,27 @@ export default function PulseRunDetail() {
 
   if (loading) {
     return <div className="p-10 text-center text-sm text-muted-foreground">Loading run…</div>;
+  }
+
+  if (!run && loadError) {
+    const status = loadError.status ? `HTTP ${loadError.status}` : 'Request failed';
+    return (
+      <div className="mx-auto max-w-xl p-10 text-center">
+        <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-red-50 text-red-600">
+          <AlertCircle className="h-5 w-5" />
+        </div>
+        <div className="mt-4 text-sm font-semibold">Could not load run</div>
+        <div className="mt-2 text-sm text-muted-foreground">
+          {status}: {loadError.message || 'Pulse request failed'}
+        </div>
+        <div className="mt-5 flex justify-center gap-3">
+          <Button variant="outline" onClick={() => load()}>
+            Retry
+          </Button>
+          <Button onClick={() => navigate('/pulse/runs')}>Back to runs</Button>
+        </div>
+      </div>
+    );
   }
 
   if (!run) {

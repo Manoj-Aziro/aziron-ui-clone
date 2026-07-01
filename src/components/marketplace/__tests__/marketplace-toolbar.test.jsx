@@ -10,6 +10,7 @@ vi.mock('react-i18next', () => ({
         'toolbar.all': 'All',
         'toolbar.agents': 'Agents',
         'toolbar.flows': 'Flows',
+        'toolbar.skills': 'Skills',
       };
       return map[key] || key;
     },
@@ -27,6 +28,7 @@ describe('MarketplaceToolbar', () => {
     expect(screen.getByText('All')).toBeInTheDocument();
     expect(screen.getByText('Agents')).toBeInTheDocument();
     expect(screen.getByText('Flows')).toBeInTheDocument();
+    expect(screen.getByText('Skills')).toBeInTheDocument();
   });
 
   it('marks the active mode button as pressed', () => {
@@ -35,6 +37,16 @@ describe('MarketplaceToolbar', () => {
     expect(screen.getByText('Agents').closest('button')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByText('All').closest('button')).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByText('Flows').closest('button')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText('Skills').closest('button')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('marks multiple concrete mode buttons as pressed', () => {
+    render(<MarketplaceToolbar mode="agent,flows" onModeChange={vi.fn()} />);
+
+    expect(screen.getByText('Agents').closest('button')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Flows').closest('button')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Skills').closest('button')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText('All').closest('button')).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('calls onModeChange with correct id when a button is clicked', () => {
@@ -49,6 +61,9 @@ describe('MarketplaceToolbar', () => {
 
     fireEvent.click(screen.getByText('All'));
     expect(onModeChange).toHaveBeenCalledWith('all');
+
+    fireEvent.click(screen.getByText('Skills'));
+    expect(onModeChange).toHaveBeenCalledWith('skills');
   });
 
   it('applies active styling to the selected mode', () => {
@@ -65,6 +80,6 @@ describe('MarketplaceToolbar', () => {
     const { container } = render(<MarketplaceToolbar mode="all" onModeChange={vi.fn()} />);
 
     const svgs = container.querySelectorAll('svg[aria-hidden="true"]');
-    expect(svgs).toHaveLength(3);
+    expect(svgs).toHaveLength(4);
   });
 });

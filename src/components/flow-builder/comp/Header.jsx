@@ -1,4 +1,5 @@
 import { useCallback, useEffect, memo, useRef, useState } from 'react';
+import PropTypes from 'prop-types';
 import { useTranslation } from 'react-i18next';
 import {
   ChevronDown,
@@ -33,6 +34,20 @@ const STATUS_BADGE = {
   error: { label: 'Error', text: 'rgb(239 68 68)', dot: 'rgb(239 68 68)' },
   draft: { label: 'Draft', text: 'rgb(245 158 11)', dot: 'rgb(245 158 11)' },
 };
+
+const flowPropType = PropTypes.shape({
+  description: PropTypes.string,
+  user_id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  read_only: PropTypes.bool,
+  status: PropTypes.string,
+  visibility: PropTypes.string,
+  version: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  name: PropTypes.string,
+});
+
+const fullscreenTargetRefPropType = PropTypes.shape({
+  current: PropTypes.any,
+});
 
 function TopBar({
   flow,
@@ -319,9 +334,7 @@ function TopBar({
                   />
                   <span>{badge.label}</span>
                   {isVersionLoading ? (
-                    <>
-                      <Loader2 className="h-3 w-3 animate-spin mx-auto" />
-                    </>
+                    <Loader2 className="h-3 w-3 animate-spin mx-auto" />
                   ) : (
                     <>
                       <span className="text-muted-foreground">· {versionLabel}</span>
@@ -606,5 +619,32 @@ function TopBar({
     </>
   );
 }
+
+TopBar.propTypes = {
+  flow: flowPropType,
+  onBack: PropTypes.func,
+  onDeleteFlow: PropTypes.func,
+  isRunning: PropTypes.bool,
+  onSaveFlowSettings: PropTypes.func,
+  versionHistory: PropTypes.array,
+  onSaveOverwrite: PropTypes.func,
+  onCommitNewVersion: PropTypes.func,
+  onRestoreVersion: PropTypes.func,
+  isVersionLoading: PropTypes.bool,
+  hasUnsavedChanges: PropTypes.bool,
+  pageMode: PropTypes.string,
+  onSetPageMode: PropTypes.func,
+  allowEditMode: PropTypes.bool,
+  showRightPanelToggle: PropTypes.bool,
+  rightPanelOpen: PropTypes.bool,
+  onToggleRightPanel: PropTypes.func,
+  showToast: PropTypes.func,
+  onPublishFlow: PropTypes.func,
+  onUnpublishFlow: PropTypes.func,
+  fullscreenTargetRef: fullscreenTargetRefPropType,
+  onForkFlow: PropTypes.func,
+  isLoading: PropTypes.bool,
+  onDiscardChanges: PropTypes.func,
+};
 
 export default memo(TopBar);

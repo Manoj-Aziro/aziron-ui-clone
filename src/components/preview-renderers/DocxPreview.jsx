@@ -47,7 +47,7 @@ export const DocxPreview = memo(function DocxPreview({ file, fileObj }) {
           const binaryString = window.atob(base64Data);
           const bytes = new Uint8Array(binaryString.length);
           for (let i = 0; i < binaryString.length; i++) {
-            bytes[i] = binaryString.charCodeAt(i);
+            bytes[i] = binaryString[i].codePointAt(0);
           }
           arrayBuffer = bytes.buffer;
         } else {

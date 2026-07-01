@@ -9,6 +9,45 @@ import { selectPageMode, setPageMode } from '@/redux/slices/flowBuilderSlice';
 import { deleteFlow, publishFlow, unpublishFlow } from '@/services/apiService';
 import { resolveFlowBadgeStatus } from '../normalizers';
 import { useState, useEffect } from 'react';
+import PropTypes from 'prop-types';
+
+const flowHeaderConfigPropType = PropTypes.shape({
+  flowId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  flowName: PropTypes.string,
+  flowVisibility: PropTypes.string,
+  selectedVersion: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  flowVersionLabel: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  versions: PropTypes.arrayOf(
+    PropTypes.shape({
+      value: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+      shortLabel: PropTypes.string,
+      label: PropTypes.string,
+      createdAt: PropTypes.string,
+      createdAtLabel: PropTypes.string,
+    })
+  ),
+  flowExecutionStatus: PropTypes.string,
+  isExecuting: PropTypes.bool,
+  flowReadOnly: PropTypes.bool,
+  isVersionLoading: PropTypes.bool,
+  isSaveVersionDisabled: PropTypes.bool,
+  hasUnsavedChanges: PropTypes.bool,
+  pageMode: PropTypes.string,
+  canEnterEditMode: PropTypes.bool,
+  isFlowHydrationLoading: PropTypes.bool,
+  isEditMode: PropTypes.bool,
+  isEditingFlowName: PropTypes.bool,
+  editingFlowName: PropTypes.string,
+  onVersionChange: PropTypes.func,
+  onSubmit: PropTypes.func,
+  onSaveVersion: PropTypes.func,
+  onExecuteFlow: PropTypes.func,
+  onDiscardChanges: PropTypes.func,
+  onEditingFlowNameChange: PropTypes.func,
+  onFlowNameKeyDown: PropTypes.func,
+  onFlowNameSave: PropTypes.func,
+  onFlowNameEdit: PropTypes.func,
+});
 
 const getApiErrorMessage = (error, fallback) =>
   error?.response?.data?.message || error?.message || fallback;
@@ -217,3 +256,13 @@ export function FlowBuilderBreadcrumbNode({ flowHeaderConfig }) {
     </button>
   );
 }
+
+FlowBuilderHeaderActions.propTypes = {
+  flowHeaderConfig: flowHeaderConfigPropType,
+  isBuilderChatSidebarOpen: PropTypes.bool,
+  onToggleBuilderSidebar: PropTypes.func,
+};
+
+FlowBuilderBreadcrumbNode.propTypes = {
+  flowHeaderConfig: flowHeaderConfigPropType,
+};

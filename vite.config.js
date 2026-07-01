@@ -72,14 +72,7 @@ export default defineConfig(({ mode }) => {
         strategies: 'injectManifest',
         srcDir: 'src',
         filename: 'sw.js',
-        includeAssets: [
-          'index.html',
-          'favicon.ico',
-          'aziron-icon-192.png',
-          'aziron-icon-512.png',
-          'aziron-icon-32.png',
-          'aziron-icon-16.png',
-        ],
+        includeManifestIcons: false,
         registerType: 'autoUpdate',
         injectRegister: false,
         pwaAssets: {

@@ -1,8 +1,10 @@
-import { MarkerType } from '@xyflow/react';
+import { MarkerType, Position } from '@xyflow/react';
 import { NODE_LIBRARY_MAP } from './node-library';
-import { IconTool, IconLock, IconDatabase } from '@tabler/icons-react';
 
 import {
+  IconTool,
+  IconLock,
+  IconDatabase,
   IconBook2,
   IconBrain,
   IconBox,
@@ -32,7 +34,6 @@ import {
   IconHammer,
   IconDeviceFloppy,
 } from '@tabler/icons-react';
-import { Position } from '@xyflow/react';
 import {
   AUTO_SOURCE_HANDLES,
   AUTO_TARGET_HANDLES,
@@ -135,7 +136,7 @@ const getFallbackIconStartIndex = (currentId) => {
   const hash = currentId
     ? String(currentId)
         .split('')
-        .reduce((acc, char) => acc + char.charCodeAt(0), 0)
+        .reduce((acc, char) => acc + char.codePointAt(0), 0)
     : 0;
 
   return Math.abs(hash) % FALLBACK_ICONS.length;
@@ -526,15 +527,15 @@ export const getFlowVariableEffectiveValueFromEntry = (variable) => {
     return undefined;
   }
 
-  if (Object.prototype.hasOwnProperty.call(variable, 'value') && variable.value !== undefined) {
+  if (Object.hasOwn(variable, 'value') && variable.value !== undefined) {
     return variable.value;
   }
 
-  if (Object.prototype.hasOwnProperty.call(variable, 'default_value')) {
+  if (Object.hasOwn(variable, 'default_value')) {
     return variable.default_value;
   }
 
-  if (Object.prototype.hasOwnProperty.call(variable, 'defaultValue')) {
+  if (Object.hasOwn(variable, 'defaultValue')) {
     return variable.defaultValue;
   }
 
@@ -713,10 +714,10 @@ export const syncScheduleConfigFromVariables = (payload) => {
 
   if (Array.isArray(next.triggers)) {
     next.triggers = next.triggers.map((trigger) => {
-      if (!trigger || trigger.type !== 'schedule') {
+      if (trigger?.type !== 'schedule') {
         return trigger;
       }
-      const config = { ...(trigger.config || {}) };
+      const config = { ...trigger.config };
       if (cronExpression) {
         config.cron_expression = cronExpression;
       }
@@ -729,10 +730,10 @@ export const syncScheduleConfigFromVariables = (payload) => {
 
   if (Array.isArray(next.nodes)) {
     next.nodes = next.nodes.map((node) => {
-      if (!node || node.type !== 'cron') {
+      if (node?.type !== 'cron') {
         return node;
       }
-      const config = { ...(node.config || {}) };
+      const config = { ...node.config };
       if (cronExpression) {
         config.cron_expression = cronExpression;
       }
@@ -917,7 +918,7 @@ export function buildBackendFlowPayload({ nodes, edges, flowMetadata = {}, sourc
     nodes: serializedNodes,
     connections: serializedConnections,
     variables:
-      flowMetadata && Object.prototype.hasOwnProperty.call(flowMetadata, 'variables')
+      flowMetadata && Object.hasOwn(flowMetadata, 'variables')
         ? flowMetadata.variables
         : sourceFlowClone?.variables,
   };
@@ -1708,7 +1709,7 @@ export function evaluateFormulaExpression(expression) {
 
     const parsedNumber = Number(token);
     if (!Number.isFinite(parsedNumber)) {
-      throw new Error(`Invalid numeric token "${token}"`);
+      throw new TypeError(`Invalid numeric token "${token}"`);
     }
 
     consume();
@@ -1720,7 +1721,7 @@ export function evaluateFormulaExpression(expression) {
     throw new Error(`Unexpected token "${tokens[cursor]}"`);
   }
   if (!Number.isFinite(result)) {
-    throw new Error('Formula result is not a finite number');
+    throw new TypeError('Formula result is not a finite number');
   }
 
   return result;
@@ -2115,7 +2116,7 @@ export const getHashedIconIndex = (str) => {
 
   let hash = 5381; // Use DJB2 hash algorithm for better distribution
   for (let i = 0; i < str.length; i++) {
-    const char = str.charCodeAt(i);
+    const char = str[i].codePointAt(0);
     hash = (hash << 5) + hash + char; // hash * 33 + char
   }
 
@@ -2131,7 +2132,7 @@ export const getHashedAccentIndex = (str) => {
 
   let hash = 0;
   for (let i = 0; i < str.length; i++) {
-    const char = str.charCodeAt(i);
+    const char = str[i].codePointAt(0);
     hash = Math.trunc(((hash << 3) - hash + char) * 7); // force 32-bit signed int for consistent hashing
   }
 
@@ -2249,7 +2250,7 @@ export const formatDurationLabel = (durationMs) => {
 };
 
 export const getTimeAgo = (date) => {
-  const diff = new Date() - new Date(date);
+  const diff = Date.now() - new Date(date);
   const seconds = Math.floor(diff / 1000);
 
   if (seconds < 60) {

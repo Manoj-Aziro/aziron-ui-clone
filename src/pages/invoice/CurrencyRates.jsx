@@ -230,10 +230,6 @@ export default function CurrencyRates() {
   }, [selectedMonth, ratesByYearAndMonth]);
 
   const currentYearRates = ratesByYearAndMonth[String(activeYear)] || {};
-  // const totalRatesForYear = Object.values(currentYearRates).reduce(
-  //   (sum, entries) => sum + entries.length,
-  //   0
-  // );
   const selectedMonthDisplay = formatMonth(selectedMonth);
 
   const showManageRatesUnauthorizedMessage = () => {
@@ -386,16 +382,7 @@ export default function CurrencyRates() {
                 <ChevronLeft className="h-4 w-4" />
               </Button>
               <div className="text-center flex-1 min-w-[100px]">
-                {/* <p className="text-[11px] uppercase tracking-[0.4em] text-muted-foreground">
-                  {t('calendar.yearLabel', { defaultValue: 'Year' })}
-                </p> */}
                 <p className="text-2xl font-bold leading-tight tracking-tight">{activeYear}</p>
-                {/* <p className="text-sm text-muted-foreground">
-                  {t('calendar.totalRates', {
-                    defaultValue: `${totalRatesForYear} rate${totalRatesForYear === 1 ? '' : 's'} tracked`,
-                    count: totalRatesForYear,
-                  })}
-                </p> */}
               </div>
               <Button
                 type="button"

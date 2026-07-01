@@ -18,6 +18,20 @@ export const ROUTE_BREADCRUMBS = [
     path: '/flows/:flowId',
     breadcrumbs: [{ title: 'Flows', href: '/flows' }, { title: 'Edit Flow' }],
   },
+
+  // Skills
+  {
+    path: '/skills',
+    breadcrumbs: [{ title: 'Skills' }],
+  },
+  {
+    path: '/skills/new',
+    breadcrumbs: [{ title: 'Skills', href: '/skills' }, { title: 'Create Skill' }],
+  },
+  {
+    path: '/skills/:skillId/edit',
+    breadcrumbs: [{ title: 'Skills', href: '/skills' }, { title: 'Edit Skill' }],
+  },
   {
     path: '/marketplace',
     breadcrumbs: [{ title: 'Marketplace' }],

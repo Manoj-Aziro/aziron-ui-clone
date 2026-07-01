@@ -1,5 +1,6 @@
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import PropTypes from 'prop-types';
 import { StepFieldHint } from './StepFieldHint';
 
 export function KnowledgeStep({ values, errors, showValidation, onFieldChange }) {
@@ -10,6 +11,7 @@ export function KnowledgeStep({ values, errors, showValidation, onFieldChange })
         <label className="flex items-start gap-3 text-sm">
           <input
             type="checkbox"
+            aria-label="Enable knowledge base access"
             className="mt-1 h-4 w-4 rounded border-border text-primary"
             checked={values.enableKnowledge}
             onChange={(event) => onFieldChange('enableKnowledge', event.target.checked)}
@@ -67,3 +69,17 @@ export function KnowledgeStep({ values, errors, showValidation, onFieldChange })
     </div>
   );
 }
+
+KnowledgeStep.propTypes = {
+  errors: PropTypes.shape({
+    knowledgeNotes: PropTypes.string,
+    primaryDataSource: PropTypes.string,
+  }).isRequired,
+  onFieldChange: PropTypes.func.isRequired,
+  showValidation: PropTypes.bool.isRequired,
+  values: PropTypes.shape({
+    enableKnowledge: PropTypes.bool,
+    knowledgeNotes: PropTypes.string,
+    primaryDataSource: PropTypes.string,
+  }).isRequired,
+};

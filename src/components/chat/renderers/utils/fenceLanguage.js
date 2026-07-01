@@ -17,7 +17,7 @@ export const parseFenceLanguage = (language) => {
     return null;
   }
 
-  const match = trimmed.match(FENCE_LANGUAGE_REGEX);
+  const match = FENCE_LANGUAGE_REGEX.exec(trimmed);
   if (!match) {
     return null;
   }

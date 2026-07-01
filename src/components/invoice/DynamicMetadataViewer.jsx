@@ -1,5 +1,6 @@
 import React, { useMemo, useContext, useState, createContext } from 'react';
 import { createRenderer } from '@json-render/react';
+import PropTypes from 'prop-types';
 import {
   FileText,
   Calendar,
@@ -89,7 +90,7 @@ function formatScalar(key, value) {
 
 function toTitle(key) {
   return String(key)
-    .replace(/_/g, ' ')
+    .replaceAll('_', ' ')
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
@@ -305,6 +306,26 @@ function FileInfoStripImpl({
   );
 }
 
+DynamicMetadataViewer.propTypes = {
+  fileInfo: PropTypes.shape({
+    id: PropTypes.string,
+    projectId: PropTypes.string,
+    documentType: PropTypes.string,
+    fileName: PropTypes.string,
+    fileSize: PropTypes.number,
+    mimeType: PropTypes.string,
+    version: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+    azironFileMetadataId: PropTypes.string,
+    azironCollectionId: PropTypes.string,
+    extractionStatus: PropTypes.string,
+    createdAt: PropTypes.string,
+  }),
+  metadata: PropTypes.object,
+  loading: PropTypes.bool,
+  editable: PropTypes.bool,
+  onMetadataChange: PropTypes.func,
+};
+
 function SectionCardImpl({ title, sectionKey, children }) {
   const iconEl = React.createElement(getSectionIcon(sectionKey ?? title), {
     className: 'h-3.5 w-3.5 text-muted-foreground shrink-0',
@@ -355,7 +376,7 @@ function FactRowImpl({ label, value, path, rawValue }) {
     let parsed = localValue;
     if (typeof rawValue === 'number') {
       const n = Number(localValue);
-      parsed = isNaN(n) ? localValue : n;
+      parsed = Number.isNaN(n) ? localValue : n;
     } else if (typeof rawValue === 'boolean') {
       parsed = localValue === 'true' || localValue === '1';
     }
@@ -461,7 +482,7 @@ function LabeledDataTableImpl({ label, columns, rows }) {
                   key={col}
                   className="text-left py-1.5 px-3 font-medium text-muted-foreground capitalize whitespace-nowrap"
                 >
-                  {col.replace(/_/g, ' ')}
+                  {col.replaceAll('_', ' ')}
                 </th>
               ))}
             </tr>
@@ -489,38 +510,171 @@ function LabeledDataTableImpl({ label, columns, rows }) {
 
 // ─── json-render renderer ─────────────────────────────────────────────────────
 
+function RendererContainer({ children }) {
+  return <div className="space-y-0">{children}</div>;
+}
+
+function RendererFileInfoStrip({ element }) {
+  return <FileInfoStripImpl {...element.props} />;
+}
+
+function RendererSectionCard({ element, children }) {
+  return (
+    <SectionCardImpl title={element.props.title} sectionKey={element.props.sectionKey}>
+      {children}
+    </SectionCardImpl>
+  );
+}
+
+function RendererNestedCard({ element, children }) {
+  return <NestedCardImpl title={element.props.title}>{children}</NestedCardImpl>;
+}
+
+function RendererFactRow({ element }) {
+  return (
+    <FactRowImpl
+      label={element.props.label}
+      value={element.props.value}
+      path={element.props.path}
+      rawValue={element.props.rawValue}
+    />
+  );
+}
+
+function RendererLabeledTagList({ element }) {
+  return <LabeledTagListImpl label={element.props.label} tags={element.props.tags} />;
+}
+
+function RendererLabeledDataTable({ element }) {
+  return (
+    <LabeledDataTableImpl
+      label={element.props.label}
+      columns={element.props.columns}
+      rows={element.props.rows}
+    />
+  );
+}
+
+const scalarPropType = PropTypes.oneOfType([PropTypes.string, PropTypes.number, PropTypes.bool]);
+
+const metadataValuePropType = PropTypes.oneOfType([
+  scalarPropType,
+  PropTypes.array,
+  PropTypes.object,
+]);
+
+const rendererElementPropType = (propsShape) =>
+  PropTypes.shape({
+    props: PropTypes.shape(propsShape).isRequired,
+  });
+
+FileInfoStripImpl.propTypes = {
+  docType: PropTypes.string,
+  version: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  fileName: PropTypes.string,
+  fileSize: PropTypes.number,
+  status: PropTypes.string,
+  id: PropTypes.string,
+  collectionId: PropTypes.string,
+  createdAt: PropTypes.string,
+};
+
+SectionCardImpl.propTypes = {
+  title: PropTypes.string,
+  sectionKey: PropTypes.string,
+  children: PropTypes.node,
+};
+
+NestedCardImpl.propTypes = {
+  title: PropTypes.string,
+  children: PropTypes.node,
+};
+
+FactRowImpl.propTypes = {
+  label: PropTypes.string,
+  value: PropTypes.node,
+  path: PropTypes.arrayOf(PropTypes.string),
+  rawValue: metadataValuePropType,
+};
+
+LabeledTagListImpl.propTypes = {
+  label: PropTypes.string,
+  tags: PropTypes.arrayOf(PropTypes.node),
+};
+
+LabeledDataTableImpl.propTypes = {
+  label: PropTypes.string,
+  columns: PropTypes.arrayOf(PropTypes.string),
+  rows: PropTypes.arrayOf(PropTypes.object),
+};
+
+RendererContainer.propTypes = {
+  children: PropTypes.node,
+};
+
+RendererFileInfoStrip.propTypes = {
+  element: rendererElementPropType({
+    docType: PropTypes.string,
+    version: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+    fileName: PropTypes.string,
+    fileSize: PropTypes.number,
+    status: PropTypes.string,
+    id: PropTypes.string,
+    collectionId: PropTypes.string,
+    createdAt: PropTypes.string,
+  }).isRequired,
+};
+
+RendererSectionCard.propTypes = {
+  element: rendererElementPropType({
+    title: PropTypes.string,
+    sectionKey: PropTypes.string,
+  }).isRequired,
+  children: PropTypes.node,
+};
+
+RendererNestedCard.propTypes = {
+  element: rendererElementPropType({
+    title: PropTypes.string,
+  }).isRequired,
+  children: PropTypes.node,
+};
+
+RendererFactRow.propTypes = {
+  element: rendererElementPropType({
+    label: PropTypes.string,
+    value: PropTypes.node,
+    path: PropTypes.arrayOf(PropTypes.string),
+    rawValue: metadataValuePropType,
+  }).isRequired,
+};
+
+RendererLabeledTagList.propTypes = {
+  element: rendererElementPropType({
+    label: PropTypes.string,
+    tags: PropTypes.arrayOf(PropTypes.node),
+  }).isRequired,
+};
+
+RendererLabeledDataTable.propTypes = {
+  element: rendererElementPropType({
+    label: PropTypes.string,
+    columns: PropTypes.arrayOf(PropTypes.string),
+    rows: PropTypes.arrayOf(PropTypes.object),
+  }).isRequired,
+};
+
 const MetadataRenderer = createRenderer(
   // catalog arg is unused internally by createRenderer — components map is the registry
   {},
   {
-    Container: ({ children }) => <div className="space-y-0">{children}</div>,
-    FileInfoStrip: ({ element }) => <FileInfoStripImpl {...element.props} />,
-    SectionCard: ({ element, children }) => (
-      <SectionCardImpl title={element.props.title} sectionKey={element.props.sectionKey}>
-        {children}
-      </SectionCardImpl>
-    ),
-    NestedCard: ({ element, children }) => (
-      <NestedCardImpl title={element.props.title}>{children}</NestedCardImpl>
-    ),
-    FactRow: ({ element }) => (
-      <FactRowImpl
-        label={element.props.label}
-        value={element.props.value}
-        path={element.props.path}
-        rawValue={element.props.rawValue}
-      />
-    ),
-    LabeledTagList: ({ element }) => (
-      <LabeledTagListImpl label={element.props.label} tags={element.props.tags} />
-    ),
-    LabeledDataTable: ({ element }) => (
-      <LabeledDataTableImpl
-        label={element.props.label}
-        columns={element.props.columns}
-        rows={element.props.rows}
-      />
-    ),
+    Container: RendererContainer,
+    FileInfoStrip: RendererFileInfoStrip,
+    SectionCard: RendererSectionCard,
+    NestedCard: RendererNestedCard,
+    FactRow: RendererFactRow,
+    LabeledTagList: RendererLabeledTagList,
+    LabeledDataTable: RendererLabeledDataTable,
   }
 );
 
@@ -575,6 +729,10 @@ function SkeletonFileInfo() {
  *  editable         — when true, scalar fields show a pencil icon on hover for inline editing
  *  onMetadataChange — (newMetadata: object) => void — called on each inline field edit
  */
+SkeletonCard.propTypes = {
+  rows: PropTypes.number,
+};
+
 export default function DynamicMetadataViewer({
   fileInfo,
   metadata,

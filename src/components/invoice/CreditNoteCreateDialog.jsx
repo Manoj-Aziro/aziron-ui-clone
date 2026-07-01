@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import PropTypes from 'prop-types';
 import { useDispatch } from 'react-redux';
 import { useForm } from 'react-hook-form';
 import { FileMinus, Calendar, FileText, AlertCircle } from 'lucide-react';
@@ -57,7 +58,7 @@ const getCreditNoteFormValues = (creditNote) => ({
 });
 
 const validateCreditDateForInvoice = (value, invoice) => {
-  if (!invoice) return true;
+  if (!invoice) return null;
 
   const creditDate = new Date(value);
   const invoiceDate = new Date(invoice.invoice_date);
@@ -74,7 +75,7 @@ const validateCreditDateForInvoice = (value, invoice) => {
     return 'Credit date cannot be in the future';
   }
 
-  return true;
+  return null;
 };
 
 const validateCreditAmount = (value, maxBaseAmount) => {
@@ -98,6 +99,68 @@ const buildCreditNotePayload = ({ data, isEditMode, initialCreditNote }) => ({
   credit_type: isEditMode ? initialCreditNote.credit_type || 'partial' : 'partial',
 });
 
+const getCreditNoteDialogLabels = (isEditMode) => {
+  if (isEditMode) {
+    return {
+      balanceLabel: 'Available Balance:',
+      remainingLabel: 'Available balance after update:',
+      settledMessage: 'This update will fully use the available balance',
+    };
+  }
+
+  return {
+    balanceLabel: 'Current Outstanding:',
+    remainingLabel: 'Outstanding after credit note:',
+    settledMessage: 'This credit note will fully settle the invoice',
+  };
+};
+
+const getCreditNoteBalanceMetrics = ({
+  currentOutstanding,
+  initialCreditNote,
+  invoice,
+  isEditMode,
+}) => {
+  const parsedOutstanding = Number(currentOutstanding) || 0;
+  const invoiceBase =
+    (Number(invoice?.gross_revenue) || 0) + (Number(invoice?.reimbursement_amount) || 0);
+  const totalWithGst =
+    Number(invoice?.total_amount) ||
+    Number(invoice?.total_invoice_value) ||
+    invoiceBase + (Number(invoice?.gst_amount) || 0);
+  const gstMultiplier = invoiceBase > 0 && totalWithGst > 0 ? totalWithGst / invoiceBase : 1;
+  const originalCreditAmount = (Number(initialCreditNote?.amount) || 0) * gstMultiplier;
+  const effectiveOutstanding = isEditMode
+    ? parsedOutstanding + originalCreditAmount
+    : parsedOutstanding;
+
+  return {
+    effectiveOutstanding,
+    gstMultiplier,
+    maxBaseAmount: effectiveOutstanding / gstMultiplier,
+  };
+};
+
+const getBalancePreviewClassName = (remainingOutstanding) => {
+  if (remainingOutstanding < 0) return 'border-destructive bg-destructive/10';
+  if (remainingOutstanding === 0) return 'border-green-500 bg-green-50';
+  return '';
+};
+
+const getBalanceAmountClassName = (remainingOutstanding) => {
+  if (remainingOutstanding < 0) return 'text-destructive';
+  if (remainingOutstanding === 0) return 'text-green-600';
+  return '';
+};
+
+const getCreditNoteSubmitLabel = (isSubmitting, isEditMode) => {
+  if (isSubmitting) {
+    return isEditMode ? 'Saving...' : 'Creating...';
+  }
+
+  return isEditMode ? 'Save Changes' : 'Create Credit Note';
+};
+
 export function CreditNoteCreateDialog({
   invoice,
   currentOutstanding = 0,
@@ -112,35 +175,13 @@ export function CreditNoteCreateDialog({
   const userIsArAdmin = isArAdmin(authUser);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isEditMode = !!initialCreditNote;
-  const parsedOutstanding = Number(currentOutstanding) || 0;
-  const balanceLabel = isEditMode ? 'Available Balance:' : 'Current Outstanding:';
-  const remainingLabel = isEditMode
-    ? 'Available balance after update:'
-    : 'Outstanding after credit note:';
-  const settledMessage = isEditMode
-    ? 'This update will fully use the available balance'
-    : 'This credit note will fully settle the invoice';
-
-  // Derive the GST multiplier from stored invoice fields.
-  // Credit note amounts are entered as base (pre-GST); each unit of credit note
-  // effectively reduces the GST-inclusive outstanding by amount × gstMultiplier.
-  const invoiceBase =
-    (Number(invoice?.gross_revenue) || 0) + (Number(invoice?.reimbursement_amount) || 0);
-  const totalWithGst =
-    Number(invoice?.total_amount) ||
-    Number(invoice?.total_invoice_value) ||
-    invoiceBase + (Number(invoice?.gst_amount) || 0);
-  const gstMultiplier = invoiceBase > 0 && totalWithGst > 0 ? totalWithGst / invoiceBase : 1.0;
-
-  // In edit mode, outstanding already excludes the existing credit note.
-  // Add back the original base amount (× multiplier to get GST-inclusive) so the
-  // modal shows the right "available" number before the updated value is applied.
-  const effectiveOutstanding = isEditMode
-    ? parsedOutstanding + (Number(initialCreditNote?.amount) || 0) * gstMultiplier
-    : parsedOutstanding;
-
-  // The maximum BASE amount the user is allowed to enter.
-  const maxBaseAmount = effectiveOutstanding / gstMultiplier;
+  const { balanceLabel, remainingLabel, settledMessage } = getCreditNoteDialogLabels(isEditMode);
+  const { effectiveOutstanding, gstMultiplier, maxBaseAmount } = getCreditNoteBalanceMetrics({
+    currentOutstanding,
+    initialCreditNote,
+    invoice,
+    isEditMode,
+  });
 
   const form = useForm({
     mode: 'onChange',
@@ -164,7 +205,7 @@ export function CreditNoteCreateDialog({
   const remainingOutstanding =
     effectiveOutstanding - (hasAmountPreview ? parsedAmount * gstMultiplier : 0);
 
-  const validateCreditDate = (value) => validateCreditDateForInvoice(value, invoice);
+  const validateCreditDate = (value) => validateCreditDateForInvoice(value, invoice) ?? true;
 
   const validateAmount = (value) => validateCreditAmount(value, maxBaseAmount);
 
@@ -286,7 +327,7 @@ export function CreditNoteCreateDialog({
                     <span className="text-sm font-semibold">
                       {CURRENCY_CONFIG[invoice?.currency]?.symbol || '$'}
                     </span>
-                    Credit Note Amount *
+                    <span>Credit Note Amount *</span>
                   </FormLabel>
                   <FormControl>
                     <Input {...field} type="text" inputMode="decimal" placeholder="0.00" />
@@ -325,15 +366,7 @@ export function CreditNoteCreateDialog({
             />
 
             {hasAmountPreview && (
-              <Alert
-                className={
-                  remainingOutstanding < 0
-                    ? 'border-destructive bg-destructive/10'
-                    : remainingOutstanding === 0
-                      ? 'border-green-500 bg-green-50'
-                      : ''
-                }
-              >
+              <Alert className={getBalancePreviewClassName(remainingOutstanding)}>
                 <AlertCircle
                   className={`h-4 w-4 ${remainingOutstanding < 0 ? 'text-destructive' : ''}`}
                 />
@@ -341,13 +374,7 @@ export function CreditNoteCreateDialog({
                   <div className="flex items-center justify-between">
                     <span>{remainingLabel}</span>
                     <span
-                      className={`font-semibold ${
-                        remainingOutstanding < 0
-                          ? 'text-destructive'
-                          : remainingOutstanding === 0
-                            ? 'text-green-600'
-                            : ''
-                      }`}
+                      className={`font-semibold ${getBalanceAmountClassName(remainingOutstanding)}`}
                     >
                       <CurrencyDisplay amount={remainingOutstanding} currency={invoice.currency} />
                     </span>
@@ -374,13 +401,7 @@ export function CreditNoteCreateDialog({
                 Cancel
               </Button>
               <Button type="submit" disabled={isSubmitting || (!isEditMode && maxBaseAmount <= 0)}>
-                {isSubmitting
-                  ? isEditMode
-                    ? 'Saving...'
-                    : 'Creating...'
-                  : isEditMode
-                    ? 'Save Changes'
-                    : 'Create Credit Note'}
+                {getCreditNoteSubmitLabel(isSubmitting, isEditMode)}
               </Button>
             </DialogFooter>
           </form>
@@ -389,3 +410,29 @@ export function CreditNoteCreateDialog({
     </Dialog>
   );
 }
+
+CreditNoteCreateDialog.propTypes = {
+  currentOutstanding: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+  initialCreditNote: PropTypes.shape({
+    amount: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+    credit_date: PropTypes.string,
+    credit_note_number: PropTypes.string,
+    credit_type: PropTypes.string,
+    id: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+    reason: PropTypes.string,
+  }),
+  invoice: PropTypes.shape({
+    currency: PropTypes.string,
+    gross_revenue: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+    gst_amount: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+    id: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+    invoice_date: PropTypes.string,
+    invoice_number: PropTypes.string,
+    reimbursement_amount: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+    total_amount: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+    total_invoice_value: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+  }),
+  onOpenChange: PropTypes.func,
+  onSuccess: PropTypes.func,
+  open: PropTypes.bool,
+};

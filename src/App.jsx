@@ -41,6 +41,8 @@ const EditAgentPage = lazy(() => import('@/components/agent/EditAgent'));
 const FlowsPage = lazy(() => import('@/pages/Flows'));
 const FlowCreatePage = lazy(() => import('@/pages/FlowCreate'));
 const FlowEditPage = lazy(() => import('@/pages/FlowEdit'));
+const SkillsPage = lazy(() => import('@/pages/Skills'));
+const SkillEditorPage = lazy(() => import('@/pages/SkillEditor'));
 const LogsPage = lazy(() => import('@/pages/Logs'));
 const VaultsPage = lazy(() => import('@/pages/Vaults'));
 const ConnectorsPage = lazy(() => import('@/pages/Connectors'));
@@ -313,7 +315,7 @@ function AuthCallbackRedirect() {
       try {
         const parts = state.split('.');
         if (parts.length === 2) {
-          const b64 = parts[0].replace(/-/g, '+').replace(/_/g, '/');
+          const b64 = parts[0].replaceAll('-', '+').replaceAll('_', '/');
           const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
           const payload = JSON.parse(window.atob(padded));
           if (payload?.p) {
@@ -392,6 +394,9 @@ function App() {
                 <Route path="flows" element={<FlowsPage />} />
                 <Route path="create-flow" element={<FlowCreatePage />} />
                 <Route path="flows/:flowId" element={<FlowEditPage />} />
+                <Route path="skills" element={<SkillsPage />} />
+                <Route path="skills/new" element={<SkillEditorPage />} />
+                <Route path="skills/:skillId/edit" element={<SkillEditorPage />} />
                 <Route element={<RequireFeature featureKey="logs" />}>
                   <Route path="logs" element={<LogsPage />} />
                 </Route>

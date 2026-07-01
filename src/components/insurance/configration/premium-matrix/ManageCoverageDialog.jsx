@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Trash2 } from 'lucide-react';
+import PropTypes from 'prop-types';
 import { coverageColumnLabel, rupeesToLakh } from './utils';
+
+const coverageColumnPropType = PropTypes.shape({
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  lakh: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+});
 
 export default function ManageCoveragesDialog({
   open,
@@ -123,3 +129,15 @@ export default function ManageCoveragesDialog({
     </Dialog>
   );
 }
+
+ManageCoveragesDialog.propTypes = {
+  open: PropTypes.bool,
+  columns: PropTypes.arrayOf(coverageColumnPropType),
+  canRemove: PropTypes.bool,
+  onClose: PropTypes.func,
+  onAdd: PropTypes.func,
+  onChangeLakh: PropTypes.func,
+  onRemove: PropTypes.func,
+  isAdding: PropTypes.bool,
+  isDeleting: PropTypes.bool,
+};

@@ -86,8 +86,12 @@ const requestTokenRefresh = async (store) => {
       }
     )
     .then((response) => {
-      store?.dispatch(setAuthSession(response.data));
-      return response.data;
+      const nextSession = {
+        ...response.data,
+        refresh_token: response.data?.refresh_token ?? refreshToken,
+      };
+      store?.dispatch(setAuthSession(nextSession));
+      return nextSession;
     })
     .catch((error) => {
       store?.dispatch(logout());
@@ -132,16 +136,26 @@ const resolveAuthHeaders = async (headers) => {
 };
 
 export const authFetch = async (input, init = {}) => {
-  const { headers, skipAuth, ...restInit } = init;
+  const { headers, skipAuth, skipUnauthorizedLogout, ...restInit } = init;
   const store = getStore();
-  const resolvedHeaders = await resolveAuthHeaders(headers);
+  const resolvedHeaders = skipAuth
+    ? new globalThis.Headers(headers ?? {})
+    : await resolveAuthHeaders(headers);
 
   const response = await fetch(input, {
     ...restInit,
     headers: resolvedHeaders,
   });
 
-  if (response.status !== 401 || skipAuth || !store?.getState()?.auth?.refreshToken) {
+  if (response.status !== 401 || skipAuth) {
+    return response;
+  }
+
+  if (!store?.getState()?.auth?.refreshToken) {
+    if (!skipUnauthorizedLogout) {
+      store?.dispatch(logout());
+      redirectToLogin();
+    }
     return response;
   }
 
@@ -155,7 +169,7 @@ export const authFetch = async (input, init = {}) => {
       headers: retryHeaders,
     });
 
-    if (retryResponse.status === 401) {
+    if (retryResponse.status === 401 && !skipUnauthorizedLogout) {
       store?.dispatch(logout());
       redirectToLogin();
     }
@@ -231,7 +245,7 @@ apiClient.interceptors.request.use(
 
     const restConfig = config;
     const token = await getValidAccessToken();
-    const headers = { ...(restConfig.headers ?? {}) };
+    const headers = { ...restConfig.headers };
 
     headers.Authorization = headers.Authorization || `Bearer ${token}`;
 
@@ -295,7 +309,7 @@ apiClient.interceptors.response.use(
         return apiClient({
           ...originalRequest,
           headers: {
-            ...(originalRequest.headers ?? {}),
+            ...originalRequest.headers,
             Authorization: `Bearer ${refreshedSession.token}`,
           },
         });
@@ -304,7 +318,7 @@ apiClient.interceptors.response.use(
       }
     }
 
-    if (error.response?.status === 401) {
+    if (error.response?.status === 401 && !originalRequest?.skipUnauthorizedLogout) {
       store?.dispatch(logout());
       redirectToLogin();
     }

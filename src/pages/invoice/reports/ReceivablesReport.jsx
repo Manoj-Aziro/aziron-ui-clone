@@ -3,6 +3,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ChevronsUpDown, Search } from 'lucide-react';
+import PropTypes from 'prop-types';
 
 import { fetchReceivablesReport } from '@/redux/slices/reportSlice';
 import { fetchAllCustomers } from '@/redux/slices/customerSlice';
@@ -85,6 +86,12 @@ const buildReceivablesQueryParams = (currency, filters) => {
 
   return params;
 };
+
+const multiSelectOptionShape = PropTypes.shape({
+  value: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
+  label: PropTypes.string.isRequired,
+  keywords: PropTypes.arrayOf(PropTypes.string),
+});
 
 function MultiSelectFilter({
   label,
@@ -174,7 +181,6 @@ function MultiSelectFilter({
         <PopoverTrigger asChild>
           <button
             type="button"
-            role="combobox"
             aria-expanded={open}
             className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
@@ -236,13 +242,31 @@ function MultiSelectFilter({
   );
 }
 
-const getReceivablesRows = (receivables, reportCurrency) => {
-  const rawRows = Array.isArray(receivables?.data)
-    ? receivables.data
-    : Array.isArray(receivables)
-      ? receivables
-      : [];
+MultiSelectFilter.propTypes = {
+  label: PropTypes.string.isRequired,
+  placeholder: PropTypes.string.isRequired,
+  options: PropTypes.arrayOf(multiSelectOptionShape).isRequired,
+  selectedValues: PropTypes.arrayOf(PropTypes.oneOfType([PropTypes.string, PropTypes.number]))
+    .isRequired,
+  onChange: PropTypes.func.isRequired,
+  emptyText: PropTypes.string,
+  searchPlaceholder: PropTypes.string,
+};
 
+const getRawReceivablesRows = (receivables) => {
+  if (Array.isArray(receivables?.data)) {
+    return receivables.data;
+  }
+
+  if (Array.isArray(receivables)) {
+    return receivables;
+  }
+
+  return [];
+};
+
+const getReceivablesRows = (receivables, reportCurrency) => {
+  const rawRows = getRawReceivablesRows(receivables);
   return rawRows.map((customer) => {
     const invoices = Array.isArray(customer?.invoices) ? customer.invoices : [];
     const oldestInvoiceDate = invoices.reduce((oldest, invoice) => {

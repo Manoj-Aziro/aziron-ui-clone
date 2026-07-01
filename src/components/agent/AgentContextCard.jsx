@@ -14,49 +14,80 @@ function SourceKindIcon({ kind, className }) {
 
 function FileRow({ file, selected, onToggle }) {
   return (
-    <button
-      type="button"
-      role="option"
-      aria-selected={selected}
-      title={file.name}
-      onClick={() => onToggle(file)}
-      className={cn(
-        'flex h-7 w-full min-h-7 items-center gap-2 rounded-md px-2 text-left transition-colors',
-        selected ? 'bg-primary/10 ring-1 ring-inset ring-primary/25' : 'hover:bg-accent'
-      )}
-    >
-      <FileTypeThumbnail file={file} />
-      <span className="min-w-0 flex-1 truncate text-xs font-medium leading-4 text-foreground">
-        {file.name}
-      </span>
-      {selected && (
-        <Check size={14} className="flex-shrink-0 text-primary" strokeWidth={2.5} aria-hidden />
-      )}
-    </button>
+    <li>
+      <button
+        type="button"
+        aria-pressed={selected}
+        title={file.name}
+        onClick={() => onToggle(file)}
+        className={cn(
+          'flex h-7 w-full min-h-7 items-center gap-2 rounded-md px-2 text-left transition-colors',
+          selected ? 'bg-primary/10 ring-1 ring-inset ring-primary/25' : 'hover:bg-accent'
+        )}
+      >
+        <FileTypeThumbnail file={file} />
+        <span className="min-w-0 flex-1 truncate text-xs font-medium leading-4 text-foreground">
+          {file.name}
+        </span>
+        {selected && (
+          <Check size={14} className="flex-shrink-0 text-primary" strokeWidth={2.5} aria-hidden />
+        )}
+      </button>
+    </li>
   );
 }
 
 function SourceRow({ source, active, onSelect }) {
   return (
-    <button
-      type="button"
-      role="option"
-      aria-selected={active}
-      title={source.label}
-      onClick={() => onSelect(source.id)}
-      className={cn(
-        'flex h-7 w-full min-h-7 items-center gap-2 rounded-md px-2 text-left transition-colors',
-        active ? 'bg-primary/10 ring-1 ring-inset ring-primary/25' : 'hover:bg-accent'
-      )}
-    >
-      <SourceKindIcon kind={source.kind} />
-      <span className="min-w-0 flex-1 truncate text-xs font-medium leading-4 text-foreground">
-        {source.label}
-      </span>
-      <span className="flex-shrink-0 text-xs text-muted-foreground">{source.files.length}</span>
-    </button>
+    <li>
+      <button
+        type="button"
+        aria-pressed={active}
+        title={source.label}
+        onClick={() => onSelect(source.id)}
+        className={cn(
+          'flex h-7 w-full min-h-7 items-center gap-2 rounded-md px-2 text-left transition-colors',
+          active ? 'bg-primary/10 ring-1 ring-inset ring-primary/25' : 'hover:bg-accent'
+        )}
+      >
+        <SourceKindIcon kind={source.kind} />
+        <span className="min-w-0 flex-1 truncate text-xs font-medium leading-4 text-foreground">
+          {source.label}
+        </span>
+        <span className="flex-shrink-0 text-xs text-muted-foreground">{source.files.length}</span>
+      </button>
+    </li>
   );
 }
+
+const contextFileShape = PropTypes.shape({
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
+  name: PropTypes.string.isRequired,
+});
+
+const contextSourceShape = PropTypes.shape({
+  files: PropTypes.arrayOf(contextFileShape).isRequired,
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
+  kind: PropTypes.string,
+  label: PropTypes.string.isRequired,
+});
+
+SourceKindIcon.propTypes = {
+  className: PropTypes.string,
+  kind: PropTypes.string,
+};
+
+FileRow.propTypes = {
+  file: contextFileShape.isRequired,
+  onToggle: PropTypes.func.isRequired,
+  selected: PropTypes.bool,
+};
+
+SourceRow.propTypes = {
+  active: PropTypes.bool,
+  onSelect: PropTypes.func.isRequired,
+  source: contextSourceShape.isRequired,
+};
 
 /**
  * Context card shown in the chat composer. Lists one source's files at a time.
@@ -138,9 +169,8 @@ export function AgentContextCard({
 
       {/* Body */}
       {expanded && (
-        <div
-          className="flex max-h-[132px] flex-col gap-0.5 overflow-y-auto overscroll-y-contain px-2 pb-2"
-          role="listbox"
+        <ul
+          className="m-0 flex max-h-[132px] list-none flex-col gap-0.5 overflow-y-auto overscroll-y-contain px-2 pb-2"
           aria-label={showSourceList ? 'Context sources' : `Files in ${activeSource?.label ?? ''}`}
         >
           {showSourceList
@@ -160,7 +190,7 @@ export function AgentContextCard({
                   onToggle={onToggleFile}
                 />
               ))}
-        </div>
+        </ul>
       )}
     </div>
   );
@@ -176,15 +206,13 @@ export function ContextChipStrip({ files = [], onRemove, className }) {
 
   return (
     <div className={cn('border-b border-border bg-background px-2 py-1.5', className)}>
-      <div
-        role="list"
+      <ul
         aria-label="Context files attached to your message"
-        className="flex flex-wrap gap-1.5"
+        className="m-0 flex list-none flex-wrap gap-1.5 p-0"
       >
         {files.map((file) => (
-          <span
+          <li
             key={file.id}
-            role="listitem"
             title={file.name}
             className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-card py-0.5 pl-1.5 pr-0.5"
           >
@@ -208,23 +236,23 @@ export function ContextChipStrip({ files = [], onRemove, className }) {
                 <X className="h-2.5 w-2.5" />
               </Button>
             )}
-          </span>
+          </li>
         ))}
-      </div>
+      </ul>
     </div>
   );
 }
 
 ContextChipStrip.propTypes = {
-  files: PropTypes.array,
+  files: PropTypes.arrayOf(contextFileShape),
   onRemove: PropTypes.func,
   className: PropTypes.string,
 };
 
 AgentContextCard.propTypes = {
-  sources: PropTypes.array,
-  activeSourceId: PropTypes.string,
-  selectedFileIds: PropTypes.arrayOf(PropTypes.string),
+  sources: PropTypes.arrayOf(contextSourceShape),
+  activeSourceId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  selectedFileIds: PropTypes.arrayOf(PropTypes.oneOfType([PropTypes.string, PropTypes.number])),
   onSourceChange: PropTypes.func,
   onToggleFile: PropTypes.func,
   className: PropTypes.string,

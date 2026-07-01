@@ -11,13 +11,13 @@ export function MentionText({ text, trigger = '/', className, vaultKeys = [] }) 
   if (!text) return null;
 
   // Escape trigger for use in RegExp
-  const escapedTrigger = trigger.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const escapedTrigger = trigger.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 
   // Match either a brace-style mention {{VARIABLE}}, trigger-style /VARIABLE,
   // or a user mention @local@domain.tld
-  const bracePattern = '\\{\\{[A-Z_][A-Z0-9_]*\\}\\}';
+  const bracePattern = String.raw`\{\{[A-Z_][A-Z0-9_]*\}\}`;
   const triggerPattern = `${escapedTrigger}[A-Z_][A-Z0-9_]{1,}`;
-  const userMentionPattern = '@[\\w.+%-]+@[\\w.-]+\\.[a-zA-Z]{2,}';
+  const userMentionPattern = String.raw`@[\w.+%-]+@[\w.-]+\.[a-zA-Z]{2,}`;
   const mentionPattern = new RegExp(
     `(${bracePattern}|${triggerPattern}|${userMentionPattern})`,
     'g'

@@ -90,6 +90,14 @@ function segmentToItem(seg) {
   };
 }
 
+const isAgentSpeaker = (speaker) => String(speaker?.identity || '').startsWith('agent-');
+
+const hasAgentSpeaker = (speakers) => (speakers || []).some(isAgentSpeaker);
+
+const markAgentSpeaking = (setState) => {
+  setState((prev) => ({ ...prev, agentState: 'speaking' }));
+};
+
 export function useCandidateLiveKit({ client, active, getMicTrack, initialTranscript }) {
   const [state, setState] = useState(INITIAL);
   const seededRef = useRef(false);
@@ -174,10 +182,7 @@ export function useCandidateLiveKit({ client, active, getMicTrack, initialTransc
         room.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
           // The agent speaking is reflected via data 'state' messages, but use
           // active-speaker as a fallback when no data is sent.
-          const agentSpeaking = (speakers || []).some((s) =>
-            String(s?.identity || '').startsWith('agent-')
-          );
-          if (agentSpeaking) setState((p) => ({ ...p, agentState: 'speaking' }));
+          if (hasAgentSpeaker(speakers)) markAgentSpeaking(setState);
         });
         room.on(RoomEvent.TrackSubscribed, (track) => {
           if (track.kind === Track.Kind.Audio) {

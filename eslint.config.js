@@ -35,6 +35,7 @@ const browserGlobals = {
   Node: 'readonly',
   NodeFilter: 'readonly',
   PointerEvent: 'readonly',
+  PopStateEvent: 'readonly',
   Response: 'readonly',
   TextDecoder: 'readonly',
   TextEncoder: 'readonly',

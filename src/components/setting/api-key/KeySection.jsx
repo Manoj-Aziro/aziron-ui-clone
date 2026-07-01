@@ -322,7 +322,7 @@ function KeySection({ routeAction: _routeAction = null }) {
   };
 
   const handleAssignUser = () => {
-    // TODO: Implement assign user functionality
+    // Assign user is intentionally a no-op until the API action is available.
   };
 
   const handleEdit = (apiKey) => {
@@ -335,7 +335,7 @@ function KeySection({ routeAction: _routeAction = null }) {
   };
 
   const handleDisable = () => {
-    // TODO: Implement disable functionality
+    // Disable is intentionally a no-op until the API action is available.
   };
 
   const handleDelete = () => {

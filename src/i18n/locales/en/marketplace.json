@@ -16,8 +16,45 @@
     "flows": "Flows",
     "skills": "Skills"
   },
+  "bundles": {
+    "aria": "Recommended kits",
+    "heading": "Start with a role kit",
+    "view": "View kit",
+    "installAll": "Install all",
+    "copied": "Copied"
+  },
   "skillFilters": {
-    "aria": "Skill categories"
+    "aria": "Refine skills",
+    "refine": "Refine",
+    "reset": "Reset",
+    "filters": "Filters",
+    "target": "Tool",
+    "stage": "Workflow stage",
+    "category": "Category",
+    "allCategories": "All",
+    "tags": "Tags",
+    "tagsTrigger": "Browse tags",
+    "tagsTriggerActive": "{{count}} tags",
+    "tagsAria": "Filter by tags ({{count}} selected)",
+    "tagsSearch": "Search tags…",
+    "tagsClear": "Clear",
+    "tagsListAria": "Tags",
+    "tagsNoResults": "No tags match “{{query}}”.",
+    "sort": "Sort",
+    "sortOptions": {
+      "recent": "Recent",
+      "installs": "Most installed",
+      "rating": "Top rated",
+      "name": "Name"
+    }
+  },
+  "skillResults": {
+    "emptyTitle": "No skills match these filters",
+    "emptyHint": "Loosen a facet, clear a tag, or reset to browse the full library by stage.",
+    "otherBlurb": "Uncategorized — labelled by category below",
+    "announceLoading": "Loading skills…",
+    "announceBrowse": "Browsing {{count}} skills grouped by workflow stage.",
+    "announceFiltered": "Showing {{count}} skills for the active filters."
   },
   "filters": {
     "remove": "Remove filter: {{label}}",
@@ -61,6 +98,7 @@
     "skill": "Skill",
     "untitled": "Untitled Skill",
     "source": "Aziron-owned skill",
+    "by": "by {{author}}",
     "noDescription": "No description provided.",
     "noPrompt": "No system prompt stored.",
     "unknownCategory": "Uncategorized",
@@ -71,7 +109,37 @@
     "directory": "Skills directory",
     "skillUpdated": "Updated {{date}}",
     "updatedAt": "Catalog updated {{date}}.",
-    "attribution": "Aziron Skill Library."
+    "attribution": "Aziron Skill Library.",
+    "draft": "Draft",
+    "setupRequired": "Setup",
+    "tailored": "Tailored"
+  },
+  "install": {
+    "copy": "Copy",
+    "copied": "Copied",
+    "helperDetected": "Aziron CLI detected",
+    "installToTools": "Install to my tools",
+    "installing": "Installing…",
+    "phase": "Status",
+    "helperHint": "Run `aziron skill serve` for one-click install, or copy the command above."
+  },
+  "detail": {
+    "install": "Install",
+    "loading": "Loading…",
+    "selectVersion": "Select version",
+    "tailoredFor": "Tailored for {{list}}",
+    "noPrereqs": "No prerequisites — installs anywhere.",
+    "appliesTo": "Applies to",
+    "noVersions": "No released versions yet.",
+    "initialRelease": "{{count}} files",
+    "noFileChanges": "No file changes",
+    "fileChanges": "+{{added}} · ~{{changed}} · -{{removed}}",
+    "tabs": {
+      "overview": "Overview",
+      "prerequisites": "Prerequisites",
+      "versions": "Changelog",
+      "files": "Files"
+    }
   },
   "forkModal": {
     "assetAgent": "Agent",

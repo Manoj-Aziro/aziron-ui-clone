@@ -1,6 +1,29 @@
+import PropTypes from 'prop-types';
+
 import { DEP_COLORS } from '../common/data';
 import { Skeleton } from '@/components/ui/skeleton';
 import { fmtCurrencyFull } from './utils';
+
+const LOADING_ROW_KEYS = [
+  'dependent-loading-1',
+  'dependent-loading-2',
+  'dependent-loading-3',
+  'dependent-loading-4',
+  'dependent-loading-5',
+];
+
+const dependentCostRowPropType = PropTypes.shape({
+  key: PropTypes.string,
+  type: PropTypes.string,
+  count: PropTypes.number,
+  premium: PropTypes.number,
+});
+
+const dependentCostTotalsPropType = PropTypes.shape({
+  type: PropTypes.string,
+  count: PropTypes.number,
+  premium: PropTypes.number,
+});
 
 export function DependentCostTable({ rows, totals, subtitle, isLoading }) {
   if (isLoading) {
@@ -24,8 +47,8 @@ export function DependentCostTable({ rows, totals, subtitle, isLoading }) {
             </tr>
           </thead>
           <tbody>
-            {Array.from({ length: 5 }).map((_, i) => (
-              <tr key={i} className="border-b border-border">
+            {LOADING_ROW_KEYS.map((rowKey) => (
+              <tr key={rowKey} className="border-b border-border">
                 <td className="px-5 py-3">
                   <Skeleton className="h-3 w-24 bg-secondary" />
                 </td>
@@ -109,3 +132,10 @@ export function DependentCostTable({ rows, totals, subtitle, isLoading }) {
     </div>
   );
 }
+
+DependentCostTable.propTypes = {
+  rows: PropTypes.arrayOf(dependentCostRowPropType),
+  totals: dependentCostTotalsPropType,
+  subtitle: PropTypes.string,
+  isLoading: PropTypes.bool,
+};
