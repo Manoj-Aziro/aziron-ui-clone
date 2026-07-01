@@ -24,13 +24,17 @@ function DatabaseSelector({ selectedDatabase, onSelectDatabase, options, isLoadi
   const selectedEntry = options.find((option) => option.id === selectedDatabase);
   const { t } = useTranslation('dashboard');
 
-  const baseLabel = selectedEntry
-    ? selectedEntry.name
-    : isLoading
-      ? t('LoadingDatabases', 'Loading databases...')
-      : hasOptions
-        ? t('selectorSelectDatabase', 'Select a database')
-        : t('selectorNoDatabases', 'No databases');
+  let fallbackLabel = t('selectorNoDatabases', 'No databases');
+
+  if (hasOptions) {
+    fallbackLabel = t('selectorSelectDatabase', 'Select a database');
+  }
+
+  if (isLoading) {
+    fallbackLabel = t('LoadingDatabases', 'Loading databases...');
+  }
+
+  const baseLabel = selectedEntry ? selectedEntry.name : fallbackLabel;
   const buttonTitle = selectedEntry ? selectedEntry.name : baseLabel;
 
   const handleSelect = (value) => {
@@ -77,9 +81,10 @@ function DatabaseSelector({ selectedDatabase, onSelectDatabase, options, isLoadi
         align="start"
         className="w-56 max-h-56 max-w-[calc(100vw-2rem)] overflow-y-auto sm:w-64 sm:max-h-64"
       >
-        {isLoading ? (
+        {isLoading && (
           <div className="px-3 py-2 text-sm text-muted-foreground">Loading databases...</div>
-        ) : hasOptions ? (
+        )}
+        {!isLoading && hasOptions && (
           <DropdownMenuRadioGroup
             value={selectedDatabase || UNSELECTED_VALUE}
             onValueChange={handleSelect}
@@ -96,7 +101,8 @@ function DatabaseSelector({ selectedDatabase, onSelectDatabase, options, isLoadi
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>
-        ) : (
+        )}
+        {!isLoading && !hasOptions && (
           <div className="px-3 py-2 text-sm text-muted-foreground">
             {t('selectorNoDatabasesAvail', 'No databases available')}
           </div>
