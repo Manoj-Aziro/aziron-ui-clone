@@ -1,12 +1,55 @@
-import { authFetch, getValidAccessToken } from '@/lib/apiClient';
+import apiClient, { getValidAccessToken } from '@/lib/apiClient';
 import { getBackendBaseUrl } from '@/lib/backendUrl';
 
 const pulseBaseUrl = () => getBackendBaseUrl().replace(/\/+$/, '');
 
 const pulseUrl = (path) => `${pulseBaseUrl()}${path.startsWith('/') ? path : `/${path}`}`;
 
+const normalizePayload = (data) => {
+  if (data == null || data === '') {
+    return null;
+  }
+
+  if (typeof data === 'string') {
+    return { error: data };
+  }
+
+  return data;
+};
+
 async function request(path, options = {}) {
-  const response = await authFetch(pulseUrl(path), {
+  const { body, headers, method = 'GET', ...config } = options;
+
+  try {
+    const response = await apiClient({
+      ...config,
+      url: path,
+      method,
+      data: body,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(headers || {}),
+      },
+    });
+
+    return normalizePayload(response?.data);
+  } catch (error) {
+    const status = error?.response?.status;
+    const payload = normalizePayload(error?.response?.data);
+    const message =
+      payload?.error ||
+      payload?.message ||
+      error?.message ||
+      `Pulse request failed${status ? ` (${status})` : ''}`;
+    const requestError = new Error(message);
+    requestError.status = status;
+    requestError.payload = payload;
+    throw requestError;
+  }
+}
+
+async function keepaliveRequest(path, options = {}) {
+  const response = await fetch(pulseUrl(path), {
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -214,11 +257,10 @@ export const pulseApi = {
         message: '__pulse_stop__',
         ...(clientId ? { client_id: clientId } : {}),
       };
-      return fetch(pulseUrl(`/api/v1/pulse/sessions/${sessionId}/steer`), {
+      return keepaliveRequest(`/api/v1/pulse/sessions/${sessionId}/steer`, {
         method: 'POST',
         keepalive: true,
         headers: {
-          'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify(body),

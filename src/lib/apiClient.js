@@ -86,8 +86,12 @@ const requestTokenRefresh = async (store) => {
       }
     )
     .then((response) => {
-      store?.dispatch(setAuthSession(response.data));
-      return response.data;
+      const nextSession = {
+        ...response.data,
+        refresh_token: response.data?.refresh_token ?? refreshToken,
+      };
+      store?.dispatch(setAuthSession(nextSession));
+      return nextSession;
     })
     .catch((error) => {
       store?.dispatch(logout());
@@ -314,7 +318,7 @@ apiClient.interceptors.response.use(
       }
     }
 
-    if (error.response?.status === 401) {
+    if (error.response?.status === 401 && !originalRequest?.skipUnauthorizedLogout) {
       store?.dispatch(logout());
       redirectToLogin();
     }
