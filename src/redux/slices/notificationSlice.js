@@ -281,6 +281,24 @@ export const dismissNotification = createAsyncThunk(
 
 const pendingKey = (notificationId, actionType) => `${notificationId}:${actionType}`;
 
+const getActionFallbackStatus = (actionType) => {
+  if (actionType === 'snooze') {
+    return 'snoozed';
+  }
+
+  if (actionType === 'dismiss') {
+    return 'dismissed';
+  }
+
+  return 'actioned';
+};
+
+const getNextActionStatus = (result, actionType) => {
+  return (
+    result?.action_status || result?.notification_status || getActionFallbackStatus(actionType)
+  );
+};
+
 const notificationSlice = createSlice({
   name: 'notifications',
   initialState,
@@ -329,12 +347,12 @@ const notificationSlice = createSlice({
         state.notifications = mergeNotifications(state.notifications, notifications);
         state.unreadCount = countUnreadNotifications(state.notifications);
 
-        if (!filteredRequest) {
-          state.totalCount = Math.max(total, state.notifications.length);
-          state.hasMore = notifications.length + offset < total;
-        } else {
+        if (filteredRequest) {
           state.totalCount = Math.max(state.totalCount || 0, state.notifications.length);
           state.hasMore = state.hasMore || notifications.length + offset < total;
+        } else {
+          state.totalCount = Math.max(total, state.notifications.length);
+          state.hasMore = notifications.length + offset < total;
         }
       })
       .addCase(fetchNotifications.rejected, (state, action) => {
@@ -385,28 +403,14 @@ const notificationSlice = createSlice({
         const notification = state.notifications.find((n) => n.id === notificationId);
 
         if (notification && isNotificationUnread(notification)) {
-          const nextActionStatus =
-            result?.action_status ||
-            result?.notification_status ||
-            (actionType === 'snooze'
-              ? 'snoozed'
-              : actionType === 'dismiss'
-                ? 'dismissed'
-                : 'actioned');
+          const nextActionStatus = getNextActionStatus(result, actionType);
 
           notification.status = nextActionStatus;
           notification.read_at = result?.read_at || new Date().toISOString();
           notification.is_read = true;
           state.unreadCount = Math.max(0, state.unreadCount - 1);
         } else if (notification) {
-          const nextActionStatus =
-            result?.action_status ||
-            result?.notification_status ||
-            (actionType === 'snooze'
-              ? 'snoozed'
-              : actionType === 'dismiss'
-                ? 'dismissed'
-                : 'actioned');
+          const nextActionStatus = getNextActionStatus(result, actionType);
 
           notification.status = nextActionStatus;
           notification.read_at =
