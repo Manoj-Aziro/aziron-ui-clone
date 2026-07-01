@@ -1815,7 +1815,7 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
           />
 
           <HistoryPlugin />
-          <OnChangePlugin onChange={handleChange} />
+          <OnChangePlugin onChange={handleChange} ignoreSelectionChange />
           <CustomKeyboardPlugin onKeyDown={onKeyDown} isMentionMenuOpen={isMentionMenuOpen} />
           {mentionData.length > 0 && (
             <CustomTriggerTrackerPlugin hasTriggerRef={hasTriggerRef} mentionTriggers={triggers} />
