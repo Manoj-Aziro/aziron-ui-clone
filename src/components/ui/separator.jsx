@@ -1,4 +1,5 @@
 import * as SeparatorPrimitive from '@radix-ui/react-separator';
+import PropTypes from 'prop-types';
 
 import { cn } from '@/lib/utils';
 
@@ -18,5 +19,12 @@ function Separator({ ref, className, orientation = 'horizontal', decorative = tr
   );
 }
 Separator.displayName = SeparatorPrimitive.Root.displayName;
+
+Separator.propTypes = {
+  ref: PropTypes.oneOfType([PropTypes.func, PropTypes.shape({ current: PropTypes.any })]),
+  className: PropTypes.string,
+  orientation: PropTypes.oneOf(['horizontal', 'vertical']),
+  decorative: PropTypes.bool,
+};
 
 export { Separator };
