@@ -20,7 +20,6 @@ import KeysManager from './KeysManager';
 import ModelsRegistry from './ModelsRegistry';
 import FallbackChainEditor from './FallbackChainEditor';
 import StatusDashboard from './StatusDashboard';
-import SkillsCatalog from './SkillsCatalog';
 import { errMsg } from './utils';
 
 const orgIdOf = (user) =>
@@ -131,21 +130,9 @@ export default function LlmProvidersSection() {
           >
             Status
           </Button>
-          <Button
-            size="sm"
-            variant={view === 'skills' ? 'default' : 'outline'}
-            onClick={() => {
-              setView('skills');
-              setSelected(null);
-            }}
-          >
-            Skills
-          </Button>
         </div>
 
-        {view === 'skills' ? (
-          <SkillsCatalog />
-        ) : view === 'status' ? (
+        {view === 'status' ? (
           <StatusDashboard />
         ) : !selected ? (
           <ProvidersList

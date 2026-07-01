@@ -23,10 +23,8 @@ export const initialWizardState = {
     category: 'recruitment',
     useCase: 'cv_processing',
     quickPrompts: [],
-    // Phase 3 auto-routing inputs.
-    skills: [],
-    reasoningEnabled: false,
-    modelMode: 'explicit', // 'explicit' | 'auto'
+    // Model selection mode: 'explicit' | 'auto'. Auto routes via request-complexity scoring.
+    modelMode: 'explicit',
   },
   tools: {
     categoryConfigurations: {},
@@ -223,10 +221,7 @@ export function buildAgentPayload(state) {
       max_tokens: 4096,
       tool_invocation_mode: 'auto',
       max_tool_calls: 10,
-      // Phase 3: auto-routing inputs. skills + reasoning feed the deterministic
-      // auto-router; model_mode 'auto' lets it pick the model from config.
-      skills: Array.isArray(agentDetails.skills) ? agentDetails.skills : [],
-      reasoning_enabled: Boolean(agentDetails.reasoningEnabled),
+      // Auto mode: 'auto' lets the backend pick the model by scoring request complexity.
       model_mode: agentDetails.modelMode || 'explicit',
     },
     status: DEFAULT_AGENT_STATUS,
@@ -258,7 +253,7 @@ export function buildAgentUpdatePayload(state) {
     // The config block IS sent: the edit form repopulates every field from the
     // saved agent (mapApiToWizardState), so these are current values, not blanks.
     // The backend always-applies the boolean config fields, so omitting the block
-    // would silently disable mcp_tools_enabled / reasoning_enabled on every edit.
+    // would silently disable mcp_tools_enabled on every edit.
     config: {
       system_prompt: agentDetails.systemPrompt || '',
       mcp_tools_enabled: mcpToolsEnabled,
@@ -274,10 +269,7 @@ export function buildAgentUpdatePayload(state) {
       handoff: state?.configurations?.handoff || '',
       escalationContact: state?.configurations?.escalationContact || '',
       allowed_tools: allowedTools,
-      // Phase 3 auto-routing inputs — without these, editing skills/reasoning/auto
-      // mode has no effect (the previous values persist).
-      skills: Array.isArray(agentDetails.skills) ? agentDetails.skills : [],
-      reasoning_enabled: Boolean(agentDetails.reasoningEnabled),
+      // Auto mode — without this, editing the mode has no effect (previous value persists).
       model_mode: agentDetails.modelMode || 'explicit',
     },
     database_ids: vector.vectorDbIds || [],
@@ -310,9 +302,7 @@ export function mapApiToWizardState(agent) {
       category: agent.category || 'recruitment',
       useCase: agent.use_case || 'cv_processing',
       quickPrompts: config.quick_prompts || [],
-      // Phase 3 auto-routing inputs (read from config or top-level for display).
-      skills: config.skills || agent.skills || [],
-      reasoningEnabled: config.reasoning_enabled ?? agent.reasoning_enabled ?? false,
+      // Auto mode (read from config for display).
       modelMode: config.model_mode || 'explicit',
     },
     tools: {

@@ -46,11 +46,6 @@ export const API_ENDPOINTS = {
     COOLDOWN_STATUS: '/api/admin/llm-providers/cooldown-status', // GET
     HEALTH: '/api/admin/llm-providers/health', // GET breaker snapshot (P2)
   },
-  // Global skill catalog (Phase 3) — drives the auto-router.
-  LLM_SKILLS: {
-    LIST: '/api/admin/llm-skills', // GET / POST
-    ONE: (id) => `/api/admin/llm-skills/${id}`, // PUT / DELETE
-  },
   USERS: {
     GET_ONE: (userId) => `/api/v1/users/${userId}`,
     GET_OVERVIEW: (userId) => `/api/v1/users/${userId}/overview`,

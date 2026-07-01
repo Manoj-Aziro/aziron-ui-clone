@@ -60,14 +60,3 @@ export const setLlmFallbackChain = (id, data) => apiClient.put(E.FALLBACK(id), d
 export const getLlmCooldownStatus = () => apiClient.get(E.COOLDOWN_STATUS);
 
 export const getLlmProviderHealth = () => apiClient.get(E.HEALTH);
-
-// --- Skill catalog (Phase 3) ---
-const S = API_ENDPOINTS.LLM_SKILLS;
-
-export const listLlmSkills = () => apiClient.get(S.LIST);
-
-export const createLlmSkill = (data) => apiClient.post(S.LIST, data);
-
-export const updateLlmSkill = (id, data) => apiClient.put(S.ONE(id), data);
-
-export const deleteLlmSkill = (id) => apiClient.delete(S.ONE(id));
