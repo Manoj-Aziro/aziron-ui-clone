@@ -1642,7 +1642,7 @@ export default function PulseDashboard() {
 
               <section
                 aria-label="Pulse inbox"
-                className="flex min-h-[60vh] flex-col overflow-hidden rounded-xl border border-border bg-card"
+                className="flex h-[clamp(32rem,72vh,48rem)] flex-col overflow-hidden rounded-xl border border-border bg-card"
               >
                 <div className="relative flex shrink-0 flex-col gap-3 border-b border-border px-4 py-3">
                   <div className="flex flex-wrap items-center gap-3">
@@ -1687,7 +1687,7 @@ export default function PulseDashboard() {
                     total={inbox.length}
                   />
                 </div>
-                <div className="min-h-0 flex-1 overflow-x-auto overflow-y-auto p-3">
+                <div className="min-h-0 flex-1 overflow-x-auto overflow-y-auto overscroll-contain p-3">
                   {view === 'board' && groups.length > 0 ? (
                     <PulseRepoBoard
                       groups={groups}

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   CheckCircle2,
   ChevronDown,
@@ -211,6 +211,83 @@ function Segmented({ tab, setTab, counts }) {
   );
 }
 
+const repoSearchText = (repo) =>
+  [
+    repo.full_name,
+    repo.name,
+    typeof repo.owner === 'string' ? repo.owner : repo.owner?.login,
+    repo.default_branch,
+    repo.language,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+
+const repoIdentity = (repo) =>
+  String(repo?.full_name || repo?.repo_full_name || '')
+    .trim()
+    .toLowerCase();
+
+const repoSourceLabel = (repo) => {
+  if (repo.source === 'github_app') {
+    return repo.github_app_name ? `GitHub App · ${repo.github_app_name}` : 'GitHub App';
+  }
+
+  return repo.github_account_email || repo.github_account_name || 'OAuth account';
+};
+
+const repoSourceKey = (repo) =>
+  [
+    repo.source || 'repo',
+    repo.github_app_id,
+    repo.app_connection_id,
+    repo.github_account_email,
+    repoSourceLabel(repo),
+  ]
+    .filter(Boolean)
+    .join(':');
+
+const appendRepoSource = (sources, repo) => {
+  const key = repoSourceKey(repo);
+  if (sources.some((source) => source.key === key)) {
+    return sources;
+  }
+
+  return [
+    ...sources,
+    {
+      key,
+      label: repoSourceLabel(repo),
+      source: repo.source || 'repo',
+    },
+  ];
+};
+
+const groupAvailableRepos = (repos = []) => {
+  const grouped = new Map();
+
+  for (const repo of repos) {
+    const key = repoIdentity(repo);
+    if (!key) continue;
+
+    const existing = grouped.get(key);
+    const sourceOptions = appendRepoSource(existing?.sourceOptions || [], repo);
+
+    if (!existing) {
+      grouped.set(key, { ...repo, sourceOptions });
+      continue;
+    }
+
+    if (repo.source === 'github_app' && existing.source !== 'github_app') {
+      grouped.set(key, { ...repo, sourceOptions });
+    } else {
+      existing.sourceOptions = sourceOptions;
+    }
+  }
+
+  return Array.from(grouped.values());
+};
+
 function RepositoryCardSkeleton() {
   return (
     <div className="flex h-full flex-col overflow-hidden rounded-lg border bg-card">
@@ -237,6 +314,25 @@ function RepositoryCardSkeleton() {
       <div className="border-t bg-muted/15 px-4 py-2.5">
         <Skeleton className="h-7 w-40 rounded-md" />
       </div>
+    </div>
+  );
+}
+
+function AddRepoRowSkeleton() {
+  return (
+    <div className="flex min-w-0 items-center gap-3 px-4 py-3">
+      <Skeleton className="h-9 w-9 shrink-0 rounded-lg" />
+      <div className="min-w-0 flex-1">
+        <Skeleton className="h-4 w-56 max-w-full" />
+        <div className="mt-2 flex items-center gap-1.5">
+          <Skeleton className="h-3 w-12" />
+          <Skeleton className="h-3 w-1 rounded-full" />
+          <Skeleton className="h-3 w-14" />
+          <Skeleton className="h-3 w-1 rounded-full" />
+          <Skeleton className="h-3 w-20" />
+        </div>
+      </div>
+      <Skeleton className="ml-auto h-8 w-16 shrink-0 rounded-md" />
     </div>
   );
 }
@@ -437,13 +533,20 @@ export default function PulseRepositoriesPanel() {
   };
 
   const connectedNames = new Set(repos.connections.map((c) => c.repo_full_name?.toLowerCase()));
-  const filteredRepos = repos.githubRepos
+  const groupedRepos = useMemo(() => groupAvailableRepos(repos.githubRepos), [repos.githubRepos]);
+  const displayCounts = useMemo(
+    () => ({ ...counts, available: groupedRepos.length }),
+    [counts, groupedRepos.length]
+  );
+  const hasBrowseableRepos = groupedRepos.length > 0;
+  const filteredRepos = groupedRepos
     .filter((repo) => {
       const q = query.trim().toLowerCase();
       if (!q) return true;
-      return repo.full_name?.toLowerCase().includes(q) || repo.language?.toLowerCase().includes(q);
+      return repoSearchText(repo).includes(q);
     })
     .slice(0, 50);
+  const showAddRepoSkeletons = loading && groupedRepos.length === 0;
 
   return (
     <div className="space-y-4">
@@ -480,7 +583,7 @@ export default function PulseRepositoriesPanel() {
           </div>
         </div>
         <div className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between">
-          {loading ? <StatClusterSkeleton /> : <StatCluster counts={counts} />}
+          {loading ? <StatClusterSkeleton /> : <StatCluster counts={displayCounts} />}
           <Button
             variant="outline"
             size="sm"
@@ -501,7 +604,7 @@ export default function PulseRepositoriesPanel() {
       ) : null}
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <Segmented tab={tab} setTab={setTab} counts={counts} />
+        <Segmented tab={tab} setTab={setTab} counts={displayCounts} />
         {githubAccounts.length === 0 ? (
           <Button
             size="sm"
@@ -565,17 +668,17 @@ export default function PulseRepositoriesPanel() {
                 className="pl-9"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder={`Search ${repos.githubRepos.length} repositories…`}
-                disabled={githubAccounts.length === 0}
+                placeholder={`Search ${groupedRepos.length} repositories…`}
+                disabled={!hasBrowseableRepos}
               />
             </div>
           </div>
           <div className="max-h-[520px] divide-y overflow-auto">
-            {loading ? (
-              Array.from({ length: 4 }).map((_, index) => <RepositoryCardSkeleton key={index} />)
+            {showAddRepoSkeletons ? (
+              Array.from({ length: 5 }).map((_, index) => <AddRepoRowSkeleton key={index} />)
             ) : filteredRepos.length === 0 ? (
               <div className="p-8 text-center text-sm text-muted-foreground">
-                {githubAccounts.length === 0
+                {!hasBrowseableRepos && githubAccounts.length === 0
                   ? 'Connect a GitHub account to browse repositories.'
                   : 'No repositories match.'}
               </div>
@@ -600,14 +703,6 @@ export default function PulseRepositoriesPanel() {
                         >
                           {repo.full_name}
                         </div>
-
-                        {repo.source === 'github_app' ? (
-                          <Badge variant="outline" className="shrink-0 text-[10px]">
-                            {repo.github_app_name
-                              ? `GitHub App · ${repo.github_app_name}`
-                              : 'GitHub App'}
-                          </Badge>
-                        ) : null}
                       </div>
 
                       <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
@@ -636,8 +731,9 @@ export default function PulseRepositoriesPanel() {
                       <Button
                         size="sm"
                         disabled={importing}
+                        data-loading={importing ? 'true' : 'false'}
                         onClick={() => actions.importRepository(repo)}
-                        className="ml-auto h-8 shrink-0 whitespace-nowrap px-2.5 text-xs"
+                        className="ml-auto h-8 shrink-0 whitespace-nowrap px-2.5 text-xs transition-transform duration-150 active:scale-95 data-[loading=true]:animate-pulse"
                       >
                         {importing ? (
                           <Loader2 className="h-4 w-4 animate-spin" />

@@ -34,8 +34,10 @@ export function usePulseRepos() {
   const noteIndex = (connectionId, event) =>
     setIndexLog((current) => ({ ...current, [connectionId]: event }));
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async ({ showLoading = true } = {}) => {
+    if (showLoading) {
+      setLoading(true);
+    }
     setGithubError('');
     setPulseError('');
     try {
@@ -96,7 +98,18 @@ export function usePulseRepos() {
       if (githubOnly.length > 0) {
         try {
           const results = await Promise.all(
-            githubOnly.map((c) => fetchGitHubRepositories(c.id).catch(() => []))
+            githubOnly.map((c) =>
+              fetchGitHubRepositories(c.id)
+                .then((repos) =>
+                  (repos || []).map((r) => ({
+                    ...r,
+                    app_connection_id: r.app_connection_id || c.id,
+                    github_account_email: c.account_email,
+                    github_account_name: c.account_name || c.account_email,
+                  }))
+                )
+                .catch(() => [])
+            )
           );
           oauthRepos = results.flat().map((r) => ({ ...r, source: 'oauth' }));
         } catch (error) {
@@ -104,16 +117,13 @@ export function usePulseRepos() {
         }
       }
       const appRepos = await appReposPromise;
-      // De-dupe by full_name; prefer the OAuth entry when a repo is reachable both ways.
-      const seen = new Set(oauthRepos.map((r) => r.full_name?.toLowerCase()));
-      setGithubRepos([
-        ...oauthRepos,
-        ...appRepos.filter((r) => !seen.has(r.full_name?.toLowerCase())),
-      ]);
+      setGithubRepos([...oauthRepos, ...appRepos]);
     } catch (error) {
       toast.error(error.message || 'Failed to load repositories');
     } finally {
-      setLoading(false);
+      if (showLoading) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -142,7 +152,7 @@ export function usePulseRepos() {
           window.clearTimeout(timer);
           source.close();
           indexSourcesRef.current.delete(connectionId);
-          window.setTimeout(load, 600);
+          window.setTimeout(() => load({ showLoading: false }), 600);
         };
         const timer = window.setTimeout(close, 180000);
         source.addEventListener('index_log', (event) => {
@@ -157,7 +167,7 @@ export function usePulseRepos() {
         });
         source.onerror = close;
       } catch {
-        window.setTimeout(load, 600);
+        window.setTimeout(() => load({ showLoading: false }), 600);
       }
     },
     [load]
@@ -186,16 +196,32 @@ export function usePulseRepos() {
                 ...payload,
                 app_connection_id: repo.app_connection_id,
               });
+        const createdConnection =
+          connection?.connection || connection?.git_connection || connection;
         toast.success(`${repo.full_name} added to Pulse`);
-        if (connection?.id) {
-          noteIndex(connection.id, {
+        if (createdConnection?.id) {
+          const normalizedConnection = {
+            ...createdConnection,
+            repo_full_name: createdConnection.repo_full_name || repo.full_name,
+            default_branch: createdConnection.default_branch || repo.default_branch || 'main',
+            review_enabled: createdConnection.review_enabled ?? true,
+            fix_enabled: createdConnection.fix_enabled ?? false,
+          };
+          setConnections((current) => {
+            if (current.some((item) => item.id === normalizedConnection.id)) {
+              return current;
+            }
+            return [normalizedConnection, ...current];
+          });
+          noteIndex(normalizedConnection.id, {
             step: 'queue',
             status: 'running',
             message: 'Indexing queued',
           });
-          void followIndex(connection.id);
+          void followIndex(normalizedConnection.id);
+        } else {
+          void load({ showLoading: false });
         }
-        load();
       } catch (error) {
         toast.error(error.message || 'Failed to add repository');
       } finally {

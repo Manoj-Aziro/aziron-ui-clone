@@ -86,6 +86,35 @@ describe('authSlice', () => {
     expect(state.error).toBe('sso failed');
   });
 
+  it('normalizes wrapped token payloads from login and refresh actions', () => {
+    const previousState = {
+      ...initialAuthState,
+      user: { id: 'existing-user' },
+      token: 'old-token',
+      refreshToken: 'old-refresh',
+      expiresAt: 'old-expiry',
+      isAuthenticated: true,
+    };
+
+    const state = reducer(
+      previousState,
+      setAuthSession({
+        data: {
+          access_token: 'new-access',
+          expiresAt: '2099-01-01T00:00:00.000Z',
+        },
+      })
+    );
+
+    expect(state).toMatchObject({
+      user: { id: 'existing-user' },
+      token: 'new-access',
+      refreshToken: 'old-refresh',
+      expiresAt: '2099-01-01T00:00:00.000Z',
+      isAuthenticated: true,
+    });
+  });
+
   it('selectValidUser returns null for missing/expired/invalid tokens', () => {
     const base = { auth: { token: null, user: { id: 'u' } } };
     expect(selectValidUser(base)).toBeNull();
