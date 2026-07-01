@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import PropTypes from 'prop-types';
 import { CheckCircle2, ClipboardCheck, Send, ShieldAlert } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -56,7 +57,10 @@ function groupEvidenceByDimension(dimensions, evidence) {
   evidence.forEach((item) => {
     const key = evidenceKey(item);
     if (key && dimensionNames.has(key)) {
-      (grouped[key] ||= []).push(item);
+      if (!grouped[key]) {
+        grouped[key] = [];
+      }
+      grouped[key].push(item);
     } else {
       ungrouped.push(item);
     }
@@ -85,6 +89,57 @@ function EvidenceQuote({ item }) {
     </blockquote>
   );
 }
+
+EvidenceQuote.propTypes = {
+  item: PropTypes.shape({
+    sentiment: PropTypes.string,
+    speaker: PropTypes.node,
+  }),
+};
+
+const getOverallScoreDisplay = (evaluation, derivedOverall) => {
+  if (hasScore(evaluation?.overall_score)) {
+    return `${evaluation.overall_score}/100`;
+  }
+
+  if (derivedOverall === null) {
+    return '—';
+  }
+
+  return `— (≈ ${derivedOverall}/100 from dimensions)`;
+};
+
+const renderEvidenceContent = (evidence, ungroupedEvidence) => {
+  if (evidence.length === 0) {
+    return (
+      <div className="rounded-md border border-dashed p-5 text-sm text-muted-foreground">
+        No evidence captured.
+      </div>
+    );
+  }
+
+  if (ungroupedEvidence.length === 0) {
+    return (
+      <div className="rounded-md border border-dashed p-5 text-sm text-muted-foreground">
+        All {evidence.length} evidence quote{evidence.length > 1 ? 's are' : ' is'} linked to a
+        scoring dimension and shown inline above.
+      </div>
+    );
+  }
+
+  return ungroupedEvidence.map((item, index) => (
+    <div
+      key={`${item.dimension || item.term || 'evidence'}-${index}`}
+      className="rounded-md border p-3"
+    >
+      <div className="text-xs font-medium uppercase text-muted-foreground">
+        {formatLabel(item.dimension || item.term || 'Evidence')}
+      </div>
+      <p className="mt-2 text-sm leading-6">{evidenceQuote(item)}</p>
+      {item.speaker && <div className="mt-2 text-xs text-muted-foreground">{item.speaker}</div>}
+    </div>
+  ));
+};
 
 function ScorecardDetail() {
   const { id } = useParams();
@@ -119,11 +174,7 @@ function ScorecardDetail() {
   );
 
   const derivedOverall = useMemo(() => scoreFromDimensions(dimensions), [dimensions]);
-  const overallScoreDisplay = hasScore(evaluation?.overall_score)
-    ? `${evaluation.overall_score}/100`
-    : derivedOverall !== null
-      ? `— (≈ ${derivedOverall}/100 from dimensions)`
-      : '—';
+  const overallScoreDisplay = getOverallScoreDisplay(evaluation, derivedOverall);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -403,31 +454,7 @@ function ScorecardDetail() {
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-3 xl:grid-cols-2">
-          {evidence.length === 0 ? (
-            <div className="rounded-md border border-dashed p-5 text-sm text-muted-foreground">
-              No evidence captured.
-            </div>
-          ) : ungroupedEvidence.length === 0 ? (
-            <div className="rounded-md border border-dashed p-5 text-sm text-muted-foreground">
-              All {evidence.length} evidence quote{evidence.length > 1 ? 's are' : ' is'} linked to
-              a scoring dimension and shown inline above.
-            </div>
-          ) : (
-            ungroupedEvidence.map((item, index) => (
-              <div
-                key={`${item.dimension || item.term || 'evidence'}-${index}`}
-                className="rounded-md border p-3"
-              >
-                <div className="text-xs font-medium uppercase text-muted-foreground">
-                  {formatLabel(item.dimension || item.term || 'Evidence')}
-                </div>
-                <p className="mt-2 text-sm leading-6">{evidenceQuote(item)}</p>
-                {item.speaker && (
-                  <div className="mt-2 text-xs text-muted-foreground">{item.speaker}</div>
-                )}
-              </div>
-            ))
-          )}
+          {renderEvidenceContent(evidence, ungroupedEvidence)}
         </CardContent>
       </Card>
 

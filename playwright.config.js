@@ -92,6 +92,15 @@ export default defineConfig({
       testMatch: /(ta-.*|talent-assurance-auth)\.spec\.js/,
     },
 
+    // Skill marketplace specs: fully API-mocked + auth-self-seeded (no login
+    // dependency), like ta-mock. Deterministic skill fixtures exercise the
+    // target-icon stack, faceted filters, detail sheet, and install handoff.
+    {
+      name: 'skill-mock',
+      use: { ...devices['Desktop Chrome'] },
+      testMatch: /skill-marketplace\.spec\.js/,
+    },
+
     // Unauthenticated tests (login page, redirect guards)
     {
       name: 'chromium-unauth',

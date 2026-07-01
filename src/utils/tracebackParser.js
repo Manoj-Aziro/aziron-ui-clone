@@ -16,14 +16,14 @@ export function parseTraceback(text) {
   while ((m = FRAME_RE.exec(clean)) !== null) {
     frames.push({
       file: m[1],
-      line: parseInt(m[2], 10),
+      line: Number.parseInt(m[2], 10),
       func: m[3] || null,
     });
   }
 
   let errorType = 'Error';
   let errorMessage = '';
-  const errMatch = clean.match(ERROR_LINE_RE);
+  const errMatch = ERROR_LINE_RE.exec(clean);
   if (errMatch) {
     errorType = errMatch[1];
     errorMessage = errMatch[2].trim();

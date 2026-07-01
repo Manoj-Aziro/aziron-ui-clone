@@ -2,6 +2,7 @@ import { IconDotsVertical } from '@tabler/icons-react';
 import { ArrowRight, Clock, Globe, ListOrdered, Lock, Pencil, Trash2, Zap } from 'lucide-react';
 import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import PropTypes from 'prop-types';
 
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 
@@ -17,6 +18,26 @@ import { getTimeAgo } from '../utils';
 import { FlowAccessBadge } from './FlowBadges';
 import { isFlowFailed } from './flowStatus';
 import { flowTileGradient } from './flowTile';
+
+const flowPropType = PropTypes.shape({
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  name: PropTypes.string,
+  description: PropTypes.string,
+  user_id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  read_only: PropTypes.bool,
+  visibility: PropTypes.string,
+  version: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  step_count: PropTypes.number,
+  steps: PropTypes.array,
+  execution_count: PropTypes.number,
+  runs: PropTypes.number,
+  last_execution: PropTypes.shape({
+    completed_at: PropTypes.string,
+    started_at: PropTypes.string,
+    status: PropTypes.string,
+  }),
+  lastRun: PropTypes.string,
+});
 
 function FlowCardActions({
   canDelete,
@@ -168,11 +189,13 @@ export function FlowCard({
 
   const rawVersion = flow.version ? String(flow.version) : '';
 
-  const versionLabel = rawVersion
-    ? rawVersion.startsWith('v')
-      ? rawVersion
-      : `v${rawVersion}`
-    : 'v1.0.1';
+  let versionLabel = 'v1.0.1';
+  if (rawVersion) {
+    versionLabel = rawVersion;
+    if (!rawVersion.startsWith('v')) {
+      versionLabel = `v${rawVersion}`;
+    }
+  }
 
   const stepCount = Number.isFinite(flow?.step_count) ? flow.step_count : (flow.steps?.length ?? 0);
 
@@ -322,6 +345,32 @@ export function FlowCard({
     </Card>
   );
 }
+
+FlowCardActions.propTypes = {
+  canDelete: PropTypes.bool,
+  canEdit: PropTypes.bool,
+  canPublish: PropTypes.bool,
+  canUnpublish: PropTypes.bool,
+  flow: flowPropType,
+  onDeleteFlow: PropTypes.func,
+  onEditFlow: PropTypes.func,
+  onOpenFlow: PropTypes.func,
+  onPublishFlow: PropTypes.func,
+  onUnpublishFlow: PropTypes.func,
+  open: PropTypes.bool,
+  setOpen: PropTypes.func,
+  t: PropTypes.func,
+};
+
+FlowCard.propTypes = {
+  flow: flowPropType,
+  index: PropTypes.number,
+  onOpenFlow: PropTypes.func,
+  onEditFlow: PropTypes.func,
+  onDeleteFlow: PropTypes.func,
+  onPublishFlow: PropTypes.func,
+  onUnpublishFlow: PropTypes.func,
+};
 
 // Memoize to avoid re-renders when parent list re-renders
 export const MemoFlowCard = memo(FlowCard);

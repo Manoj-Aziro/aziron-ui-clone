@@ -14,8 +14,8 @@ function extractReasoning(content) {
 
   try {
     // Try to find JSON block in the content
-    const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)```/);
-    if (jsonMatch && jsonMatch[1]) {
+    const jsonMatch = /```(?:json)?\s*([\s\S]*?)```/.exec(content);
+    if (jsonMatch?.[1]) {
       const parsed = JSON.parse(jsonMatch[1].trim());
       if (parsed.reasoning) {
         return parsed.reasoning;
@@ -23,7 +23,7 @@ function extractReasoning(content) {
     }
 
     // Try to find JSON object directly
-    const objectMatch = content.match(/\{[\s\S]*\}/);
+    const objectMatch = /\{[\s\S]*\}/.exec(content);
     if (objectMatch) {
       const parsed = JSON.parse(objectMatch[0]);
       if (parsed.reasoning) {
@@ -108,12 +108,12 @@ function groupToolEventsByName(toolEvents) {
 function parseToolStepContent(step) {
   let contentToParse = step.data;
   if (typeof contentToParse === 'string' && contentToParse.includes('```')) {
-    const match = contentToParse.match(/```(?:json)?\s*([\s\S]*?)```/);
+    const match = /```(?:json)?\s*([\s\S]*?)```/.exec(contentToParse);
     if (match) contentToParse = match[1].trim();
   }
 
   const parsed = JSON.parse(contentToParse);
-  return Object.prototype.hasOwnProperty.call(parsed, 'result') ? parsed.result : parsed;
+  return Object.hasOwn(parsed, 'result') ? parsed.result : parsed;
 }
 
 function buildToolGroupContent(group) {
@@ -298,7 +298,7 @@ export function normalizeConversationMessages(conversationData) {
 
           // Strip backend control markers injected by the agent runtime
           const cleanText = text
-            .replace(/<FINAL_RESPONSE>STOP_TOOL_CALLS<\/FINAL_RESPONSE>/g, '')
+            .replaceAll('<FINAL_RESPONSE>STOP_TOOL_CALLS</FINAL_RESPONSE>', '')
             .replace(/\[VOICE_MODE_POLICY\][\s\S]*?User message:\s*/g, '')
             .trimEnd();
 

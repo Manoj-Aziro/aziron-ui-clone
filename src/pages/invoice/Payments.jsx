@@ -61,6 +61,206 @@ const INITIAL_PAYMENT_FILTERS = {
   date_from: '',
   date_to: '',
 };
+const PAYMENT_LOADING_ROW_KEYS = [
+  'payment-loading-row-1',
+  'payment-loading-row-2',
+  'payment-loading-row-3',
+  'payment-loading-row-4',
+  'payment-loading-row-5',
+];
+
+const getPaymentCustomerName = (payment, allCustomers) =>
+  payment?.customer?.name || findEntityNameById(allCustomers, payment?.customer_id);
+
+const getPaymentInvoiceNumber = (payment, invoices) => {
+  if (!payment?.invoice_id && !payment?.invoice?.invoice_number) return 'Advance Payment';
+
+  const nestedInvoiceNumber = payment?.invoice?.invoice_number;
+  if (nestedInvoiceNumber) return nestedInvoiceNumber;
+
+  const invoice = invoices.find((entry) => entry.id === payment?.invoice_id);
+  if (invoice?.invoice_number) return invoice.invoice_number;
+
+  const allocatedInvoiceNumber = payment?.allocations?.find(
+    (allocation) => allocation?.invoice?.invoice_number
+  )?.invoice?.invoice_number;
+
+  return allocatedInvoiceNumber || 'Unknown';
+};
+
+const getPaymentInvoiceId = (payment) =>
+  normalizeEntityId(
+    payment?.invoice?.id ||
+      payment?.invoice_id ||
+      payment?.allocations?.find((allocation) => allocation?.invoice_id)?.invoice_id
+  );
+
+const getPaymentCurrency = (payment) =>
+  payment?.currency ||
+  payment?.invoice?.currency ||
+  payment?.allocations?.find((allocation) => allocation?.invoice?.currency)?.invoice?.currency;
+
+const renderDateCell = (info) => <DateDisplay date={info.getValue()} />;
+
+const renderReferenceCell = (info) => <span className="font-medium">{info.getValue() || '-'}</span>;
+
+const renderCustomerCell = (info, allCustomers) => (
+  <span className="block truncate text-muted-foreground">
+    {getPaymentCustomerName(info.row.original, allCustomers)}
+  </span>
+);
+
+const renderInvoiceCell = (info, navigate, invoices) => {
+  const payment = info.row.original;
+  const normalizedInvoiceId = getPaymentInvoiceId(payment);
+  const invoiceNumber = getPaymentInvoiceNumber(payment, invoices);
+
+  if (normalizedInvoiceId) {
+    return (
+      <button
+        type="button"
+        onClick={() => navigate(`/invoices/${normalizedInvoiceId}`)}
+        className="font-medium text-az-primary hover:underline"
+      >
+        {invoiceNumber}
+      </button>
+    );
+  }
+  return <span className="text-muted-foreground italic">{invoiceNumber}</span>;
+};
+
+const renderAmountCell = (info) => (
+  <div className="text-center">
+    <CurrencyDisplay amount={info.getValue()} currency={getPaymentCurrency(info.row.original)} />
+  </div>
+);
+
+const renderMethodCell = (info) => (
+  <div className="flex justify-center">
+    <PaymentMethodBadge method={info.getValue()} />
+  </div>
+);
+
+const renderStatusCell = () => (
+  <div className="flex justify-center">
+    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-500 text-white">
+      Received
+    </span>
+  </div>
+);
+
+const createPaymentColumns = ({ allCustomers, invoices, navigate }) => [
+  columnHelper.accessor('payment_date', {
+    header: () => <div>Date</div>,
+    cell: renderDateCell,
+  }),
+  columnHelper.accessor('reference_number', {
+    header: () => <div>Reference #</div>,
+    cell: renderReferenceCell,
+  }),
+  columnHelper.display({
+    id: 'customer',
+    header: () => <div>Customer</div>,
+    cell: (info) => renderCustomerCell(info, allCustomers),
+  }),
+  columnHelper.display({
+    id: 'invoice_number',
+    header: () => <div>Invoice #</div>,
+    cell: (info) => renderInvoiceCell(info, navigate, invoices),
+  }),
+  columnHelper.accessor('payment_amount', {
+    header: () => <div className="text-center">Amount</div>,
+    cell: renderAmountCell,
+  }),
+  columnHelper.accessor('payment_method', {
+    header: () => <div className="text-center">Method</div>,
+    cell: renderMethodCell,
+  }),
+  columnHelper.display({
+    id: 'status',
+    header: () => <div className="w-[120px] text-center">Status</div>,
+    cell: renderStatusCell,
+  }),
+];
+
+const renderPaymentsLoading = () => (
+  <div className="space-y-3">
+    {PAYMENT_LOADING_ROW_KEYS.map((key) => (
+      <Skeleton key={key} className="h-12 w-full" />
+    ))}
+  </div>
+);
+
+const renderPaymentsEmpty = (hasActiveFilters, handleClearFilters) => (
+  <Empty className="border border-dashed border-border/70 bg-card/50">
+    <EmptyHeader>
+      <EmptyMedia variant="icon">
+        <Plus className="h-10 w-10 text-muted-foreground" />
+      </EmptyMedia>
+      <EmptyTitle>No payments recorded yet</EmptyTitle>
+      <EmptyDescription>
+        {hasActiveFilters
+          ? 'Try adjusting your filters to see more results'
+          : 'Record your first payment to start tracking received funds'}
+      </EmptyDescription>
+    </EmptyHeader>
+    <EmptyContent>
+      {hasActiveFilters ? <Button onClick={handleClearFilters}>Clear Filters</Button> : null}
+    </EmptyContent>
+  </Empty>
+);
+
+const renderPaymentsTable = (table) => (
+  <div className="rounded-md border bg-card">
+    <div className="overflow-x-auto">
+      <Table className="min-w-[720px] sm:min-w-[900px]">
+        <TableHeader>
+          {table.getHeaderGroups().map((headerGroup) => (
+            <TableRow key={headerGroup.id}>
+              {headerGroup.headers.map((header) => (
+                <TableHead
+                  key={header.id}
+                  className={header.column.id === 'payment_amount' ? 'text-right' : ''}
+                >
+                  {header.isPlaceholder
+                    ? null
+                    : flexRender(header.column.columnDef.header, header.getContext())}
+                </TableHead>
+              ))}
+            </TableRow>
+          ))}
+        </TableHeader>
+        <TableBody>
+          {table.getRowModel().rows.map((row) => (
+            <TableRow key={row.id}>
+              {row.getVisibleCells().map((cell) => (
+                <TableCell
+                  key={cell.id}
+                  className={cell.column.id === 'payment_amount' ? 'text-right' : ''}
+                >
+                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                </TableCell>
+              ))}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+    <DataTablePagination table={table} />
+  </div>
+);
+
+const renderPaymentsContent = ({
+  loading,
+  payments,
+  hasActiveFilters,
+  handleClearFilters,
+  table,
+}) => {
+  if (loading) return renderPaymentsLoading();
+  if (payments.length === 0) return renderPaymentsEmpty(hasActiveFilters, handleClearFilters);
+  return renderPaymentsTable(table);
+};
 
 export default function Payments() {
   const { t } = useTranslation(['invoice-payments', 'invoice-common']);
@@ -114,112 +314,8 @@ export default function Payments() {
     );
   };
 
-  const getPaymentCustomerName = (payment) => {
-    return payment?.customer?.name || findEntityNameById(allCustomers, payment?.customer_id);
-  };
-
-  const getPaymentInvoiceNumber = (payment) => {
-    if (!payment?.invoice_id && !payment?.invoice?.invoice_number) return 'Advance Payment';
-
-    const nestedInvoiceNumber = payment?.invoice?.invoice_number;
-    if (nestedInvoiceNumber) return nestedInvoiceNumber;
-
-    const invoice = invoices.find((entry) => entry.id === payment?.invoice_id);
-    if (invoice?.invoice_number) return invoice.invoice_number;
-
-    const allocatedInvoiceNumber = payment?.allocations?.find(
-      (allocation) => allocation?.invoice?.invoice_number
-    )?.invoice?.invoice_number;
-
-    return allocatedInvoiceNumber || 'Unknown';
-  };
-
-  const getPaymentInvoiceId = (payment) =>
-    normalizeEntityId(
-      payment?.invoice?.id ||
-        payment?.invoice_id ||
-        payment?.allocations?.find((allocation) => allocation?.invoice_id)?.invoice_id
-    );
-
-  const getPaymentCurrency = (payment) => {
-    return (
-      payment?.currency ||
-      payment?.invoice?.currency ||
-      payment?.allocations?.find((allocation) => allocation?.invoice?.currency)?.invoice?.currency
-    );
-  };
-
-  const columns = [
-    columnHelper.accessor('payment_date', {
-      header: () => <div>Date</div>,
-      cell: (info) => <DateDisplay date={info.getValue()} />,
-    }),
-    columnHelper.accessor('reference_number', {
-      header: () => <div>Reference #</div>,
-      cell: (info) => <span className="font-medium">{info.getValue() || '-'}</span>,
-    }),
-    columnHelper.display({
-      id: 'customer',
-      header: () => <div>Customer</div>,
-      cell: (info) => (
-        <span className="block truncate text-muted-foreground">
-          {getPaymentCustomerName(info.row.original)}
-        </span>
-      ),
-    }),
-    columnHelper.display({
-      id: 'invoice_number',
-      header: () => <div>Invoice #</div>,
-      cell: (info) => {
-        const payment = info.row.original;
-        const normalizedInvoiceId = getPaymentInvoiceId(payment);
-        const invoiceNumber = getPaymentInvoiceNumber(payment);
-
-        if (normalizedInvoiceId) {
-          return (
-            <button
-              type="button"
-              onClick={() => navigate(`/invoices/${normalizedInvoiceId}`)}
-              className="font-medium text-az-primary hover:underline"
-            >
-              {invoiceNumber}
-            </button>
-          );
-        }
-        return <span className="text-muted-foreground italic">{invoiceNumber}</span>;
-      },
-    }),
-    columnHelper.accessor('payment_amount', {
-      header: () => <div className="text-center">Amount</div>,
-      cell: (info) => (
-        <div className="text-center">
-          <CurrencyDisplay
-            amount={info.getValue()}
-            currency={getPaymentCurrency(info.row.original)}
-          />
-        </div>
-      ),
-    }),
-    columnHelper.accessor('payment_method', {
-      header: () => <div className="text-center">Method</div>,
-      cell: (info) => (
-        <div className="flex justify-center">
-          <PaymentMethodBadge method={info.getValue()} />
-        </div>
-      ),
-    }),
-    columnHelper.display({
-      id: 'status',
-      header: () => <div className="w-[120px] text-center">Status</div>,
-      cell: () => (
-        <div className="flex justify-center">
-          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-500 text-white">
-            Received
-          </span>
-        </div>
-      ),
-    }),
-  ];
+  const columns = createPaymentColumns({ allCustomers, invoices, navigate });
+  const hasActiveFilters = Object.values(localFilters).some(Boolean);
 
   const table = useReactTable({
     data: payments,
@@ -351,70 +447,13 @@ export default function Payments() {
         </div>
       )}
 
-      {loading ? (
-        <div className="space-y-3">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <Skeleton key={i} className="h-12 w-full" />
-          ))}
-        </div>
-      ) : payments.length === 0 ? (
-        <Empty className="border border-dashed border-border/70 bg-card/50">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <Plus className="h-10 w-10 text-muted-foreground" />
-            </EmptyMedia>
-            <EmptyTitle>No payments recorded yet</EmptyTitle>
-            <EmptyDescription>
-              {Object.values(localFilters).some((v) => v)
-                ? 'Try adjusting your filters to see more results'
-                : 'Record your first payment to start tracking received funds'}
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            {Object.values(localFilters).some((v) => v) ? (
-              <Button onClick={handleClearFilters}>Clear Filters</Button>
-            ) : null}
-          </EmptyContent>
-        </Empty>
-      ) : (
-        <div className="rounded-md border bg-card">
-          <div className="overflow-x-auto">
-            <Table className="min-w-[720px] sm:min-w-[900px]">
-              <TableHeader>
-                {table.getHeaderGroups().map((headerGroup) => (
-                  <TableRow key={headerGroup.id}>
-                    {headerGroup.headers.map((header) => (
-                      <TableHead
-                        key={header.id}
-                        className={header.column.id === 'payment_amount' ? 'text-right' : ''}
-                      >
-                        {header.isPlaceholder
-                          ? null
-                          : flexRender(header.column.columnDef.header, header.getContext())}
-                      </TableHead>
-                    ))}
-                  </TableRow>
-                ))}
-              </TableHeader>
-              <TableBody>
-                {table.getRowModel().rows.map((row) => (
-                  <TableRow key={row.id}>
-                    {row.getVisibleCells().map((cell) => (
-                      <TableCell
-                        key={cell.id}
-                        className={cell.column.id === 'payment_amount' ? 'text-right' : ''}
-                      >
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-          <DataTablePagination table={table} />
-        </div>
-      )}
+      {renderPaymentsContent({
+        loading,
+        payments,
+        hasActiveFilters,
+        handleClearFilters,
+        table,
+      })}
     </section>
   );
 }

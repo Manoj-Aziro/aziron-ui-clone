@@ -56,7 +56,7 @@ export const transformFenceCodeBlock = (preNode) => {
   }
 
   const codeNode = Array.isArray(preNode.children) ? preNode.children[0] : null;
-  if (!codeNode || codeNode.type !== 'element' || codeNode.tagName !== 'code') {
+  if (codeNode?.type !== 'element' || codeNode?.tagName !== 'code') {
     return null;
   }
 

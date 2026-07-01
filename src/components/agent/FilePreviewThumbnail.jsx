@@ -113,7 +113,7 @@ export const FilePreviewThumbnail = memo(function FilePreviewThumbnail({
       URL.revokeObjectURL(url);
       return;
     }
-    if (fileObj.data && fileObj.data.startsWith('data:')) {
+    if (fileObj.data?.startsWith('data:')) {
       const a = document.createElement('a');
       a.href = fileObj.data;
       a.download = ensureFileNameExtension(fileObj.name, fileObj.type, fileObj.data);
@@ -284,7 +284,15 @@ export const FilePreviewThumbnail = memo(function FilePreviewThumbnail({
 
         {/* 3-dot action menu — visible on hover for sent messages (no onRemove) */}
         {!onRemove && (isHovered || popoverOpen) && !isSaving && (
-          <div className="absolute top-1 right-1" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="absolute top-1 right-1"
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.stopPropagation();
+              }
+            }}
+          >
             <Popover open={popoverOpen} onOpenChange={handlePopoverOpenChange}>
               <PopoverTrigger asChild>
                 <button

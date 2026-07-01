@@ -77,21 +77,21 @@ export function CreateApiKeyCard({
     event.preventDefault();
     let valid = true;
     // Validate API Key Name
-    if (!apiKeyName || !apiKeyName.trim()) {
+    if (!apiKeyName?.trim()) {
       setNameError('API Key Name is required.');
       valid = false;
     } else {
       setNameError('');
     }
     // Validate Provider
-    if (!provider || !provider.trim()) {
+    if (!provider?.trim()) {
       setProviderError('Provider is required.');
       valid = false;
     } else {
       setProviderError('');
     }
     // Validate Provider API Key
-    if (!providerApiKey || !providerApiKey.trim()) {
+    if (!providerApiKey?.trim()) {
       setApiKeyError('Provider API Key is required.');
       valid = false;
     } else {
@@ -176,7 +176,7 @@ export function CreateApiKeyCard({
   // fetch the key using the route param and prefill via onChange.
   useEffect(() => {
     if (mode !== 'edit') return;
-    if (apiKeyName && apiKeyName.trim()) return; // already have data
+    if (apiKeyName?.trim()) return; // already have data
     if (!tabSubAction) return;
 
     let cancelled = false;
@@ -618,7 +618,7 @@ export function CreateApiKeyCard({
             type="submit"
             variant="default"
             disabled={
-              isSubmitting || (!(mode === 'edit') && !hasValidatedKey) || !(apiKeyName || '').trim()
+              isSubmitting || (mode !== 'edit' && !hasValidatedKey) || !(apiKeyName || '').trim()
             }
           >
             {mode === 'edit' ? 'Update API Key' : 'Create API Key'}

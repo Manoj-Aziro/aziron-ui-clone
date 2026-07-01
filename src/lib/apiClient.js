@@ -132,12 +132,38 @@ const resolveAuthHeaders = async (headers) => {
 };
 
 export const authFetch = async (input, init = {}) => {
-  const { headers, ...restInit } = init;
+  const { headers, skipAuth, skipUnauthorizedLogout, ...restInit } = init;
+  const store = getStore();
+  const resolvedHeaders = await resolveAuthHeaders(headers);
 
-  return fetch(input, {
+  const response = await fetch(input, {
     ...restInit,
-    headers: await resolveAuthHeaders(headers),
+    headers: resolvedHeaders,
   });
+
+  if (response.status !== 401 || skipAuth || !store?.getState()?.auth?.refreshToken) {
+    return response;
+  }
+
+  try {
+    const refreshedSession = await requestTokenRefresh(store);
+    const retryHeaders = new globalThis.Headers(resolvedHeaders);
+    retryHeaders.set('Authorization', `Bearer ${refreshedSession.token}`);
+
+    const retryResponse = await fetch(input, {
+      ...restInit,
+      headers: retryHeaders,
+    });
+
+    if (retryResponse.status === 401 && !skipUnauthorizedLogout) {
+      store?.dispatch(logout());
+      redirectToLogin();
+    }
+
+    return retryResponse;
+  } catch {
+    return response;
+  }
 };
 
 const finishResponseSpan = (response) => {
@@ -205,7 +231,7 @@ apiClient.interceptors.request.use(
 
     const restConfig = config;
     const token = await getValidAccessToken();
-    const headers = { ...(restConfig.headers ?? {}) };
+    const headers = { ...restConfig.headers };
 
     headers.Authorization = headers.Authorization || `Bearer ${token}`;
 
@@ -269,7 +295,7 @@ apiClient.interceptors.response.use(
         return apiClient({
           ...originalRequest,
           headers: {
-            ...(originalRequest.headers ?? {}),
+            ...originalRequest.headers,
             Authorization: `Bearer ${refreshedSession.token}`,
           },
         });

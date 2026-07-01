@@ -307,8 +307,8 @@ export function AgentDetailsStep({ values, onFieldChange }) {
               rules={{
                 required: t('temperatureLabel'),
                 validate: (value) => {
-                  const num = parseFloat(value);
-                  if (isNaN(num) || num < 0 || num > 1) {
+                  const num = Number.parseFloat(value);
+                  if (Number.isNaN(num) || num < 0 || num > 1) {
                     return t('temperatureRangeHint');
                   }
                   return true;
@@ -322,7 +322,7 @@ export function AgentDetailsStep({ values, onFieldChange }) {
                       <FormDescription>{t('temperatureHint')}</FormDescription>
                     </div>
                     <span className="text-sm font-mono font-semibold text-foreground min-w-[3rem] text-right">
-                      {parseFloat(field.value).toFixed(2)}
+                      {Number.parseFloat(field.value).toFixed(2)}
                     </span>
                   </div>
                   <FormControl>

@@ -1,8 +1,11 @@
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import PropTypes from 'prop-types';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, LabelList } from 'recharts';
 import { CHART, STATUS_STACK } from '../common/data';
 import LocationStatusTooltip from './LocationStatusTooltip';
+
+const LOADING_LEGEND_SKELETONS = ['completed', 'pending', 'missed'];
 
 export default function LocationOverviewPanel({
   data = [],
@@ -18,8 +21,8 @@ export default function LocationOverviewPanel({
         </div>
         <Skeleton className="h-[200px] w-full rounded-lg bg-secondary" />
         <div className="flex flex-wrap gap-3">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <div key={i} className="flex items-center gap-1.5">
+          {LOADING_LEGEND_SKELETONS.map((statusKey) => (
+            <div key={statusKey} className="flex items-center gap-1.5">
               <Skeleton className="size-2 rounded-sm bg-secondary" />
               <Skeleton className="h-3 w-16 bg-secondary" />
             </div>
@@ -118,6 +121,21 @@ export default function LocationOverviewPanel({
   );
 }
 
+const locationDataShape = PropTypes.shape({
+  completed: PropTypes.number,
+  location: PropTypes.string,
+  missed: PropTypes.number,
+  pending: PropTypes.number,
+  short: PropTypes.string,
+  total: PropTypes.number.isRequired,
+});
+
+LocationOverviewPanel.propTypes = {
+  data: PropTypes.arrayOf(locationDataShape),
+  isLoading: PropTypes.bool,
+  subtitle: PropTypes.string,
+};
+
 function LocationBarTotalLabel({ x, y, width, height, value }) {
   const total = Number(value);
   if (!total) return null;
@@ -134,6 +152,14 @@ function LocationBarTotalLabel({ x, y, width, height, value }) {
     </text>
   );
 }
+
+LocationBarTotalLabel.propTypes = {
+  height: PropTypes.number,
+  value: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+  width: PropTypes.number,
+  x: PropTypes.number,
+  y: PropTypes.number,
+};
 
 function LocationSegmentLabel({ x, y, width, height, value, dataKey }) {
   const count = Number(value);
@@ -153,3 +179,12 @@ function LocationSegmentLabel({ x, y, width, height, value, dataKey }) {
     </text>
   );
 }
+
+LocationSegmentLabel.propTypes = {
+  dataKey: PropTypes.string,
+  height: PropTypes.number,
+  value: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+  width: PropTypes.number,
+  x: PropTypes.number,
+  y: PropTypes.number,
+};

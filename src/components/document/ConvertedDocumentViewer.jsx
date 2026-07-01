@@ -197,7 +197,7 @@ export default function ConvertedDocumentViewer({
 
         if (distance < minDistance) {
           minDistance = distance;
-          closestPage = parseInt(page.dataset.page, 10);
+          closestPage = Number.parseInt(page.dataset.page, 10);
         }
       });
 

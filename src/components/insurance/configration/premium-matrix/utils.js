@@ -98,7 +98,7 @@ export function getPremiumMatrixStatus(matrix) {
 
 export function rupeesToLakh(rupees) {
   const n = Number(String(rupees ?? '').replace(/[₹,\s]/g, ''));
-  if (!n || Number.isNaN(n)) return NaN;
+  if (!n || Number.isNaN(n)) return Number.NaN;
   if (n >= 100000) return n / 100000;
   return n;
 }
@@ -181,7 +181,7 @@ export function premiumMatrixCsvTemplate(matrix) {
 
 function parseAgeBandCells(cell0, cell1) {
   const combined = String(cell0 ?? '').trim();
-  const rangeMatch = combined.match(/^(\d+)\s*[-–]\s*(\d+)$/);
+  const rangeMatch = /^(\d+)\s*[-–]\s*(\d+)$/.exec(combined);
   if (rangeMatch) {
     return { ageFrom: Number(rangeMatch[1]), ageTo: Number(rangeMatch[2]) };
   }
@@ -195,11 +195,11 @@ function parseCoverageHeaderToLakh(header) {
   const raw = String(header ?? '')
     .trim()
     .replace(/[₹,\s]/g, '');
-  if (!raw) return NaN;
-  const lakhSuffix = raw.match(/^(\d+(?:\.\d+)?)\s*l$/i);
+  if (!raw) return Number.NaN;
+  const lakhSuffix = /^(\d+(?:\.\d+)?)\s*l$/i.exec(raw);
   if (lakhSuffix) return Number(lakhSuffix[1]);
   const n = Number(raw);
-  if (Number.isNaN(n)) return NaN;
+  if (Number.isNaN(n)) return Number.NaN;
   if (n >= 100000) return n / 100000;
   return n;
 }
@@ -229,7 +229,7 @@ function buildPremiumsFromCells(cells, coverageColumns, coverageStartIdx) {
   const premiums = {};
   coverageColumns.forEach((col, idx) => {
     const raw = cells[coverageStartIdx + idx];
-    const val = raw === '' || raw == null ? NaN : Number(String(raw).replace(/[₹,\s]/g, ''));
+    const val = raw === '' || raw == null ? Number.NaN : Number(String(raw).replace(/[₹,\s]/g, ''));
     premiums[col.id] = val;
   });
   return premiums;

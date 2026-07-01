@@ -21,7 +21,7 @@ const FLOW_TILE_GRADIENTS = [
 function hashString(value) {
   let hash = 2166136261;
   for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
+    hash ^= value[index].codePointAt(0);
     hash = Math.imul(hash, 16777619);
   }
   hash ^= hash >>> 15;

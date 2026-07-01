@@ -19,7 +19,7 @@ function usePlanYear() {
   const firstBatchMonth = getBatchList(batchConfigs)?.[0]?.batchMonth;
   if (!firstBatchMonth) return null;
 
-  const match = String(firstBatchMonth).match(/^(\d{4})/);
+  const match = /^(\d{4})/.exec(String(firstBatchMonth));
   return match ? match[1] : null;
 }
 

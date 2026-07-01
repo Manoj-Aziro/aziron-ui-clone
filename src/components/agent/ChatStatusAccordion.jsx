@@ -409,7 +409,7 @@ function FlowStepMarker({ step, isRunning, isOpen, getConfig }) {
         <Icon
           className={`relative z-10 h-3.5 w-3.5${config.iconClassName ? ` ${config.iconClassName}` : ''}`}
           style={{
-            ...(config.iconStyle || {}),
+            ...config.iconStyle,
             ...(isRunning && config.iconAnimation
               ? { animation: config.iconAnimation }
               : undefined),
@@ -546,7 +546,7 @@ function ReasoningRow({ row, isLast, isStreaming, isRowExpanded, onToggle }) {
                       WebkitBoxOrient: 'vertical',
                       overflow: 'hidden',
                     }
-                  : {}
+                  : undefined
               }
             >
               <SmoothText content={row.content} isStreaming={isStreaming && isLast} />
@@ -1028,7 +1028,7 @@ function FlowProgressBlock({
     progress && Number.isFinite(Number(progress.percentage))
       ? `${Math.round(Number(progress.percentage))}%`
       : `${completedCount}/${steps.length}`;
-  const statusLabel = effectiveFlowStatus ? effectiveFlowStatus.replace(/_/g, ' ') : 'active';
+  const statusLabel = effectiveFlowStatus ? effectiveFlowStatus.replaceAll('_', ' ') : 'active';
   const isFlowComplete = ['completed', 'failed', 'cancelled'].includes(effectiveFlowStatus);
   const showHeaderStatus = Boolean(effectiveFlowStatus) && effectiveFlowStatus !== 'running';
 
@@ -1218,10 +1218,10 @@ function FlowProgressBlock({
                         transform: 'translateX(-50%)',
                         ...(isLatestVisibleConnector && isActiveStep
                           ? { animation: 'tlConnectorFlowDown .95s linear infinite' }
-                          : {}),
+                          : undefined),
                         ...(isLatestVisibleConnector && latestConnectorColor
                           ? { '--tl-connector-color': latestConnectorColor }
-                          : {}),
+                          : undefined),
                       }}
                     />
                   )}
@@ -1554,7 +1554,7 @@ const isPulseProvisionStep = (step) =>
 const pulseRunnerName = (steps) => {
   const claimed = steps.find((s) => String(s?.pulseIcon || '') === 'cpu');
   const text = `${claimed?.content || ''} ${claimed?.title || ''}`;
-  const m = text.match(/[\w./-]*runner[\w./-]*/i);
+  const m = /[\w./-]*runner[\w./-]*/i.exec(text);
   return m ? m[0].trim() : '';
 };
 
@@ -1662,7 +1662,7 @@ function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' 
   ).length;
   const progressLabel = `${terminalCount}/${steps.length}`;
   const normalizedPulseStatus = String(pulseStatus || '').trim() || (isStreaming ? 'running' : '');
-  const statusLabel = normalizedPulseStatus ? normalizedPulseStatus.replace(/_/g, ' ') : 'active';
+  const statusLabel = normalizedPulseStatus ? normalizedPulseStatus.replaceAll('_', ' ') : 'active';
   const isPulseComplete = ['completed', 'failed', 'cancelled'].includes(
     normalizedPulseStatus.toLowerCase()
   );
@@ -1840,10 +1840,10 @@ function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' 
                         zIndex: 0,
                         ...(connectorAnimated
                           ? { animation: 'tlConnectorFlowDown .95s linear infinite' }
-                          : {}),
+                          : undefined),
                         ...(isLatestVisibleConnector && connectorColor
                           ? { '--tl-connector-color': connectorColor }
-                          : {}),
+                          : undefined),
                       }}
                     />
                   )}

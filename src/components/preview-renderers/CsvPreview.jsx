@@ -4,7 +4,7 @@ import { Loader2 } from 'lucide-react';
 
 const parseCsvPreview = (text) => {
   const lines = text.split('\n').filter((line) => line.trim());
-  return lines.slice(0, 6).map((line) => {
+  return lines.slice(0, 6).map((line, rowIndex) => {
     const fields = [];
     let current = '';
     let inQuotes = false;
@@ -29,14 +29,21 @@ const parseCsvPreview = (text) => {
     }
 
     fields.push(current.trim());
-    return fields.slice(0, 4);
+    const cells = fields.slice(0, 4).map((value, cellIndex) => ({
+      key: `${rowIndex}-${cellIndex}-${value}`,
+      value,
+    }));
+    return {
+      cells,
+      key: `${rowIndex}-${fields.join('\u001f')}`,
+    };
   });
 };
 
 const decodeDataUrlText = (dataUrl) => {
   if (!dataUrl?.includes('base64,')) return null;
   try {
-    return window.atob(dataUrl.split(',')[1]);
+    return globalThis.atob(dataUrl.split(',')[1]);
   } catch {
     return null;
   }
@@ -82,28 +89,25 @@ function CsvPreviewInternal({ file, fileObj }) {
       setError(null);
     });
 
-    const reader = new FileReader();
+    file
+      .text()
+      .then((text) => {
+        if (!isActive) return; // Ignore if component unmounted or file changed
 
-    reader.onload = (e) => {
-      if (!isActive) return; // Ignore if component unmounted or file changed
+        try {
+          setData(parseCsvPreview(text));
+          setLoading(false);
+        } catch {
+          setError('Failed to parse CSV');
+          setLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!isActive) return; // Ignore if component unmounted or file changed
 
-      try {
-        setData(parseCsvPreview(e.target.result));
+        setError('Failed to read CSV file');
         setLoading(false);
-      } catch {
-        setError('Failed to parse CSV');
-        setLoading(false);
-      }
-    };
-
-    reader.onerror = () => {
-      if (!isActive) return; // Ignore if component unmounted or file changed
-
-      setError('Failed to read CSV file');
-      setLoading(false);
-    };
-
-    reader.readAsText(file);
+      });
 
     // Cleanup: mark as inactive to ignore pending read operations
     return () => {
@@ -137,14 +141,14 @@ function CsvPreviewInternal({ file, fileObj }) {
         <table className="w-full border-collapse">
           <tbody>
             {displayData.map((row, rowIndex) => (
-              <tr key={rowIndex} className={rowIndex === 0 ? 'bg-muted font-semibold' : ''}>
-                {row.map((cell, cellIndex) => (
+              <tr key={row.key} className={rowIndex === 0 ? 'bg-muted font-semibold' : ''}>
+                {row.cells.map((cell) => (
                   <td
-                    key={cellIndex}
+                    key={cell.key}
                     className="border border-border px-0.5 py-0.5 text-[6px] truncate max-w-[20px]"
-                    title={cell}
+                    title={cell.value}
                   >
-                    {cell}
+                    {cell.value}
                   </td>
                 ))}
               </tr>
@@ -161,6 +165,7 @@ CsvPreviewInternal.propTypes = {
   fileObj: PropTypes.shape({
     data: PropTypes.string,
     name: PropTypes.string,
+    preview: PropTypes.string,
     type: PropTypes.string,
   }),
 };
@@ -172,5 +177,15 @@ export const CsvPreview = memo(function CsvPreview({ file, fileObj }) {
 
   return <CsvPreviewInternal key={key} file={file} fileObj={fileObj} />;
 });
+
+CsvPreview.propTypes = {
+  file: PropTypes.instanceOf(File),
+  fileObj: PropTypes.shape({
+    data: PropTypes.string,
+    name: PropTypes.string,
+    preview: PropTypes.string,
+    type: PropTypes.string,
+  }),
+};
 
 export default CsvPreview;

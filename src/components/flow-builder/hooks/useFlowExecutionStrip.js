@@ -93,7 +93,7 @@ export function useFlowExecutionStrip({ flowExecution, nodes, awaitingApproval =
   const executionStartMs = useMemo(() => {
     if (!Array.isArray(events) || events.length === 0) return null;
     const times = events
-      .map((e) => (e?.timestamp ? new Date(e.timestamp).getTime() : NaN))
+      .map((e) => (e?.timestamp ? new Date(e.timestamp).getTime() : Number.NaN))
       .filter(Number.isFinite);
     return times.length > 0 ? Math.min(...times) : null;
   }, [events]);
@@ -102,7 +102,7 @@ export function useFlowExecutionStrip({ flowExecution, nodes, awaitingApproval =
   const executionEndMs = useMemo(() => {
     if (!isFlowDone || !Array.isArray(events) || events.length === 0) return null;
     const times = events
-      .map((e) => (e?.timestamp ? new Date(e.timestamp).getTime() : NaN))
+      .map((e) => (e?.timestamp ? new Date(e.timestamp).getTime() : Number.NaN))
       .filter(Number.isFinite);
     return times.length > 0 ? Math.max(...times) : null;
   }, [isFlowDone, events]);

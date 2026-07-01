@@ -105,12 +105,12 @@ export function ExecutionLogsPanel() {
 
   const shortExecutionId = useMemo(() => {
     if (!flowExecutionId) return null;
-    return String(flowExecutionId).replace(/-/g, '').slice(0, 8);
+    return String(flowExecutionId).replaceAll('-', '').slice(0, 8);
   }, [flowExecutionId]);
 
   const formatShortId = (id) => {
     if (!id) return null;
-    return String(id).replace(/-/g, '').slice(0, 8);
+    return String(id).replaceAll('-', '').slice(0, 8);
   };
 
   useEffect(() => {
@@ -146,8 +146,7 @@ export function ExecutionLogsPanel() {
                 {accumulatedFlowEvents.map((logEvent, index) => {
                   const timeLabel = formatLogTime(logEvent.timestamp);
                   const nodeLabel = logEvent.nodeName || logEvent.nodeId || 'flow';
-                  const messageText =
-                    logEvent.message || (logEvent.nodeOutput && logEvent.nodeOutput.message) || '';
+                  const messageText = logEvent.message || logEvent.nodeOutput?.message || '';
                   const dotClass = getLogDotClass(logEvent.eventType);
                   const isFailureEvent = dotClass === 'bg-red-500';
 

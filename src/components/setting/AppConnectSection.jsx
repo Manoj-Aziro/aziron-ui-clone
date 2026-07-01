@@ -19,6 +19,7 @@ import {
   Upload,
   UserRound,
 } from 'lucide-react';
+import PropTypes from 'prop-types';
 import { FaGithub } from 'react-icons/fa';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -99,6 +100,26 @@ const jsonSecretField = (key, label, required, placeholder = '', help = '') => (
   placeholder,
   help,
   secret: true,
+});
+
+const appConnectAppPropType = PropTypes.shape({
+  id: PropTypes.string,
+});
+
+const providerStatePropType = PropTypes.shape({
+  key: PropTypes.string,
+  label: PropTypes.string,
+});
+
+const appConnectFieldPropType = PropTypes.shape({
+  key: PropTypes.string,
+  label: PropTypes.string,
+  type: PropTypes.string,
+  required: PropTypes.bool,
+  placeholder: PropTypes.string,
+  help: PropTypes.string,
+  options: PropTypes.arrayOf(PropTypes.string),
+  secret: PropTypes.bool,
 });
 
 const microsoftSetupFields = [
@@ -880,6 +901,10 @@ function AppIcon({ app, className }) {
     </span>
   );
 }
+AppIcon.propTypes = {
+  app: appConnectAppPropType,
+  className: PropTypes.string,
+};
 
 function StatusBadge({ status }) {
   const normalizedStatus = String(status || 'active').toLowerCase();
@@ -896,6 +921,9 @@ function StatusBadge({ status }) {
     </Badge>
   );
 }
+StatusBadge.propTypes = {
+  status: PropTypes.string,
+};
 
 function ProviderStateBadge({ state }) {
   return (
@@ -907,6 +935,9 @@ function ProviderStateBadge({ state }) {
     </Badge>
   );
 }
+ProviderStateBadge.propTypes = {
+  state: providerStatePropType,
+};
 
 function FormField({ field, value, onChange }) {
   const inputId = `app-connect-${field.key}`;
@@ -994,6 +1025,11 @@ function FormField({ field, value, onChange }) {
     </div>
   );
 }
+FormField.propTypes = {
+  field: appConnectFieldPropType,
+  value: PropTypes.node,
+  onChange: PropTypes.func,
+};
 
 function LoadingRows() {
   return (

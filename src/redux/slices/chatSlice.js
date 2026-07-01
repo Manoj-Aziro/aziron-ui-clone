@@ -636,7 +636,7 @@ const chatSlice = createSlice({
             nodeName: nodeName || existing.metadata?.nodeName || '',
             nodeType: nodeType || existing.metadata?.nodeType || '',
             nodeOutput: {
-              ...(normalizedNodeOutput || {}),
+              ...normalizedNodeOutput,
               ...(mergedPanels ? { panels: mergedPanels } : {}),
             },
           },
@@ -706,7 +706,7 @@ const chatSlice = createSlice({
         metadata: {
           ...existing.metadata,
           nodeOutput: {
-            ...(existing.metadata?.nodeOutput || {}),
+            ...existing.metadata?.nodeOutput,
             panels: [...prevPanels, panel],
           },
         },

@@ -29,8 +29,6 @@ const repairJson = (value) => {
 };
 
 const generateRepairCandidates = (rawCode) => {
-  // debugger;
-
   const normalized = rawCode.trim();
   const noFence = stripFenceMarkers(normalized);
   const noSemicolon = stripTrailingSemicolons(noFence);
@@ -38,9 +36,7 @@ const generateRepairCandidates = (rawCode) => {
 
   return [normalized, noFence, noSemicolon, repaired].filter(
     (candidate, index, array) =>
-      typeof candidate === 'string' &&
-      candidate.length > 0 &&
-      array.findIndex((entry) => entry === candidate) === index
+      typeof candidate === 'string' && candidate.length > 0 && array.indexOf(candidate) === index
   );
 };
 

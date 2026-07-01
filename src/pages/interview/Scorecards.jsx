@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import PropTypes from 'prop-types';
 import { Link } from 'react-router-dom';
 import {
   CheckCircle2,
@@ -27,6 +28,10 @@ const STATUS_VARIANT = {
   reviewed: 'default',
   finalized: 'success',
 };
+const SCORECARD_SKELETON_KEYS = Array.from(
+  { length: 6 },
+  (_, index) => `scorecard-skeleton-${index}`
+);
 
 function normalizeList(response) {
   return response?.data?.data || response?.data || [];
@@ -34,7 +39,7 @@ function normalizeList(response) {
 
 function formatLabel(value) {
   return String(value || '')
-    .replace(/_/g, ' ')
+    .replaceAll('_', ' ')
     .replace(/\b\w/g, (match) => match.toUpperCase());
 }
 
@@ -57,6 +62,10 @@ function ReviewStateBadge({ status }) {
   }
   return <Badge variant={STATUS_VARIANT[status] || 'secondary'}>{formatLabel(status)}</Badge>;
 }
+
+ReviewStateBadge.propTypes = {
+  status: PropTypes.string,
+};
 
 function getCalibrationSummary(evaluations) {
   const counts = { pending: 0, reviewed: 0, finalized: 0 };
@@ -129,6 +138,76 @@ function CalibrationCard({ evaluations }) {
     </Card>
   );
 }
+
+CalibrationCard.propTypes = {
+  evaluations: PropTypes.arrayOf(
+    PropTypes.shape({
+      overall_score: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+      reviewer_status: PropTypes.string,
+    })
+  ),
+};
+
+const renderScorecardQueueContent = (loading, filtered, selected, onSelectScorecard) => {
+  if (loading) {
+    return SCORECARD_SKELETON_KEYS.map((key) => <Skeleton key={key} className="h-20 w-full" />);
+  }
+
+  if (filtered.length === 0) {
+    return (
+      <div className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
+        No scorecards found.
+      </div>
+    );
+  }
+
+  return filtered.map(({ evaluation, candidate, requisition }) => {
+    const active = evaluation.id === selected?.id;
+    return (
+      <div
+        key={evaluation.id}
+        className={`w-full rounded-md border p-3 text-left transition ${active ? 'border-primary bg-primary/5' : 'hover:bg-muted/50'}`}
+      >
+        <button
+          type="button"
+          className="w-full text-left"
+          onClick={() => onSelectScorecard(evaluation.id)}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="truncate text-sm font-medium">
+                {candidate?.name || 'Unknown candidate'}
+              </div>
+              <div className="truncate text-xs text-muted-foreground">
+                {requisition?.title || 'Unknown role'}
+              </div>
+            </div>
+            <ReviewStateBadge status={evaluation.reviewer_status} />
+          </div>
+          <div className="mt-3 flex items-center justify-between text-sm">
+            <span className="font-semibold">{displayScore(evaluation)}</span>
+            <span className="text-muted-foreground">{formatLabel(evaluation.recommendation)}</span>
+          </div>
+        </button>
+        <div className="mt-3 flex items-center justify-between">
+          <button
+            type="button"
+            className="text-xs text-muted-foreground hover:text-foreground"
+            onClick={() => onSelectScorecard(evaluation.id)}
+          >
+            Preview
+          </button>
+          <Link
+            className="text-xs font-medium text-primary hover:underline"
+            to={`/interview/scorecards/${evaluation.id}`}
+          >
+            Open detail
+          </Link>
+        </div>
+      </div>
+    );
+  });
+};
 
 function Scorecards() {
   const [evaluations, setEvaluations] = useState([]);
@@ -355,76 +434,13 @@ function Scorecards() {
             <CardDescription>{meta.total} scorecards</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
-            {loading ? (
-              Array.from({ length: 6 }).map((_, index) => (
-                <Skeleton key={index} className="h-20 w-full" />
-              ))
-            ) : filtered.length === 0 ? (
-              <div className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
-                No scorecards found.
-              </div>
-            ) : (
-              filtered.map(({ evaluation, candidate, requisition }) => {
-                const active = evaluation.id === selected?.id;
-                return (
-                  <div
-                    key={evaluation.id}
-                    className={`w-full rounded-md border p-3 text-left transition ${active ? 'border-primary bg-primary/5' : 'hover:bg-muted/50'}`}
-                  >
-                    <button
-                      type="button"
-                      className="w-full text-left"
-                      onClick={() => setSelectedId(evaluation.id)}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="truncate text-sm font-medium">
-                            {candidate?.name || 'Unknown candidate'}
-                          </div>
-                          <div className="truncate text-xs text-muted-foreground">
-                            {requisition?.title || 'Unknown role'}
-                          </div>
-                        </div>
-                        <ReviewStateBadge status={evaluation.reviewer_status} />
-                      </div>
-                      <div className="mt-3 flex items-center justify-between text-sm">
-                        <span className="font-semibold">{displayScore(evaluation)}</span>
-                        <span className="text-muted-foreground">
-                          {formatLabel(evaluation.recommendation)}
-                        </span>
-                      </div>
-                    </button>
-                    <div className="mt-3 flex items-center justify-between">
-                      <button
-                        type="button"
-                        className="text-xs text-muted-foreground hover:text-foreground"
-                        onClick={() => setSelectedId(evaluation.id)}
-                      >
-                        Preview
-                      </button>
-                      <Link
-                        className="text-xs font-medium text-primary hover:underline"
-                        to={`/interview/scorecards/${evaluation.id}`}
-                      >
-                        Open detail
-                      </Link>
-                    </div>
-                  </div>
-                );
-              })
-            )}
+            {renderScorecardQueueContent(loading, filtered, selected, setSelectedId)}
           </CardContent>
           <PaginationFooter meta={meta} onPageChange={setPage} label="scorecards" />
         </Card>
 
         <div className="space-y-4">
-          {!selected ? (
-            <Card hoverable={false} className="rounded-lg">
-              <CardContent className="p-10 text-center text-muted-foreground">
-                Generate a scorecard from a completed session to review it here.
-              </CardContent>
-            </Card>
-          ) : (
+          {selected ? (
             <>
               <Card hoverable={false} className="rounded-lg">
                 <CardHeader>
@@ -578,6 +594,12 @@ function Scorecards() {
                 </Card>
               </div>
             </>
+          ) : (
+            <Card hoverable={false} className="rounded-lg">
+              <CardContent className="p-10 text-center text-muted-foreground">
+                Generate a scorecard from a completed session to review it here.
+              </CardContent>
+            </Card>
           )}
         </div>
       </div>

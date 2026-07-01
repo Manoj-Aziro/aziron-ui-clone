@@ -2,7 +2,7 @@ import { initialAuthState } from '@/redux/slices/authSlice';
 
 const AUTH_STORAGE_KEY = 'aziron-auth';
 
-const isBrowser = () => typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
+const isBrowser = () => typeof window !== 'undefined' && window.localStorage !== undefined;
 
 const sanitizeAuthState = (authState) => ({
   token: authState?.token ?? null,

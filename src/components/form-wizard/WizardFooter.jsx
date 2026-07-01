@@ -1,9 +1,8 @@
 import { Button } from '@/components/ui/button';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import PropTypes from 'prop-types';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import { clearToolsCat } from '@/redux/slices/createAgentSlice';
 
@@ -73,7 +72,6 @@ WizardFooter.propTypes = {
   isFirstStep: PropTypes.bool,
   isFinalStep: PropTypes.bool,
   onBack: PropTypes.func,
-  onSkip: PropTypes.func,
   onNext: PropTypes.func,
   isNextDisabled: PropTypes.bool,
   finalLabel: PropTypes.string,

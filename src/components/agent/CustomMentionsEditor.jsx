@@ -266,7 +266,7 @@ function ClipboardPlugin({ onFilePaste }) {
 
       if (files.length > 0) {
         event.preventDefault();
-        files.forEach(onFilePaste);
+        files.forEach((file) => onFilePaste(file));
       }
     },
     [onFilePaste]
@@ -310,6 +310,17 @@ function normalizeUsersResponse(response) {
   if (Array.isArray(response?.users)) return response.users.map(normalizeUser);
   if (Array.isArray(response?.data)) return response.data.map(normalizeUser);
   return [];
+}
+
+function getMentionTextContentAsApiFormat() {
+  const value = this.getValue();
+  return `{{${value}}}`;
+}
+
+function createCustomMentionNodeConfig() {
+  const [CustomMentionNode, replacement] = createBeautifulMentionNode(CustomVaultMentionComponent);
+  CustomMentionNode.prototype.getTextContent = getMentionTextContentAsApiFormat;
+  return [CustomMentionNode, replacement];
 }
 
 // ---------------------------------------------------------------------------
@@ -1668,16 +1679,7 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
 
   // Initial editor configuration with custom mention node
   const initialConfig = useMemo(() => {
-    const [CustomMentionNode, replacement] = createBeautifulMentionNode(
-      CustomVaultMentionComponent
-    );
-
-    // Ensure serialized mention text always outputs "{{VALUE}}" format
-    // regardless of whether the user triggered via "/" or "{{"
-    CustomMentionNode.prototype.getTextContent = function getTextContentAsApiFormat() {
-      const value = this.getValue();
-      return `{{${value}}}`;
-    };
+    const [CustomMentionNode, replacement] = createCustomMentionNodeConfig();
 
     return {
       namespace: 'CustomMentionsEditor',

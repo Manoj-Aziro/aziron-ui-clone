@@ -354,7 +354,7 @@ export default function InvoiceCreate() {
         invoice_date: data.invoice_date,
         invoiced_until: data.invoiced_until || null,
         po_number: data.po_number || null,
-        num_resources: data.num_resources ? parseInt(data.num_resources, 10) : null,
+        num_resources: data.num_resources ? Number.parseInt(data.num_resources, 10) : null,
         currency: data.currency,
         gross_revenue: parseDecimalInput(data.gross_revenue, MONEY_INPUT_OPTIONS),
         reimbursement_amount: parseDecimalInputOrZero(data.reimbursement, MONEY_INPUT_OPTIONS),
@@ -579,7 +579,7 @@ export default function InvoiceCreate() {
                       rules={{
                         validate: (value) => {
                           if (!value) return true;
-                          const num = parseInt(value, 10);
+                          const num = Number.parseInt(value, 10);
                           if (!Number.isInteger(num) || num < 0) {
                             return t('create.fields.numResources.invalid');
                           }
