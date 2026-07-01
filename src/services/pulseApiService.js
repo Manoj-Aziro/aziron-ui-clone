@@ -154,12 +154,13 @@ export const pulseApi = {
   // Pulse-owned test runs. Manual Mode creates these from a connected GitHub PR; Fleet will reuse
   // the same run lifecycle later by setting triggerSource=fleet server-side.
   testRuns: (params = {}) => request(`/api/v1/pulse/test-runs?${new URLSearchParams(params)}`),
-  testRun: (id) => request(`/api/v1/pulse/test-runs/${id}`),
+  testRun: (id, options = {}) => request(`/api/v1/pulse/test-runs/${id}`, options),
   createTestRun: (data) =>
     request('/api/v1/pulse/test-runs', { method: 'POST', body: JSON.stringify(data) }),
   cancelTestRun: (id) => request(`/api/v1/pulse/test-runs/${id}/cancel`, { method: 'POST' }),
   // Per-run lens slice (selection | change-graph | signalchain | coverage | flake | risk | code-intel | shadow)
-  runLens: (id, lens) => request(`/api/v1/pulse/test-runs/${id}/lens/${lens}`),
+  runLens: (id, lens, options = {}) =>
+    request(`/api/v1/pulse/test-runs/${id}/lens/${lens}`, options),
   // Estate-wide lens slice (no run selected) — recent-run rollups + durable signal/cross-repo data.
   testControlLens: (lens) => request(`/api/v1/pulse/test-control/${lens}`),
   // Train the faulty-change risk model from accumulated REAL/FLAKE labels (the "Calibrate" action on

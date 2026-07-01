@@ -145,6 +145,20 @@ function enrichRunLensData(data, bundle) {
   };
 }
 
+const OPTIONAL_RUN_READ_OPTIONS = { skipUnauthorizedLogout: true };
+
+function needsRunMetadataBundle(data, lensKey) {
+  if (!data || typeof data !== 'object') return true;
+  if (lensKey === 'change-graph' && data.pr_number != null) return false;
+  return data.pr_number != null && !data.pr_url && !data.repo_full_name && !data.repo;
+}
+
+async function enrichWithOptionalRunMetadata(run, data, lensKey) {
+  if (!needsRunMetadataBundle(data, lensKey)) return data;
+  const bundle = await pulseApi.testRun(run, OPTIONAL_RUN_READ_OPTIONS).catch(() => null);
+  return enrichRunLensData(data, bundle);
+}
+
 // useRunLens fetches a run-scoped lens slice when ?run=<id> is present. When no run is selected and
 // the caller opts in (estateKey), it instead fetches the estate-wide rollup for that lens — pages
 // that don't opt in fall back to the static v2.6 model. `estate` is true when the returned data is
@@ -171,15 +185,10 @@ function useRunLens(lensKey, estateKey) {
         cancelled = true;
       };
     }
-    Promise.all([
-      pulseApi.runLens(run, lensKey),
-      Promise.resolve(pulseApi.testRun(run)).catch(() => null),
-    ])
-      .then(
-        ([data, bundle]) =>
-          !cancelled &&
-          setResult({ key: requestKey, data: enrichRunLensData(data, bundle), estate: false })
-      )
+    pulseApi
+      .runLens(run, lensKey)
+      .then((data) => enrichWithOptionalRunMetadata(run, data, lensKey))
+      .then((data) => !cancelled && setResult({ key: requestKey, data, estate: false }))
       .catch(() => !cancelled && setResult({ key: requestKey, data: null, estate: false }));
     return () => {
       cancelled = true;
@@ -252,14 +261,10 @@ function useRunSubtitle(lensKey, fallbackSubtitle) {
     if (!run) {
       return undefined;
     }
-    Promise.all([
-      pulseApi.runLens(run, apiLensKey),
-      Promise.resolve(pulseApi.testRun(run)).catch(() => null),
-    ])
-      .then(
-        ([data, bundle]) =>
-          !cancelled && setResult({ key: requestKey, data: enrichRunLensData(data, bundle) })
-      )
+    pulseApi
+      .runLens(run, apiLensKey, OPTIONAL_RUN_READ_OPTIONS)
+      .then((data) => enrichWithOptionalRunMetadata(run, data, apiLensKey))
+      .then((data) => !cancelled && setResult({ key: requestKey, data }))
       .catch(() => !cancelled && setResult({ key: requestKey, data: null }));
     return () => {
       cancelled = true;
@@ -2713,7 +2718,7 @@ function ChangeGraphPage() {
     }
     let cancelled = false;
     pulseApi
-      .runLens(run, 'selection')
+      .runLens(run, 'selection', OPTIONAL_RUN_READ_OPTIONS)
       .then((data) => {
         if (!cancelled) setSelectionResult({ run, data });
       })

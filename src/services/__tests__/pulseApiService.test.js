@@ -267,6 +267,17 @@ describe('pulseApiService - endpoint mapping', () => {
     expect(urlOf()).toContain('/tickets/sync');
   });
 
+  it('run detail and lens reads forward optional auth handling flags', async () => {
+    await pulseApi.testRun('r1', { skipUnauthorizedLogout: true });
+    expect(urlOf()).toBe('https://pulse.test/api/v1/pulse/test-runs/r1');
+    expect(optsOf().skipUnauthorizedLogout).toBe(true);
+
+    authFetchMock.mockClear();
+    await pulseApi.runLens('r1', 'change-graph', { skipUnauthorizedLogout: true });
+    expect(urlOf()).toBe('https://pulse.test/api/v1/pulse/test-runs/r1/lens/change-graph');
+    expect(optsOf().skipUnauthorizedLogout).toBe(true);
+  });
+
   it('flow/mode endpoints', async () => {
     await pulseApi.modes();
     expect(urlOf()).toContain('/modes');
