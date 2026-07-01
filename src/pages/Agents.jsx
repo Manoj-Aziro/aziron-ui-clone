@@ -24,10 +24,10 @@ import { AGNTS_KEY } from '@/constants/agents-constants';
 const VIEW_STORAGE_KEY = 'agents:view';
 
 function getInitialView() {
-  if (typeof window === 'undefined') {
+  if (typeof globalThis.window === 'undefined') {
     return 'grid';
   }
-  return window.localStorage?.getItem(VIEW_STORAGE_KEY) === 'list' ? 'list' : 'grid';
+  return globalThis.window.localStorage?.getItem(VIEW_STORAGE_KEY) === 'list' ? 'list' : 'grid';
 }
 
 function ErrorFallback({ error }) {
@@ -49,6 +49,8 @@ function ErrorFallback({ error }) {
 ErrorFallback.propTypes = {
   error: PropTypes.oneOfType([PropTypes.string, PropTypes.object]),
 };
+
+const renderErrorFallback = ({ error }) => <ErrorFallback error={error} />;
 
 function AgentsContent() {
   const { selectedAgent, openCreateAgentDialog, selectAgent } = useAgentSidebar();
@@ -82,7 +84,7 @@ function AgentsContent() {
 
   const handleViewChange = (next) => {
     setView(next);
-    window.localStorage?.setItem(VIEW_STORAGE_KEY, next);
+    globalThis.window?.localStorage?.setItem(VIEW_STORAGE_KEY, next);
   };
 
   return (
@@ -178,7 +180,7 @@ export default function Agents() {
       <ResizableLayout.LeftPanel>
         <SuspenseWithErrBry
           fallback={<AgentsLoadingSkeleton />}
-          errorFallback={({ error }) => <ErrorFallback error={error} />}
+          errorFallback={renderErrorFallback}
         >
           <AgentsContent />
         </SuspenseWithErrBry>
