@@ -18,14 +18,45 @@ function ModelSelector({ selectedModel, onSelectModel, modelSections, isLoading 
   const hasOptions = modelSections.some((section) => section.models.length > 0);
   const { t } = useTranslation('dashboard');
 
-  const displayLabel = selectedModel
-    ? selectedModel
-    : isLoading
-      ? t('LoadingModels', 'Loading models...')
-      : hasOptions
-        ? t('selectorSelectModel', 'Select a model')
-        : t('selectorNoModels', 'No models');
+  let fallbackLabel = t('selectorNoModels', 'No models');
+  if (isLoading) {
+    fallbackLabel = t('LoadingModels', 'Loading models...');
+  } else if (hasOptions) {
+    fallbackLabel = t('selectorSelectModel', 'Select a model');
+  }
+
+  const displayLabel = selectedModel || fallbackLabel;
   const buttonTitle = selectedModel || displayLabel;
+
+  let dropdownContent = (
+    <div className="px-3 py-2 text-sm text-muted-foreground">
+      {t('selectorNoModelsAvail', 'No models available')}
+    </div>
+  );
+
+  if (isLoading) {
+    dropdownContent = (
+      <div className="px-3 py-2 text-sm text-muted-foreground">Loading models...</div>
+    );
+  } else if (hasOptions) {
+    dropdownContent = (
+      <DropdownMenuRadioGroup value={selectedModel} onValueChange={onSelectModel}>
+        {modelSections.map((section, index) => (
+          <div key={section.provider}>
+            <DropdownMenuLabel className="px-2 py-1.5 text-xs font-medium uppercase text-muted-foreground">
+              {section.providerLabel}
+            </DropdownMenuLabel>
+            {section.models.map((model) => (
+              <DropdownMenuRadioItem key={`${section.provider}-${model}`} value={model}>
+                {model}
+              </DropdownMenuRadioItem>
+            ))}
+            {index < modelSections.length - 1 && <DropdownMenuSeparator className="my-1" />}
+          </div>
+        ))}
+      </DropdownMenuRadioGroup>
+    );
+  }
 
   return (
     <DropdownMenu>
@@ -48,29 +79,7 @@ function ModelSelector({ selectedModel, onSelectModel, modelSections, isLoading 
         <TooltipContent side="bottom">{buttonTitle}</TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="start" className="w-56 max-h-56 sm:w-64 sm:max-h-64">
-        {isLoading ? (
-          <div className="px-3 py-2 text-sm text-muted-foreground">Loading models...</div>
-        ) : hasOptions ? (
-          <DropdownMenuRadioGroup value={selectedModel} onValueChange={onSelectModel}>
-            {modelSections.map((section, index) => (
-              <div key={section.provider}>
-                <DropdownMenuLabel className="px-2 py-1.5 text-xs font-medium uppercase text-muted-foreground">
-                  {section.providerLabel}
-                </DropdownMenuLabel>
-                {section.models.map((model) => (
-                  <DropdownMenuRadioItem key={`${section.provider}-${model}`} value={model}>
-                    {model}
-                  </DropdownMenuRadioItem>
-                ))}
-                {index < modelSections.length - 1 && <DropdownMenuSeparator className="my-1" />}
-              </div>
-            ))}
-          </DropdownMenuRadioGroup>
-        ) : (
-          <div className="px-3 py-2 text-sm text-muted-foreground">
-            {t('selectorNoModelsAvail', 'No models available')}
-          </div>
-        )}
+        {dropdownContent}
       </DropdownMenuContent>
     </DropdownMenu>
   );
