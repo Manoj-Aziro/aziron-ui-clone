@@ -94,6 +94,8 @@ vi.mock('@/components/agent/EditAgent', () => pageStub('EditAgentPage'));
 vi.mock('@/pages/Flows', () => pageStub('FlowsPage'));
 vi.mock('@/pages/FlowCreate', () => pageStub('FlowCreatePage'));
 vi.mock('@/pages/FlowEdit', () => pageStub('FlowEditPage'));
+vi.mock('@/pages/Skills', () => pageStub('SkillsPage'));
+vi.mock('@/pages/SkillEditor', () => pageStub('SkillEditorPage'));
 vi.mock('@/pages/Logs', () => pageStub('LogsPage'));
 vi.mock('@/pages/Vaults', () => pageStub('VaultsPage'));
 vi.mock('@/pages/Connectors', () => pageStub('ConnectorsPage'));
@@ -435,6 +437,9 @@ describe('App.jsx complementary coverage', () => {
     ['/flows', 'FlowsPage'],
     ['/create-flow', 'FlowCreatePage'],
     ['/flows/f-1', 'FlowEditPage'],
+    ['/skills', 'SkillsPage'],
+    ['/skills/new', 'SkillEditorPage'],
+    ['/skills/skill-1/edit', 'SkillEditorPage'],
     ['/vaults', 'VaultsPage'],
     ['/templates', 'TemplatesPage'],
     ['/usage', 'UsagePage'],

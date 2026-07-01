@@ -115,6 +115,7 @@ describe('pulseApiService - endpoint mapping', () => {
     authFetchMock.mockClear();
     await pulseApi.prReview('s1');
     expect(urlOf()).toContain('/sessions/s1/pr-review');
+    expect(optsOf().skipUnauthorizedLogout).toBe(true);
     authFetchMock.mockClear();
     await pulseApi.rca('s1');
     expect(urlOf()).toContain('/sessions/s1/rca');

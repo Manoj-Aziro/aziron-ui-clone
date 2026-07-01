@@ -17,6 +17,10 @@
         "label": "フロー",
         "description": "フロー、実行履歴、実行問題を作成・管理"
       },
+      "skills": {
+        "label": "スキル",
+        "description": "再利用可能なAIスキルバンドルを作成・リリース"
+      },
       "agents": {
         "label": "エージェント",
         "description": "仮想プロフェッショナルチームを作成・監督。"

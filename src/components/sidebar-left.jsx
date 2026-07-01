@@ -32,6 +32,7 @@ import {
   SlidersHorizontal,
   Target,
   Tickets,
+  Wrench,
 } from 'lucide-react';
 
 import { StorageIcon } from '@/components/icons/sidebar-icons';
@@ -179,6 +180,15 @@ export function SidebarLeft({ data, ...props }) {
             description: t(
               'navigation:sidebar.items.flows.description',
               'Create and manage your flows, run history and run issues'
+            ),
+          },
+          {
+            title: t('navigation:sidebar.items.skills.label', 'Skills'),
+            url: '/skills',
+            icon: Wrench,
+            description: t(
+              'navigation:sidebar.items.skills.description',
+              'Create and release reusable AI skill bundles.'
             ),
           },
           {
