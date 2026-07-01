@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import PropTypes from 'prop-types';
 import { ChevronDown, LayoutTemplate, PenLine, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -106,3 +107,9 @@ export function CreateFlowDropdown({
     </div>
   );
 }
+
+CreateFlowDropdown.propTypes = {
+  onCreateFlow: PropTypes.func,
+  variant: PropTypes.oneOf(['toolbar', 'prominent']),
+  buttonLabel: PropTypes.string,
+};
