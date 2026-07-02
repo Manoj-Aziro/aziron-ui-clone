@@ -17,6 +17,10 @@ const mocks = vi.hoisted(() => ({
     packageDependencies: vi.fn(),
     createGitConnectionFromAppConnection: vi.fn(),
     createGitConnectionFromGitHubApp: vi.fn(),
+    createGitConnectionFromGerrit: vi.fn(),
+    gerritProjects: vi.fn(),
+    syncGerritProjects: vi.fn(),
+    syncGitConnectionsFromGitHubApp: vi.fn(),
   },
   pulseIndexEventsUrl: vi.fn(),
 }));
@@ -61,12 +65,22 @@ describe('usePulseRepos', () => {
       },
     ]);
     mocks.appConnections.getGitHubAppConfigs.mockResolvedValue([]);
-    mocks.appConnections.fetchGitHubAppRepositories.mockResolvedValue([]);
+    // fetchGitHubAppRepositories returns { repositories, githubConnectionRequired } (not a bare
+    // array); usePulseRepos destructures .repositories from it.
+    mocks.appConnections.fetchGitHubAppRepositories.mockResolvedValue({
+      repositories: [],
+      githubConnectionRequired: false,
+    });
 
     mocks.pulseApi.gitConnections.mockResolvedValue({ connections: [] });
     mocks.pulseApi.repoIntelligence.mockResolvedValue({ repositories: [] });
     mocks.pulseApi.repoSuggestions.mockResolvedValue({ suggestions: [] });
     mocks.pulseApi.packageDependencies.mockResolvedValue({ dependencies: [] });
+    // No Gerrit server configured in these tests: the picker call returns no projects (and no
+    // `count`), so gerritConfigured stays false and no Gerrit sync runs.
+    mocks.pulseApi.gerritProjects.mockResolvedValue({ repositories: [] });
+    mocks.pulseApi.syncGerritProjects.mockResolvedValue({});
+    mocks.pulseApi.syncGitConnectionsFromGitHubApp.mockResolvedValue({});
     mocks.pulseIndexEventsUrl.mockResolvedValue('/pulse-index-events');
   });
 

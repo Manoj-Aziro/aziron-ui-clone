@@ -31,6 +31,14 @@ vi.mock('sonner', () => ({
   },
 }));
 
+// The panel reads the auth user to gate admin-only affordances (the manual "Add repo" button; a
+// non-admin's accessible repos link automatically). These repo-management tests exercise that admin
+// Add flow, so render as an admin.
+vi.mock('@/hooks/use-auth', () => ({
+  isAdminUser: () => true,
+  useAuthUser: () => ({ id: 'admin-1', role: 'admin' }),
+}));
+
 const makeReposState = (overrides = {}) => ({
   loading: false,
   connections: [],
