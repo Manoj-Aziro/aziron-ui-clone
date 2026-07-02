@@ -27,6 +27,9 @@ import { toast } from 'sonner';
 import oneDriveIcon from '@/assets/svg/onedrive-icon.svg';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import GitHubAppCard from '@/components/setting/GitHubAppCard';
+import GerritConfigCard from '@/components/setting/GerritConfigCard';
+import GerritAccessCard from '@/components/pulse/GerritAccessCard';
+import { isAdminUser, useAuthUser } from '@/hooks/use-auth';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -564,6 +567,21 @@ const FALLBACK_APP_CONNECT_PROVIDERS = [
     ],
     configuredState: 'needs_account_setup',
   },
+  {
+    id: 'gerrit',
+    provider: 'gerrit',
+    connectionProvider: 'gerrit',
+    name: 'Gerrit',
+    providerLabel: 'Server config',
+    description:
+      'Gerrit Code Review server — bot credentials + webhook token for reviews, RCA and automation.',
+    scopes: [],
+    isAvailable: true,
+    authType: 'server_config',
+    setupFields: [],
+    credentialFields: [],
+    configuredState: 'needs_account_setup',
+  },
 ];
 
 const CONNECTION_STATUS_CLASS = {
@@ -890,6 +908,19 @@ function AppIcon({ app, className }) {
     );
   }
 
+  if (app.id === 'gerrit') {
+    return (
+      <span
+        className={cn(
+          'flex size-11 items-center justify-center rounded-lg border border-sky-100 bg-sky-50 text-sky-700',
+          className
+        )}
+      >
+        <Server className="h-5 w-5" />
+      </span>
+    );
+  }
+
   return (
     <span
       className={cn(
@@ -1052,6 +1083,8 @@ function LoadingRows() {
 
 export default function AppConnectSection() {
   const { t } = useTranslation('settings', { keyPrefix: 'integration' });
+  // GitHub App management is admin-only; non-admins never see the org-wide app card.
+  const isAdmin = isAdminUser(useAuthUser());
   const [providers, setProviders] = useState([]);
   const [connections, setConnections] = useState([]);
   const [selectedAppId, setSelectedAppId] = useState(getInitialAppId);
@@ -1116,10 +1149,14 @@ export default function AppConnectSection() {
     loadConnections();
   }, [loadConnections]);
 
-  const appConnectApps = useMemo(
-    () => (providers.length > 0 ? providers : FALLBACK_APP_CONNECT_PROVIDERS),
-    [providers]
-  );
+  const appConnectApps = useMemo(() => {
+    const base = providers.length > 0 ? providers : FALLBACK_APP_CONNECT_PROVIDERS;
+    // Gerrit is a UI-managed server config (not part of the backend OAuth provider catalog), so
+    // always ensure its tile is present even when the backend catalog is used.
+    if (base.some((app) => app.id === 'gerrit')) return base;
+    const gerrit = FALLBACK_APP_CONNECT_PROVIDERS.find((app) => app.id === 'gerrit');
+    return gerrit ? [...base, gerrit] : base;
+  }, [providers]);
 
   useEffect(() => {
     if (!appConnectApps.some((app) => app.id === selectedAppId)) {
@@ -1380,212 +1417,225 @@ export default function AppConnectSection() {
             })}
           </div>
 
-          <div className="rounded-lg border border-border/70 bg-background">
-            <div className="flex flex-col gap-4 border-b border-border/70 p-4 lg:flex-row lg:items-start lg:justify-between">
-              <div className="flex min-w-0 items-start gap-3">
-                <AppIcon app={selectedApp} />
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-base font-semibold text-foreground">{selectedApp.name}</h2>
-                    <Badge variant="outline" className="bg-background">
-                      {selectedApp.providerLabel}
-                    </Badge>
-                    <ProviderStateBadge
-                      state={providerState(selectedApp, selectedConnections.length)}
-                    />
+          {/* Gerrit is an org-wide server config (not a per-user OAuth provider), so selecting its
+              tile shows the admin-only GerritConfigCard (base URL + bot creds) AND the per-user
+              Gerrit access card (enter your Gerrit email → load your repos). Admins see both;
+              non-admins see only the per-user card. */}
+          {selectedApp.provider === 'gerrit' ? (
+            <div className="space-y-4">
+              {isAdmin ? <GerritConfigCard /> : null}
+              <GerritAccessCard />
+            </div>
+          ) : (
+            <div className="rounded-lg border border-border/70 bg-background">
+              <div className="flex flex-col gap-4 border-b border-border/70 p-4 lg:flex-row lg:items-start lg:justify-between">
+                <div className="flex min-w-0 items-start gap-3">
+                  <AppIcon app={selectedApp} />
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-base font-semibold text-foreground">
+                        {selectedApp.name}
+                      </h2>
+                      <Badge variant="outline" className="bg-background">
+                        {selectedApp.providerLabel}
+                      </Badge>
+                      <ProviderStateBadge
+                        state={providerState(selectedApp, selectedConnections.length)}
+                      />
+                    </div>
+                    <p className="mt-1 text-sm text-muted-foreground">{selectedApp.description}</p>
+                    {selectedApp.scopes.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {selectedApp.scopes.map((scope) => (
+                          <span
+                            key={scope}
+                            className="rounded border border-border/70 bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground"
+                          >
+                            {scope}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {selectedRequiredFields.length > 0 && (
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                        <span>{t('requiredFields', 'Required')}</span>
+                        {selectedRequiredFields.map((field) => (
+                          <span
+                            key={field.key}
+                            className="rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300"
+                          >
+                            {field.label}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                  <p className="mt-1 text-sm text-muted-foreground">{selectedApp.description}</p>
-                  {selectedApp.scopes.length > 0 && (
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {selectedApp.scopes.map((scope) => (
-                        <span
-                          key={scope}
-                          className="rounded border border-border/70 bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground"
-                        >
-                          {scope}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  {selectedRequiredFields.length > 0 && (
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                      <span>{t('requiredFields', 'Required')}</span>
-                      {selectedRequiredFields.map((field) => (
-                        <span
-                          key={field.key}
-                          className="rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300"
-                        >
-                          {field.label}
-                        </span>
-                      ))}
-                    </div>
-                  )}
                 </div>
+
+                <Button
+                  type="button"
+                  variant="primary"
+                  className="w-full sm:w-fit"
+                  onClick={handleConnect}
+                  disabled={
+                    !selectedApp.isAvailable ||
+                    actionId === `start:${selectedApp.id}` ||
+                    actionId === `connect:${selectedApp.id}`
+                  }
+                >
+                  {actionId === `start:${selectedApp.id}` ||
+                  actionId === `connect:${selectedApp.id}` ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : selectedApp.isAvailable ? (
+                    selectedApp.authType === 'oauth_auth_code' ? (
+                      <Plus className="h-4 w-4" />
+                    ) : (
+                      <KeyRound className="h-4 w-4" />
+                    )
+                  ) : (
+                    <Unplug className="h-4 w-4" />
+                  )}
+                  {!selectedApp.isAvailable
+                    ? t('unavailable', 'Unavailable')
+                    : selectedConnections.length > 0
+                      ? t('addAccount', 'Add account')
+                      : t('connectAccount', 'Connect account')}
+                  {selectedApp.isAvailable && selectedApp.authType === 'oauth_auth_code' && (
+                    <ExternalLink className="h-4 w-4" />
+                  )}
+                </Button>
               </div>
 
-              <Button
-                type="button"
-                variant="primary"
-                className="w-full sm:w-fit"
-                onClick={handleConnect}
-                disabled={
-                  !selectedApp.isAvailable ||
-                  actionId === `start:${selectedApp.id}` ||
-                  actionId === `connect:${selectedApp.id}`
-                }
-              >
-                {actionId === `start:${selectedApp.id}` ||
-                actionId === `connect:${selectedApp.id}` ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : selectedApp.isAvailable ? (
-                  selectedApp.authType === 'oauth_auth_code' ? (
-                    <Plus className="h-4 w-4" />
-                  ) : (
-                    <KeyRound className="h-4 w-4" />
-                  )
+              <div className="p-4">
+                {error && (
+                  <div className="mb-4 flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>{error}</span>
+                  </div>
+                )}
+                {catalogWarning && (
+                  <div className="mb-4 flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>{catalogWarning}</span>
+                  </div>
+                )}
+
+                {loading ? (
+                  <LoadingRows />
+                ) : selectedConnections.length === 0 ? (
+                  <div className="flex min-h-48 flex-col items-center justify-center rounded-lg border border-dashed border-border/80 p-8 text-center">
+                    {selectedApp.isAvailable ? (
+                      <CheckCircle2 className="h-8 w-8 text-muted-foreground" />
+                    ) : (
+                      <Unplug className="h-8 w-8 text-muted-foreground" />
+                    )}
+                    <p className="mt-3 text-sm font-medium text-foreground">
+                      {selectedApp.isAvailable
+                        ? t('emptyTitle', 'No accounts connected')
+                        : t('unavailableTitle', 'Provider API unavailable')}
+                    </p>
+                    <p className="mt-1 max-w-md text-sm text-muted-foreground">
+                      {selectedApp.isAvailable
+                        ? t(
+                            'emptyDescription',
+                            'Connect another account whenever you need a separate identity.'
+                          )
+                        : t(
+                            'unavailableDescription',
+                            'This provider is not enabled in the backend yet.'
+                          )}
+                    </p>
+                  </div>
                 ) : (
-                  <Unplug className="h-4 w-4" />
-                )}
-                {!selectedApp.isAvailable
-                  ? t('unavailable', 'Unavailable')
-                  : selectedConnections.length > 0
-                    ? t('addAccount', 'Add account')
-                    : t('connectAccount', 'Connect account')}
-                {selectedApp.isAvailable && selectedApp.authType === 'oauth_auth_code' && (
-                  <ExternalLink className="h-4 w-4" />
-                )}
-              </Button>
-            </div>
-
-            <div className="p-4">
-              {error && (
-                <div className="mb-4 flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span>{error}</span>
-                </div>
-              )}
-              {catalogWarning && (
-                <div className="mb-4 flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span>{catalogWarning}</span>
-                </div>
-              )}
-
-              {loading ? (
-                <LoadingRows />
-              ) : selectedConnections.length === 0 ? (
-                <div className="flex min-h-48 flex-col items-center justify-center rounded-lg border border-dashed border-border/80 p-8 text-center">
-                  {selectedApp.isAvailable ? (
-                    <CheckCircle2 className="h-8 w-8 text-muted-foreground" />
-                  ) : (
-                    <Unplug className="h-8 w-8 text-muted-foreground" />
-                  )}
-                  <p className="mt-3 text-sm font-medium text-foreground">
-                    {selectedApp.isAvailable
-                      ? t('emptyTitle', 'No accounts connected')
-                      : t('unavailableTitle', 'Provider API unavailable')}
-                  </p>
-                  <p className="mt-1 max-w-md text-sm text-muted-foreground">
-                    {selectedApp.isAvailable
-                      ? t(
-                          'emptyDescription',
-                          'Connect another account whenever you need a separate identity.'
-                        )
-                      : t(
-                          'unavailableDescription',
-                          'This provider is not enabled in the backend yet.'
-                        )}
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {selectedConnections.map((connection) => (
-                    <div
-                      key={connection.id}
-                      className="flex flex-col gap-3 rounded-lg border border-border/70 p-4 lg:flex-row lg:items-center"
-                    >
-                      <div className="flex min-w-0 flex-1 items-start gap-3">
-                        <div className="flex size-10 shrink-0 items-center justify-center rounded-full border border-border/70 bg-muted/50 text-sm font-semibold uppercase text-muted-foreground">
-                          {(connection.account_email || '?').slice(0, 1)}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="truncate text-sm font-medium text-foreground">
-                              {connection.account_email || t('unknownAccount', 'Unknown account')}
-                            </p>
-                            <StatusBadge status={connection.status} />
+                  <div className="space-y-2">
+                    {selectedConnections.map((connection) => (
+                      <div
+                        key={connection.id}
+                        className="flex flex-col gap-3 rounded-lg border border-border/70 p-4 lg:flex-row lg:items-center"
+                      >
+                        <div className="flex min-w-0 flex-1 items-start gap-3">
+                          <div className="flex size-10 shrink-0 items-center justify-center rounded-full border border-border/70 bg-muted/50 text-sm font-semibold uppercase text-muted-foreground">
+                            {(connection.account_email || '?').slice(0, 1)}
                           </div>
-                          <div className="mt-1 grid gap-1 text-xs text-muted-foreground sm:grid-cols-2 xl:grid-cols-3">
-                            <span>
-                              {t('created', 'Created')} {formatShortDate(connection.created_at)}
-                            </span>
-                            <span>
-                              {t('updated', 'Updated')} {formatShortDate(connection.updated_at)}
-                            </span>
-                            <span>
-                              {t('expires', 'Expires')} {formatDateTime(connection.token_expiry)}
-                            </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="truncate text-sm font-medium text-foreground">
+                                {connection.account_email || t('unknownAccount', 'Unknown account')}
+                              </p>
+                              <StatusBadge status={connection.status} />
+                            </div>
+                            <div className="mt-1 grid gap-1 text-xs text-muted-foreground sm:grid-cols-2 xl:grid-cols-3">
+                              <span>
+                                {t('created', 'Created')} {formatShortDate(connection.created_at)}
+                              </span>
+                              <span>
+                                {t('updated', 'Updated')} {formatShortDate(connection.updated_at)}
+                              </span>
+                              <span>
+                                {t('expires', 'Expires')} {formatDateTime(connection.token_expiry)}
+                              </span>
+                            </div>
                           </div>
                         </div>
+
+                        <div className="flex items-center gap-2 self-end lg:self-auto">
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="icon"
+                                onClick={() => handleRefreshConnection(connection)}
+                                disabled={actionId === `refresh:${connection.id}`}
+                                aria-label={t('refreshConnection', 'Refresh connection')}
+                              >
+                                {actionId === `refresh:${connection.id}` ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                  <RefreshCcw className="h-4 w-4" />
+                                )}
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>
+                              {t('refreshConnection', 'Refresh connection')}
+                            </TooltipContent>
+                          </Tooltip>
+
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="icon"
+                                onClick={() => setPendingDelete(connection)}
+                                disabled={actionId === `delete:${connection.id}`}
+                                aria-label={t('disconnectConnection', 'Disconnect connection')}
+                                className="text-destructive hover:text-destructive"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>
+                              {t('disconnectConnection', 'Disconnect connection')}
+                            </TooltipContent>
+                          </Tooltip>
+                        </div>
                       </div>
+                    ))}
+                  </div>
+                )}
 
-                      <div className="flex items-center gap-2 self-end lg:self-auto">
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="icon"
-                              onClick={() => handleRefreshConnection(connection)}
-                              disabled={actionId === `refresh:${connection.id}`}
-                              aria-label={t('refreshConnection', 'Refresh connection')}
-                            >
-                              {actionId === `refresh:${connection.id}` ? (
-                                <Loader2 className="h-4 w-4 animate-spin" />
-                              ) : (
-                                <RefreshCcw className="h-4 w-4" />
-                              )}
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            {t('refreshConnection', 'Refresh connection')}
-                          </TooltipContent>
-                        </Tooltip>
-
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="icon"
-                              onClick={() => setPendingDelete(connection)}
-                              disabled={actionId === `delete:${connection.id}`}
-                              aria-label={t('disconnectConnection', 'Disconnect connection')}
-                              className="text-destructive hover:text-destructive"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            {t('disconnectConnection', 'Disconnect connection')}
-                          </TooltipContent>
-                        </Tooltip>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* GitHub App (org-wide) management — separate section below the per-user OAuth
+                {/* GitHub App (org-wide) management — separate section below the per-user OAuth
                   connections so a connected OAuth account is never shown under the GitHub App card.
                   Only rendered within the GitHub provider detail. */}
-              {selectedApp.provider === 'github' && (
-                <div className="mt-6 border-t border-border/70 pt-4">
-                  <GitHubAppCard />
-                </div>
-              )}
+                {selectedApp.provider === 'github' && isAdmin && (
+                  <div className="mt-6 border-t border-border/70 pt-4">
+                    <GitHubAppCard />
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
+          )}
         </CardContent>
       </Card>
 

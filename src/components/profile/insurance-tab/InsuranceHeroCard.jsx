@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { ChevronRight, MessageCircle } from 'lucide-react';
+import PropTypes from 'prop-types';
 
 import PolicyAssistantChat from './PolicyAssistantChat';
 import {
@@ -59,6 +60,11 @@ function InsuranceAssistantView({ policyAgentId, onBack }) {
     </div>
   );
 }
+
+InsuranceAssistantView.propTypes = {
+  policyAgentId: PropTypes.string,
+  onBack: PropTypes.func.isRequired,
+};
 
 function InsuranceOverviewView({ onShowPolicyAssistant, policyName }) {
   return (
@@ -131,6 +137,11 @@ function InsuranceOverviewView({ onShowPolicyAssistant, policyName }) {
   );
 }
 
+InsuranceOverviewView.propTypes = {
+  onShowPolicyAssistant: PropTypes.func.isRequired,
+  policyName: PropTypes.string,
+};
+
 export default function InsuranceHeroCard({
   showPolicyAssistant,
   setShowPolicyAssistant,
@@ -164,3 +175,10 @@ export default function InsuranceHeroCard({
     </div>
   );
 }
+
+InsuranceHeroCard.propTypes = {
+  showPolicyAssistant: PropTypes.bool,
+  setShowPolicyAssistant: PropTypes.func.isRequired,
+  policyName: PropTypes.string,
+  policyAgentId: PropTypes.string,
+};

@@ -297,6 +297,11 @@ DataTablePagination.propTypes = {
     setPageIndex: PropTypes.func.isRequired,
     setPageSize: PropTypes.func.isRequired,
     getFilteredRowModel: PropTypes.func.isRequired,
+    getRowModel: PropTypes.func.isRequired,
+    options: PropTypes.shape({
+      manualPagination: PropTypes.bool,
+      rowCount: PropTypes.number,
+    }),
   }).isRequired,
   pageSizeOptions: PropTypes.arrayOf(PropTypes.number),
   showPageInfo: PropTypes.bool,

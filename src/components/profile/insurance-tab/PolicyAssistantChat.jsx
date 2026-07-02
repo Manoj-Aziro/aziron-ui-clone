@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import PropTypes from 'prop-types';
 import { useDispatch } from 'react-redux';
 import { MessageSquare, SendHorizontal } from 'lucide-react';
 
@@ -85,7 +86,7 @@ export default function PolicyAssistantChat({ agent }) {
           </div>
         ) : (
           groupedMessages.map((item, index) => {
-            if (item.type && item.type.endsWith('-group')) {
+            if (item.type?.endsWith('-group')) {
               return (
                 <div
                   key={item.id}
@@ -171,3 +172,10 @@ export default function PolicyAssistantChat({ agent }) {
     </StickToBottom>
   );
 }
+
+PolicyAssistantChat.propTypes = {
+  agent: PropTypes.shape({
+    id: PropTypes.string.isRequired,
+    name: PropTypes.string,
+  }).isRequired,
+};

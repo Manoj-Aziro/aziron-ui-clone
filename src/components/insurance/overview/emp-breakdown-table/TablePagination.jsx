@@ -1,3 +1,5 @@
+import PropTypes from 'prop-types';
+
 import {
   Pagination,
   PaginationContent,
@@ -11,10 +13,12 @@ import { cn } from '@/lib/utils';
 export function TablePagination({ currentPage, totalPages, totalItems, onPageChange }) {
   if (totalPages <= 1) return null;
 
+  const employeeSuffix = totalItems === 1 ? '' : 's';
+
   return (
     <div className="flex items-center justify-between border-t border-border px-4 py-2.5">
       <p className="text-[11px] text-muted-foreground">
-        {totalItems} employee{totalItems !== 1 ? 's' : ''} · page {currentPage} of {totalPages}
+        {totalItems} employee{employeeSuffix} · page {currentPage} of {totalPages}
       </p>
       <Pagination className="w-auto mx-0">
         <PaginationContent className="gap-0.5">
@@ -65,3 +69,10 @@ export function TablePagination({ currentPage, totalPages, totalItems, onPageCha
     </div>
   );
 }
+
+TablePagination.propTypes = {
+  currentPage: PropTypes.number.isRequired,
+  totalPages: PropTypes.number.isRequired,
+  totalItems: PropTypes.number.isRequired,
+  onPageChange: PropTypes.func.isRequired,
+};

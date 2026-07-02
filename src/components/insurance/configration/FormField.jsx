@@ -1,3 +1,5 @@
+import PropTypes from 'prop-types';
+
 export function FormField({ label, required, children, hint }) {
   return (
     <div className="space-y-1.5">
@@ -12,3 +14,10 @@ export function FormField({ label, required, children, hint }) {
     </div>
   );
 }
+
+FormField.propTypes = {
+  label: PropTypes.node,
+  required: PropTypes.bool,
+  children: PropTypes.node,
+  hint: PropTypes.node,
+};

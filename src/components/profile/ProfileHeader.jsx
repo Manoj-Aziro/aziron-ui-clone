@@ -1,4 +1,5 @@
 import { Building2, MapPin } from 'lucide-react';
+import PropTypes from 'prop-types';
 
 import { PROFILE_HEADER_GRADIENT } from '@/constants/profile.constants';
 
@@ -41,3 +42,11 @@ export default function ProfileHeader({
     </div>
   );
 }
+
+ProfileHeader.propTypes = {
+  displayName: PropTypes.string.isRequired,
+  userTitle: PropTypes.string.isRequired,
+  userLocation: PropTypes.string.isRequired,
+  userDepartment: PropTypes.string.isRequired,
+  isCollapsed: PropTypes.bool,
+};

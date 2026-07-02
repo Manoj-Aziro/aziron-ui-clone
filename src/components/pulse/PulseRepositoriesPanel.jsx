@@ -33,6 +33,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { isAdminUser, useAuthUser } from '@/hooks/use-auth';
 import { startGitHubConnection } from '@/lib/appConnections';
 import { cn } from '@/lib/utils';
 import { pulseApi } from '@/services/pulseApiService';
@@ -377,7 +378,7 @@ function CapabilityChip({ connection, capKey, label, onToggled }) {
   );
 }
 
-function LinkedRepoRow({ repo, intel, indexEvent, busy, actions }) {
+function LinkedRepoRow({ repo, intel, indexEvent, busy, actions, isAdmin }) {
   const status = busy.indexing === repo.id ? 'indexing' : intel?.status || 'pending';
   const style = STATUS_STYLE[status] || STATUS_STYLE.pending;
   const stats = [
@@ -400,18 +401,37 @@ function LinkedRepoRow({ repo, intel, indexEvent, busy, actions }) {
               <span className="min-w-0 truncate" title={repo.repo_full_name}>
                 {repo.repo_full_name}
               </span>
-              <a
-                href={`https://github.com/${repo.repo_full_name}`}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-0.5 inline-flex shrink-0 rounded-sm p-0.5 text-muted-foreground/60 hover:bg-background hover:text-foreground"
-                title="Open on GitHub"
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-                <span className="sr-only">Open on GitHub</span>
-              </a>
+              {(() => {
+                const isGerrit = repo.provider === 'gerrit';
+                const href =
+                  repo.repo_url || (isGerrit ? null : `https://github.com/${repo.repo_full_name}`);
+                if (!href) return null;
+                const label = isGerrit ? 'Open on Gerrit' : 'Open on GitHub';
+                return (
+                  <a
+                    href={href}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-0.5 inline-flex shrink-0 rounded-sm p-0.5 text-muted-foreground/60 hover:bg-background hover:text-foreground"
+                    title={label}
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    <span className="sr-only">{label}</span>
+                  </a>
+                );
+              })()}
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-2">
+              <span
+                className={cn(
+                  'rounded-md border bg-background px-1.5 py-0.5 text-[10px] font-medium',
+                  repo.provider === 'gerrit'
+                    ? 'border-sky-500/40 text-sky-600'
+                    : 'text-muted-foreground'
+                )}
+              >
+                {repo.provider === 'gerrit' ? 'Gerrit' : 'GitHub'}
+              </span>
               <span
                 className={cn('inline-flex items-center gap-1.5 text-xs font-medium', style.text)}
               >
@@ -457,19 +477,23 @@ function LinkedRepoRow({ repo, intel, indexEvent, busy, actions }) {
                 )}
                 <span>{indexing ? 'Re-indexing…' : 'Re-index'}</span>
               </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                disabled={unlinking || indexing}
-                onSelect={() => actions.requestUnlink(repo)}
-                className="text-destructive focus:text-destructive"
-              >
-                {unlinking ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Unlink2 className="h-4 w-4" />
-                )}
-                <span>{unlinking ? 'Unlinking…' : 'Unlink'}</span>
-              </DropdownMenuItem>
+              {isAdmin && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    disabled={unlinking || indexing}
+                    onSelect={() => actions.requestUnlink(repo)}
+                    className="text-destructive focus:text-destructive"
+                  >
+                    {unlinking ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Unlink2 className="h-4 w-4" />
+                    )}
+                    <span>{unlinking ? 'Unlinking…' : 'Unlink'}</span>
+                  </DropdownMenuItem>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -521,6 +545,9 @@ export default function PulseRepositoriesPanel() {
   const [unlinkTarget, setUnlinkTarget] = useState(null);
   const [connecting, setConnecting] = useState(false);
   const { actions, busy, counts, githubAccounts, loading, errors } = repos;
+  // Only admins link/unlink by hand; everyone else's repos auto-link (per-user sync). Admins also
+  // don't use the per-user GitHub OAuth connect — they see every installation repo already.
+  const isAdmin = isAdminUser(useAuthUser());
 
   const connectGitHub = async () => {
     setConnecting(true);
@@ -605,7 +632,7 @@ export default function PulseRepositoriesPanel() {
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <Segmented tab={tab} setTab={setTab} counts={displayCounts} />
-        {githubAccounts.length === 0 ? (
+        {!isAdmin && githubAccounts.length === 0 ? (
           <Button
             size="sm"
             onClick={connectGitHub}
@@ -652,6 +679,7 @@ export default function PulseRepositoriesPanel() {
                 indexEvent={repos.indexLog[connection.id]}
                 busy={busy}
                 actions={{ ...actions, requestUnlink: setUnlinkTarget }}
+                isAdmin={isAdmin}
               />
             ))}
           </div>
@@ -677,11 +705,25 @@ export default function PulseRepositoriesPanel() {
             {showAddRepoSkeletons ? (
               Array.from({ length: 5 }).map((_, index) => <AddRepoRowSkeleton key={index} />)
             ) : filteredRepos.length === 0 ? (
-              <div className="p-8 text-center text-sm text-muted-foreground">
-                {!hasBrowseableRepos && githubAccounts.length === 0
-                  ? 'Connect a GitHub account to browse repositories.'
-                  : 'No repositories match.'}
-              </div>
+              (repos.githubConnectionRequired || githubAccounts.length === 0) && !isAdmin ? (
+                <div className="flex flex-col items-center gap-3 p-8 text-center">
+                  <p className="text-sm text-muted-foreground">
+                    Connect your GitHub account to see the repositories you have access to.
+                  </p>
+                  <Button size="sm" onClick={connectGitHub} disabled={connecting}>
+                    {connecting ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Github className="h-4 w-4" />
+                    )}
+                    Connect GitHub
+                  </Button>
+                </div>
+              ) : (
+                <div className="p-8 text-center text-sm text-muted-foreground">
+                  No repositories match.
+                </div>
+              )
             ) : (
               filteredRepos.map((repo) => {
                 const connected = connectedNames.has(repo.full_name?.toLowerCase());
@@ -703,6 +745,14 @@ export default function PulseRepositoriesPanel() {
                         >
                           {repo.full_name}
                         </div>
+
+                        {repo.source === 'gerrit' ? (
+                          <Badge variant="outline" className="shrink-0 text-[10px]">
+                            {repo.gerrit_server_name
+                              ? `Gerrit · ${repo.gerrit_server_name}`
+                              : 'Gerrit'}
+                          </Badge>
+                        ) : null}
                       </div>
 
                       <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
@@ -727,7 +777,7 @@ export default function PulseRepositoriesPanel() {
                         <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
                         Linked
                       </Badge>
-                    ) : (
+                    ) : isAdmin ? (
                       <Button
                         size="sm"
                         disabled={importing}
@@ -742,6 +792,10 @@ export default function PulseRepositoriesPanel() {
                         )}
                         Add
                       </Button>
+                    ) : (
+                      <span className="ml-auto shrink-0 whitespace-nowrap text-xs text-muted-foreground">
+                        Links automatically
+                      </span>
                     )}
                   </div>
                 );
@@ -851,11 +905,20 @@ export default function PulseRepositoriesPanel() {
         icon={Unlink2}
       >
         {unlinkTarget ? (
-          <span>
-            Remove{' '}
-            <span className="font-medium text-foreground">{unlinkTarget.repo_full_name}</span> from
-            Pulse. The GitHub account connection stays active.
-          </span>
+          unlinkTarget.provider === 'gerrit' ? (
+            <span>
+              Remove{' '}
+              <span className="font-medium text-foreground">{unlinkTarget.repo_full_name}</span>{' '}
+              from Pulse. This unlinks it for <span className="font-medium">all users</span> in your
+              organization, and it won&apos;t re-link automatically until an admin adds it again.
+            </span>
+          ) : (
+            <span>
+              Remove{' '}
+              <span className="font-medium text-foreground">{unlinkTarget.repo_full_name}</span>{' '}
+              from Pulse. The GitHub account connection stays active.
+            </span>
+          )
         ) : null}
       </ConfirmDialog>
     </div>

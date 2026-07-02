@@ -74,9 +74,12 @@ const INITIAL = {
 // Tests inject a fake Room factory via window.__candidateLiveKitFactory__ so the
 // connection logic can run headlessly without a real SFU.
 function makeRoom() {
-  if (typeof window !== 'undefined' && typeof window.__candidateLiveKitFactory__ === 'function') {
-    return window.__candidateLiveKitFactory__();
+  const candidateLiveKitFactory = globalThis.window?.__candidateLiveKitFactory__;
+
+  if (typeof candidateLiveKitFactory === 'function') {
+    return candidateLiveKitFactory();
   }
+
   return new Room({ adaptiveStream: true, dynacast: true });
 }
 
@@ -97,6 +100,28 @@ const hasAgentSpeaker = (speakers) => (speakers || []).some(isAgentSpeaker);
 const markAgentSpeaking = (setState) => {
   setState((prev) => ({ ...prev, agentState: 'speaking' }));
 };
+
+const handleTrackSubscribed = (track) => {
+  if (track.kind === Track.Kind.Audio) {
+    const el = track.attach();
+    el.autoplay = true;
+    el.style.display = 'none';
+    document.body.appendChild(el);
+  }
+};
+
+function registerRoomHandlers({ room, handleData, setConnected, setState, cancellation }) {
+  room.on(RoomEvent.DataReceived, handleData);
+  room.on(RoomEvent.Disconnected, () => {
+    if (!cancellation.cancelled) setConnected(false);
+  });
+  room.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
+    // The agent speaking is reflected via data 'state' messages, but use
+    // active-speaker as a fallback when no data is sent.
+    if (hasAgentSpeaker(speakers)) markAgentSpeaking(setState);
+  });
+  room.on(RoomEvent.TrackSubscribed, handleTrackSubscribed);
+}
 
 export function useCandidateLiveKit({ client, active, getMicTrack, initialTranscript }) {
   const [state, setState] = useState(INITIAL);
@@ -159,12 +184,12 @@ export function useCandidateLiveKit({ client, active, getMicTrack, initialTransc
 
   useEffect(() => {
     if (!active || !client) return undefined;
-    let cancelled = false;
+    const cancellation = { cancelled: false };
 
     (async () => {
       try {
         const session = await client.livekitSession();
-        if (cancelled) return;
+        if (cancellation.cancelled) return;
         if (!session?.enabled || !session.url || !session.token) {
           setError(
             session?.error || 'Voice is not available for this interview (LiveKit not configured).'
@@ -175,26 +200,16 @@ export function useCandidateLiveKit({ client, active, getMicTrack, initialTransc
         const room = makeRoom();
         roomRef.current = room;
 
-        room.on(RoomEvent.DataReceived, handleData);
-        room.on(RoomEvent.Disconnected, () => {
-          if (!cancelled) setConnected(false);
-        });
-        room.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
-          // The agent speaking is reflected via data 'state' messages, but use
-          // active-speaker as a fallback when no data is sent.
-          if (hasAgentSpeaker(speakers)) markAgentSpeaking(setState);
-        });
-        room.on(RoomEvent.TrackSubscribed, (track) => {
-          if (track.kind === Track.Kind.Audio) {
-            const el = track.attach();
-            el.autoplay = true;
-            el.style.display = 'none';
-            document.body.appendChild(el);
-          }
+        registerRoomHandlers({
+          room,
+          handleData,
+          setConnected,
+          setState,
+          cancellation,
         });
 
         await room.connect(session.url, session.token);
-        if (cancelled) {
+        if (cancellation.cancelled) {
           room.disconnect();
           return;
         }
@@ -206,7 +221,7 @@ export function useCandidateLiveKit({ client, active, getMicTrack, initialTransc
         // to getUserMedia only if it isn't available.
         try {
           let audioTrack = getMicTrackRef.current?.();
-          if (!audioTrack || audioTrack.readyState !== 'live') {
+          if (audioTrack?.readyState !== 'live') {
             const mic = await navigator.mediaDevices.getUserMedia({ audio: MIC_CONSTRAINTS });
             micRef.current = mic;
             audioTrack = mic.getAudioTracks()[0];
@@ -231,7 +246,7 @@ export function useCandidateLiveKit({ client, active, getMicTrack, initialTransc
           );
         }
       } catch (err) {
-        if (!cancelled) {
+        if (!cancellation.cancelled) {
           setError(err?.message || 'Could not connect to the interview voice service.');
           setState((p) => ({ ...p, agentState: 'listening' }));
         }
@@ -239,7 +254,7 @@ export function useCandidateLiveKit({ client, active, getMicTrack, initialTransc
     })();
 
     return () => {
-      cancelled = true;
+      cancellation.cancelled = true;
       teardown();
     };
   }, [active, client, handleData, teardown]);

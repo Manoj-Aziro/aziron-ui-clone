@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import PropTypes from 'prop-types';
 import { FinancialStats } from './FinancialStats';
 import { PremiumTrendChart } from './PremiumTrendChart';
 import { DependentCostTable } from './DependentCostTable';
@@ -199,3 +200,13 @@ export default function FinancialTab({ filterMode, activeBatch, selectedMonth, f
     </div>
   );
 }
+
+const dateLikePropType = PropTypes.oneOfType([PropTypes.string, PropTypes.instanceOf(Date)]);
+
+FinancialTab.propTypes = {
+  filterMode: PropTypes.string,
+  activeBatch: PropTypes.string,
+  selectedMonth: dateLikePropType,
+  fromDate: dateLikePropType,
+  toDate: dateLikePropType,
+};

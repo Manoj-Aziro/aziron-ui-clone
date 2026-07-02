@@ -1,6 +1,16 @@
 import { Building2, TrendingUp, TrendingDown } from 'lucide-react';
+import PropTypes from 'prop-types';
 import { Skeleton } from '@/components/ui/skeleton';
 import { fmtCurrency } from '../common/utils';
+
+const LOCATION_COST_SKELETON_ROWS = Array.from(
+  { length: 5 },
+  (_, index) => `location-cost-skeleton-row-${index}`
+);
+const LOCATION_COST_SKELETON_CELLS = Array.from(
+  { length: 6 },
+  (_, index) => `location-cost-skeleton-cell-${index}`
+);
 
 export function LocationCostTable({ rows, showWarning, isLoading }) {
   if (isLoading) {
@@ -32,13 +42,13 @@ export function LocationCostTable({ rows, showWarning, isLoading }) {
             </tr>
           </thead>
           <tbody>
-            {Array.from({ length: 5 }).map((_, i) => (
-              <tr key={i} className="border-b border-border">
+            {LOCATION_COST_SKELETON_ROWS.map((rowKey) => (
+              <tr key={rowKey} className="border-b border-border">
                 <td className="px-5 py-3">
                   <Skeleton className="h-3 w-24 bg-secondary" />
                 </td>
-                {Array.from({ length: 6 }).map((__, j) => (
-                  <td key={j} className="px-5 py-3">
+                {LOCATION_COST_SKELETON_CELLS.map((cellKey) => (
+                  <td key={cellKey} className="px-5 py-3">
                     <Skeleton className="h-3 w-12 bg-secondary" />
                   </td>
                 ))}
@@ -124,7 +134,9 @@ export function LocationCostTable({ rows, showWarning, isLoading }) {
                   </span>
                 </td>
                 <td className="px-5 py-3">
-                  {deltaPct !== null ? (
+                  {deltaPct === null ? (
+                    <span className="text-xs text-muted-foreground">—</span>
+                  ) : (
                     <span
                       className={`inline-flex items-center gap-0.5 text-xs font-semibold ${delta >= 0 ? 'text-success' : 'text-destructive'}`}
                     >
@@ -132,13 +144,11 @@ export function LocationCostTable({ rows, showWarning, isLoading }) {
                       {delta >= 0 ? '+' : ''}
                       {deltaPct}%
                     </span>
-                  ) : (
-                    <span className="text-xs text-muted-foreground">—</span>
                   )}
                 </td>
                 <td className="px-5 py-3">
                   <span className="text-xs text-muted-foreground">
-                    {avgPremium !== null ? fmtCurrency(avgPremium) : '—'}
+                    {avgPremium === null ? '—' : fmtCurrency(avgPremium)}
                   </span>
                 </td>
               </tr>
@@ -149,3 +159,17 @@ export function LocationCostTable({ rows, showWarning, isLoading }) {
     </div>
   );
 }
+
+LocationCostTable.propTypes = {
+  rows: PropTypes.arrayOf(
+    PropTypes.shape({
+      location: PropTypes.string.isRequired,
+      employees: PropTypes.number.isRequired,
+      enrolled: PropTypes.number.isRequired,
+      cost: PropTypes.number.isRequired,
+      prev: PropTypes.number,
+    })
+  ).isRequired,
+  showWarning: PropTypes.bool,
+  isLoading: PropTypes.bool,
+};

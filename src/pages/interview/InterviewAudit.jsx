@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCw, ScrollText, Search } from 'lucide-react';
+import PropTypes from 'prop-types';
 import { toast } from 'sonner';
 
 import interviewApiClient from '@/lib/interviewApiClient';
@@ -26,6 +27,8 @@ const ACTION_PREFIXES = [
   { value: 'scorecard.', label: 'scorecard.' },
   { value: 'session.', label: 'session.' },
 ];
+const LOADING_ROW_KEYS = Array.from({ length: 8 }, (_, index) => `loading-row-${index}`);
+const LOADING_CELL_KEYS = Array.from({ length: 5 }, (_, index) => `loading-cell-${index}`);
 
 function formatWhen(value) {
   if (!value) return '—';
@@ -39,6 +42,19 @@ function formatWhen(value) {
     minute: '2-digit',
     second: '2-digit',
   });
+}
+
+function getAuditEventKey(event) {
+  return (
+    event.id ||
+    [
+      event.created_at,
+      event.action,
+      event.actor_user_id,
+      event.resource_type,
+      event.resource_id,
+    ].join('-')
+  );
 }
 
 function ActorBadge({ actor }) {
@@ -74,6 +90,14 @@ function MetadataCell({ metadata }) {
     </details>
   );
 }
+
+ActorBadge.propTypes = {
+  actor: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+};
+
+MetadataCell.propTypes = {
+  metadata: PropTypes.object,
+};
 
 // Audit trail for Talent Assurance: every AI action, human decision and
 // data-lifecycle event, scoped to the organization. (App.jsx routes
@@ -119,6 +143,11 @@ function InterviewAudit() {
       return haystack.includes(query);
     });
   }, [events, prefix, search]);
+
+  const emptyMessage =
+    events.length === 0
+      ? 'No audit events recorded yet.'
+      : 'No audit events match the current filters.';
 
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8 w-full max-w-[1920px] mx-auto">
@@ -176,27 +205,27 @@ function InterviewAudit() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {loading ? (
-              Array.from({ length: 8 }).map((_, i) => (
-                <TableRow key={i}>
-                  {Array.from({ length: 5 }).map((__, j) => (
-                    <TableCell key={j}>
+            {loading &&
+              LOADING_ROW_KEYS.map((rowKey) => (
+                <TableRow key={rowKey}>
+                  {LOADING_CELL_KEYS.map((cellKey) => (
+                    <TableCell key={cellKey}>
                       <Skeleton className="h-4 w-full" />
                     </TableCell>
                   ))}
                 </TableRow>
-              ))
-            ) : filtered.length === 0 ? (
+              ))}
+            {!loading && filtered.length === 0 && (
               <TableRow>
                 <TableCell colSpan={5} className="text-center py-12 text-muted-foreground">
-                  {events.length === 0
-                    ? 'No audit events recorded yet.'
-                    : 'No audit events match the current filters.'}
+                  {emptyMessage}
                 </TableCell>
               </TableRow>
-            ) : (
-              filtered.map((event, index) => (
-                <TableRow key={event.id || index} className="align-top hover:bg-muted/40">
+            )}
+            {!loading &&
+              filtered.length > 0 &&
+              filtered.map((event) => (
+                <TableRow key={getAuditEventKey(event)} className="align-top hover:bg-muted/40">
                   <TableCell className="whitespace-nowrap font-mono text-xs text-muted-foreground">
                     {formatWhen(event.created_at)}
                   </TableCell>
@@ -218,8 +247,7 @@ function InterviewAudit() {
                     <MetadataCell metadata={event.metadata} />
                   </TableCell>
                 </TableRow>
-              ))
-            )}
+              ))}
           </TableBody>
         </Table>
         {!loading && events.length > 0 && (
