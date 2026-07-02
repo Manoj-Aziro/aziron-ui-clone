@@ -1,9 +1,15 @@
 import * as AccordionPrimitive from '@radix-ui/react-accordion';
 import { ChevronDown } from 'lucide-react';
+import PropTypes from 'prop-types';
 
 import { cn } from '@/lib/utils';
 
 const Accordion = AccordionPrimitive.Root;
+
+const refPropType = PropTypes.oneOfType([
+  PropTypes.func,
+  PropTypes.shape({ current: PropTypes.any }),
+]);
 
 function AccordionItem({ ref, className, ...props }) {
   return <AccordionPrimitive.Item ref={ref} className={cn('border-b', className)} {...props} />;
@@ -41,5 +47,22 @@ function AccordionContent({ ref, className, children, ...props }) {
   );
 }
 AccordionContent.displayName = AccordionPrimitive.Content.displayName;
+
+AccordionItem.propTypes = {
+  ref: refPropType,
+  className: PropTypes.string,
+};
+
+AccordionTrigger.propTypes = {
+  ref: refPropType,
+  className: PropTypes.string,
+  children: PropTypes.node,
+};
+
+AccordionContent.propTypes = {
+  ref: refPropType,
+  className: PropTypes.string,
+  children: PropTypes.node,
+};
 
 export { Accordion, AccordionItem, AccordionTrigger, AccordionContent };

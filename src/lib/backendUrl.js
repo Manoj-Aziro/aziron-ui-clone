@@ -26,6 +26,9 @@ const isLocalFrontendOrigin = (origin) => {
   }
 };
 
+const getBrowserWindow = () =>
+  typeof globalThis.window === 'undefined' ? undefined : globalThis.window;
+
 export const resolveBackendBaseUrl = ({
   envBaseUrl,
   browserOrigin,
@@ -57,7 +60,8 @@ export const setUserBackendUrl = (url) => {
 };
 
 export const getBackendBaseUrl = () => {
-  const electronUrl = typeof window !== 'undefined' ? window.electronAPI?.backendUrl : '';
+  const browserWindow = getBrowserWindow();
+  const electronUrl = browserWindow?.electronAPI?.backendUrl ?? '';
 
   // 1. Electron-provided backend URL from the native prompt
   const normalizedElectronUrl = normalizeUrl(electronUrl);
@@ -77,9 +81,7 @@ export const getBackendBaseUrl = () => {
 
   // 4. Browser origin fallback
   const browserOrigin =
-    typeof window !== 'undefined' && typeof window.location?.origin === 'string'
-      ? window.location.origin
-      : '';
+    typeof browserWindow?.location?.origin === 'string' ? browserWindow.location.origin : '';
 
   return resolveBackendBaseUrl({ browserOrigin });
 };

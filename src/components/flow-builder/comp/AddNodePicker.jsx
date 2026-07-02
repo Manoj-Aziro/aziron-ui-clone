@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import PropTypes from 'prop-types';
 import {
   ChevronRight,
   ChevronLeft,
@@ -688,6 +689,20 @@ export function AddNodePicker({ isOpen, onAdd, onClose }) {
     setQuery('');
   };
 
+  const handleSearchAction = () => {
+    if (query) {
+      setQuery('');
+      return;
+    }
+
+    if (selectedCategory) {
+      setSelectedCategory(null);
+      return;
+    }
+
+    onClose();
+  };
+
   if (!isOpen) return null;
 
   return (
@@ -731,23 +746,14 @@ export function AddNodePicker({ isOpen, onAdd, onClose }) {
               placeholder={selectedCategory ? `Search ${selectedCategory}...` : 'Search all nodes'}
               className="flex-1 text-sm text-foreground placeholder:text-muted-foreground outline-none bg-transparent"
             />
-            <button
-              type="button"
-              onClick={
-                query
-                  ? () => setQuery('')
-                  : selectedCategory
-                    ? () => setSelectedCategory(null)
-                    : onClose
-              }
-            >
+            <button type="button" onClick={handleSearchAction}>
               <X size={13} className="text-muted-foreground hover:text-muted-foreground" />
             </button>
           </div>
         </div>
         <div className="flex-1 overflow-y-auto px-2 pb-3">
           {/* Show search results OR category content */}
-          {filtered ? (
+          {filtered && (
             <>
               {filtered.length === 0 && (
                 <div className="flex flex-col items-center gap-3 py-12">
@@ -793,7 +799,8 @@ export function AddNodePicker({ isOpen, onAdd, onClose }) {
                 );
               })}
             </>
-          ) : selectedCategory ? (
+          )}
+          {!filtered && selectedCategory && (
             <>
               {/* Show nodes in selected category */}
               {(PICKER_NODES_BY_CATEGORY[selectedCategory] || []).map((node) => {
@@ -824,7 +831,8 @@ export function AddNodePicker({ isOpen, onAdd, onClose }) {
                 );
               })}
             </>
-          ) : (
+          )}
+          {!filtered && !selectedCategory && (
             <>
               {/* Show category list */}
               {PICKER_CATEGORIES.map((cat) => {
@@ -891,3 +899,9 @@ export function AddNodePicker({ isOpen, onAdd, onClose }) {
     </div>
   );
 }
+
+AddNodePicker.propTypes = {
+  isOpen: PropTypes.bool,
+  onAdd: PropTypes.func,
+  onClose: PropTypes.func,
+};

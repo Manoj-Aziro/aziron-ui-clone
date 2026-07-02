@@ -1,3 +1,4 @@
+import PropTypes from 'prop-types';
 import { X, Save, Edit2, CheckCircle2, Loader2 } from 'lucide-react';
 
 export default function InsurerSectionActions({
@@ -52,3 +53,12 @@ export default function InsurerSectionActions({
     </div>
   );
 }
+
+InsurerSectionActions.propTypes = {
+  editing: PropTypes.bool,
+  isSaving: PropTypes.bool,
+  onCancelEdit: PropTypes.func,
+  onSave: PropTypes.func,
+  onStartEdit: PropTypes.func,
+  saved: PropTypes.bool,
+};

@@ -1,8 +1,14 @@
 'use client';
 
+import PropTypes from 'prop-types';
 import * as AvatarPrimitive from '@radix-ui/react-avatar';
 
 import { cn } from '@/lib/utils';
+
+const refPropType = PropTypes.oneOfType([
+  PropTypes.func,
+  PropTypes.shape({ current: PropTypes.any }),
+]);
 
 function Avatar({ ref, className, ...props }) {
   return (
@@ -39,5 +45,20 @@ function AvatarFallback({ ref, className, ...props }) {
   );
 }
 AvatarFallback.displayName = AvatarPrimitive.Fallback.displayName;
+
+Avatar.propTypes = {
+  className: PropTypes.string,
+  ref: refPropType,
+};
+
+AvatarImage.propTypes = {
+  className: PropTypes.string,
+  ref: refPropType,
+};
+
+AvatarFallback.propTypes = {
+  className: PropTypes.string,
+  ref: refPropType,
+};
 
 export { Avatar, AvatarImage, AvatarFallback };

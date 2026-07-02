@@ -6,7 +6,7 @@ import PropTypes from 'prop-types';
  * Supports: keyValue, paragraph, timeline, tags, list, cards
  */
 export default function professionalTemplate({ documentData, styleConfig }) {
-  if (!documentData || !documentData.sections) return null;
+  if (!documentData?.sections) return null;
 
   const { sections, metadata } = documentData;
 
@@ -113,52 +113,57 @@ function renderTimeline(data, styleConfig) {
 
   return (
     <div className={styleConfig.timelineContainer} data-testid="resume-timeline">
-      {data.map((item, index) => (
-        <div
-          key={index}
-          className={styleConfig.timelineItem}
-          data-testid={`resume-timeline-entry-${index}`}
-        >
-          {/* Title with organization and date on same line */}
-          <div>
-            <h3
-              className={styleConfig.timelineTitle}
-              style={{ display: 'inline-block', margin: 0 }}
-            >
-              {item.title}
-            </h3>
-            <div className="inline-block">&nbsp;at&nbsp;</div>
-            {item.organization && (
+      {data.map((item, index) => {
+        return (
+          <div
+            key={getTimelineItemKey(item, index)}
+            className={styleConfig.timelineItem}
+            data-testid={`resume-timeline-entry-${index}`}
+          >
+            {/* Title with organization and date on same line */}
+            <div>
               <h3
-                className={styleConfig.timelineOrganization}
+                className={styleConfig.timelineTitle}
                 style={{ display: 'inline-block', margin: 0 }}
               >
-                {item.organization}
+                {item.title}
               </h3>
+              <div className="inline-block">&nbsp;at&nbsp;</div>
+              {item.organization && (
+                <h3
+                  className={styleConfig.timelineOrganization}
+                  style={{ display: 'inline-block', margin: 0 }}
+                >
+                  {item.organization}
+                </h3>
+              )}
+              {(item.startDate || item.endDate) && (
+                <span className={styleConfig.timelineDate}>
+                  {' ('}
+                  {item.startDate}
+                  {item.endDate && ` - ${item.endDate}`}
+                  {')'}
+                </span>
+              )}
+            </div>
+            {item.description && (
+              <p className={styleConfig.timelineDescription}>{item.description}</p>
             )}
-            {(item.startDate || item.endDate) && (
-              <span className={styleConfig.timelineDate}>
-                {' ('}
-                {item.startDate}
-                {item.endDate && ` - ${item.endDate}`}
-                {')'}
-              </span>
+            {item.highlights && item.highlights.length > 0 && (
+              <ul className={styleConfig.list}>
+                {item.highlights.map((highlight, highlightIndex) => (
+                  <li
+                    key={getValueKey('highlight', highlight, highlightIndex)}
+                    className={styleConfig.listItem}
+                  >
+                    {highlight}
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
-          {item.description && (
-            <p className={styleConfig.timelineDescription}>{item.description}</p>
-          )}
-          {item.highlights && item.highlights.length > 0 && (
-            <ul className={styleConfig.list}>
-              {item.highlights.map((highlight, idx) => (
-                <li key={idx} className={styleConfig.listItem}>
-                  {highlight}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -176,7 +181,11 @@ function renderTags(data, styleConfig) {
     return (
       <div className={styleConfig.tagsGroupContainer} data-testid="resume-tags-grouped">
         {data.map((group, index) => (
-          <p key={index} className={styleConfig.baseText} data-testid={`resume-tag-group-${index}`}>
+          <p
+            key={getTagGroupKey(group, index)}
+            className={styleConfig.baseText}
+            data-testid={`resume-tag-group-${index}`}
+          >
             <strong>{group.title}:</strong> {group.highlights.join(', ')}
           </p>
         ))}
@@ -201,7 +210,11 @@ function renderList(data, styleConfig) {
   return (
     <ul className={styleConfig.list} data-testid="resume-list">
       {data.map((item, index) => (
-        <li key={index} className={styleConfig.listItem} data-testid={`resume-list-item-${index}`}>
+        <li
+          key={getListItemKey(item, index)}
+          className={styleConfig.listItem}
+          data-testid={`resume-list-item-${index}`}
+        >
           {typeof item === 'object' ? (
             <>
               <strong>{item.name}</strong>
@@ -225,32 +238,96 @@ function renderCards(data, styleConfig) {
 
   return (
     <div className={styleConfig.cardsContainer} data-testid="resume-cards">
-      {data.map((card, index) => (
-        <div key={index} className={styleConfig.card} data-testid={`resume-card-${index}`}>
-          {card.title && <h4 className={styleConfig.cardTitle}>{card.title}</h4>}
-          {card.description && <p className={styleConfig.baseText}>{card.description}</p>}
-          {card.tags && card.tags.length > 0 && (
-            <div className={styleConfig.tagsContainer}>
-              {card.tags.map((tag, idx) => (
-                <span key={idx} className={styleConfig.tag}>
-                  {tag}
-                </span>
-              ))}
-            </div>
-          )}
-          {card.metadata && (
-            <div className={styleConfig.cardMetadata}>
-              {Object.entries(card.metadata).map(([key, value]) => (
-                <span key={key} className={styleConfig.cardMetadataItem}>
-                  {key}: {value}
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-      ))}
+      {data.map((card, index) => {
+        return (
+          <div
+            key={getCardKey(card, index)}
+            className={styleConfig.card}
+            data-testid={`resume-card-${index}`}
+          >
+            {card.title && <h4 className={styleConfig.cardTitle}>{card.title}</h4>}
+            {card.description && <p className={styleConfig.baseText}>{card.description}</p>}
+            {card.tags && card.tags.length > 0 && (
+              <div className={styleConfig.tagsContainer}>
+                {card.tags.map((tag, tagIndex) => (
+                  <span key={getValueKey('tag', tag, tagIndex)} className={styleConfig.tag}>
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            )}
+            {card.metadata && (
+              <div className={styleConfig.cardMetadata}>
+                {Object.entries(card.metadata).map(([key, value]) => (
+                  <span key={key} className={styleConfig.cardMetadataItem}>
+                    {key}: {value}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
+}
+
+function getTimelineItemKey(item, index) {
+  return buildStableKey(
+    'timeline',
+    [item?.id, item?.title, item?.organization, item?.startDate, item?.endDate],
+    index
+  );
+}
+
+function getTagGroupKey(group, index) {
+  return buildStableKey('tag-group', [group?.id, group?.title], index);
+}
+
+function getListItemKey(item, index) {
+  if (typeof item !== 'object' || item === null) {
+    return getValueKey('list-item', item, index);
+  }
+
+  return buildStableKey('list-item', [item.id, item.name, item.issuer, item.date], index);
+}
+
+function getCardKey(card, index) {
+  return buildStableKey('card', [card?.id, card?.title], index);
+}
+
+function getValueKey(prefix, value, index) {
+  return buildStableKey(prefix, [value], index);
+}
+
+function buildStableKey(prefix, parts, index) {
+  const keyParts = parts.filter((part) => part !== null && part !== undefined && part !== '');
+
+  if (keyParts.length === 0) {
+    keyParts.push(index);
+  }
+
+  return `${prefix}-${keyParts.map(stringifyKeyPart).join('-')}-${index}`;
+}
+
+function stringifyKeyPart(value) {
+  if (value === null || value === undefined) {
+    return String(value);
+  }
+
+  if (typeof value !== 'object') {
+    return String(value);
+  }
+
+  if (value.id) {
+    return String(value.id);
+  }
+
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
 }
 
 professionalTemplate.propTypes = {

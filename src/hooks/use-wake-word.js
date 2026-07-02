@@ -47,7 +47,8 @@ const shouldSkipWakeWordStart = ({ disabledRef, recognitionRef }) => {
   return false;
 };
 
-const getSpeechRecognition = () => window.SpeechRecognition || window.webkitSpeechRecognition;
+const getSpeechRecognition = () =>
+  globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
 
 const getWakeWordLanguage = () => navigator.language || navigator.userLanguage || 'en-US';
 
@@ -122,7 +123,7 @@ const handleWakeWordEnd = ({
   }
   if (!disabledRef.current) {
     logWakeWordDev('[WakeWord] restarting in 500ms...');
-    window.setTimeout(() => startRef.current?.(), 500);
+    globalThis.setTimeout(() => startRef.current?.(), 500);
   }
 };
 
@@ -134,6 +135,33 @@ const startWakeWordRecognition = ({ recognition, recognitionRef }) => {
     recognitionRef.current = null;
   }
 };
+
+const createWakeWordResultHandler =
+  ({ disabledRef, mySession, onDetectedRef, onRivalDetectedRef, sessionRef, stop }) =>
+  (event) => {
+    handleWakeWordResult({
+      disabledRef,
+      event,
+      mySession,
+      onDetectedRef,
+      onRivalDetectedRef,
+      sessionRef,
+      stop,
+    });
+  };
+
+const createWakeWordEndHandler =
+  ({ disabledRef, mySession, recognition, recognitionRef, sessionRef, startRef }) =>
+  () => {
+    handleWakeWordEnd({
+      disabledRef,
+      mySession,
+      recognition,
+      recognitionRef,
+      sessionRef,
+      startRef,
+    });
+  };
 
 /**
  * useWakeWord — always-on background listener that calls onDetected()
@@ -200,32 +228,27 @@ export function useWakeWord({ onDetected, onRivalDetected, disabled = false }) {
       logWakeWordDev('[WakeWord] listening — session', mySession, '— lang:', lang);
     };
 
-    rec.onresult = (event) => {
-      handleWakeWordResult({
-        disabledRef,
-        event,
-        mySession,
-        onDetectedRef,
-        onRivalDetectedRef,
-        sessionRef,
-        stop,
-      });
-    };
+    rec.onresult = createWakeWordResultHandler({
+      disabledRef,
+      mySession,
+      onDetectedRef,
+      onRivalDetectedRef,
+      sessionRef,
+      stop,
+    });
 
     rec.onerror = (e) => {
       handleWakeWordError(e, mySession);
     };
 
-    rec.onend = () => {
-      handleWakeWordEnd({
-        disabledRef,
-        mySession,
-        recognition: rec,
-        recognitionRef,
-        sessionRef,
-        startRef,
-      });
-    };
+    rec.onend = createWakeWordEndHandler({
+      disabledRef,
+      mySession,
+      recognition: rec,
+      recognitionRef,
+      sessionRef,
+      startRef,
+    });
 
     startWakeWordRecognition({ recognition: rec, recognitionRef });
   }, [stop]);
@@ -242,8 +265,8 @@ export function useWakeWord({ onDetected, onRivalDetected, disabled = false }) {
       stop();
     } else {
       // Small delay to avoid fighting with React StrictMode's double-mount cleanup
-      const t = window.setTimeout(start, 200);
-      return () => window.clearTimeout(t);
+      const t = globalThis.setTimeout(start, 200);
+      return () => globalThis.clearTimeout(t);
     }
   }, [disabled, start, stop]);
 

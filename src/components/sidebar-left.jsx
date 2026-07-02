@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import PropTypes from 'prop-types';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -34,7 +35,7 @@ import {
   Wrench,
 } from 'lucide-react';
 
-import { ConnectorsIcon, StorageIcon, TextFileIcon } from '@/components/icons/sidebar-icons';
+import { StorageIcon } from '@/components/icons/sidebar-icons';
 import { FlowTileIcon } from '@/components/icons/flow-tile-icon';
 
 import { NavMain } from '@/components/nav-main';
@@ -83,7 +84,6 @@ const DEFAULT_DATA = {
 
 export function SidebarLeft({ data, ...props }) {
   const { t } = useTranslation(['navigation', 'common']);
-  const issueCounter = 0;
 
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [registeredApps, setRegisteredApps] = useState([]);
@@ -616,3 +616,14 @@ export function SidebarLeft({ data, ...props }) {
     </>
   );
 }
+
+SidebarLeft.propTypes = {
+  data: PropTypes.shape({
+    user: PropTypes.shape({
+      name: PropTypes.string,
+      email: PropTypes.string,
+      first_name: PropTypes.string,
+      last_name: PropTypes.string,
+    }),
+  }),
+};

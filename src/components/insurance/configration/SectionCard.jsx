@@ -1,3 +1,4 @@
+import PropTypes from 'prop-types';
 import { Card } from '@/components/ui/card';
 import Flex from '@/components/ui/flex';
 import Text from '@/components/ui/text';
@@ -28,3 +29,12 @@ export function SectionCard({ id, icon: Icon, title, subtitle, children, action 
     </Card>
   );
 }
+
+SectionCard.propTypes = {
+  id: PropTypes.string.isRequired,
+  icon: PropTypes.elementType.isRequired,
+  title: PropTypes.node.isRequired,
+  subtitle: PropTypes.node,
+  children: PropTypes.node,
+  action: PropTypes.node,
+};

@@ -113,4 +113,56 @@ describe('professionalTemplate preview', () => {
 
     expect(screen.getByText('Unsupported section type: unknown-type')).toBeInTheDocument();
   });
+
+  it('keeps timeline entries and highlights mounted when non-identity timeline fields change', () => {
+    const Comp = professionalTemplate;
+    const documentData = {
+      metadata: { author: 'Jane Doe' },
+      sections: [
+        {
+          id: 'exp',
+          type: 'timeline',
+          title: 'Experience',
+          data: [
+            {
+              title: 'Engineer',
+              organization: 'Aziron',
+              startDate: '2020',
+              endDate: '2022',
+              description: 'Built things',
+              highlights: ['Delivered platform'],
+            },
+          ],
+        },
+      ],
+    };
+
+    const { rerender } = render(<Comp documentData={documentData} styleConfig={styleConfig} />);
+    const timelineEntry = screen.getByTestId('resume-timeline-entry-0');
+    const highlight = screen.getByText('Delivered platform');
+
+    rerender(
+      <Comp
+        documentData={{
+          ...documentData,
+          sections: [
+            {
+              ...documentData.sections[0],
+              data: [
+                {
+                  ...documentData.sections[0].data[0],
+                  description: 'Built better things',
+                },
+              ],
+            },
+          ],
+        }}
+        styleConfig={styleConfig}
+      />
+    );
+
+    expect(screen.getByTestId('resume-timeline-entry-0')).toBe(timelineEntry);
+    expect(screen.getByText('Delivered platform')).toBe(highlight);
+    expect(screen.getByText('Built better things')).toBeInTheDocument();
+  });
 });

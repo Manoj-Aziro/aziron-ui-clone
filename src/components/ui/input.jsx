@@ -1,8 +1,19 @@
+import PropTypes from 'prop-types';
 import { Calendar } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 
 const isPickerInputType = (type) => type === 'date' || type === 'month';
+
+const showInputPicker = (input) => {
+  if (input && typeof input.showPicker === 'function') {
+    try {
+      input.showPicker();
+    } catch {
+      // ignore picker errors for unsupported browsers/input states
+    }
+  }
+};
 
 function Input({ ref, className, type, onClick, isError = false, ...props }) {
   const handleClick = (event) => {
@@ -10,13 +21,7 @@ function Input({ ref, className, type, onClick, isError = false, ...props }) {
     if (event.defaultPrevented || !isPickerInputType(type)) return;
 
     const input = event.currentTarget;
-    if (typeof input.showPicker === 'function') {
-      try {
-        input.showPicker();
-      } catch {
-        // ignore picker errors for unsupported browsers/input states
-      }
-    }
+    showInputPicker(input);
   };
 
   const inputElement = (
@@ -43,44 +48,31 @@ function Input({ ref, className, type, onClick, isError = false, ...props }) {
   return (
     <div className="relative">
       {inputElement}
-      <div
-        className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer"
-        role="button"
-        tabIndex={0}
+      <button
+        type="button"
+        className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer border-0 bg-transparent p-0 text-inherit"
         aria-label="Open picker"
         onClick={(e) => {
           e.preventDefault();
-          const input = e.currentTarget.previousElementSibling;
-          if (input && typeof input.showPicker === 'function') {
-            try {
-              input.showPicker();
-            } catch {
-              // ignore picker errors for unsupported browsers/input states
-            }
-          }
-        }}
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter' && event.key !== ' ') return;
-
-          event.preventDefault();
-          const input = event.currentTarget.previousElementSibling;
-          if (input && typeof input.showPicker === 'function') {
-            try {
-              input.showPicker();
-            } catch {
-              // ignore picker errors for unsupported browsers/input states
-            }
-          }
+          showInputPicker(e.currentTarget.previousElementSibling);
         }}
       >
         <Calendar
           aria-hidden="true"
           className="h-4 w-4 text-muted-foreground peer-disabled:opacity-50"
         />
-      </div>
+      </button>
     </div>
   );
 }
 Input.displayName = 'Input';
+
+Input.propTypes = {
+  className: PropTypes.string,
+  isError: PropTypes.bool,
+  onClick: PropTypes.func,
+  ref: PropTypes.oneOfType([PropTypes.func, PropTypes.shape({ current: PropTypes.any })]),
+  type: PropTypes.string,
+};
 
 export { Input };
