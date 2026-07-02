@@ -9,6 +9,8 @@ import {
 } from '@/lib/appConnections';
 import { pulseApi, pulseIndexEventsUrl } from '@/services/pulseApiService';
 
+import { GERRIT_EMAIL_STORAGE_KEY } from './gerritConstants';
+
 // usePulseRepos is the single source of truth for Pulse repository management — linked git
 // connections, the App Connect GitHub account(s), the browseable GitHub repos, per-repo index
 // intelligence, and internal-link suggestions — plus the actions to link/unlink/index/sync a repo
@@ -38,7 +40,7 @@ export function usePulseRepos() {
   // surfacing their repos. A ref mirrors it so load() reads the latest value without being recreated.
   const [gerritEmail, setGerritEmailState] = useState(() => {
     try {
-      return window.localStorage.getItem('pulse.gerritEmail') || '';
+      return window.localStorage.getItem(GERRIT_EMAIL_STORAGE_KEY) || '';
     } catch {
       return '';
     }
@@ -217,7 +219,7 @@ export function usePulseRepos() {
       gerritEmailRef.current = trimmed;
       setGerritEmailState(trimmed);
       try {
-        window.localStorage.setItem('pulse.gerritEmail', trimmed);
+        window.localStorage.setItem(GERRIT_EMAIL_STORAGE_KEY, trimmed);
       } catch {
         /* ignore storage failures (private mode) */
       }

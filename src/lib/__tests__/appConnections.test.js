@@ -19,6 +19,7 @@ import {
   connectAppConnection,
   startGitHubConnection,
   fetchGitHubRepositories,
+  fetchGitHubAppRepositories,
   refreshAppConnection,
   deleteAppConnection,
   requestAppConnection,
@@ -141,6 +142,30 @@ describe('appConnections', () => {
         '/api/v1/pulse/app-connections/github/repositories'
       );
       expect(res).toEqual([]);
+    });
+  });
+
+  describe('fetchGitHubAppRepositories', () => {
+    it('returns { repositories, githubConnectionRequired } object (not a bare array)', async () => {
+      apiClientMock.get.mockResolvedValue({
+        data: { repositories: [{ full_name: 'org/web' }], github_connection_required: true },
+      });
+      const res = await fetchGitHubAppRepositories('app 1');
+      expect(apiClientMock.get).toHaveBeenCalledWith('/api/v1/github-app/app%201/repositories');
+      expect(res).toEqual({
+        repositories: [{ full_name: 'org/web' }],
+        githubConnectionRequired: true,
+      });
+    });
+    it('defaults to empty repositories + false flag when data missing', async () => {
+      apiClientMock.get.mockResolvedValue({ data: {} });
+      const res = await fetchGitHubAppRepositories('a');
+      expect(res).toEqual({ repositories: [], githubConnectionRequired: false });
+    });
+    it('coerces a non-array repositories field to []', async () => {
+      apiClientMock.get.mockResolvedValue({ data: { repositories: null } });
+      const res = await fetchGitHubAppRepositories('a');
+      expect(res.repositories).toEqual([]);
     });
   });
 

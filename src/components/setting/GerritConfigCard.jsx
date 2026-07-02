@@ -44,12 +44,14 @@ export default function GerritConfigCard() {
   const [config, setConfig] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [testing, setTesting] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [installing, setInstalling] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError('');
     try {
       const cfg = await getGerritConfig();
       setConfig(cfg);
@@ -62,7 +64,14 @@ export default function GerritConfigCard() {
         pulse_webhook_url: prev.pulse_webhook_url || '',
         ssl_verify: cfg?.ssl_verify ?? true,
       }));
-    } catch {
+    } catch (err) {
+      // A load failure is NOT the same as "no config exists": collapsing both to the empty form would
+      // present an admin with a blank form over a config that may actually exist, risking an
+      // accidental overwrite. Log it and surface a non-blocking notice so the state is understood.
+      console.error('[GerritConfigCard] Failed to load Gerrit configuration:', err);
+      const message = errorMessage(err, 'Could not load Gerrit configuration');
+      setLoadError(message);
+      toast.error(message);
       setConfig(null);
       setForm(EMPTY_FORM);
     } finally {
@@ -196,6 +205,14 @@ export default function GerritConfigCard() {
         </div>
       ) : (
         <div className="mt-4 space-y-4">
+          {loadError ? (
+            <div className="rounded-md border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-600 dark:text-red-400">
+              Couldn&apos;t load the saved Gerrit configuration ({loadError}). The form below is
+              empty because of that error, not because no server is configured — saving may
+              overwrite an existing config. Retry the Test/Save actions once the connection
+              recovers.
+            </div>
+          ) : null}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="gerrit-base-url">Base URL</Label>

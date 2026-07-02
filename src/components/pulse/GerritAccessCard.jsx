@@ -4,15 +4,14 @@ import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { getErrorMessage } from '@/lib/getErrorMessage';
 import { pulseApi } from '@/services/pulseApiService';
 
-// Shared with usePulseRepos so the Repositories-page auto-sync picks up the same email the user
-// entered here on the integrations page.
-const STORAGE_KEY = 'pulse.gerritEmail';
+import { GERRIT_EMAIL_PATTERN, GERRIT_EMAIL_STORAGE_KEY } from './gerritConstants';
 
 function readStoredEmail() {
   try {
-    return window.localStorage.getItem(STORAGE_KEY) || '';
+    return window.localStorage.getItem(GERRIT_EMAIL_STORAGE_KEY) || '';
   } catch {
     return '';
   }
@@ -33,12 +32,15 @@ export default function GerritAccessCard({ onLinked }) {
   const [count, setCount] = useState(null);
   const [loading, setLoading] = useState(false);
   const [fetched, setFetched] = useState(Boolean(stored));
+  const [emailError, setEmailError] = useState('');
   const mounted = useRef(true);
 
   // run queries the picker as `email` (server resolves access via RunAs). link=true also auto-links
   // the accessible projects as the caller's own per-user connections (idempotent server-side).
+  // notify=true surfaces a toast on a real fetch failure (used for user-initiated fetches); the
+  // background mount probe keeps it quiet and only logs.
   const run = useCallback(
-    async (email, { link } = {}) => {
+    async (email, { link, notify } = {}) => {
       setLoading(true);
       try {
         const res = await pulseApi.gerritProjects(email);
@@ -54,13 +56,20 @@ export default function GerritAccessCard({ onLinked }) {
           try {
             await pulseApi.syncGerritProjects(email);
             onLinked?.();
-          } catch {
-            /* auto-link is best-effort; the projects still show under Add repos */
+          } catch (syncErr) {
+            // Auto-link is best-effort (the projects still show under Add repos), but log so a
+            // repeatedly failing link is diagnosable instead of fully silent.
+            console.warn('[GerritAccessCard] Auto-link of Gerrit projects failed:', syncErr);
           }
         }
         return res;
-      } catch {
+      } catch (err) {
+        // A real fetch failure (network/backend/auth) — distinct from "no server configured", which
+        // the success path handles via gerrit_connection_required. Log it and, for user-initiated
+        // fetches, tell the user rather than silently collapsing to the "not configured" empty state.
+        console.error('[GerritAccessCard] Failed to load Gerrit projects:', err);
         if (mounted.current) setConfigured(false);
+        if (notify) toast.error(getErrorMessage(err, 'Could not load Gerrit projects'));
         return null;
       } finally {
         if (mounted.current) setLoading(false);
@@ -73,7 +82,9 @@ export default function GerritAccessCard({ onLinked }) {
   // saved, restores its result state. Runs once.
   useEffect(() => {
     mounted.current = true;
-    run(stored);
+    // Restoring a previously saved email is state the user cares about, so notify on failure; a bare
+    // config probe (no saved email) stays quiet and only logs.
+    run(stored, { notify: Boolean(stored) });
     return () => {
       mounted.current = false;
     };
@@ -83,14 +94,21 @@ export default function GerritAccessCard({ onLinked }) {
   const submit = async (e) => {
     e.preventDefault();
     const trimmed = value.trim();
+    // Validate before persisting/sending: a malformed value is round-tripped to the server and comes
+    // back as a confusing empty result the user can't self-diagnose. Empty is allowed (clears it).
+    if (trimmed && !GERRIT_EMAIL_PATTERN.test(trimmed)) {
+      setEmailError('Enter a valid email address.');
+      return;
+    }
+    setEmailError('');
     try {
-      window.localStorage.setItem(STORAGE_KEY, trimmed);
+      window.localStorage.setItem(GERRIT_EMAIL_STORAGE_KEY, trimmed);
     } catch {
       /* ignore storage failures (private mode) */
     }
     setSavedEmail(trimmed);
     setFetched(Boolean(trimmed));
-    const res = await run(trimmed, { link: true });
+    const res = await run(trimmed, { link: true, notify: true });
     if (trimmed && res) toast.success('Gerrit access refreshed');
   };
 
@@ -125,9 +143,13 @@ export default function GerritAccessCard({ onLinked }) {
               type="email"
               className="pl-9"
               value={value}
-              onChange={(e) => setValue(e.target.value)}
+              onChange={(e) => {
+                setValue(e.target.value);
+                if (emailError) setEmailError('');
+              }}
               placeholder="you@example.com"
               disabled={loading}
+              aria-invalid={emailError ? true : undefined}
             />
           </div>
           <Button type="submit" size="sm" disabled={loading} className="h-9 shrink-0">
@@ -139,7 +161,9 @@ export default function GerritAccessCard({ onLinked }) {
             Fetch my repos
           </Button>
         </div>
-        {fetched && status.accountRequired ? (
+        {emailError ? (
+          <p className="mt-2 text-xs text-red-600 dark:text-red-400">{emailError}</p>
+        ) : fetched && status.accountRequired ? (
           <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">
             No Gerrit account matches <span className="font-medium">{savedEmail}</span>. Check the
             email, or ask an admin to confirm your Gerrit account uses it.

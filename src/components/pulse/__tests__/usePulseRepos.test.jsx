@@ -65,7 +65,12 @@ describe('usePulseRepos', () => {
       },
     ]);
     mocks.appConnections.getGitHubAppConfigs.mockResolvedValue([]);
-    mocks.appConnections.fetchGitHubAppRepositories.mockResolvedValue([]);
+    // fetchGitHubAppRepositories returns { repositories, githubConnectionRequired } (not a bare
+    // array); usePulseRepos destructures .repositories from it.
+    mocks.appConnections.fetchGitHubAppRepositories.mockResolvedValue({
+      repositories: [],
+      githubConnectionRequired: false,
+    });
 
     mocks.pulseApi.gitConnections.mockResolvedValue({ connections: [] });
     mocks.pulseApi.repoIntelligence.mockResolvedValue({ repositories: [] });
