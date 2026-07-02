@@ -226,6 +226,27 @@ export const pulseApi = {
   createTestRun: (data) =>
     request('/api/v1/pulse/test-runs', { method: 'POST', body: JSON.stringify(data) }),
   cancelTestRun: (id) => request(`/api/v1/pulse/test-runs/${id}/cancel`, { method: 'POST' }),
+  // Flake Docket T2 write actions + Slice-4 verdict feedback.
+  quarantineTest: (repoFullName, testId, reason) =>
+    request('/api/v1/pulse/test-control/quarantine', {
+      method: 'POST',
+      body: JSON.stringify({ repo_full_name: repoFullName, test_id: testId, reason: reason || '' }),
+    }),
+  releaseQuarantine: (repoFullName, testId) =>
+    request('/api/v1/pulse/test-control/quarantine', {
+      method: 'DELETE',
+      body: JSON.stringify({ repo_full_name: repoFullName, test_id: testId }),
+    }),
+  rejudgeFlake: (repoFullName, testId) =>
+    request('/api/v1/pulse/test-control/flake/rejudge', {
+      method: 'POST',
+      body: JSON.stringify({ repo_full_name: repoFullName, test_id: testId }),
+    }),
+  verdictFeedback: (id, verdictCorrect, reason) =>
+    request(`/api/v1/pulse/test-runs/${id}/verdict-feedback`, {
+      method: 'POST',
+      body: JSON.stringify({ verdict_correct: verdictCorrect, reason: reason || '' }),
+    }),
   // Per-run lens slice (selection | change-graph | signalchain | coverage | flake | risk | code-intel | shadow)
   runLens: (id, lens, options = {}) =>
     request(`/api/v1/pulse/test-runs/${id}/lens/${lens}`, options),

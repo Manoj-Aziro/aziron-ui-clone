@@ -777,6 +777,7 @@ export default function PulseRunDetail() {
   const [loadError, setLoadError] = useState(null);
   const [cancelling, setCancelling] = useState(false);
   const [showRaw, setShowRaw] = useState(false);
+  const [feedbackState, setFeedbackState] = useState('');
   // Command-center lenses, fetched at page level (hero + KPIs + stepper + blast all read them).
   const [sig, setSig] = useState(null);
   const [sel, setSel] = useState(null);
@@ -963,6 +964,21 @@ export default function PulseRunDetail() {
   const servedRoutes = graph?.served_routes?.length ?? graph?.served_routes ?? null;
   const attested = report.attested ?? sig?.attested ?? false;
   const attestationMode = sig?.attestation_mode || report.attestation_mode || '';
+  // Slice 4 verdict feedback + P5 audit findings (from the auditor stage row the lens carries).
+  const auditorTier = (sig?.tiers || []).find((t) => t?.key === 'auditor');
+  const auditorMeta = auditorTier?.metadata || null;
+  const uncoveredImpacted = Array.isArray(auditorMeta?.uncovered_impacted_files)
+    ? auditorMeta.uncovered_impacted_files.filter((f) => typeof f === 'string').slice(0, 12)
+    : [];
+  const sendVerdictFeedback = async (correct) => {
+    try {
+      const res = await pulseApi.verdictFeedback(runId, correct, '');
+      setFeedbackState(correct ? 'confirmed — thanks' : 'recorded on the escape ledger');
+      if (res?.detail) toast.success(res.detail);
+    } catch (error) {
+      toast.error(error.message || 'Feedback failed');
+    }
+  };
   const realFailures = typeof failed === 'number' ? failed : null;
   const adjudicator = sig?.tiers?.find((t) => t?.model)?.model || 'claude-sonnet-4-6';
   const displayVerdict = deriveDisplayVerdict(run, report, sig, {
@@ -1515,9 +1531,76 @@ export default function PulseRunDetail() {
                 </div>
               ) : null}
             </div>
+            {/* Slice 4: verdict feedback — disagree routes through the escape ledger like
+                "@aziron verdict-wrong" (a wrong pass relabels the change; a wrong block logs a
+                precision signal). */}
+            <div className="mt-3 flex items-center gap-2 border-t pt-3">
+              <span className="text-[11px] text-muted-foreground">Verdict correct?</span>
+              {feedbackState ? (
+                <span className="text-[11px] font-medium text-emerald-600">{feedbackState}</span>
+              ) : (
+                <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 px-2 text-[11px]"
+                    onClick={() => sendVerdictFeedback(true)}
+                  >
+                    Yes
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 px-2 text-[11px] text-rose-600"
+                    onClick={() => sendVerdictFeedback(false)}
+                  >
+                    No — verdict wrong
+                  </Button>
+                </>
+              )}
+            </div>
           </div>
         </div>
       </div>
+
+      {/* Audit findings — the Auditor's structured recall verdict (escapes, recall note, uncovered
+          impacted files) from its persisted stage row, replacing the old binary-badge-only view. */}
+      {auditorMeta &&
+      (auditorMeta.escapes > 0 || auditorMeta.recall_note || uncoveredImpacted.length) ? (
+        <div className="rounded-xl border bg-card p-4 shadow-sm">
+          <div className="mb-2 flex items-center gap-2">
+            <ShieldAlert className="h-4 w-4 text-amber-600" />
+            <h3 className="text-[14px] font-bold">Audit findings</h3>
+            {auditorMeta.escapes > 0 ? (
+              <Badge variant="secondary" className="bg-rose-500/10 text-rose-600">
+                {auditorMeta.escapes} recall escape{auditorMeta.escapes === 1 ? '' : 's'}
+              </Badge>
+            ) : null}
+          </div>
+          {auditorMeta.recall_note ? (
+            <p className="text-[12.5px] leading-snug text-muted-foreground">
+              {auditorMeta.recall_note}
+            </p>
+          ) : null}
+          {uncoveredImpacted.length ? (
+            <div className="mt-2">
+              <div className="mb-1 text-[10.5px] font-bold uppercase tracking-wide text-muted-foreground">
+                Impacted files with no covering test
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {uncoveredImpacted.map((f) => (
+                  <span
+                    key={f}
+                    className="rounded-md border bg-muted/40 px-1.5 py-0.5 font-mono text-[10.5px]"
+                  >
+                    {f}
+                  </span>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* raw detail tabs — secondary, behind a toggle */}
       <div className="rounded-xl border bg-card shadow-sm">
