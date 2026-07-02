@@ -103,8 +103,8 @@ export function usePulseRepos() {
               .filter((a) => a.installed)
               .map((a) =>
                 fetchGitHubAppRepositories(a.app_id)
-                  .then((repos) =>
-                    (repos || []).map((r) => ({
+                  .then(({ repositories }) =>
+                    (repositories || []).map((r) => ({
                       ...r,
                       source: 'github_app',
                       github_app_id: a.app_id,
