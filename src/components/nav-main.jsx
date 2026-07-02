@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils';
 import { ChevronRight } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import ConvHistory from './conv-history';
+import DashboardConvHistory from './dashboard/dashboard-conv-history';
 import { LABEL_ANIMATION_MS, LABEL_TRANSITION } from '@/constants';
 
 const normalizeNavGroups = (items) => {
@@ -221,6 +222,14 @@ export function NavMain({ items }) {
                 return (
                   <SidebarMenuItem key="conv-history">
                     <ConvHistory />
+                  </SidebarMenuItem>
+                );
+              }
+
+              if (item.type === 'dashboard-conv-history') {
+                return (
+                  <SidebarMenuItem key="dashboard-conv-history">
+                    <DashboardConvHistory />
                   </SidebarMenuItem>
                 );
               }

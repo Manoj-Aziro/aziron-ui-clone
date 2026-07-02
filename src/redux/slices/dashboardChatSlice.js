@@ -2,7 +2,10 @@ import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
 import { buildVoiceModeRequestMessage } from '@/lib/live-voice-config';
 import { sendAgentStreamMessage } from '@/services/agentStreamService';
-import { sendMessage as sendSearchMessage } from '@/services/searchService';
+import {
+  sendMessage as sendSearchMessage,
+  getDashboardConversationMessages,
+} from '@/services/searchService';
 import { convertVaultMentions } from '@/utils/vault-mentions';
 import { extractErrorMessage, isAbortError } from '@/utils/chat-error-utils';
 import { normalizeFlowStreamDisplayEvent } from '@/utils/flow-stream-display';
@@ -28,6 +31,27 @@ const createEmptyConversation = (conversationId) => ({
   error: null,
   voiceSummary: null,
 });
+
+// Map a server-persisted message (models.ConversationMessage) into the UI shape.
+// For user messages we prefer the original `message`; for assistant messages the
+// final `content` sent to/produced by the LLM.
+const mapServerMessageToUi = (msg) => {
+  const role = msg?.role === 'user' ? 'user' : 'assistant';
+  const content =
+    role === 'user'
+      ? msg?.message || msg?.content || ''
+      : msg?.content || msg?.message || '';
+
+  return {
+    id: msg?.id ?? generateId(),
+    role,
+    content,
+    model: msg?.metadata?.model,
+    createdAt: msg?.created_at ?? new Date().toISOString(),
+    metadata: msg?.metadata ?? undefined,
+    error: false,
+  };
+};
 
 const getConversation = (state, conversationId) => {
   if (!state.conversations[conversationId]) {
@@ -532,6 +556,41 @@ const dashboardChatSlice = createSlice({
         conversation.updatedAt = new Date().toISOString();
         conversation.status = 'failed';
         conversation.error = errorMessage;
+      })
+      .addCase('dashboardChat/loadConversation/pending', (state, action) => {
+        const conversationId = action.meta?.arg;
+        if (!conversationId) {
+          return;
+        }
+        const conversation = getConversation(state, conversationId);
+        conversation.status = 'loading';
+        conversation.error = null;
+      })
+      .addCase('dashboardChat/loadConversation/fulfilled', (state, action) => {
+        const { conversationId, messages, title, updatedAt } = action.payload ?? {};
+        if (!conversationId) {
+          return;
+        }
+        const conversation = getConversation(state, conversationId);
+        conversation.messages = Array.isArray(messages) ? messages : [];
+        conversation.status = 'idle';
+        conversation.error = null;
+        if (title) {
+          conversation.title = title;
+        }
+        if (updatedAt) {
+          conversation.updatedAt = updatedAt;
+        }
+        state.activeConversationId = conversationId;
+      })
+      .addCase('dashboardChat/loadConversation/rejected', (state, action) => {
+        const conversationId = action.payload?.conversationId ?? action.meta?.arg;
+        if (!conversationId) {
+          return;
+        }
+        const conversation = getConversation(state, conversationId);
+        conversation.status = 'failed';
+        conversation.error = action.payload?.error ?? 'Failed to load conversation.';
       });
   },
 });
@@ -646,6 +705,7 @@ export const sendDashboardMessage = createAsyncThunk(
       provider: providerValue,
       model,
       message: apiMessage,
+      source: 'dashboard',
       web_search_enabled: Boolean(webSearchEnabled),
       config: {
         mcp_tools_enabled: toolsEnabled,
@@ -758,6 +818,7 @@ export const sendDashboardMessage = createAsyncThunk(
               databaseIds: databaseIdValue ? [databaseIdValue] : [],
               vectordbCollections: payload.vectordb_collections,
               voiceMode,
+              source: 'dashboard',
             },
             {
               token,
@@ -821,6 +882,39 @@ export const sendDashboardMessage = createAsyncThunk(
         conversationId: id,
         agentMessageId: assistantMessageId,
         error: extractErrorMessage(error, 'Unable to reach the assistant. Please try again.'),
+      });
+    }
+  }
+);
+
+// Load a persisted dashboard conversation's messages from the server into chat state.
+// Used by the history sidebar (on select) and on mount to restore the active
+// conversation across refresh / other devices, since the server is the source of truth.
+export const loadDashboardConversation = createAsyncThunk(
+  'dashboardChat/loadConversation',
+  async (conversationId, { rejectWithValue }) => {
+    if (!conversationId) {
+      return rejectWithValue({ error: 'conversationId is required' });
+    }
+
+    try {
+      const result = await getDashboardConversationMessages(conversationId);
+      const data = result?.data ?? result ?? {};
+      const serverMessages = Array.isArray(data?.messages) ? data.messages : [];
+      const messages = serverMessages
+        .filter((message) => message?.role === 'user' || message?.role === 'assistant')
+        .map(mapServerMessageToUi);
+
+      return {
+        conversationId,
+        title: data?.title || null,
+        updatedAt: data?.updated_at ?? data?.last_message_at ?? null,
+        messages,
+      };
+    } catch (error) {
+      return rejectWithValue({
+        conversationId,
+        error: extractErrorMessage(error, 'Failed to load conversation.'),
       });
     }
   }

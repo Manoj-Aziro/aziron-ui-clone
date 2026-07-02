@@ -287,4 +287,48 @@ export async function sendMessage(payload, options = {}) {
   });
 }
 
-export default { sendMessage };
+// List the authenticated user's dashboard (Personal Assistant) conversations.
+// Backend: GET /api/v1/search/conversations -> { data, total, limit, offset, success }
+export async function getDashboardConversations({ limit = 20, offset = 0 } = {}) {
+  const params = new URLSearchParams();
+  params.set('limit', limit);
+  params.set('offset', offset);
+  const response = await apiClient.get(
+    `${API_ENDPOINTS.SEARCH.CONVERSATIONS}?${params.toString()}`
+  );
+  return response?.data ?? response;
+}
+
+// Load a single dashboard conversation with its messages.
+// Backend: GET /api/v1/search/conversation/messages/{id} -> { data, success }
+export async function getDashboardConversationMessages(
+  conversationId,
+  { messageLimit = 100 } = {}
+) {
+  if (!conversationId) {
+    throw new Error('conversationId is required');
+  }
+  const params = new URLSearchParams();
+  params.set('message_limit', messageLimit);
+  const response = await apiClient.get(
+    `${API_ENDPOINTS.SEARCH.CONVERSATION_MESSAGES(conversationId)}?${params.toString()}`
+  );
+  return response?.data ?? response;
+}
+
+// Delete a dashboard conversation. Reuses the generic conversation endpoint,
+// which verifies ownership server-side. Backend: DELETE /api/v1/conversations/{id}
+export async function deleteDashboardConversation(conversationId) {
+  if (!conversationId) {
+    throw new Error('conversationId is required');
+  }
+  const response = await apiClient.delete(API_ENDPOINTS.CONVERSATIONS.GET_ONE(conversationId));
+  return response?.data ?? response;
+}
+
+export default {
+  sendMessage,
+  getDashboardConversations,
+  getDashboardConversationMessages,
+  deleteDashboardConversation,
+};

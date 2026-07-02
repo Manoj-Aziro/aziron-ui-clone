@@ -6,11 +6,15 @@ import { useTranslation } from 'react-i18next';
 
 import ChatView from '@/components/dashboard/chat-view';
 import LandingView from '@/components/dashboard/landing-view';
+import { useQueryClient } from '@tanstack/react-query';
+
 import apiClient from '@/lib/apiClient';
-import { API_ENDPOINTS } from '@/constants';
+import { API_ENDPOINTS, DASHBOARD_CONV_HISTORY } from '@/constants';
 import {
+  clearConversation,
   DASHBOARD_CHAT_STORAGE_KEY,
   hydrateFromStorage,
+  loadDashboardConversation,
   sendDashboardMessage,
   setActiveConversation,
 } from '@/redux/slices/dashboardChatSlice';
@@ -23,6 +27,8 @@ import {
 } from '@/services/apiService';
 import {
   createConversationId,
+  deriveConversationTitle,
+  upsertConversationToTop,
   normalizeModelSections,
   normalizeDatabaseOptions,
   normalizeToolCategories,
@@ -146,6 +152,7 @@ export default function Dashboard() {
   const { t } = useTranslation('dashboard');
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { conversationId: routeConversationId } = useParams();
   const authUser = useAuthUser();
   const { vaults: vaultVariables, refetch: refetchVaults } = useVaults();
@@ -181,6 +188,7 @@ export default function Dashboard() {
   const activeRequestRef = useRef(null);
   const uploadedFilesRef = useRef([]);
   const registeredFileRefsRef = useRef(new Set());
+  const requestedServerLoadRef = useRef(new Set());
 
   const { conversations, conversationOrder, activeConversationId } = useSelector(
     (state) => state.dashboardChat
@@ -540,7 +548,22 @@ export default function Dashboard() {
 
     if (routeConversationId) {
       if (!conversations[routeConversationId]) {
-        navigate('/dashboard', { replace: true });
+        // Not in local state (fresh device, hard refresh with cleared cache, or a
+        // link opened elsewhere). The server is the source of truth, so fetch the
+        // conversation's messages before giving up — this is what enables
+        // cross-device / cross-refresh continuity. Only redirect if it truly
+        // doesn't exist / isn't ours.
+        if (!requestedServerLoadRef.current.has(routeConversationId)) {
+          requestedServerLoadRef.current.add(routeConversationId);
+          dispatch(loadDashboardConversation(routeConversationId))
+            .unwrap()
+            .catch(() => {
+              // Allow a future retry of this id, then clean up and bail to landing.
+              requestedServerLoadRef.current.delete(routeConversationId);
+              dispatch(clearConversation({ conversationId: routeConversationId }));
+              navigate('/dashboard', { replace: true });
+            });
+        }
         return;
       }
       dispatch(setActiveConversation(routeConversationId));
@@ -725,6 +748,19 @@ export default function Dashboard() {
         navigate(`/dashboard/${targetConversationId}`, { replace: false });
       }
 
+      // Optimistically surface this conversation at the top of Recent Chats the
+      // moment the user sends (Claude-web behaviour). The post-send invalidation
+      // below reconciles title/order/source with the server.
+      if (!voiceMode && trimmed) {
+        queryClient.setQueryData([DASHBOARD_CONV_HISTORY], (old) =>
+          upsertConversationToTop(old, {
+            id: targetConversationId,
+            title: deriveConversationTitle(trimmed),
+            updatedAt: new Date().toISOString(),
+          })
+        );
+      }
+
       const provider =
         modelSections.find((section) => section.models.includes(selectedModel))?.provider ??
         modelSections[0]?.provider ??
@@ -783,6 +819,9 @@ export default function Dashboard() {
         if (!voiceMode) {
           setAttachedAgent(null);
         }
+        // Refresh the history sidebar so a newly created conversation (or an
+        // updated title / timestamp) shows up without waiting for the poll.
+        queryClient.invalidateQueries({ queryKey: [DASHBOARD_CONV_HISTORY] });
       } finally {
         if (activeRequestRef.current === request) {
           activeRequestRef.current = null;
@@ -794,6 +833,7 @@ export default function Dashboard() {
     },
     [
       dispatch,
+      queryClient,
       uploadedFiles,
       isUploadingFiles,
       hasFileErrors,
@@ -987,6 +1027,21 @@ export default function Dashboard() {
     toast.success(t('shareFunctionalityComingSoon'));
   }, [t]);
 
+  // Start a fresh conversation — mirrors the agent chat's "New conversation"
+  // action: reset the composer and drop to the landing view; the next send
+  // lazily creates a new conversation id (same as agents' resetChat behaviour).
+  const handleNewConversation = useCallback(() => {
+    if (activeRequestRef.current) {
+      activeRequestRef.current.abort();
+      activeRequestRef.current = null;
+    }
+    setIsSending(false);
+    setInputValue('');
+    setAttachedAgent(null);
+    handleClearUploadedFiles();
+    navigate('/dashboard');
+  }, [navigate, handleClearUploadedFiles]);
+
   const [isDownloadingConversation, setIsDownloadingConversation] = useState(false);
 
   const handleDownloadConversation = useCallback(async () => {
@@ -1085,6 +1140,7 @@ export default function Dashboard() {
       onEditMessage={handleEditMessage}
       onRetryMessage={handleRetryMessage}
       onShareMessage={handleShareMessage}
+      onNewConversation={handleNewConversation}
       onDownloadConversation={handleDownloadConversation}
       isDownloadingConversation={isDownloadingConversation}
       isVoiceActive={voice.isVoiceActive}

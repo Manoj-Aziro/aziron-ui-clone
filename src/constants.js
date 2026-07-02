@@ -86,6 +86,9 @@ export const API_ENDPOINTS = {
   },
   SEARCH: {
     MESSAGE: '/api/v1/search',
+    CONVERSATIONS: '/api/v1/search/conversations',
+    CONVERSATION_MESSAGES: (conversationId) =>
+      `/api/v1/search/conversation/messages/${encodeURIComponent(conversationId)}`,
   },
   VOICE: {
     SYNTHESIZE: '/api/v1/voice/synthesize',
@@ -588,6 +591,8 @@ export const K_H_UPLOAD = 'k-h-upload';
 export const K_H_ERR = 'k-h-err';
 
 export const CONV_HISTORY = 'conv-history';
+
+export const DASHBOARD_CONV_HISTORY = 'dashboard-conv-history';
 
 export const VITAL_EVENTS_GROUPS = {
   REASONING: 'REASONING',

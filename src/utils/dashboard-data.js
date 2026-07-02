@@ -1,3 +1,5 @@
+import { safeRandomUUID } from '@/utils/uuid';
+
 export const formatProviderLabel = (provider) => {
   if (typeof provider !== 'string') {
     return 'Unknown Provider';
@@ -133,10 +135,32 @@ export const normalizeDatabaseOptions = (rawData) => {
     .filter(Boolean);
 };
 
-export const createConversationId = () => {
-  const cryptoInstance =
-    typeof globalThis !== 'undefined' && globalThis.crypto ? globalThis.crypto : undefined;
-  return cryptoInstance?.randomUUID
-    ? cryptoInstance.randomUUID()
-    : `conv_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+// Always returns a valid UUID (see safeRandomUUID) so the backend's UUID
+// conversation-id column accepts it even when the app is served over plain HTTP,
+// where crypto.randomUUID() is unavailable.
+export const createConversationId = () => safeRandomUUID();
+
+// Build a short, human-readable conversation title from the first user message —
+// mirrors the backend deriveConversationTitle (collapse whitespace, truncate ~60).
+export const deriveConversationTitle = (message) => {
+  const title = String(message ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!title) {
+    return 'New Chat';
+  }
+  const MAX_LEN = 60;
+  return title.length > MAX_LEN ? `${title.slice(0, MAX_LEN).trim()}…` : title;
+};
+
+// Optimistically upsert a conversation summary into the Recent Chats list so the
+// sidebar updates instantly on send (Claude-web behaviour). Moves an existing id
+// to the top; otherwise prepends. Shape matches processDashboardConversations.
+export const upsertConversationToTop = (list, entry) => {
+  if (!entry?.id) {
+    return Array.isArray(list) ? list : [];
+  }
+  const rest = (Array.isArray(list) ? list : []).filter((item) => item.id !== entry.id);
+  const existing = (Array.isArray(list) ? list : []).find((item) => item.id === entry.id);
+  return [{ ...existing, ...entry }, ...rest];
 };

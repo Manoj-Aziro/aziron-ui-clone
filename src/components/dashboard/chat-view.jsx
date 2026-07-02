@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
-import { ChevronDown, Download, Loader2, Paperclip, Send, Square, X } from 'lucide-react';
+import { ChevronDown, Download, Loader2, Paperclip, Plus, Send, Square, X } from 'lucide-react';
 // import { Loader2, Send, Square } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -202,6 +202,7 @@ function ChatView({
   onEditMessage,
   onRetryMessage,
   onShareMessage,
+  onNewConversation,
   onDownloadConversation,
   isDownloadingConversation = false,
   isVoiceActive,
@@ -590,6 +591,28 @@ function ChatView({
                         </PopoverContent>
                       </Popover>
 
+                      {typeof onNewConversation === 'function' && (
+                        <TooltipProvider delayDuration={300}>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                onClick={onNewConversation}
+                                className="h-10 w-10 rounded-full flex-shrink-0"
+                                aria-label="Start new conversation"
+                              >
+                                <Plus className="h-4 w-4" />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent side="top" className="text-xs">
+                              Start new conversation
+                            </TooltipContent>
+                          </Tooltip>
+                        </TooltipProvider>
+                      )}
+
                       {typeof onDownloadConversation === 'function' && (
                         <TooltipProvider delayDuration={300}>
                           <Tooltip>
@@ -734,6 +757,7 @@ ChatView.propTypes = {
   onEditMessage: PropTypes.func,
   onRetryMessage: PropTypes.func,
   onShareMessage: PropTypes.func,
+  onNewConversation: PropTypes.func,
   onDownloadConversation: PropTypes.func,
   isDownloadingConversation: PropTypes.bool,
   isVoiceActive: PropTypes.bool,
