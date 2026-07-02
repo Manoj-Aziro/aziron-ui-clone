@@ -1,6 +1,7 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { renderWithQueryClient } from '../../../../tests/utils/renderWithQueryClient';
 import PulseDashboard from '../PulseDashboard';
 
 const mocks = vi.hoisted(() => ({
@@ -219,7 +220,7 @@ describe('PulseDashboard', () => {
 
   it('shows the overview skeleton while the initial API payload is loading', () => {
     mocks.pulseApi.dashboard.mockReturnValue(new Promise(() => {}));
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
 
     expect(screen.getByRole('status', { name: 'Loading Pulse overview' })).toBeInTheDocument();
     expect(screen.queryByText(/Inbox is clear/)).not.toBeInTheDocument();
@@ -227,17 +228,16 @@ describe('PulseDashboard', () => {
   });
 
   it('renders the empty inbox + no-sessions state after load', async () => {
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => {
-      expect(screen.getByText('Mission Control')).toBeInTheDocument();
+      expect(screen.getByText(/Inbox is clear/)).toBeInTheDocument();
     });
-    expect(screen.getByText(/Inbox is clear/)).toBeInTheDocument();
     expect(screen.getByText(/No sessions yet/)).toBeInTheDocument();
   });
 
   it('surfaces an error toast when the load fails', async () => {
     mocks.pulseApi.dashboard.mockRejectedValue(new Error('load boom'));
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => {
       expect(mocks.toastError).toHaveBeenCalledWith('load boom');
     });
@@ -250,7 +250,7 @@ describe('PulseDashboard', () => {
       connections: { connections: [{ id: 'gc1', repo_full_name: 'org/repo' }] },
       repoIntel: { repositories: [{ repo_full_name: 'org/repo', status: 'ready' }] },
     });
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => {
       expect(screen.getByTestId('repo-board')).toBeInTheDocument();
     });
@@ -262,7 +262,7 @@ describe('PulseDashboard', () => {
 
   it('switches to list view and shows inbox item rows', async () => {
     flushApi({ inbox: { items: INBOX_ITEMS } });
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => {
       expect(screen.getByTestId('repo-board')).toBeInTheDocument();
     });
@@ -278,7 +278,7 @@ describe('PulseDashboard', () => {
   it('starts a PR review from an inbox item row and navigates', async () => {
     mocks.pulseApi.startPRReview.mockResolvedValue({ id: 'new-pr-session' });
     flushApi({ inbox: { items: INBOX_ITEMS } });
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => screen.getByTestId('repo-board'));
     fireEvent.click(screen.getByRole('button', { name: 'view-list' }));
     await waitFor(() => screen.getByText('A pull request'));
@@ -296,7 +296,7 @@ describe('PulseDashboard', () => {
     mocks.pulseApi.startRCA.mockResolvedValue({ id: 'new-rca' });
     mocks.pulseApi.startFix.mockResolvedValue({ id: 'new-fix' });
     flushApi({ inbox: { items: INBOX_ITEMS } });
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => screen.getByTestId('repo-board'));
     fireEvent.click(screen.getByRole('button', { name: 'view-list' }));
     await waitFor(() => screen.getByText('An issue'));
@@ -317,7 +317,7 @@ describe('PulseDashboard', () => {
   it('shows an error toast when starting a session fails', async () => {
     mocks.pulseApi.startRCA.mockRejectedValue(new Error('start failed'));
     flushApi({ inbox: { items: INBOX_ITEMS } });
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => screen.getByTestId('repo-board'));
     fireEvent.click(screen.getByRole('button', { name: 'view-list' }));
     await waitFor(() => screen.getByText('An issue'));
@@ -336,7 +336,7 @@ describe('PulseDashboard', () => {
       if (opts?.limit === 200) return Promise.resolve({ items: INBOX_ITEMS });
       return Promise.resolve({ items: INBOX_ITEMS });
     });
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => screen.getByText('Open Inbox'));
 
     fireEvent.click(screen.getByRole('button', { name: /Open Inbox/i }));
@@ -358,7 +358,7 @@ describe('PulseDashboard', () => {
       if (opts?.metric === 'failed_sessions') return Promise.resolve({ sessions: [SESSIONS[1]] });
       return Promise.resolve({ sessions: SESSIONS });
     });
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => screen.getByRole('button', { name: /Triage/i }));
     // Real "fixes applied" comes from dashboard.fixes_applied, not the raw fix_sessions count.
     expect(screen.getByText(/10 completed · 2 fixes applied/)).toBeInTheDocument();
@@ -377,7 +377,7 @@ describe('PulseDashboard', () => {
       dashboard: { inbox_open: 50, inbox_unassigned: 134, inbox_synced: 200 },
       inbox: { items: INBOX_ITEMS },
     });
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => screen.getByRole('button', { name: /Open Inbox/i }));
     expect(screen.getByText(/134 open inbox items unassigned to a run/)).toBeInTheDocument();
     expect(screen.getByText(/200 items synced/)).toBeInTheDocument();
@@ -390,7 +390,7 @@ describe('PulseDashboard', () => {
       labelled_runs: 40,
     });
     flushApi({ dashboard: { labelled_runs: 40 } });
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => screen.getByRole('button', { name: /Calibrate/i }));
     expect(screen.getByText(/40 labelled changes/)).toBeInTheDocument();
     mocks.pulseApi.dashboard.mockClear();
@@ -412,7 +412,7 @@ describe('PulseDashboard', () => {
       labelled_runs: 2,
       min_labels: 5,
     });
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => screen.getByRole('button', { name: /Calibrate/i }));
     fireEvent.click(screen.getByRole('button', { name: /Calibrate/i }));
     await waitFor(() => {
@@ -428,7 +428,7 @@ describe('PulseDashboard', () => {
       if (opts?.metric === 'pr_reviews') return Promise.reject(new Error('drill boom'));
       return Promise.resolve({ sessions: [] });
     });
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => screen.getByText('PR Reviews'));
     fireEvent.click(screen.getByRole('button', { name: /PR Reviews/i }));
     await waitFor(() => {
@@ -443,8 +443,8 @@ describe('PulseDashboard', () => {
       rca_enabled: false,
       fix_enabled: false,
     });
-    render(<PulseDashboard />);
-    await waitFor(() => screen.getByText('Mission Control'));
+    renderWithQueryClient(<PulseDashboard />);
+    await screen.findByText('On');
     fireEvent.click(screen.getByRole('button', { name: /Auto Mode/i }));
     const switches = await screen.findAllByRole('switch');
     fireEvent.click(switches[0]);
@@ -455,8 +455,8 @@ describe('PulseDashboard', () => {
 
   it('rolls back Auto Mode on update failure', async () => {
     mocks.pulseApi.updateAutonomy.mockRejectedValue(new Error('autonomy boom'));
-    render(<PulseDashboard />);
-    await waitFor(() => screen.getByText('Mission Control'));
+    renderWithQueryClient(<PulseDashboard />);
+    await screen.findByText('On');
     fireEvent.click(screen.getByRole('button', { name: /Auto Mode/i }));
     const switches = await screen.findAllByRole('switch');
     fireEvent.click(switches[1]); // a capability switch
@@ -466,17 +466,16 @@ describe('PulseDashboard', () => {
   });
 
   it('warns when syncing the inbox with no linked repos', async () => {
-    render(<PulseDashboard />);
-    await waitFor(() => screen.getByText('Mission Control'));
-    // Sync button is disabled when there are no connections; call sync indirectly is not
-    // possible, so verify the disabled state.
-    expect(screen.getByRole('button', { name: /Sync inbox/i })).toBeDisabled();
+    renderWithQueryClient(<PulseDashboard />);
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Sync inbox/i })).toBeDisabled();
+    });
   });
 
   it('syncs the inbox across linked repos and shows a success toast', async () => {
     mocks.pulseApi.backfillInbox.mockResolvedValue({ inserted: 2, updated: 1 });
     flushApi({ connections: { connections: [{ id: 'gc1', repo_full_name: 'org/repo' }] } });
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /Sync inbox/i })).not.toBeDisabled();
     });
@@ -492,7 +491,7 @@ describe('PulseDashboard', () => {
   it('reports a full sync failure with an error toast', async () => {
     mocks.pulseApi.backfillInbox.mockRejectedValue(new Error('nope'));
     flushApi({ connections: { connections: [{ id: 'gc1', repo_full_name: 'org/repo' }] } });
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /Sync inbox/i })).not.toBeDisabled();
     });
@@ -510,7 +509,7 @@ describe('PulseDashboard', () => {
   it('stops all running/queued sessions from the Stop all button', async () => {
     mocks.pulseApi.cancelAllSessions.mockResolvedValue({ stopped: 3 });
     flushApi({ sessions: { sessions: SESSIONS } });
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => screen.getByText('PR review session'));
     fireEvent.click(screen.getByRole('button', { name: /Stop all/i }));
     await waitFor(() => {
@@ -522,7 +521,7 @@ describe('PulseDashboard', () => {
   it('surfaces a stop-all failure', async () => {
     mocks.pulseApi.cancelAllSessions.mockRejectedValue(new Error('stop boom'));
     flushApi({ sessions: { sessions: SESSIONS } });
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => screen.getByText('PR review session'));
     fireEvent.click(screen.getByRole('button', { name: /Stop all/i }));
     await waitFor(() => {
@@ -532,7 +531,7 @@ describe('PulseDashboard', () => {
 
   it('creates an incident from the New Incident sheet', async () => {
     mocks.pulseApi.createInboxItem.mockResolvedValue({});
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => screen.getByText('Mission Control'));
     fireEvent.click(screen.getByRole('button', { name: /New Incident/i }));
     const title = await screen.findByPlaceholderText('Incident title');
@@ -557,7 +556,7 @@ describe('PulseDashboard', () => {
 
   it('surfaces an incident-create failure', async () => {
     mocks.pulseApi.createInboxItem.mockRejectedValue(new Error('incident boom'));
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => screen.getByText('Mission Control'));
     fireEvent.click(screen.getByRole('button', { name: /New Incident/i }));
     const title = await screen.findByPlaceholderText('Incident title');
@@ -569,8 +568,10 @@ describe('PulseDashboard', () => {
   });
 
   it('does not render the Manage Repos dashboard action', async () => {
-    render(<PulseDashboard />);
-    await waitFor(() => screen.getByText('Mission Control'));
+    renderWithQueryClient(<PulseDashboard />);
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Manage Repos/i })).toBeInTheDocument();
+    });
     mocks.navigate.mockClear();
     fireEvent.click(screen.getByRole('button', { name: /Manage Repos/i }));
     expect(mocks.navigate).toHaveBeenCalledWith('/pulse/settings/repositories');
@@ -579,7 +580,7 @@ describe('PulseDashboard', () => {
   it('opens the command palette via the Search button and exercises its callbacks', async () => {
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
     flushApi({ connections: { connections: [{ id: 'gc1', repo_full_name: 'org/repo' }] } });
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => screen.getByText('Mission Control'));
     fireEvent.click(screen.getByRole('button', { name: /^Search/i }));
     const palette = await screen.findByTestId('cmd-palette');
@@ -597,7 +598,7 @@ describe('PulseDashboard', () => {
   });
 
   it('toggles the command palette with the ⌘K keyboard shortcut', async () => {
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => screen.getByText('Mission Control'));
     act(() => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true }));
@@ -606,8 +607,10 @@ describe('PulseDashboard', () => {
   });
 
   it('refreshes manually via the Refresh button', async () => {
-    render(<PulseDashboard />);
-    await waitFor(() => screen.getByText('Mission Control'));
+    renderWithQueryClient(<PulseDashboard />);
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Refresh/i })).toBeEnabled();
+    });
     mocks.pulseApi.dashboard.mockClear();
     fireEvent.click(screen.getByRole('button', { name: /Refresh/i }));
     await waitFor(() => {
@@ -618,7 +621,7 @@ describe('PulseDashboard', () => {
   it('triggers start from the board passthrough and view-session navigation', async () => {
     mocks.pulseApi.startPRReview.mockResolvedValue({ id: 'board-session' });
     flushApi({ inbox: { items: INBOX_ITEMS } });
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => screen.getByTestId('repo-board'));
     fireEvent.click(screen.getByRole('button', { name: 'board-view-session' }));
     expect(mocks.navigate).toHaveBeenCalledWith('/pulse/sessions/sess-board');
@@ -637,10 +640,10 @@ describe('PulseDashboard', () => {
         fix_enabled: false,
       },
     });
-    render(<PulseDashboard />);
-    await waitFor(() => screen.getByText('Mission Control'));
-    // Only review is on (the 4 Signal caps default off when omitted): 1 of 7 capabilities.
-    expect(screen.getByText('1/7')).toBeInTheDocument();
+    renderWithQueryClient(<PulseDashboard />);
+    await waitFor(() => {
+      expect(screen.getByText('1/7')).toBeInTheDocument();
+    });
   });
 
   it('renders an Off Auto Mode badge when the master switch is disabled', async () => {
@@ -652,9 +655,10 @@ describe('PulseDashboard', () => {
         fix_enabled: true,
       },
     });
-    render(<PulseDashboard />);
-    await waitFor(() => screen.getByText('Mission Control'));
-    expect(screen.getByText('Off')).toBeInTheDocument();
+    renderWithQueryClient(<PulseDashboard />);
+    await waitFor(() => {
+      expect(screen.getByText('Off')).toBeInTheDocument();
+    });
   });
 
   it('renders a Paused Auto Mode badge when master is on but all caps are off', async () => {
@@ -666,17 +670,19 @@ describe('PulseDashboard', () => {
         fix_enabled: false,
       },
     });
-    render(<PulseDashboard />);
-    await waitFor(() => screen.getByText('Mission Control'));
-    expect(await screen.findByText('Paused')).toBeInTheDocument();
+    renderWithQueryClient(<PulseDashboard />);
+    await waitFor(() => {
+      expect(screen.getByText('Paused')).toBeInTheDocument();
+    });
   });
 
   it('renders Auto Mode as unavailable when autonomy has not loaded yet', async () => {
     mocks.pulseApi.autonomy.mockResolvedValue(null);
     mocks.pulseApi.updateAutonomy.mockResolvedValue({ auto_mode_enabled: true });
-    render(<PulseDashboard />);
-    await waitFor(() => screen.getByText('Mission Control'));
-    expect(screen.getByText('Unavailable')).toBeInTheDocument();
+    renderWithQueryClient(<PulseDashboard />);
+    await waitFor(() => {
+      expect(screen.getByText('Unavailable')).toBeInTheDocument();
+    });
     fireEvent.click(screen.getByRole('button', { name: /Auto Mode/i }));
     const switches = await screen.findAllByRole('switch');
     fireEvent.click(switches[1]);
@@ -690,7 +696,7 @@ describe('PulseDashboard', () => {
     mocks.pulseApi.gitConnections.mockResolvedValue(null);
     mocks.pulseApi.repoIntelligence.mockResolvedValue(null);
     mocks.pulseApi.autonomy.mockRejectedValue(new Error('no autonomy'));
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => {
       expect(screen.getByText(/Inbox is clear/)).toBeInTheDocument();
     });
@@ -698,7 +704,7 @@ describe('PulseDashboard', () => {
 
   it('shows "No items match your filters" when the filtered inbox is empty but items exist', async () => {
     flushApi({ inbox: { items: INBOX_ITEMS } });
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => screen.getByTestId('repo-board'));
     // Trigger a repo filter that matches nothing via the command palette path
     fireEvent.click(screen.getByRole('button', { name: /^Search/i }));
@@ -721,7 +727,7 @@ describe('PulseDashboard', () => {
         ],
       },
     });
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /Sync inbox/i })).not.toBeDisabled();
     });
@@ -734,7 +740,7 @@ describe('PulseDashboard', () => {
   it('stops zero sessions cleanly (singular wording branch)', async () => {
     mocks.pulseApi.cancelAllSessions.mockResolvedValue({ stopped: 1 });
     flushApi({ sessions: { sessions: SESSIONS } });
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => screen.getByText('PR review session'));
     fireEvent.click(screen.getByRole('button', { name: /Stop all/i }));
     await waitFor(() => {
@@ -744,7 +750,7 @@ describe('PulseDashboard', () => {
 
   it('closes the drilldown workbench via onOpenChange(false)', async () => {
     flushApi({ inbox: { items: INBOX_ITEMS } });
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => screen.getByText('Open Inbox'));
     fireEvent.click(screen.getByRole('button', { name: /Open Inbox/i }));
     await waitFor(() => {
@@ -771,7 +777,7 @@ describe('PulseDashboard', () => {
 
   it('renders an inbox row with all optional fields absent (list view)', async () => {
     flushApi({ inbox: { items: MINIMAL_INBOX } });
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => screen.getByTestId('repo-board'));
     fireEvent.click(screen.getByRole('button', { name: 'view-list' }));
     await waitFor(() => {
@@ -784,7 +790,7 @@ describe('PulseDashboard', () => {
   it('starts a Fix on an item without a git connection (provision_pod false branch)', async () => {
     mocks.pulseApi.startFix.mockResolvedValue({ id: 'fix-nopod' });
     flushApi({ inbox: { items: MINIMAL_INBOX } });
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => screen.getByTestId('repo-board'));
     fireEvent.click(screen.getByRole('button', { name: 'view-list' }));
     await waitFor(() => screen.getByText('Minimal item'));
@@ -818,7 +824,7 @@ describe('PulseDashboard', () => {
       { id: 'orphan', session_type: 'rca', status: 'completed', title: 'Orphan' },
     ];
     flushApi({ inbox: { items: INBOX_ITEMS }, sessions: { sessions: dupSessions } });
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => {
       expect(screen.getByText('Newer session')).toBeInTheDocument();
     });
@@ -832,7 +838,7 @@ describe('PulseDashboard', () => {
         sessions: [{ id: 'done', session_type: 'fix', status: 'completed', title: 'Done session' }],
       },
     });
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => screen.getByText('Done session'));
     expect(screen.queryByRole('button', { name: /Stop all/i })).not.toBeInTheDocument();
   });
@@ -848,7 +854,7 @@ describe('PulseDashboard', () => {
       },
       inbox: null,
     });
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => screen.getByText('Open Inbox'));
     fireEvent.click(screen.getByRole('button', { name: /Open Inbox/i }));
     await waitFor(() => {
@@ -858,7 +864,7 @@ describe('PulseDashboard', () => {
 
   it('falls back to default copy when errors carry no message', async () => {
     mocks.pulseApi.dashboard.mockRejectedValue(new Error());
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => {
       expect(mocks.toastError).toHaveBeenCalledWith('Failed to load Pulse');
     });
@@ -867,7 +873,7 @@ describe('PulseDashboard', () => {
   it('runs the auto-refresh interval without overlapping a load in flight', async () => {
     vi.useFakeTimers();
     flushApi();
-    render(<PulseDashboard />);
+    renderWithQueryClient(<PulseDashboard />);
     await act(async () => {
       await Promise.resolve();
       await Promise.resolve();

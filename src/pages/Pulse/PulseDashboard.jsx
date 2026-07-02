@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertOctagon,
@@ -69,6 +70,28 @@ import PulseCommandPalette from '@/components/pulse/PulseCommandPalette';
 import { emptyFilters } from '@/lib/pulse/filters';
 import { testRunDefaults } from '@/lib/pulse/runDefaults';
 import { PulseStartRunDialog } from '@/pages/Pulse/PulseStartRun';
+
+const EMPTY_LIST = [];
+const EMPTY_OBJECT = {};
+const LIVE_QUERY_OPTIONS = {
+  staleTime: 30 * 1000,
+  refetchInterval: 60 * 1000,
+  refetchIntervalInBackground: false,
+  refetchOnMount: false,
+};
+const PULSE_QUERY_KEYS = {
+  dashboard: ['pulse', 'dashboard'],
+  inboxAll: ['pulse', 'inbox', 'all', 200],
+  sessionsOverview: ['pulse', 'sessions', 'overview', 50],
+  gitConnections: ['pulse', 'git-connections'],
+  repoIntelligence: ['pulse', 'repo-intelligence'],
+  autonomy: ['pulse', 'autonomy'],
+  recentFlowRuns: ['pulse', 'flow-runs', 'recent', 20],
+  testRuns: ['pulse', 'test-runs', 'overview', 100],
+  fleet: ['pulse', 'fleet'],
+  testControlSettings: ['pulse', 'test-control-settings'],
+  sessionsMetric: (metric) => ['pulse', 'sessions', 'metric', metric, 200],
+};
 
 const initialIncidentForm = {
   title: '',
@@ -683,8 +706,9 @@ const DRILLDOWNS = {
     description: 'New and queued GitHub PRs, issues, and incidents.',
     kind: 'inbox',
     empty: 'Inbox is clear — new GitHub PRs, issues, and incidents land here.',
-    fetch: () =>
-      pulseApi.inbox({ status: 'all', limit: 200 }).then((r) => sortInbox(r?.items || [])),
+    queryKey: PULSE_QUERY_KEYS.inboxAll,
+    queryFn: () => pulseApi.inbox({ status: 'all', limit: 200 }),
+    selectRows: (data) => sortInbox(data?.items || []),
   },
   failed_sessions: {
     title: 'Failed sessions',
@@ -693,8 +717,9 @@ const DRILLDOWNS = {
     empty: 'No failed sessions — the estate is green.',
     // `metric` mirrors the dashboard failed_sessions count server-side (status='failed', tenant-scoped,
     // non-canvas) so the Triage drill-down matches the tile instead of client-filtering a capped page.
-    fetch: () =>
-      pulseApi.sessions({ metric: 'failed_sessions', limit: 200 }).then((r) => r?.sessions || []),
+    queryKey: PULSE_QUERY_KEYS.sessionsMetric('failed_sessions'),
+    queryFn: () => pulseApi.sessions({ metric: 'failed_sessions', limit: 200 }),
+    selectRows: (data) => data?.sessions || [],
   },
   pr_reviews: {
     title: 'PR Reviews',
@@ -704,8 +729,9 @@ const DRILLDOWNS = {
     // `metric` mirrors the tile's count source server-side (sessions that produced a
     // pr_review output), so the drill-down matches the tile instead of client-filtering a
     // recency-capped page that's dominated by failed pr_review sessions.
-    fetch: () =>
-      pulseApi.sessions({ metric: 'pr_reviews', limit: 200 }).then((r) => r?.sessions || []),
+    queryKey: PULSE_QUERY_KEYS.sessionsMetric('pr_reviews'),
+    queryFn: () => pulseApi.sessions({ metric: 'pr_reviews', limit: 200 }),
+    selectRows: (data) => data?.sessions || [],
   },
   in_progress: {
     title: 'In Progress',
@@ -715,8 +741,9 @@ const DRILLDOWNS = {
     // `metric` mirrors the tile's active_sessions count server-side (pending OR running,
     // tenant-scoped) so the drill-down matches the tile rather than client-filtering a
     // recency-capped page that can exclude older active sessions.
-    fetch: () =>
-      pulseApi.sessions({ metric: 'in_progress', limit: 200 }).then((r) => r?.sessions || []),
+    queryKey: PULSE_QUERY_KEYS.sessionsMetric('in_progress'),
+    queryFn: () => pulseApi.sessions({ metric: 'in_progress', limit: 200 }),
+    selectRows: (data) => data?.sessions || [],
   },
   rcas: {
     title: 'RCAs',
@@ -726,7 +753,9 @@ const DRILLDOWNS = {
     // `metric` mirrors the tile's rcas_completed count server-side (sessions with an rca
     // output that's approved/pending), so the drill-down matches the tile instead of
     // returning 0 when no RCA session is within the recency-capped page.
-    fetch: () => pulseApi.sessions({ metric: 'rcas', limit: 200 }).then((r) => r?.sessions || []),
+    queryKey: PULSE_QUERY_KEYS.sessionsMetric('rcas'),
+    queryFn: () => pulseApi.sessions({ metric: 'rcas', limit: 200 }),
+    selectRows: (data) => data?.sessions || [],
   },
 };
 
@@ -853,163 +882,262 @@ function InboxItemRow({ item, startingItem, onStart }) {
 
 export default function PulseDashboard() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { setHideAppHeader } = useHeaderActions();
-  const [loading, setLoading] = useState(true);
-  const [dashboard, setDashboard] = useState({});
-  const [connections, setConnections] = useState([]);
-  const [repoIntelligence, setRepoIntelligence] = useState([]);
-  const [inbox, setInbox] = useState([]);
-  const [sessions, setSessions] = useState([]);
-  const [flowRuns, setFlowRuns] = useState([]);
-  const [testRuns, setTestRuns] = useState([]);
-  const [fleet, setFleet] = useState(null);
-  const [autonomy, setAutonomy] = useState(null);
-  const [testControlSettings, setTestControlSettings] = useState({});
-  const [savingAutonomy, setSavingAutonomy] = useState(false);
+  const loadErrorRef = useRef(null);
+  const drilldownErrorRef = useRef(null);
   const [incidentForm, setIncidentForm] = useState(initialIncidentForm);
   const [incidentSheetOpen, setIncidentSheetOpen] = useState(false);
   const [startRunOpen, setStartRunOpen] = useState(false);
   const [startingItem, setStartingItem] = useState(null);
   // Recent-activity status filter: all | running | completed | cancelled (cancelled ∪ failed).
   const [activityFilter, setActivityFilter] = useState('all');
-  const [lastUpdated, setLastUpdated] = useState(null);
   const [filters, setFilters] = useState(() => emptyFilters());
   const [view, setView] = useState('board');
   const [cmdOpen, setCmdOpen] = useState(false);
   const [drilldown, setDrilldown] = useState(null);
-  const [drilldownRows, setDrilldownRows] = useState([]);
-  const [drilldownLoading, setDrilldownLoading] = useState(false);
-  const [syncingInbox, setSyncingInbox] = useState(false);
-  const [stoppingAll, setStoppingAll] = useState(false);
-  const [calibrating, setCalibrating] = useState(false);
-  const loadingRef = useRef(false);
+  const dashboardQuery = useQuery({
+    queryKey: PULSE_QUERY_KEYS.dashboard,
+    queryFn: () => pulseApi.dashboard(),
+    ...LIVE_QUERY_OPTIONS,
+  });
+  const inboxQuery = useQuery({
+    queryKey: PULSE_QUERY_KEYS.inboxAll,
+    queryFn: () => pulseApi.inbox({ status: 'all', limit: 200 }),
+    ...LIVE_QUERY_OPTIONS,
+  });
+  const sessionsQuery = useQuery({
+    queryKey: PULSE_QUERY_KEYS.sessionsOverview,
+    queryFn: () => pulseApi.sessions({ limit: 50 }),
+    ...LIVE_QUERY_OPTIONS,
+  });
+  const connectionsQuery = useQuery({
+    queryKey: PULSE_QUERY_KEYS.gitConnections,
+    queryFn: () => pulseApi.gitConnections(),
+    ...LIVE_QUERY_OPTIONS,
+  });
+  const repoIntelligenceQuery = useQuery({
+    queryKey: PULSE_QUERY_KEYS.repoIntelligence,
+    queryFn: () => pulseApi.repoIntelligence(),
+    ...LIVE_QUERY_OPTIONS,
+  });
+  const autonomyQuery = useQuery({
+    queryKey: PULSE_QUERY_KEYS.autonomy,
+    queryFn: async () => {
+      try {
+        return await pulseApi.autonomy();
+      } catch {
+        return null;
+      }
+    },
+    ...LIVE_QUERY_OPTIONS,
+  });
+  const flowRunsQuery = useQuery({
+    queryKey: PULSE_QUERY_KEYS.recentFlowRuns,
+    queryFn: async () => {
+      try {
+        return await pulseApi.recentFlowRuns(20);
+      } catch {
+        return null;
+      }
+    },
+    ...LIVE_QUERY_OPTIONS,
+  });
+  const testRunsQuery = useQuery({
+    queryKey: PULSE_QUERY_KEYS.testRuns,
+    queryFn: async () => {
+      try {
+        return await pulseApi.testRuns({ limit: 100 });
+      } catch {
+        return null;
+      }
+    },
+    ...LIVE_QUERY_OPTIONS,
+  });
+  const fleetQuery = useQuery({
+    queryKey: PULSE_QUERY_KEYS.fleet,
+    queryFn: async () => {
+      try {
+        return await pulseApi.fleet();
+      } catch {
+        return null;
+      }
+    },
+    ...LIVE_QUERY_OPTIONS,
+  });
+  const testControlSettingsQuery = useQuery({
+    queryKey: PULSE_QUERY_KEYS.testControlSettings,
+    queryFn: async () => {
+      try {
+        return await pulseApi.testControlSettings();
+      } catch {
+        return null;
+      }
+    },
+    ...LIVE_QUERY_OPTIONS,
+  });
 
-  const load = async () => {
-    loadingRef.current = true;
-    setLoading(true);
-    try {
-      const [
-        dash,
-        inboxRes,
-        sessionsRes,
-        connectionsRes,
-        repoIntelRes,
-        autonomyRes,
-        flowRunsRes,
-        testRunsRes,
-        fleetRes,
-        testControlSettingsRes,
-      ] = await Promise.all([
-        pulseApi.dashboard(),
-        // Load every inbox item (not just new/queued) so the client-side Status
-        // filter can surface completed/failed; the dropdown filters this set below.
-        pulseApi.inbox({ status: 'all', limit: 200 }),
-        pulseApi.sessions({ limit: 50 }),
-        pulseApi.gitConnections(),
-        pulseApi.repoIntelligence(),
-        pulseApi.autonomy().catch(() => null),
-        pulseApi.recentFlowRuns(20).catch(() => null),
-        pulseApi.testRuns({ limit: 100 }).catch(() => null),
-        pulseApi.fleet().catch(() => null),
-        pulseApi.testControlSettings().catch(() => null),
-      ]);
-      setDashboard(dash || {});
-      setInbox(inboxRes?.items || []);
-      setSessions(sessionsRes?.sessions || []);
-      setFlowRuns(flowRunsRes?.runs || []);
-      setTestRuns(testRunsRes?.runs || []);
-      setFleet(fleetRes);
-      setTestControlSettings(testControlSettingsRes?.settings || {});
-      setConnections(connectionsRes?.connections || []);
-      setRepoIntelligence(repoIntelRes?.repositories || []);
-      setAutonomy(autonomyRes || null);
-      setLastUpdated(new Date());
-    } catch (error) {
-      toast.error(error.message || 'Failed to load Pulse');
-    } finally {
-      loadingRef.current = false;
-      setLoading(false);
-    }
-  };
+  const dashboard = useMemo(() => dashboardQuery.data || EMPTY_OBJECT, [dashboardQuery.data]);
+  const inbox = useMemo(() => inboxQuery.data?.items || EMPTY_LIST, [inboxQuery.data]);
+  const sessions = useMemo(() => sessionsQuery.data?.sessions || EMPTY_LIST, [sessionsQuery.data]);
+  const connections = useMemo(
+    () => connectionsQuery.data?.connections || EMPTY_LIST,
+    [connectionsQuery.data]
+  );
+  const repoIntelligence = useMemo(
+    () => repoIntelligenceQuery.data?.repositories || EMPTY_LIST,
+    [repoIntelligenceQuery.data]
+  );
+  const autonomy = autonomyQuery.data ?? null;
+  const flowRuns = useMemo(() => flowRunsQuery.data?.runs || EMPTY_LIST, [flowRunsQuery.data]);
+  const testRuns = useMemo(() => testRunsQuery.data?.runs || EMPTY_LIST, [testRunsQuery.data]);
+  const fleet = fleetQuery.data ?? null;
+  const testControlSettings = useMemo(
+    () => testControlSettingsQuery.data?.settings || EMPTY_OBJECT,
+    [testControlSettingsQuery.data]
+  );
 
-  // Flip one or more Auto Mode switches. Optimistic so the toggle feels instant; rolls
-  // back on error. The backend PATCH-merges, so we only send what changed.
-  const toggleAutonomy = async (patch) => {
-    const prev = autonomy;
-    setAutonomy((cur) => ({ ...(cur || {}), ...patch }));
-    setSavingAutonomy(true);
-    try {
-      const saved = await pulseApi.updateAutonomy(patch);
-      setAutonomy(saved);
-    } catch (error) {
-      setAutonomy(prev);
-      toast.error(error.message || 'Failed to update Auto Mode');
-    } finally {
-      setSavingAutonomy(false);
-    }
-  };
-
-  // Pull already-open PRs/issues from GitHub into the inbox. The inbox is
-  // otherwise webhook-only, so repos linked before a hook went live — or quiet
-  // since — never surface their existing items until this runs. Fans out over
-  // every linked repo; idempotent on the backend.
-  const syncInbox = async () => {
-    if (syncingInbox) return;
-    const repos = connections.filter((c) => c.id);
-    if (repos.length === 0) {
-      toast.info('Link a repository first to sync its PRs and issues.');
-      return;
-    }
-    setSyncingInbox(true);
-    const toastId = toast.loading(
-      `Syncing ${repos.length} ${repos.length === 1 ? 'repo' : 'repos'} from GitHub…`
-    );
-    let inserted = 0;
-    let updated = 0;
-    let failed = 0;
-    await Promise.all(
-      repos.map(async (c) => {
-        try {
-          const res = await pulseApi.backfillInbox(c.id);
-          inserted += res?.inserted || 0;
-          updated += res?.updated || 0;
-        } catch {
-          failed += 1;
-        }
-      })
-    );
-    setSyncingInbox(false);
-    if (failed === repos.length) {
-      toast.error('Inbox sync failed — check repo access and tokens.', { id: toastId });
-    } else {
-      const parts = [`${inserted} new`, `${updated} refreshed`];
-      if (failed) parts.push(`${failed} repo${failed === 1 ? '' : 's'} failed`);
-      toast.success(`Inbox synced — ${parts.join(', ')}.`, { id: toastId });
-    }
-    await load();
-  };
-
-  const stopAllSessions = async () => {
-    if (stoppingAll) return;
-    setStoppingAll(true);
-    try {
-      const res = await pulseApi.cancelAllSessions();
-      toast.success(`Stopped ${res?.stopped ?? 0} session${res?.stopped === 1 ? '' : 's'}.`);
-      await load();
-    } catch (err) {
-      toast.error(err.message || 'Failed to stop sessions.');
-    } finally {
-      setStoppingAll(false);
-    }
-  };
+  const topLevelQueries = [
+    dashboardQuery,
+    inboxQuery,
+    sessionsQuery,
+    connectionsQuery,
+    repoIntelligenceQuery,
+    autonomyQuery,
+    flowRunsQuery,
+    testRunsQuery,
+    fleetQuery,
+    testControlSettingsQuery,
+  ];
+  const loadError =
+    dashboardQuery.error ||
+    inboxQuery.error ||
+    sessionsQuery.error ||
+    connectionsQuery.error ||
+    repoIntelligenceQuery.error;
+  const loading = topLevelQueries.some((query) => query.isFetching);
+  const lastUpdatedAt = topLevelQueries.reduce(
+    (latest, query) => Math.max(latest, query.dataUpdatedAt || 0),
+    0
+  );
+  const lastUpdated = lastUpdatedAt ? new Date(lastUpdatedAt) : null;
+  const isInitialLoading = !lastUpdatedAt && topLevelQueries.some((query) => query.isPending);
 
   useEffect(() => {
-    load();
-    const id = window.setInterval(() => {
-      if (!loadingRef.current && !document.hidden) load();
-    }, 60000);
-    return () => window.clearInterval(id);
-  }, []);
+    if (!loadError || loadErrorRef.current === loadError) {
+      return;
+    }
+    loadErrorRef.current = loadError;
+    toast.error(loadError.message || 'Failed to load Pulse');
+  }, [loadError]);
+
+  const refreshPulseQueries = useCallback(
+    (refetchType = 'active') =>
+      queryClient.invalidateQueries({
+        queryKey: ['pulse'],
+        refetchType,
+      }),
+    [queryClient]
+  );
+
+  const { mutate: toggleAutonomyMutate, isPending: isSavingAutonomy } = useMutation({
+    mutationFn: (patch) => pulseApi.updateAutonomy(patch),
+    onMutate: async (patch) => {
+      await queryClient.cancelQueries({ queryKey: PULSE_QUERY_KEYS.autonomy, exact: true });
+      const previous = queryClient.getQueryData(PULSE_QUERY_KEYS.autonomy);
+      queryClient.setQueryData(PULSE_QUERY_KEYS.autonomy, (current) => ({
+        ...((current && typeof current === 'object' ? current : EMPTY_OBJECT) || EMPTY_OBJECT),
+        ...patch,
+      }));
+      return { previous };
+    },
+    onError: (error, _patch, context) => {
+      queryClient.setQueryData(PULSE_QUERY_KEYS.autonomy, context?.previous ?? null);
+      toast.error(error.message || 'Failed to update Auto Mode');
+    },
+    onSuccess: (saved) => {
+      queryClient.setQueryData(PULSE_QUERY_KEYS.autonomy, saved);
+    },
+    onSettled: () => refreshPulseQueries(),
+  });
+
+  const { mutateAsync: syncInboxAsync, isPending: isSyncingInbox } = useMutation({
+    mutationFn: async (repos) => {
+      const results = await Promise.allSettled(
+        repos.map((repo) => pulseApi.backfillInbox(repo.id))
+      );
+      return results.reduce(
+        (summary, result) => {
+          if (result.status === 'fulfilled') {
+            summary.inserted += result.value?.inserted || 0;
+            summary.updated += result.value?.updated || 0;
+            return summary;
+          }
+          summary.failed += 1;
+          return summary;
+        },
+        { inserted: 0, updated: 0, failed: 0 }
+      );
+    },
+  });
+
+  const { mutateAsync: stopAllSessionsAsync, isPending: isStoppingAllSessions } = useMutation({
+    mutationFn: () => pulseApi.cancelAllSessions(),
+  });
+
+  const { mutateAsync: calibrateAsync, isPending: isCalibrating } = useMutation({
+    mutationFn: () => pulseApi.calibrateRiskModel(),
+  });
+
+  const { mutateAsync: startInboxAsync } = useMutation({
+    mutationFn: async ({ item, type }) => {
+      if (type === 'run_ut') {
+        return pulseApi.createTestRun({
+          triggerSource: 'manual',
+          source: {
+            type: 'pr',
+            repoId: item.git_connection_id || '',
+            prUrl: item.html_url,
+          },
+          scope: {
+            unit: true,
+            e2e: false,
+          },
+          selectionMode: 'pulse_selected',
+          riskBudget: runDefaults.riskBudget,
+          includeQuarantined: runDefaults.includeQuarantined,
+          runtime: {
+            pool: runDefaults.runtimePool,
+            runnerCount: runDefaults.runnerCount,
+          },
+          metadata: {
+            entryPoint: 'pulse_inbox_run_ut',
+            inboxItemId: item.id,
+            repoFullName: item.repo_full_name,
+            fleetLeaseRequested: true,
+          },
+        });
+      }
+
+      const payload = {
+        inbox_item_id: item.id,
+        ...(type === 'pr_review' ? { force: true } : {}),
+      };
+      if (type === 'pr_review') return pulseApi.startPRReview(payload);
+      if (type === 'rca') return pulseApi.startRCA(payload);
+      return pulseApi.startFix({
+        ...payload,
+        git_connection_id: item.git_connection_id || undefined,
+        issue_url: item.html_url,
+        repo_url: item.repo_url,
+        provision_pod: Boolean(item.git_connection_id),
+      });
+    },
+  });
+
+  const { mutateAsync: createIncidentAsync, isPending: isCreatingIncident } = useMutation({
+    mutationFn: (payload) => pulseApi.createInboxItem(payload),
+  });
 
   useEffect(() => {
     setHideAppHeader(true);
@@ -1027,29 +1155,17 @@ export default function PulseDashboard() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const openDrilldown = useCallback(async (key) => {
-    const cfg = DRILLDOWNS[key];
-    if (!cfg) return;
+  const openDrilldown = useCallback((key) => {
+    if (!DRILLDOWNS[key]) return;
     setDrilldown(key);
-    setDrilldownLoading(true);
-    setDrilldownRows([]);
-    try {
-      const rows = await cfg.fetch();
-      setDrilldownRows(rows || []);
-    } catch (error) {
-      toast.error(error.message || 'Failed to load details');
-    } finally {
-      setDrilldownLoading(false);
-    }
   }, []);
 
   // Calibrate the faulty-change risk model from accumulated labelled run history, then refresh so the
   // recall metric (and the attention item) reflect the freshly trained model.
   const calibrate = useCallback(async () => {
-    if (calibrating) return;
-    setCalibrating(true);
+    if (isCalibrating) return;
     try {
-      const res = await pulseApi.calibrateRiskModel();
+      const res = await calibrateAsync();
       const recallPct =
         res?.estate_recall != null ? `${Math.round(res.estate_recall * 100)}% recall` : null;
       if (res?.repos_calibrated > 0) {
@@ -1065,13 +1181,78 @@ export default function PulseDashboard() {
           } faulty per repo to calibrate.`,
         });
       }
-      await load();
+      await refreshPulseQueries();
     } catch (error) {
       toast.error(error.message || 'Calibration failed');
-    } finally {
-      setCalibrating(false);
     }
-  }, [calibrating]);
+  }, [calibrateAsync, isCalibrating, refreshPulseQueries]);
+
+  const drilldownConfig = drilldown ? DRILLDOWNS[drilldown] : null;
+  const drilldownQuery = useQuery({
+    queryKey: drilldownConfig?.queryKey || ['pulse', 'dashboard', 'drilldown', 'idle'],
+    queryFn: drilldownConfig?.queryFn || (() => Promise.resolve(null)),
+    enabled: Boolean(drilldownConfig),
+    select: drilldownConfig?.selectRows,
+    ...LIVE_QUERY_OPTIONS,
+  });
+
+  useEffect(() => {
+    if (!drilldownQuery.error || drilldownErrorRef.current === drilldownQuery.error) {
+      return;
+    }
+    drilldownErrorRef.current = drilldownQuery.error;
+    toast.error(drilldownQuery.error.message || 'Failed to load details');
+  }, [drilldownQuery.error]);
+
+  const toggleAutonomy = useCallback(
+    (patch) => {
+      if (!autonomy) return;
+      toggleAutonomyMutate(patch);
+    },
+    [autonomy, toggleAutonomyMutate]
+  );
+
+  // Pull already-open PRs/issues from GitHub into the inbox. The inbox is
+  // otherwise webhook-only, so repos linked before a hook went live — or quiet
+  // since — never surface their existing items until this runs. Fans out over
+  // every linked repo; idempotent on the backend.
+  const syncInbox = useCallback(async () => {
+    if (isSyncingInbox) return;
+    const repos = connections.filter((connection) => connection.id);
+    if (repos.length === 0) {
+      toast.info('Link a repository first to sync its PRs and issues.');
+      return;
+    }
+    const toastId = toast.loading(
+      `Syncing ${repos.length} ${repos.length === 1 ? 'repo' : 'repos'} from GitHub…`
+    );
+    try {
+      const { inserted, updated, failed } = await syncInboxAsync(repos);
+      if (failed === repos.length) {
+        toast.error('Inbox sync failed — check repo access and tokens.', { id: toastId });
+      } else {
+        const parts = [`${inserted} new`, `${updated} refreshed`];
+        if (failed) parts.push(`${failed} repo${failed === 1 ? '' : 's'} failed`);
+        toast.success(`Inbox synced — ${parts.join(', ')}.`, { id: toastId });
+      }
+      await refreshPulseQueries();
+    } catch (error) {
+      toast.error(error.message || 'Inbox sync failed — check repo access and tokens.', {
+        id: toastId,
+      });
+    }
+  }, [connections, isSyncingInbox, refreshPulseQueries, syncInboxAsync]);
+
+  const stopAllSessions = useCallback(async () => {
+    if (isStoppingAllSessions) return;
+    try {
+      const res = await stopAllSessionsAsync();
+      toast.success(`Stopped ${res?.stopped ?? 0} session${res?.stopped === 1 ? '' : 's'}.`);
+      await refreshPulseQueries();
+    } catch (error) {
+      toast.error(error.message || 'Failed to stop sessions.');
+    }
+  }, [isStoppingAllSessions, refreshPulseQueries, stopAllSessionsAsync]);
 
   const repoSummary = useMemo(() => {
     const stats = repoIntelligence.reduce(
@@ -1119,10 +1300,7 @@ export default function PulseDashboard() {
     };
   }, [testRuns, dashboard]);
   const runtimeStatus = useMemo(() => formatRuntimeStatus(fleet), [fleet]);
-  const runDefaults = useMemo(
-    () => testRunDefaults({ settings: testControlSettings, fleet }),
-    [fleet, testControlSettings]
-  );
+  const runDefaults = testRunDefaults({ settings: testControlSettings, fleet });
 
   const fleetStats = useMemo(
     () => [
@@ -1258,54 +1436,17 @@ export default function PulseDashboard() {
           toast.error('This PR is missing a GitHub URL.');
           return;
         }
-        const bundle = await pulseApi.createTestRun({
-          triggerSource: 'manual',
-          source: {
-            type: 'pr',
-            repoId: item.git_connection_id || '',
-            prUrl: item.html_url,
-          },
-          scope: {
-            unit: true,
-            e2e: false,
-          },
-          selectionMode: 'pulse_selected',
-          riskBudget: runDefaults.riskBudget,
-          includeQuarantined: runDefaults.includeQuarantined,
-          runtime: {
-            pool: runDefaults.runtimePool,
-            runnerCount: runDefaults.runnerCount,
-          },
-          metadata: {
-            entryPoint: 'pulse_inbox_run_ut',
-            inboxItemId: item.id,
-            repoFullName: item.repo_full_name,
-            fleetLeaseRequested: true,
-          },
-        });
+        const bundle = await startInboxAsync({ item, type });
         const runId = bundle?.run?.id || bundle?.id;
         toast.success('Unit-test run queued from Fleet');
+        queryClient.invalidateQueries({ queryKey: ['pulse'], refetchType: 'none' });
         if (runId) navigate(`/pulse/runs/${runId}`);
         return;
       }
-      const payload = {
-        inbox_item_id: item.id,
-        ...(type === 'pr_review' ? { force: true } : {}),
-      };
-      const session =
-        type === 'pr_review'
-          ? await pulseApi.startPRReview(payload)
-          : type === 'rca'
-            ? await pulseApi.startRCA(payload)
-            : await pulseApi.startFix({
-                ...payload,
-                git_connection_id: item.git_connection_id || undefined,
-                issue_url: item.html_url,
-                repo_url: item.repo_url,
-                provision_pod: Boolean(item.git_connection_id),
-              });
+      const session = await startInboxAsync({ item, type });
       // A Fix may return a multi-mode FLOW run (architect→rca→coder→qa→reviewer) instead of a single
       // session — land on the flow-run view (per-stage conversation), else the session page.
+      queryClient.invalidateQueries({ queryKey: ['pulse'], refetchType: 'none' });
       if (session?.flow_run_id) {
         toast.success('Multi-mode fix flow started');
         navigate(`/pulse/flows/${session.flow_definition_id}/runs/${session.flow_run_id}`);
@@ -1323,7 +1464,7 @@ export default function PulseDashboard() {
   const createIncident = async (event) => {
     event.preventDefault();
     try {
-      await pulseApi.createInboxItem({
+      await createIncidentAsync({
         ...incidentForm,
         item_type: 'incident',
         labels: ['manual'],
@@ -1331,7 +1472,7 @@ export default function PulseDashboard() {
       toast.success('Incident added');
       setIncidentForm(initialIncidentForm);
       setIncidentSheetOpen(false);
-      load();
+      await refreshPulseQueries();
     } catch (error) {
       toast.error(error.message || 'Failed to add incident');
     }
@@ -1339,8 +1480,6 @@ export default function PulseDashboard() {
 
   const updateIncident = (field, value) =>
     setIncidentForm((current) => ({ ...current, [field]: value }));
-
-  const drilldownConfig = drilldown ? DRILLDOWNS[drilldown] : null;
   const readyRepos = repoIntelligence.filter((repo) => repo.status === 'ready').length;
   const openBacklog = dashboard.inbox_open ?? inbox.length;
   // Open inbox items not yet claimed by a session — the genuinely actionable backlog. Server computes
@@ -1451,8 +1590,8 @@ export default function PulseDashboard() {
       detail: `Risk model running in shadow · recall ${testRunStats.recall} · ${formatNumber(
         dashboard.labelled_runs || 0
       )} labelled changes`,
-      actionLabel: calibrating ? 'Calibrating…' : 'Calibrate',
-      actionDisabled: calibrating,
+      actionLabel: isCalibrating ? 'Calibrating…' : 'Calibrate',
+      actionDisabled: isCalibrating,
       onAction: calibrate,
     });
   }
@@ -1513,8 +1652,6 @@ export default function PulseDashboard() {
     });
   }
 
-  const isInitialLoading = loading && !lastUpdated;
-
   return (
     <div className="pulse-root flex min-h-full flex-col bg-background text-foreground">
       <header className="sticky top-0 z-30 border-b border-border bg-background/85 backdrop-blur">
@@ -1543,8 +1680,8 @@ export default function PulseDashboard() {
 
           <AutoModeControl
             settings={autonomy}
-            saving={savingAutonomy}
-            loading={loading}
+            saving={isSavingAutonomy}
+            loading={autonomyQuery.isPending && !autonomy}
             onToggle={toggleAutonomy}
           />
 
@@ -1568,7 +1705,7 @@ export default function PulseDashboard() {
             size="icon"
             className="hidden h-9 w-9 lg:inline-flex"
             aria-label="Refresh"
-            onClick={load}
+            onClick={() => refreshPulseQueries()}
             disabled={loading}
           >
             <RefreshCcw className={cn('h-4 w-4', loading && 'animate-spin')} />
@@ -1585,7 +1722,7 @@ export default function PulseDashboard() {
                 <ShieldAlert className="h-4 w-4 text-destructive" />
                 New incident
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={load} disabled={loading}>
+              <DropdownMenuItem onClick={() => refreshPulseQueries()} disabled={loading}>
                 <RefreshCcw
                   className={cn('h-4 w-4 text-muted-foreground', loading && 'animate-spin')}
                 />
@@ -1593,12 +1730,12 @@ export default function PulseDashboard() {
               </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={syncInbox}
-                disabled={syncingInbox || connections.length === 0}
+                disabled={isSyncingInbox || connections.length === 0}
               >
                 <DownloadCloud
-                  className={cn('h-4 w-4 text-muted-foreground', syncingInbox && 'animate-pulse')}
+                  className={cn('h-4 w-4 text-muted-foreground', isSyncingInbox && 'animate-pulse')}
                 />
-                <span className="flex-1">{syncingInbox ? 'Syncing inbox' : 'Sync inbox'}</span>
+                <span className="flex-1">{isSyncingInbox ? 'Syncing inbox' : 'Sync inbox'}</span>
                 <span className="font-mono text-[10px] text-muted-foreground">
                   {formatNumber(openBacklog)}
                 </span>
@@ -1679,13 +1816,13 @@ export default function PulseDashboard() {
                         variant="outline"
                         size="sm"
                         onClick={syncInbox}
-                        disabled={syncingInbox || connections.length === 0}
+                        disabled={isSyncingInbox || connections.length === 0}
                         className="hidden h-8 gap-1.5 text-xs md:inline-flex"
                       >
                         <DownloadCloud
-                          className={cn('h-3.5 w-3.5', syncingInbox && 'animate-pulse')}
+                          className={cn('h-3.5 w-3.5', isSyncingInbox && 'animate-pulse')}
                         />
-                        {syncingInbox ? 'Syncing inbox...' : 'Sync inbox'}
+                        {isSyncingInbox ? 'Syncing inbox...' : 'Sync inbox'}
                       </Button>
                       <Button
                         variant="outline"
@@ -1787,11 +1924,11 @@ export default function PulseDashboard() {
                       size="sm"
                       className="ml-auto h-7 gap-1 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
                       onClick={stopAllSessions}
-                      disabled={stoppingAll}
+                      disabled={isStoppingAllSessions}
                       title="Stop all running and queued sessions"
                     >
                       <StopCircle className="h-3.5 w-3.5" />
-                      {stoppingAll ? 'Stopping...' : 'Stop all'}
+                      {isStoppingAllSessions ? 'Stopping...' : 'Stop all'}
                     </Button>
                   ) : null}
                 </div>
@@ -1868,7 +2005,7 @@ export default function PulseDashboard() {
               placeholder="Impact, symptoms, logs, or customer signal"
               rows={4}
             />
-            <Button type="submit">
+            <Button type="submit" disabled={isCreatingIncident}>
               <Plus className="h-4 w-4" />
               Add Incident
             </Button>
@@ -1882,8 +2019,8 @@ export default function PulseDashboard() {
           if (!open) setDrilldown(null);
         }}
         config={drilldownConfig}
-        rows={drilldownRows}
-        loading={drilldownLoading}
+        rows={drilldownQuery.data || EMPTY_LIST}
+        loading={drilldownQuery.isPending || drilldownQuery.isFetching}
         startingItem={startingItem}
         onStart={startFromInbox}
       />
