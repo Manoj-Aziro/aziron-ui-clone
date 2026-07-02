@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils';
 import { ChevronRight } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import ConvHistory from './conv-history';
+import DashboardConvHistory from './dashboard/dashboard-conv-history';
 import { LABEL_ANIMATION_MS, LABEL_TRANSITION } from '@/constants';
 
 const normalizeNavGroups = (items) => {
@@ -224,75 +225,113 @@ export function NavMain({ items }) {
   const handleSubMenuAction = (parentItemKey) => {
     if (isMobile) {
       handleMobileMenuClick();
-      return;
     }
-
-    sidebar?.setOpen?.(true);
-    openItem(parentItemKey);
   };
 
-  const renderParentMenuItem = (item, itemKey, isActive, isOpen, icon) => (
-    <Collapsible
-      key={item.title}
-      asChild
-      open={isOpen}
-      onOpenChange={(nextOpen) => setItemOpen(itemKey, nextOpen)}
-      className="group/collapsible"
-    >
-      <SidebarMenuItem>
-        {isCollapsed ? (
-          <SidebarMenuButton
-            type="button"
-            aria-label={item.title}
-            isActive={isActive}
-            onMouseEnter={() => handleCollapsedIconMouseEnter(itemKey)}
-            onMouseLeave={() => handleCollapsedIconMouseLeave(itemKey)}
-            onClick={() => openItemAfterCollapsedLabelClose(itemKey)}
-            className={cn(
-              'justify-start border border-transparent transition-all duration-200 ease-out',
-              'hover:border-sidebar-border hover:bg-sidebar',
-              'group-data-[collapsible=icon]:!w-auto'
-            )}
-          >
-            {icon}
-            {!isMobile && (
-              <span
-                style={{
-                  transition: LABEL_TRANSITION,
-                }}
-                className={cn(
-                  'inline-block text-xs whitespace-nowrap overflow-hidden',
-                  'transition-all ease-linear',
-                  shouldShowCollapsedLabel(itemKey)
-                    ? 'ml-2 opacity-100 max-w-[9rem] translate-x-0'
-                    : 'ml-[-8px] opacity-0 max-w-0 -translate-x-1 pointer-events-none'
-                )}
-              >
-                {item.title}
-              </span>
-            )}
-          </SidebarMenuButton>
-        ) : (
-          <>
-            <SidebarMenuButton asChild isActive={isActive}>
-              <Link
-                to={item.url}
-                onClick={(event) => handleParentLinkClick(event, itemKey, isOpen)}
-              >
-                {icon}
-                <span>{item.title}</span>
-              </Link>
-            </SidebarMenuButton>
-            <CollapsibleTrigger asChild>
-              <SidebarMenuAction
-                aria-label={`Toggle ${item.title}`}
-                className="data-[state=open]:rotate-90"
-              >
-                <ChevronRight />
-              </SidebarMenuAction>
-            </CollapsibleTrigger>
-          </>
-        )}
+  return (
+    <div className="relative z-29 flex flex-col gap-1">
+      {normalizedGroups.map((group, index) => (
+        <SidebarGroup
+          key={group.label ?? index}
+          className={cn(
+            'p-0',
+            isCollapsed && 'pt-3',
+            showLabels && (group.label === 'PLATFORM' ? 'mt-2' : index > 0 ? 'mt-2' : null)
+          )}
+        >
+          {showLabels && group.label && <SidebarGroupLabel>{group.label}</SidebarGroupLabel>}
+
+          <SidebarMenu>
+            {(group.items ?? []).map((item) => {
+              if (item.type === 'conv-history') {
+                return (
+                  <SidebarMenuItem key="conv-history">
+                    <ConvHistory />
+                  </SidebarMenuItem>
+                );
+              }
+
+              if (item.type === 'dashboard-conv-history') {
+                return (
+                  <SidebarMenuItem key="dashboard-conv-history">
+                    <DashboardConvHistory />
+                  </SidebarMenuItem>
+                );
+              }
+
+              const isExternal = Boolean(item.external);
+              const isActive = !isExternal && isPathActive(item);
+              const hasSubItems = item.items && item.items.length > 0;
+              const itemKey = item.url || item.title;
+              const isOpen = Object.prototype.hasOwnProperty.call(openItems, itemKey)
+                ? openItems[itemKey]
+                : isActive;
+
+              const icon = renderNavIcon(item);
+
+              if (hasSubItems) {
+                return (
+                  <Collapsible
+                    key={item.title}
+                    asChild
+                    open={isOpen}
+                    onOpenChange={(nextOpen) => setItemOpen(itemKey, nextOpen)}
+                    className="group/collapsible"
+                  >
+                    <SidebarMenuItem>
+                      {isCollapsed ? (
+                        <SidebarMenuButton
+                          type="button"
+                          aria-label={item.title}
+                          isActive={isActive}
+                          onMouseEnter={() => handleCollapsedIconMouseEnter(itemKey)}
+                          onMouseLeave={() => handleCollapsedIconMouseLeave(itemKey)}
+                          onClick={() => openItemAfterCollapsedLabelClose(itemKey)}
+                          className={cn(
+                            'justify-start border border-transparent transition-all duration-200 ease-out',
+                            'hover:border-sidebar-border hover:bg-sidebar',
+                            'group-data-[collapsible=icon]:!w-auto'
+                          )}
+                        >
+                          {icon}
+                          {!isMobile && (
+                            <span
+                              style={{
+                                transition: LABEL_TRANSITION,
+                              }}
+                              className={cn(
+                                'inline-block text-xs whitespace-nowrap overflow-hidden',
+                                'transition-all ease-linear',
+                                shouldShowCollapsedLabel(itemKey)
+                                  ? 'ml-2 opacity-100 max-w-[9rem] translate-x-0'
+                                  : 'ml-[-8px] opacity-0 max-w-0 -translate-x-1 pointer-events-none'
+                              )}
+                            >
+                              {item.title}
+                            </span>
+                          )}
+                        </SidebarMenuButton>
+                      ) : (
+                        <>
+                          <SidebarMenuButton asChild isActive={isActive}>
+                            <Link
+                              to={item.url}
+                              onClick={(event) => handleParentLinkClick(event, itemKey, isOpen)}
+                            >
+                              {icon}
+                              <span>{item.title}</span>
+                            </Link>
+                          </SidebarMenuButton>
+                          <CollapsibleTrigger asChild>
+                            <SidebarMenuAction
+                              aria-label={`Toggle ${item.title}`}
+                              className="data-[state=open]:rotate-90"
+                            >
+                              <ChevronRight />
+                            </SidebarMenuAction>
+                          </CollapsibleTrigger>
+                        </>
+                      )}
 
         {showLabels && (
           <CollapsibleContent>

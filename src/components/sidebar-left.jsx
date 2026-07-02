@@ -164,6 +164,7 @@ export function SidebarLeft({ data, ...props }) {
               'Overview of your automations and quick actions.'
             ),
           },
+          { type: 'dashboard-conv-history' },
           {
             title: t('navigation:sidebar.items.agents.label', 'Agents'),
             url: `/agents?${AGNT_CHAT_PAN_STAT}=${encodeURIComponent(ZERO)}`,

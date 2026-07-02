@@ -62,6 +62,7 @@ export async function sendAgentStreamMessage(
     databaseIds = [],
     vectordbCollections = [],
     voiceMode = false,
+    source = '',
   },
   options = {}
 ) {
@@ -78,6 +79,7 @@ export async function sendAgentStreamMessage(
   const requestBody = {
     message,
     stream: true,
+    ...(source && { source }),
     ...(voiceMode && { voice_mode: true }),
     ...(typeof webSearchEnabled === 'boolean' && {
       web_search_enabled: webSearchEnabled,
