@@ -32,6 +32,7 @@ export const PULSE_QUERY_KEYS = {
   autonomy: ['pulse', 'autonomy'],
   recentFlowRuns: ['pulse', 'flow-runs', 'recent', 20],
   testRuns: ['pulse', 'test-runs', 'overview', 100],
+  testRunsList: (limit = 100) => ['pulse', 'test-runs', 'overview', limit],
   fleet: ['pulse', 'fleet'],
   testControlSettings: ['pulse', 'test-control-settings'],
   sessionsMetric: (metric) => ['pulse', 'sessions', 'metric', metric, 200],
