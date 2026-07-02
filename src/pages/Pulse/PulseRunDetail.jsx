@@ -1150,10 +1150,15 @@ export default function PulseRunDetail() {
                     .{' '}
                   </>
                 ) : null}
-                {vv.label.startsWith('FAIL')
-                  ? 'The Auditor withheld attestation and returned the verdict above.'
-                  : attested
-                    ? 'The Auditor signed the report.'
+                {vv.label.startsWith('FAIL') && report.reason ? (
+                  <>
+                    Why: <b className="text-foreground">{report.reason}</b>{' '}
+                  </>
+                ) : null}
+                {attested
+                  ? 'The Auditor attested that the selection covered the change.'
+                  : attestationModeLabel(attestationMode, false)
+                    ? `Not attested — ${attestationModeLabel(attestationMode, false)}.`
                     : ''}
               </p>
             </div>
