@@ -9,10 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { useDispatch, useSelector } from 'react-redux';
 import { toast } from 'sonner';
 
-import {
-  getDashboardConversations,
-  deleteDashboardConversation,
-} from '@/services/searchService';
+import { getDashboardConversations, deleteDashboardConversation } from '@/services/searchService';
 import { clearConversation } from '@/redux/slices/dashboardChatSlice';
 import StateRenderer from '../state-renderer';
 import {
@@ -25,8 +22,6 @@ import {
   SidebarMenuSubItem,
   useSidebar,
 } from '../ui/sidebar';
-
-
 
 // Normalize the /search/conversations response into a flat list for the sidebar.
 const processDashboardConversations = (body) => {
@@ -117,8 +112,8 @@ export default function DashboardConvHistory() {
           <SidebarMenuItem>
             <SidebarMenuButton
               type="button"
-              tooltip="Chats"
-              aria-label="Chats"
+              tooltip={t('history.recentConversations')}
+              aria-label={t('history.recentConversations')}
               onClick={handleCollapsedClick}
               className="justify-center"
             >
@@ -133,15 +128,20 @@ export default function DashboardConvHistory() {
   return (
     <SidebarGroup className={cn('p-0')}>
       <SidebarMenu>
-        <Collapsible asChild open={historyOpen} onOpenChange={setHistoryOpen}  className="group/collapsible">
+        <Collapsible
+          asChild
+          open={historyOpen}
+          onOpenChange={setHistoryOpen}
+          className="group/collapsible"
+        >
           <SidebarMenuItem>
             <CollapsibleTrigger asChild>
               <SidebarMenuButton
-                tooltip="Chats"
+                tooltip={t('history.recentConversations')}
                 onClick={handleCollapsedClick}
               >
                 <History />
-                <span>Chats</span>
+                <span>{t('history.recentConversations')}</span>
                 <ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
               </SidebarMenuButton>
             </CollapsibleTrigger>
