@@ -3995,22 +3995,46 @@ function riskFormatDate(value) {
   });
 }
 
+// riskSourceLabel renders a candidate's P(fail) provenance when the backend didn't record a reason —
+// a floor-seeded 0.60 constant must never read as a model opinion.
+function riskSourceLabel(source) {
+  switch (String(source || '').toLowerCase()) {
+    case 'recall_floor':
+      return 'recall floor — forced to run (constant P, not a model score)';
+    case 'coverage_map':
+      return 'coverage-map cover';
+    case 'static_heuristic':
+      return 'static heuristic (extension/keyword constant)';
+    default:
+      return '';
+  }
+}
+
 function normalizeRiskScored(scored) {
   if (!Array.isArray(scored)) return [];
-  return scored
-    .map((s, i) => {
-      const pFail = riskProbability(
-        riskFirst(s.p_fail, s.pFail, s.probability, s.probability_fail)
-      );
-      return {
-        id: riskFirst(s.id, s.suite, s.test, s.test_id, `candidate-${i}`),
-        suite: riskFirst(s.suite, s.test, s.test_id, s.file_path, 'unknown test'),
-        pFail: pFail ?? 0,
-        state: riskFirst(s.state, s.action, s.decision, 'scored'),
-        reason: riskFirst(s.reason, s.rationale, s.detail),
-      };
-    })
-    .sort((a, b) => b.pFail - a.pFail);
+  return (
+    scored
+      .map((s, i) => {
+        const pFail = riskProbability(
+          riskFirst(s.p_fail, s.pFail, s.probability, s.probability_fail)
+        );
+        const source = riskFirst(s.p_fail_source, s.source);
+        const oracle = s.oracle === true || String(source).toLowerCase() === 'risk_oracle';
+        return {
+          id: riskFirst(s.id, s.suite, s.test, s.test_id, `candidate-${i}`),
+          suite: riskFirst(s.suite, s.test, s.test_id, s.file_path, 'unknown test'),
+          pFail: pFail ?? 0,
+          state: riskFirst(s.state, s.action, s.decision, 'scored'),
+          reason: riskFirst(s.reason, s.rationale, s.detail) || riskSourceLabel(source),
+          oracle,
+          source,
+        };
+      })
+      // Model-scored candidates first (their scores are real opinions), then everything else by PFail —
+      // previously a wall of floor-seeded 0.600 constants buried the model's genuine 0.19-0.31 ranking
+      // and crowned a phantom sibling path "peak P(fail) 0.600".
+      .sort((a, b) => (a.oracle !== b.oracle ? (a.oracle ? -1 : 1) : b.pFail - a.pFail))
+  );
 }
 
 function normalizeRiskFeatureRows(source) {
@@ -4385,8 +4409,12 @@ function RiskTrained({ data, metrics, features, calibration, scored }) {
         <Kpi
           icon={Sigma}
           label="Scored"
-          value={riskFormatCount(data.candidates_scored)}
-          detail={`${selected} selected · budget ${data.risk_budget || 'balanced'}`}
+          value={riskFormatCount(riskFirst(data.oracle_scored, data.candidates_scored))}
+          detail={
+            data.oracle_scored != null
+              ? `model-scored of ${riskFormatCount(riskFirst(data.candidates_total, data.candidates_scored))} · budget ${data.risk_budget || 'balanced'}`
+              : `${selected} selected · budget ${data.risk_budget || 'balanced'}`
+          }
         />
         <Kpi
           icon={Activity}
@@ -4397,7 +4425,9 @@ function RiskTrained({ data, metrics, features, calibration, scored }) {
         <Kpi
           icon={Database}
           label="Labels"
-          value={riskFormatCount(riskFirst(metrics.labels_count, metrics.training_labels))}
+          value={riskFormatCount(
+            riskFirst(metrics.labels_count, metrics.training_labels, metrics.labelled_changes)
+          )}
           detail="training outcomes"
         />
         <Kpi icon={History} label="Model" value={modelVersion} detail={trainedAt || 'trained'} />
@@ -4438,7 +4468,7 @@ function RiskTrained({ data, metrics, features, calibration, scored }) {
 function RiskModelStatusBanner({ modelName, modelVersion, trainedAt, metrics, repo }) {
   const brier = riskFirst(metrics.brier, metrics.brier_score);
   const ece = riskFirst(metrics.ece, metrics.expected_calibration_error);
-  const labels = riskFirst(metrics.labels_count, metrics.training_labels);
+  const labels = riskFirst(metrics.labels_count, metrics.training_labels, metrics.labelled_changes);
   const builds = riskFirst(metrics.builds_count, metrics.training_builds, metrics.builds);
   const drift = riskNumber(riskFirst(metrics.psi_drift, metrics.drift_psi));
   const driftClass =
@@ -4524,20 +4554,34 @@ function RiskRunSummary({ data, scored, peak, features }) {
       <div className="grid divide-y border-b text-sm sm:grid-cols-3 sm:divide-x sm:divide-y-0">
         <RiskSummaryCell
           label="Scored"
-          value={`${riskFormatCount(data.candidates_scored)} candidates`}
-          detail={`${selected} selected${cached ? ` · ${cached} cached` : ''}`}
+          value={
+            data.oracle_scored != null
+              ? `${riskFormatCount(data.oracle_scored)} model-scored`
+              : `${riskFormatCount(data.candidates_scored)} candidates`
+          }
+          detail={
+            data.oracle_scored != null
+              ? `of ${riskFormatCount(riskFirst(data.candidates_total, data.candidates_scored))} candidates · ${selected} selected${cached ? ` · ${cached} cached` : ''}`
+              : `${selected} selected${cached ? ` · ${cached} cached` : ''}`
+          }
         />
         <RiskSummaryCell
           label="Cut line"
-          value={
-            cut != null ? `P >= ${riskFormatProbability(cut)}` : data.risk_budget || 'balanced'
+          value={cut != null ? `P >= ${riskFormatProbability(cut)}` : 'not recorded'}
+          detail={
+            cut != null
+              ? `${data.risk_budget || 'risk budget'} budget · applied by the oracle`
+              : `${data.risk_budget || 'balanced'} budget — oracle did not rank this run`
           }
-          detail={cut != null ? data.risk_budget || 'risk budget' : 'risk budget'}
         />
         <RiskSummaryCell
           label="Peak P(fail)"
           value={peak != null ? riskFormatProbability(peak) : 'n/a'}
-          detail={scored[0]?.suite || 'no scored candidates'}
+          detail={
+            scored[0]
+              ? `${scored[0].suite}${scored[0].oracle ? '' : ' · floor/heuristic constant, not a model score'}`
+              : 'no scored candidates'
+          }
         />
       </div>
       {featureChips.length ? (
