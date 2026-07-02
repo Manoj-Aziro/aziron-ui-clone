@@ -3863,9 +3863,27 @@ function FlakeLive({ data, run }) {
   );
 }
 
+// escapeSourceLabel renders a regression escape's detection source for the estate list.
+function escapeSourceLabel(source) {
+  switch (String(source || '').toLowerCase()) {
+    case 'revert':
+      return 'revert';
+    case 'fix_reference':
+      return 'fix PR → issue';
+    case 'fullsuite_diff':
+      return 'full-suite diff';
+    case 'gate_override':
+      return 'merged over red gate';
+    default:
+      return source || 'unknown';
+  }
+}
+
 function RiskEstate({ data }) {
   const models = data.models || [];
   const calibrated = models.filter((m) => m.status === 'calibrated').length;
+  const escapes = data.recent_escapes || [];
+  const escapes30d = data.escapes_30d ?? 0;
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
@@ -3873,7 +3891,7 @@ function RiskEstate({ data }) {
           estate · {data.repos} repos
         </Badge>
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi
           icon={BrainCircuit}
           label="Calibrated models"
@@ -3888,6 +3906,13 @@ function RiskEstate({ data }) {
           tone="text-amber-600"
         />
         <Kpi icon={Sigma} label="Repos" value={String(data.repos ?? 0)} detail="with recent runs" />
+        <Kpi
+          icon={AlertTriangle}
+          label="Escapes (30d)"
+          value={String(escapes30d)}
+          detail="regressions past a verdict"
+          tone={escapes30d > 0 ? 'text-rose-600' : 'text-emerald-600'}
+        />
       </div>
       <Panel
         icon={BrainCircuit}
@@ -3898,7 +3923,7 @@ function RiskEstate({ data }) {
           {models.map((m) => (
             <div
               key={m.repo}
-              className="grid items-center gap-2 px-4 py-3 text-sm md:grid-cols-[minmax(0,1fr)_8rem_5rem]"
+              className="grid items-center gap-2 px-4 py-3 text-sm md:grid-cols-[minmax(0,1fr)_8rem_5rem_7rem]"
             >
               <span className="truncate font-mono font-semibold">{m.repo}</span>
               <Badge
@@ -3911,10 +3936,61 @@ function RiskEstate({ data }) {
                 {m.status}
               </Badge>
               <span className="text-xs text-muted-foreground tabular-nums">v{m.version}</span>
+              <span
+                className={cn(
+                  'text-xs tabular-nums',
+                  m.escapes_30d ? 'font-semibold text-rose-600' : 'text-muted-foreground'
+                )}
+                title="Regressions that got past a Pulse verdict in the last 30 days (escape ledger)"
+              >
+                {m.escapes_30d != null
+                  ? `${m.escapes_30d} escape${m.escapes_30d === 1 ? '' : 's'}`
+                  : '—'}
+              </span>
             </div>
           ))}
         </div>
       </Panel>
+      {escapes.length ? (
+        <Panel
+          icon={AlertTriangle}
+          title="Recent regression escapes"
+          action={<Badge variant="secondary">{escapes.length}</Badge>}
+        >
+          <div className={cn('divide-y', PULSE_TABLE_SCROLL)}>
+            {escapes.map((e, i) => (
+              <div
+                key={`${e.repo}-${e.created_at}-${i}`}
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm"
+              >
+                <span className="truncate font-mono text-xs font-semibold">{e.repo}</span>
+                <Badge variant="outline" className="text-amber-600">
+                  {escapeSourceLabel(e.source)}
+                </Badge>
+                {e.issue_ref ? (
+                  <span className="text-xs text-muted-foreground">{e.issue_ref}</span>
+                ) : null}
+                {e.culprit_pr ? (
+                  <span className="text-xs text-muted-foreground">culprit PR #{e.culprit_pr}</span>
+                ) : null}
+                {e.failure_mode ? (
+                  <Badge variant="secondary" className="bg-rose-500/10 text-rose-600">
+                    {e.failure_mode}
+                  </Badge>
+                ) : null}
+                {e.causing_run_id ? (
+                  <Link
+                    to={`/pulse/runs/${e.causing_run_id}`}
+                    className="ml-auto text-xs font-medium text-primary hover:underline"
+                  >
+                    causing run
+                  </Link>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        </Panel>
+      ) : null}
     </div>
   );
 }
