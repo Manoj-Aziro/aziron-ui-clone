@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { buildActivityRows, buildAttentionItems, buildTestRunStats } from '../pulseDashboardData';
+import {
+  buildActivityRows,
+  buildAttentionItems,
+  buildFleetStats,
+  buildRepoSummary,
+  buildTestRunStats,
+} from '../pulseDashboardData';
 
 describe('pulseDashboardData', () => {
   it('builds attention items from repo setup, calibration, review, and backlog state', () => {
@@ -119,5 +125,92 @@ describe('pulseDashboardData', () => {
       flakeQuarantined: 2,
       recall: '83%',
     });
+  });
+
+  it('summarizes repository intelligence with dashboard totals when available', () => {
+    const summary = buildRepoSummary({
+      dashboard: {
+        indexed_repos: 5,
+        repositories: 7,
+        indexed_symbols: 1234,
+        repo_links: 6,
+      },
+      repoIntelligence: [
+        {
+          repo_full_name: 'org/repo-a',
+          status: 'ready',
+          file_count: 20,
+          symbol_count: 200,
+          edge_count: 400,
+        },
+        {
+          repo_full_name: 'org/repo-b',
+          status: 'indexing',
+          file_count: 10,
+          symbol_count: 100,
+          edge_count: 300,
+        },
+      ],
+      connections: [{ id: 'gc1' }],
+    });
+
+    expect(summary).toEqual({
+      ready: 1,
+      indexing: 1,
+      files: 30,
+      symbols: 300,
+      edges: 700,
+      indexedRepos: 5,
+      totalRepos: 7,
+      indexedSymbols: 1234,
+      repoLinks: 6,
+    });
+  });
+
+  it('builds fleet stats with drilldown actions and runtime detail', () => {
+    const onOpenDrilldown = vi.fn();
+
+    const stats = buildFleetStats({
+      dashboard: {
+        active_sessions: 5,
+        test_runs_7d_avg: 14,
+        pr_reviews: 9,
+        completed_sessions: 10,
+        failed_sessions: 3,
+        fix_sessions: 2,
+      },
+      testRunStats: {
+        runsToday: 12,
+        attention: 3,
+        running: 2,
+        flakeQuarantined: 1,
+        recall: '91%',
+      },
+      runtimeStatus: { value: 'k8s', detail: '3 runners live · 8 free slots' },
+      onOpenDrilldown,
+    });
+
+    expect(stats).toHaveLength(5);
+    expect(stats[0]).toMatchObject({
+      label: 'Runs today',
+      value: 12,
+      detail: '2 queued · 3 running',
+      note: '14 7-day avg',
+    });
+    expect(stats[3]).toMatchObject({
+      label: 'PR Reviews',
+      value: 9,
+      detail: 'all time',
+      note: '10 completed · 3 failed · 2 fixes',
+    });
+    expect(stats[4]).toMatchObject({
+      label: 'Risk model',
+      value: '91%',
+      status: 'shadow',
+      note: 'recall not yet calibrated · k8s runtime',
+    });
+
+    stats[3].onClick();
+    expect(onOpenDrilldown).toHaveBeenCalledWith('pr_reviews');
   });
 });

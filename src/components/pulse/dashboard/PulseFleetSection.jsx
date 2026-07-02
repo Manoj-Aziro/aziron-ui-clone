@@ -95,27 +95,23 @@ function FleetPulseCard({
 }
 
 export default function PulseFleetSection({ error, loading, stats, viewportRef }) {
-  if (loading) return <FleetPulseSkeleton />;
-
-  if (error) {
-    return (
-      <section ref={viewportRef} aria-label="Fleet pulse">
+  return (
+    <section ref={viewportRef} aria-label="Fleet pulse">
+      {loading ? (
+        <FleetPulseSkeleton />
+      ) : error ? (
         <div className="rounded-xl border border-border bg-card">
           <EmptyState icon={AlertOctagon} title="Fleet pulse unavailable" className="py-10">
             {error.message || 'Pulse could not load fleet telemetry right now.'}
           </EmptyState>
         </div>
-      </section>
-    );
-  }
-
-  return (
-    <section ref={viewportRef} aria-label="Fleet pulse">
-      <div className="grid overflow-hidden rounded-xl border border-border bg-card sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
-        {stats.map((stat) => (
-          <FleetPulseCard key={stat.label} {...stat} />
-        ))}
-      </div>
+      ) : (
+        <div className="grid overflow-hidden rounded-xl border border-border bg-card sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
+          {stats.map((stat) => (
+            <FleetPulseCard key={stat.label} {...stat} />
+          ))}
+        </div>
+      )}
     </section>
   );
 }

@@ -90,43 +90,47 @@ export default function PulseAttentionSection({
   onOpenInboxDrilldown,
   viewportRef,
 }) {
-  if (loading) return <AttentionSkeleton />;
-
   return (
     <section
       ref={viewportRef}
       aria-label="Needs attention"
       className="pulse-grid overflow-hidden rounded-xl border border-border bg-card"
     >
-      <div className="flex items-center justify-between border-b border-border bg-card/60 px-4 py-3 backdrop-blur">
-        <div className="flex items-center gap-2.5">
-          <CircleDot className="h-4 w-4 text-primary" />
-          <h2 className="text-sm font-semibold">Needs attention</h2>
-          <span className="rounded bg-primary/15 px-1.5 py-0.5 font-mono text-[11px] text-primary">
-            {items.length}
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={onOpenInboxDrilldown}
-          className="hidden rounded-md px-2 py-1 text-[11px] font-medium hover:bg-accent sm:inline-flex"
-        >
-          severity
-        </button>
-      </div>
-
-      {error ? (
-        <div className="p-4">
-          <EmptyState icon={AlertOctagon} title="Attention feed unavailable" className="py-10">
-            {error.message || 'Pulse could not assemble dashboard alerts right now.'}
-          </EmptyState>
-        </div>
+      {loading ? (
+        <AttentionSkeleton />
       ) : (
-        <ul className="divide-y divide-border">
-          {items.map((item) => (
-            <AttentionRow key={item.key} item={item} />
-          ))}
-        </ul>
+        <>
+          <div className="flex items-center justify-between border-b border-border bg-card/60 px-4 py-3 backdrop-blur">
+            <div className="flex items-center gap-2.5">
+              <CircleDot className="h-4 w-4 text-primary" />
+              <h2 className="text-sm font-semibold">Needs attention</h2>
+              <span className="rounded bg-primary/15 px-1.5 py-0.5 font-mono text-[11px] text-primary">
+                {items.length}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenInboxDrilldown}
+              className="hidden rounded-md px-2 py-1 text-[11px] font-medium hover:bg-accent sm:inline-flex"
+            >
+              severity
+            </button>
+          </div>
+
+          {error ? (
+            <div className="p-4">
+              <EmptyState icon={AlertOctagon} title="Attention feed unavailable" className="py-10">
+                {error.message || 'Pulse could not assemble dashboard alerts right now.'}
+              </EmptyState>
+            </div>
+          ) : (
+            <ul className="divide-y divide-border">
+              {items.map((item) => (
+                <AttentionRow key={item.key} item={item} />
+              ))}
+            </ul>
+          )}
+        </>
       )}
     </section>
   );

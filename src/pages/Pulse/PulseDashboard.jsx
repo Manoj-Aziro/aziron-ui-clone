@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { Plus } from 'lucide-react';
@@ -17,11 +17,11 @@ import {
   DRILLDOWNS,
   EMPTY_LIST,
   EMPTY_OBJECT,
-  LIVE_QUERY_OPTIONS,
   PULSE_QUERY_KEYS,
   formatNumber,
 } from '@/components/pulse/dashboard/pulseDashboardData';
 import { usePulseDashboardData } from '@/components/pulse/dashboard/usePulseDashboardData';
+import { usePulseDashboardQueries } from '@/components/pulse/dashboard/usePulseDashboardQueries';
 import { useViewportGate } from '@/components/pulse/dashboard/useViewportGate';
 import { Button } from '@/components/ui/button';
 import {
@@ -45,15 +45,6 @@ const initialIncidentForm = {
   html_url: '',
 };
 
-function getSectionLoading(queries, isActive) {
-  if (!isActive) return true;
-  return !queries.some((query) => query.dataUpdatedAt) && queries.some((query) => query.isPending);
-}
-
-function getSectionError(queries) {
-  return queries.find((query) => query.error)?.error || null;
-}
-
 export default function PulseDashboard() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -74,116 +65,29 @@ export default function PulseDashboard() {
   const { ref: attentionGateRef, isActive: isAttentionActive } = useViewportGate();
   const { ref: inboxGateRef, isActive: isInboxActive } = useViewportGate();
   const { ref: liveGateRef, isActive: isLiveActive } = useViewportGate();
-  const attentionGroupActive = isAttentionActive || isInboxActive;
-
-  const dashboardQuery = useQuery({
-    queryKey: PULSE_QUERY_KEYS.dashboard,
-    queryFn: () => pulseApi.dashboard(),
-    ...LIVE_QUERY_OPTIONS,
+  const {
+    autonomy,
+    autonomyQuery,
+    connections,
+    dashboard,
+    dashboardQuery,
+    fleet,
+    flowRuns,
+    inbox,
+    isInitialLoading,
+    isRefreshing,
+    lastUpdated,
+    repoIntelligence,
+    sectionStates,
+    sessions,
+    testControlSettings,
+    testRuns,
+  } = usePulseDashboardQueries({
+    isAttentionActive,
+    isFleetActive,
+    isInboxActive,
+    isLiveActive,
   });
-  const autonomyQuery = useQuery({
-    queryKey: PULSE_QUERY_KEYS.autonomy,
-    queryFn: async () => {
-      try {
-        return await pulseApi.autonomy();
-      } catch {
-        return null;
-      }
-    },
-    ...LIVE_QUERY_OPTIONS,
-  });
-  const inboxQuery = useQuery({
-    queryKey: PULSE_QUERY_KEYS.inboxAll,
-    queryFn: () => pulseApi.inbox({ status: 'all', limit: 200 }),
-    enabled: attentionGroupActive,
-    ...LIVE_QUERY_OPTIONS,
-  });
-  const connectionsQuery = useQuery({
-    queryKey: PULSE_QUERY_KEYS.gitConnections,
-    queryFn: () => pulseApi.gitConnections(),
-    enabled: attentionGroupActive,
-    ...LIVE_QUERY_OPTIONS,
-  });
-  const repoIntelligenceQuery = useQuery({
-    queryKey: PULSE_QUERY_KEYS.repoIntelligence,
-    queryFn: () => pulseApi.repoIntelligence(),
-    enabled: attentionGroupActive,
-    ...LIVE_QUERY_OPTIONS,
-  });
-  const testRunsQuery = useQuery({
-    queryKey: PULSE_QUERY_KEYS.testRuns,
-    queryFn: async () => {
-      try {
-        return await pulseApi.testRuns({ limit: 100 });
-      } catch {
-        return null;
-      }
-    },
-    enabled: isFleetActive,
-    ...LIVE_QUERY_OPTIONS,
-  });
-  const fleetQuery = useQuery({
-    queryKey: PULSE_QUERY_KEYS.fleet,
-    queryFn: async () => {
-      try {
-        return await pulseApi.fleet();
-      } catch {
-        return null;
-      }
-    },
-    enabled: isFleetActive,
-    ...LIVE_QUERY_OPTIONS,
-  });
-  const testControlSettingsQuery = useQuery({
-    queryKey: PULSE_QUERY_KEYS.testControlSettings,
-    queryFn: async () => {
-      try {
-        return await pulseApi.testControlSettings();
-      } catch {
-        return null;
-      }
-    },
-    enabled: isFleetActive,
-    ...LIVE_QUERY_OPTIONS,
-  });
-  const sessionsQuery = useQuery({
-    queryKey: PULSE_QUERY_KEYS.sessionsOverview,
-    queryFn: () => pulseApi.sessions({ limit: 50 }),
-    enabled: isLiveActive,
-    ...LIVE_QUERY_OPTIONS,
-  });
-  const flowRunsQuery = useQuery({
-    queryKey: PULSE_QUERY_KEYS.recentFlowRuns,
-    queryFn: async () => {
-      try {
-        return await pulseApi.recentFlowRuns(20);
-      } catch {
-        return null;
-      }
-    },
-    enabled: isLiveActive,
-    ...LIVE_QUERY_OPTIONS,
-  });
-
-  const dashboard = useMemo(() => dashboardQuery.data || EMPTY_OBJECT, [dashboardQuery.data]);
-  const inbox = useMemo(() => inboxQuery.data?.items || EMPTY_LIST, [inboxQuery.data]);
-  const sessions = useMemo(() => sessionsQuery.data?.sessions || EMPTY_LIST, [sessionsQuery.data]);
-  const connections = useMemo(
-    () => connectionsQuery.data?.connections || EMPTY_LIST,
-    [connectionsQuery.data]
-  );
-  const repoIntelligence = useMemo(
-    () => repoIntelligenceQuery.data?.repositories || EMPTY_LIST,
-    [repoIntelligenceQuery.data]
-  );
-  const autonomy = autonomyQuery.data ?? null;
-  const flowRuns = useMemo(() => flowRunsQuery.data?.runs || EMPTY_LIST, [flowRunsQuery.data]);
-  const testRuns = useMemo(() => testRunsQuery.data?.runs || EMPTY_LIST, [testRunsQuery.data]);
-  const fleet = fleetQuery.data ?? null;
-  const testControlSettings = useMemo(
-    () => testControlSettingsQuery.data?.settings || EMPTY_OBJECT,
-    [testControlSettingsQuery.data]
-  );
 
   const refreshPulseQueries = useCallback(
     (refetchType = 'active') =>
@@ -360,7 +264,10 @@ export default function PulseDashboard() {
     queryFn: drilldownConfig?.queryFn || (() => Promise.resolve(null)),
     enabled: Boolean(drilldownConfig),
     select: drilldownConfig?.selectRows,
-    ...LIVE_QUERY_OPTIONS,
+    staleTime: 30 * 1000,
+    refetchInterval: 60 * 1000,
+    refetchIntervalInBackground: false,
+    refetchOnMount: false,
   });
 
   useEffect(() => {
@@ -503,35 +410,6 @@ export default function PulseDashboard() {
 
   const readyRepos = repoIntelligence.filter((repo) => repo.status === 'ready').length;
 
-  const activeQueries = [
-    dashboardQuery,
-    autonomyQuery,
-    ...(isFleetActive ? [testRunsQuery, fleetQuery, testControlSettingsQuery] : []),
-    ...(attentionGroupActive ? [inboxQuery, connectionsQuery, repoIntelligenceQuery] : []),
-    ...(isLiveActive ? [sessionsQuery, flowRunsQuery] : []),
-  ];
-  const isRefreshing = activeQueries.some((query) => query.isFetching);
-  const lastUpdatedAt = activeQueries.reduce(
-    (latest, query) => Math.max(latest, query.dataUpdatedAt || 0),
-    0
-  );
-  const lastUpdated = lastUpdatedAt ? new Date(lastUpdatedAt) : null;
-  const isInitialLoading = !dashboardQuery.dataUpdatedAt && dashboardQuery.isPending;
-
-  const fleetQueries = [testRunsQuery, fleetQuery, testControlSettingsQuery];
-  const attentionQueries = [inboxQuery, connectionsQuery, repoIntelligenceQuery];
-  const liveQueries = [sessionsQuery, flowRunsQuery];
-
-  const fleetLoading = getSectionLoading(fleetQueries, isFleetActive);
-  const attentionLoading = getSectionLoading(attentionQueries, attentionGroupActive);
-  const inboxLoading = getSectionLoading(attentionQueries, attentionGroupActive);
-  const liveLoading = getSectionLoading(liveQueries, isLiveActive);
-
-  const fleetError = getSectionError(fleetQueries);
-  const attentionError = getSectionError(attentionQueries);
-  const inboxError = getSectionError(attentionQueries);
-  const liveError = getSectionError(liveQueries);
-
   return (
     <div className="pulse-root flex min-h-full flex-col bg-background text-foreground">
       <PulseDashboardHeader
@@ -559,59 +437,59 @@ export default function PulseDashboard() {
         <div className="pulse-grid flex-1 overflow-y-auto px-5 py-5">
           <div className="mx-auto grid w-full max-w-[1500px] grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
             <div className="min-w-0 space-y-5">
-              <div ref={fleetGateRef} aria-label="Fleet pulse">
-                <PulseFleetSection error={fleetError} loading={fleetLoading} stats={fleetStats} />
-              </div>
+              <PulseFleetSection
+                error={sectionStates.fleet.error}
+                loading={sectionStates.fleet.loading}
+                stats={fleetStats}
+                viewportRef={fleetGateRef}
+              />
 
-              <div ref={attentionGateRef} aria-label="Needs attention">
-                <PulseAttentionSection
-                  error={attentionError}
-                  items={attentionItems}
-                  loading={attentionLoading}
-                  onOpenInboxDrilldown={() => openDrilldown('open_inbox')}
-                />
-              </div>
+              <PulseAttentionSection
+                error={sectionStates.attention.error}
+                items={attentionItems}
+                loading={sectionStates.attention.loading}
+                onOpenInboxDrilldown={() => openDrilldown('open_inbox')}
+                viewportRef={attentionGateRef}
+              />
 
-              <div ref={inboxGateRef} aria-label="Pulse inbox">
-                <PulseInboxSection
-                  connections={connections}
-                  error={inboxError}
-                  filteredInbox={filteredInbox}
-                  filters={filters}
-                  groups={groups}
-                  inbox={inbox}
-                  isSyncingInbox={isSyncingInbox}
-                  loading={inboxLoading}
-                  onManageRepos={() => navigate('/pulse/settings/repositories')}
-                  onStartFromInbox={startFromInbox}
-                  onSyncInbox={syncInbox}
-                  onViewChange={setView}
-                  onViewSession={(session) => navigate(`/pulse/sessions/${session.id}`)}
-                  repoFilterOptions={repoFilterOptions}
-                  repoStatusByName={repoStatusByName}
-                  sessionByItemId={sessionByItemId}
-                  setFilters={setFilters}
-                  sortedFiltered={sortedFiltered}
-                  startingItem={startingItem}
-                  view={view}
-                />
-              </div>
-            </div>
-
-            <div ref={liveGateRef} aria-label="Live stream">
-              <PulseLiveStreamSection
-                activityFilter={activityFilter}
-                activityFilterChips={activityFilterChips}
-                activityRows={activityRows}
-                error={liveError}
-                hasRunningSessions={hasRunningSessions}
-                isStoppingAllSessions={isStoppingAllSessions}
-                loading={liveLoading}
-                onActivityFilterChange={setActivityFilter}
-                onStopAllSessions={stopAllSessions}
-                visibleActivityRows={visibleActivityRows}
+              <PulseInboxSection
+                connections={connections}
+                error={sectionStates.inbox.error}
+                filteredInbox={filteredInbox}
+                filters={filters}
+                groups={groups}
+                inbox={inbox}
+                isSyncingInbox={isSyncingInbox}
+                loading={sectionStates.inbox.loading}
+                onManageRepos={() => navigate('/pulse/settings/repositories')}
+                onStartFromInbox={startFromInbox}
+                onSyncInbox={syncInbox}
+                onViewChange={setView}
+                onViewSession={(session) => navigate(`/pulse/sessions/${session.id}`)}
+                repoFilterOptions={repoFilterOptions}
+                repoStatusByName={repoStatusByName}
+                sessionByItemId={sessionByItemId}
+                setFilters={setFilters}
+                sortedFiltered={sortedFiltered}
+                startingItem={startingItem}
+                view={view}
+                viewportRef={inboxGateRef}
               />
             </div>
+
+            <PulseLiveStreamSection
+              activityFilter={activityFilter}
+              activityFilterChips={activityFilterChips}
+              activityRows={activityRows}
+              error={sectionStates.live.error}
+              hasRunningSessions={hasRunningSessions}
+              isStoppingAllSessions={isStoppingAllSessions}
+              loading={sectionStates.live.loading}
+              onActivityFilterChange={setActivityFilter}
+              onStopAllSessions={stopAllSessions}
+              viewportRef={liveGateRef}
+              visibleActivityRows={visibleActivityRows}
+            />
           </div>
         </div>
       )}

@@ -288,7 +288,11 @@ function emptyDerived() {
   };
 }
 
-export function usePulsePrReviewOverview() {
+export function usePulsePrReviewOverview({
+  connectionsEnabled = true,
+  inboxEnabled = true,
+  reviewDataEnabled = true,
+} = {}) {
   const { setHideAppHeader } = useHeaderActions();
   const queryClient = useQueryClient();
   const loadErrorRef = useRef(null);
@@ -320,16 +324,19 @@ export function usePulsePrReviewOverview() {
   const inboxQuery = useQuery({
     queryKey: [...PR_REVIEW_OVERVIEW_QUERY_KEY, 'inbox'],
     queryFn: () => pulseApi.inbox({ status: 'all', limit: 200 }),
+    enabled: inboxEnabled,
     ...LIVE_QUERY_OPTIONS,
   });
   const sessionsQuery = useQuery({
     queryKey: [...PR_REVIEW_OVERVIEW_QUERY_KEY, 'sessions'],
     queryFn: () => pulseApi.sessions({ metric: 'pr_reviews', limit: 200 }),
+    enabled: reviewDataEnabled,
     ...LIVE_QUERY_OPTIONS,
   });
   const connectionsQuery = useQuery({
     queryKey: [...PR_REVIEW_OVERVIEW_QUERY_KEY, 'connections'],
     queryFn: () => pulseApi.gitConnections(),
+    enabled: connectionsEnabled,
     ...LIVE_QUERY_OPTIONS,
   });
 
@@ -340,7 +347,10 @@ export function usePulsePrReviewOverview() {
     () => connectionsQuery.data?.connections || EMPTY_LIST,
     [connectionsQuery.data]
   );
-  const hydrateTargets = useMemo(() => sessions.slice(0, 80), [sessions]);
+  const hydrateTargets = useMemo(
+    () => (reviewDataEnabled ? sessions.slice(0, 80) : EMPTY_LIST),
+    [reviewDataEnabled, sessions]
+  );
 
   const reviewQueryState = useQueries({
     queries: hydrateTargets.map((session) => ({
@@ -352,6 +362,7 @@ export function usePulsePrReviewOverview() {
           return null;
         }
       },
+      enabled: reviewDataEnabled,
       ...LIVE_QUERY_OPTIONS,
     })),
     combine: (results) => {
@@ -376,12 +387,15 @@ export function usePulsePrReviewOverview() {
   });
 
   const loadError =
-    dashboardQuery.error || inboxQuery.error || sessionsQuery.error || connectionsQuery.error;
+    dashboardQuery.error ||
+    (inboxEnabled ? inboxQuery.error : null) ||
+    (reviewDataEnabled ? sessionsQuery.error : null) ||
+    (connectionsEnabled ? connectionsQuery.error : null);
   const refreshing =
     dashboardQuery.isFetching ||
-    inboxQuery.isFetching ||
-    sessionsQuery.isFetching ||
-    connectionsQuery.isFetching ||
+    (inboxEnabled && inboxQuery.isFetching) ||
+    (reviewDataEnabled && sessionsQuery.isFetching) ||
+    (connectionsEnabled && connectionsQuery.isFetching) ||
     reviewQueryState.isFetching;
 
   useEffect(() => {
@@ -394,29 +408,23 @@ export function usePulsePrReviewOverview() {
 
   const coreQueriesSettled =
     dashboardQuery.isSuccess &&
-    inboxQuery.isSuccess &&
-    sessionsQuery.isSuccess &&
-    connectionsQuery.isSuccess;
-  const reviewQueriesSettled = reviewQueryState.isSuccess;
+    (!inboxEnabled || inboxQuery.isSuccess) &&
+    (!reviewDataEnabled || sessionsQuery.isSuccess) &&
+    (!connectionsEnabled || connectionsQuery.isSuccess);
+  const reviewQueriesSettled = !reviewDataEnabled || reviewQueryState.isSuccess;
   const reviewOutputs = reviewQueryState.outputs;
   const lastUpdatedAt =
     coreQueriesSettled && reviewQueriesSettled && !refreshing
       ? Math.max(
           0,
           dashboardQuery.dataUpdatedAt,
-          inboxQuery.dataUpdatedAt,
-          sessionsQuery.dataUpdatedAt,
-          connectionsQuery.dataUpdatedAt,
+          inboxEnabled ? inboxQuery.dataUpdatedAt : 0,
+          reviewDataEnabled ? sessionsQuery.dataUpdatedAt : 0,
+          connectionsEnabled ? connectionsQuery.dataUpdatedAt : 0,
           reviewQueryState.updatedAt
         )
       : 0;
-  const initialLoading =
-    !lastUpdatedAt &&
-    (dashboardQuery.isPending ||
-      inboxQuery.isPending ||
-      sessionsQuery.isPending ||
-      connectionsQuery.isPending ||
-      reviewQueryState.isPending);
+  const initialLoading = !dashboardQuery.dataUpdatedAt && dashboardQuery.isPending;
   const lastUpdated = lastUpdatedAt ? new Date(lastUpdatedAt) : null;
   const asOf = lastUpdatedAt || mountedAt;
 
@@ -578,17 +586,33 @@ export function usePulsePrReviewOverview() {
       queryKey: PR_REVIEW_OVERVIEW_QUERY_KEY,
       refetchType: 'active',
     });
+    dashboardQuery.refetch();
   };
 
   return {
     attention,
+    connectionsEnabled,
     cmdOpen,
     connections,
+    connectionsError: connectionsEnabled ? connectionsQuery.error : null,
+    dashboard,
     derived: safeDerived,
     inbox,
+    inboxError: inboxEnabled ? inboxQuery.error : null,
+    inboxEnabled,
     initialLoading,
     lastUpdated,
+    loadError,
     range,
+    reviewDataEnabled,
+    reviewDataError: reviewDataEnabled ? sessionsQuery.error : null,
+    reviewDataPending:
+      reviewDataEnabled &&
+      (!sessionsQuery.dataUpdatedAt || !reviewQueryState.updatedAt) &&
+      (sessionsQuery.isPending || reviewQueryState.isPending),
+    inboxPending: inboxEnabled && !inboxQuery.dataUpdatedAt && inboxQuery.isPending,
+    connectionsPending:
+      connectionsEnabled && !connectionsQuery.dataUpdatedAt && connectionsQuery.isPending,
     refreshing,
     refresh,
     sessions,

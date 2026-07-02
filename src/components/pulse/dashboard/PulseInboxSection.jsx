@@ -165,98 +165,102 @@ export default function PulseInboxSection({
   view,
   viewportRef,
 }) {
-  if (loading) return <InboxSkeleton />;
-
   return (
     <section
       ref={viewportRef}
       aria-label="Pulse inbox"
       className="flex h-[clamp(32rem,72vh,48rem)] flex-col overflow-hidden rounded-xl border border-border bg-card"
     >
-      <div className="relative flex shrink-0 flex-col gap-3 border-b border-border px-4 py-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2">
-            <InboxIcon className="h-4 w-4 text-muted-foreground" />
-            <h2 className="text-sm font-semibold">Inbox</h2>
-            <span className="font-mono text-[11px] text-muted-foreground">
-              {formatNumber(inbox.length)} items · across linked repos
-            </span>
+      {loading ? (
+        <InboxSkeleton />
+      ) : (
+        <>
+          <div className="relative flex shrink-0 flex-col gap-3 border-b border-border px-4 py-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-2">
+                <InboxIcon className="h-4 w-4 text-muted-foreground" />
+                <h2 className="text-sm font-semibold">Inbox</h2>
+                <span className="font-mono text-[11px] text-muted-foreground">
+                  {formatNumber(inbox.length)} items · across linked repos
+                </span>
+              </div>
+              <div className="ml-auto flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={onSyncInbox}
+                  disabled={isSyncingInbox || connections.length === 0}
+                  className="hidden h-8 gap-1.5 text-xs md:inline-flex"
+                >
+                  <DownloadCloud className={cn('h-3.5 w-3.5', isSyncingInbox && 'animate-pulse')} />
+                  {isSyncingInbox ? 'Syncing inbox...' : 'Sync inbox'}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={onManageRepos}
+                  className="hidden h-8 gap-1.5 text-xs md:inline-flex"
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  Manage Repos
+                </Button>
+              </div>
+            </div>
+            <PulseFilterBar
+              filters={filters}
+              setFilters={setFilters}
+              repoOptions={repoFilterOptions}
+              view={view}
+              onViewChange={onViewChange}
+              shown={filteredInbox.length}
+              total={inbox.length}
+            />
           </div>
-          <div className="ml-auto flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={onSyncInbox}
-              disabled={isSyncingInbox || connections.length === 0}
-              className="hidden h-8 gap-1.5 text-xs md:inline-flex"
-            >
-              <DownloadCloud className={cn('h-3.5 w-3.5', isSyncingInbox && 'animate-pulse')} />
-              {isSyncingInbox ? 'Syncing inbox...' : 'Sync inbox'}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={onManageRepos}
-              className="hidden h-8 gap-1.5 text-xs md:inline-flex"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-              Manage Repos
-            </Button>
-          </div>
-        </div>
-        <PulseFilterBar
-          filters={filters}
-          setFilters={setFilters}
-          repoOptions={repoFilterOptions}
-          view={view}
-          onViewChange={onViewChange}
-          shown={filteredInbox.length}
-          total={inbox.length}
-        />
-      </div>
-      <div className="min-h-0 flex-1 overflow-x-auto overflow-y-auto overscroll-contain p-3">
-        {error ? (
-          <div className="rounded-lg border bg-card">
-            <EmptyState icon={AlertOctagon} title="Inbox unavailable" className="py-12">
-              {error.message || 'Pulse could not load inbox items right now.'}
-            </EmptyState>
-          </div>
-        ) : view === 'board' && groups.length > 0 ? (
-          <PulseRepoBoard
-            groups={groups}
-            startingItem={startingItem}
-            onStart={onStartFromInbox}
-            repoStatusByName={repoStatusByName}
-            sessionByItemId={sessionByItemId}
-            onViewSession={onViewSession}
-          />
-        ) : filteredInbox.length === 0 ? (
-          <div className="rounded-lg border bg-card">
-            {inbox.length === 0 ? (
-              <EmptyState icon={InboxIcon} title="Inbox is clear" className="py-12">
-                New GitHub PRs, issues, and incidents land here after repositories are linked and
-                synced.
-              </EmptyState>
-            ) : (
-              <EmptyState icon={Search} title="No items match your filters" className="py-12">
-                Adjust the repo, status, severity, or owner filters to bring matching inbox items
-                back into view.
-              </EmptyState>
-            )}
-          </div>
-        ) : (
-          <div className="min-w-[52rem] divide-y rounded-lg border bg-card">
-            {sortedFiltered.map((item) => (
-              <InboxItemRow
-                key={item.id}
-                item={item}
+          <div className="min-h-0 flex-1 overflow-x-auto overflow-y-auto overscroll-contain p-3">
+            {error ? (
+              <div className="rounded-lg border bg-card">
+                <EmptyState icon={AlertOctagon} title="Inbox unavailable" className="py-12">
+                  {error.message || 'Pulse could not load inbox items right now.'}
+                </EmptyState>
+              </div>
+            ) : view === 'board' && groups.length > 0 ? (
+              <PulseRepoBoard
+                groups={groups}
                 startingItem={startingItem}
                 onStart={onStartFromInbox}
+                repoStatusByName={repoStatusByName}
+                sessionByItemId={sessionByItemId}
+                onViewSession={onViewSession}
               />
-            ))}
+            ) : filteredInbox.length === 0 ? (
+              <div className="rounded-lg border bg-card">
+                {inbox.length === 0 ? (
+                  <EmptyState icon={InboxIcon} title="Inbox is clear" className="py-12">
+                    New GitHub PRs, issues, and incidents land here after repositories are linked
+                    and synced.
+                  </EmptyState>
+                ) : (
+                  <EmptyState icon={Search} title="No items match your filters" className="py-12">
+                    Adjust the repo, status, severity, or owner filters to bring matching inbox
+                    items back into view.
+                  </EmptyState>
+                )}
+              </div>
+            ) : (
+              <div className="min-w-[52rem] divide-y rounded-lg border bg-card">
+                {sortedFiltered.map((item) => (
+                  <InboxItemRow
+                    key={item.id}
+                    item={item}
+                    startingItem={startingItem}
+                    onStart={onStartFromInbox}
+                  />
+                ))}
+              </div>
+            )}
           </div>
-        )}
-      </div>
+        </>
+      )}
     </section>
   );
 }
