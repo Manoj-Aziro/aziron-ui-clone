@@ -88,13 +88,16 @@ vi.mock('@/components/pulse/PulseRepoBoard', () => ({
 }));
 
 vi.mock('@/components/pulse/PulseWorkbench', () => ({
-  default: ({ open, config, rows, loading, onStart }) =>
+  default: ({ open, config, rows, loading, onStart, onOpenChange }) =>
     open ? (
       <div data-testid="workbench">
         <span>workbench:{config?.title}</span>
         <span>{loading ? 'loading' : `rows:${rows.length}`}</span>
         <button type="button" onClick={() => onStart({ id: 'wb1' }, 'rca')}>
           workbench-start
+        </button>
+        <button type="button" onClick={() => onOpenChange(false)}>
+          workbench-close
         </button>
       </div>
     ) : null,
@@ -125,6 +128,69 @@ vi.mock('@/components/pulse/PulseCommandPalette', () => ({
 vi.mock('@/components/pulse/KpiSparkline', () => ({
   default: () => <div data-testid="sparkline" />,
 }));
+
+vi.mock('@/pages/Pulse/PulseStartRun', () => ({
+  PulseStartRunDialog: ({ open, onOpenChange }) =>
+    open ? (
+      <div data-testid="start-run-dialog">
+        <button type="button" onClick={() => onOpenChange(false)}>
+          start-run-close
+        </button>
+      </div>
+    ) : null,
+}));
+
+let autoIntersect = true;
+let observerInstances = [];
+
+class MockIntersectionObserver {
+  constructor(callback) {
+    this.callback = callback;
+    this.observedElements = new Set();
+    observerInstances.push(this);
+  }
+
+  disconnect() {
+    this.observedElements.clear();
+  }
+
+  observe(element) {
+    this.observedElements.add(element);
+    if (autoIntersect) {
+      this.callback([{ target: element, isIntersecting: true, intersectionRatio: 1 }], this);
+    }
+  }
+
+  unobserve(element) {
+    this.observedElements.delete(element);
+  }
+
+  takeRecords() {
+    return [];
+  }
+}
+
+function resetIntersectionObserver() {
+  autoIntersect = true;
+  observerInstances = [];
+  window.IntersectionObserver = MockIntersectionObserver;
+  window.global.IntersectionObserver = MockIntersectionObserver;
+}
+
+function triggerSection(label) {
+  for (const observer of observerInstances) {
+    for (const element of observer.observedElements) {
+      if (element.getAttribute('aria-label') === label) {
+        observer.callback(
+          [{ target: element, isIntersecting: true, intersectionRatio: 1 }],
+          observer
+        );
+        return;
+      }
+    }
+  }
+  throw new Error(`No observed section found for "${label}"`);
+}
 
 function flushApi(overrides = {}) {
   mocks.pulseApi.dashboard.mockResolvedValue(
@@ -215,6 +281,7 @@ const SESSIONS = [
 describe('PulseDashboard', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetIntersectionObserver();
     flushApi();
   });
 
@@ -225,6 +292,70 @@ describe('PulseDashboard', () => {
     expect(screen.getByRole('status', { name: 'Loading Pulse overview' })).toBeInTheDocument();
     expect(screen.queryByText(/Inbox is clear/)).not.toBeInTheDocument();
     expect(screen.queryByText(/No sessions yet/)).not.toBeInTheDocument();
+  });
+
+  it('runs only eager queries before any section becomes active', async () => {
+    autoIntersect = false;
+    renderWithQueryClient(<PulseDashboard />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Mission Control')).toBeInTheDocument();
+    });
+
+    expect(mocks.pulseApi.dashboard).toHaveBeenCalledTimes(1);
+    expect(mocks.pulseApi.autonomy).toHaveBeenCalledTimes(1);
+    expect(mocks.pulseApi.inbox).not.toHaveBeenCalled();
+    expect(mocks.pulseApi.gitConnections).not.toHaveBeenCalled();
+    expect(mocks.pulseApi.repoIntelligence).not.toHaveBeenCalled();
+    expect(mocks.pulseApi.testRuns).not.toHaveBeenCalled();
+    expect(mocks.pulseApi.fleet).not.toHaveBeenCalled();
+    expect(mocks.pulseApi.testControlSettings).not.toHaveBeenCalled();
+    expect(mocks.pulseApi.sessions).not.toHaveBeenCalled();
+    expect(mocks.pulseApi.recentFlowRuns).not.toHaveBeenCalled();
+  });
+
+  it('activates each section query group once when the section enters the viewport', async () => {
+    autoIntersect = false;
+    renderWithQueryClient(<PulseDashboard />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Mission Control')).toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(
+        observerInstances.some((observer) =>
+          [...observer.observedElements].some(
+            (element) => element.getAttribute('aria-label') === 'Fleet pulse'
+          )
+        )
+      ).toBe(true);
+    });
+
+    triggerSection('Fleet pulse');
+    await waitFor(() => {
+      expect(mocks.pulseApi.testRuns).toHaveBeenCalledTimes(1);
+    });
+    expect(mocks.pulseApi.fleet).toHaveBeenCalledTimes(1);
+    expect(mocks.pulseApi.testControlSettings).toHaveBeenCalledTimes(1);
+    expect(mocks.pulseApi.inbox).not.toHaveBeenCalled();
+
+    triggerSection('Needs attention');
+    await waitFor(() => {
+      expect(mocks.pulseApi.inbox).toHaveBeenCalledTimes(1);
+    });
+    expect(mocks.pulseApi.gitConnections).toHaveBeenCalledTimes(1);
+    expect(mocks.pulseApi.repoIntelligence).toHaveBeenCalledTimes(1);
+
+    triggerSection('Pulse inbox');
+    expect(mocks.pulseApi.inbox).toHaveBeenCalledTimes(1);
+    expect(mocks.pulseApi.gitConnections).toHaveBeenCalledTimes(1);
+    expect(mocks.pulseApi.repoIntelligence).toHaveBeenCalledTimes(1);
+
+    triggerSection('Live stream');
+    await waitFor(() => {
+      expect(mocks.pulseApi.sessions).toHaveBeenCalledTimes(1);
+    });
+    expect(mocks.pulseApi.recentFlowRuns).toHaveBeenCalledTimes(1);
   });
 
   it('renders the empty inbox + no-sessions state after load', async () => {
@@ -275,6 +406,24 @@ describe('PulseDashboard', () => {
     expect(screen.getAllByRole('button', { name: /^Review$/i }).length).toBeGreaterThan(0);
   });
 
+  it('renders source badges for GitHub and Gerrit inbox items', async () => {
+    flushApi({
+      inbox: {
+        items: [
+          { ...INBOX_ITEMS[0], source: 'github', git_connection_id: 'gc1' },
+          { ...INBOX_ITEMS[1], source: 'gerrit' },
+        ],
+      },
+    });
+    renderWithQueryClient(<PulseDashboard />);
+    await waitFor(() => screen.getByTestId('repo-board'));
+    fireEvent.click(screen.getByRole('button', { name: 'view-list' }));
+    await waitFor(() => {
+      expect(screen.getByText('GitHub')).toBeInTheDocument();
+    });
+    expect(screen.getByText('Gerrit')).toBeInTheDocument();
+  });
+
   it('starts a PR review from an inbox item row and navigates', async () => {
     mocks.pulseApi.startPRReview.mockResolvedValue({ id: 'new-pr-session' });
     flushApi({ inbox: { items: INBOX_ITEMS } });
@@ -314,6 +463,60 @@ describe('PulseDashboard', () => {
     });
   });
 
+  it('queues a Run UT from a pull request row and navigates to the run', async () => {
+    mocks.pulseApi.createTestRun.mockResolvedValue({ run: { id: 'ut-1' } });
+    flushApi({
+      inbox: {
+        items: [{ ...INBOX_ITEMS[0], source: 'github', git_connection_id: 'gc1' }],
+      },
+    });
+    renderWithQueryClient(<PulseDashboard />);
+    await waitFor(() => screen.getByTestId('repo-board'));
+    fireEvent.click(screen.getByRole('button', { name: 'view-list' }));
+    await waitFor(() => screen.getByText('A pull request'));
+    fireEvent.click(screen.getByRole('button', { name: /^Run UT$/i }));
+    await waitFor(() => {
+      expect(mocks.pulseApi.createTestRun).toHaveBeenCalledWith(
+        expect.objectContaining({
+          triggerSource: 'manual',
+          source: expect.objectContaining({
+            type: 'pr',
+            repoId: 'gc1',
+            prUrl: 'https://github.com/org/repo/pull/1',
+          }),
+          selectionMode: 'pulse_selected',
+          runtime: expect.objectContaining({
+            pool: 'pulse-fleet-ut',
+            runnerCount: 4,
+          }),
+          metadata: expect.objectContaining({
+            entryPoint: 'pulse_inbox_run_ut',
+            inboxItemId: 'item-pr',
+          }),
+        })
+      );
+    });
+    expect(mocks.toastSuccess).toHaveBeenCalledWith('Unit-test run queued from Fleet');
+    expect(mocks.navigate).toHaveBeenCalledWith('/pulse/runs/ut-1');
+  });
+
+  it('rejects Run UT when the pull request is missing a GitHub URL', async () => {
+    flushApi({
+      inbox: {
+        items: [{ ...INBOX_ITEMS[0], html_url: '', git_connection_id: 'gc1' }],
+      },
+    });
+    renderWithQueryClient(<PulseDashboard />);
+    await waitFor(() => screen.getByTestId('repo-board'));
+    fireEvent.click(screen.getByRole('button', { name: 'view-list' }));
+    await waitFor(() => screen.getByText('A pull request'));
+    fireEvent.click(screen.getByRole('button', { name: /^Run UT$/i }));
+    await waitFor(() => {
+      expect(mocks.toastError).toHaveBeenCalledWith('This PR is missing a GitHub URL.');
+    });
+    expect(mocks.pulseApi.createTestRun).not.toHaveBeenCalled();
+  });
+
   it('shows an error toast when starting a session fails', async () => {
     mocks.pulseApi.startRCA.mockRejectedValue(new Error('start failed'));
     flushApi({ inbox: { items: INBOX_ITEMS } });
@@ -325,6 +528,23 @@ describe('PulseDashboard', () => {
     await waitFor(() => {
       expect(mocks.toastError).toHaveBeenCalledWith('start failed');
     });
+  });
+
+  it('navigates to the flow run when a Fix starts a multi-mode flow', async () => {
+    mocks.pulseApi.startFix.mockResolvedValue({
+      flow_run_id: 'flow-run-1',
+      flow_definition_id: 'flow-def-1',
+    });
+    flushApi({ inbox: { items: INBOX_ITEMS } });
+    renderWithQueryClient(<PulseDashboard />);
+    await waitFor(() => screen.getByTestId('repo-board'));
+    fireEvent.click(screen.getByRole('button', { name: 'view-list' }));
+    await waitFor(() => screen.getByText('An issue'));
+    fireEvent.click(screen.getAllByRole('button', { name: /^Fix$/i })[0]);
+    await waitFor(() => {
+      expect(mocks.toastSuccess).toHaveBeenCalledWith('Multi-mode fix flow started');
+    });
+    expect(mocks.navigate).toHaveBeenCalledWith('/pulse/flows/flow-def-1/runs/flow-run-1');
   });
 
   it('opens dashboard drilldowns from overview actions', async () => {
@@ -372,6 +592,23 @@ describe('PulseDashboard', () => {
     });
   });
 
+  it('starts the first-review candidate directly from Needs attention', async () => {
+    mocks.pulseApi.startPRReview.mockResolvedValue({ id: 'attention-pr-session' });
+    flushApi({ inbox: { items: INBOX_ITEMS } });
+    renderWithQueryClient(<PulseDashboard />);
+    await waitFor(() => {
+      expect(screen.getByText(/awaiting first review/i)).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Review$/i }));
+    await waitFor(() => {
+      expect(mocks.pulseApi.startPRReview).toHaveBeenCalledWith({
+        inbox_item_id: 'item-pr',
+        force: true,
+      });
+    });
+    expect(mocks.navigate).toHaveBeenCalledWith('/pulse/sessions/attention-pr-session');
+  });
+
   it('Needs attention: Backlog shows server unassigned/synced counts', async () => {
     flushApi({
       dashboard: { inbox_open: 50, inbox_unassigned: 134, inbox_synced: 200 },
@@ -381,6 +618,16 @@ describe('PulseDashboard', () => {
     await waitFor(() => screen.getByRole('button', { name: /Open Inbox/i }));
     expect(screen.getByText(/134 open inbox items unassigned to a run/)).toBeInTheDocument();
     expect(screen.getByText(/200 items synced/)).toBeInTheDocument();
+  });
+
+  it('opens the inbox drilldown from the severity action in Needs attention', async () => {
+    flushApi({ inbox: { items: INBOX_ITEMS } });
+    renderWithQueryClient(<PulseDashboard />);
+    await waitFor(() => screen.getByRole('button', { name: /severity/i }));
+    fireEvent.click(screen.getByRole('button', { name: /severity/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId('workbench')).toHaveTextContent('Open Inbox');
+    });
   });
 
   it('Needs attention: Calibrate trains the risk model and refreshes', async () => {
@@ -554,6 +801,17 @@ describe('PulseDashboard', () => {
     expect(mocks.toastSuccess).toHaveBeenCalledWith('Incident added');
   });
 
+  it('opens the Start run dialog and closes it via onOpenChange', async () => {
+    renderWithQueryClient(<PulseDashboard />);
+    await waitFor(() => screen.getByText('Mission Control'));
+    fireEvent.click(screen.getByRole('button', { name: /Start run/i }));
+    expect(await screen.findByTestId('start-run-dialog')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'start-run-close' }));
+    await waitFor(() => {
+      expect(screen.queryByTestId('start-run-dialog')).not.toBeInTheDocument();
+    });
+  });
+
   it('surfaces an incident-create failure', async () => {
     mocks.pulseApi.createInboxItem.mockRejectedValue(new Error('incident boom'));
     renderWithQueryClient(<PulseDashboard />);
@@ -575,6 +833,32 @@ describe('PulseDashboard', () => {
     mocks.navigate.mockClear();
     fireEvent.click(screen.getByRole('button', { name: /Manage Repos/i }));
     expect(mocks.navigate).toHaveBeenCalledWith('/pulse/settings/repositories');
+  });
+
+  it('wires the dropdown menu actions to incident, refresh, repo navigation, and search', async () => {
+    renderWithQueryClient(<PulseDashboard />);
+    await waitFor(() => screen.getByText('Mission Control'));
+    const moreActions = screen.getByRole('button', { name: /More actions/i });
+
+    fireEvent.pointerDown(moreActions);
+    fireEvent.click(await screen.findByRole('menuitem', { name: /New incident/i }));
+    expect(await screen.findByPlaceholderText('Incident title')).toBeInTheDocument();
+
+    mocks.pulseApi.dashboard.mockClear();
+    fireEvent.pointerDown(moreActions);
+    fireEvent.click(await screen.findByRole('menuitem', { name: /^Refresh$/i }));
+    await waitFor(() => {
+      expect(mocks.pulseApi.dashboard).toHaveBeenCalled();
+    });
+
+    mocks.navigate.mockClear();
+    fireEvent.pointerDown(moreActions);
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Manage repos/i }));
+    expect(mocks.navigate).toHaveBeenCalledWith('/pulse/settings/repositories');
+
+    fireEvent.pointerDown(moreActions);
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Command search/i }));
+    expect(await screen.findByTestId('cmd-palette')).toBeInTheDocument();
   });
 
   it('opens the command palette via the Search button and exercises its callbacks', async () => {
@@ -607,12 +891,13 @@ describe('PulseDashboard', () => {
   });
 
   it('refreshes manually via the Refresh button', async () => {
+    autoIntersect = false;
     renderWithQueryClient(<PulseDashboard />);
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /Refresh/i })).toBeEnabled();
+      expect(screen.getByTestId('pulse-refresh-button')).toBeEnabled();
     });
     mocks.pulseApi.dashboard.mockClear();
-    fireEvent.click(screen.getByRole('button', { name: /Refresh/i }));
+    fireEvent.click(screen.getByTestId('pulse-refresh-button'));
     await waitFor(() => {
       expect(mocks.pulseApi.dashboard).toHaveBeenCalled();
     });
@@ -762,6 +1047,10 @@ describe('PulseDashboard', () => {
     await waitFor(() => {
       expect(mocks.pulseApi.startRCA).toHaveBeenCalled();
     });
+    fireEvent.click(screen.getByRole('button', { name: 'workbench-close' }));
+    await waitFor(() => {
+      expect(screen.queryByTestId('workbench')).not.toBeInTheDocument();
+    });
   });
 
   const MINIMAL_INBOX = [
@@ -832,6 +1121,110 @@ describe('PulseDashboard', () => {
     expect(screen.getByText('Orphan')).toBeInTheDocument();
   });
 
+  it('renders flow runs in the live stream with issue and repo labels', async () => {
+    flushApi({
+      flowRuns: {
+        runs: [
+          {
+            id: 'flow-1',
+            flow_definition_id: 'fd-1',
+            status: 'running',
+            created_at: '2026-06-06T00:00:00Z',
+            trigger_url: 'https://github.com/org/repo/issues/123',
+            repo_full_name: 'org/repo',
+            current_node_id: 'coder',
+          },
+        ],
+      },
+    });
+    renderWithQueryClient(<PulseDashboard />);
+    await waitFor(() => {
+      expect(screen.getByText('issue #123 - repo')).toBeInTheDocument();
+    });
+    expect(screen.getByText(/coder/)).toBeInTheDocument();
+  });
+
+  it('shows the repo-link mapping attention state when intelligence links are missing', async () => {
+    flushApi({
+      dashboard: {
+        inbox_open: 0,
+        inbox_unassigned: 0,
+        inbox_synced: 0,
+        failed_sessions: 0,
+        pr_reviews: 0,
+        active_sessions: 0,
+        rcas_completed: 0,
+        repositories: 1,
+        indexed_repos: 1,
+        repo_links: 0,
+        risk_recall: 0.92,
+      },
+      connections: { connections: [{ id: 'gc1', repo_full_name: 'org/repo' }] },
+      repoIntel: { repositories: [{ repo_full_name: 'org/repo', status: 'ready' }] },
+      fleet: { bridges: [], runners: [] },
+    });
+    renderWithQueryClient(<PulseDashboard />);
+    await waitFor(() => {
+      expect(
+        screen.getByText('Repository intelligence links are not mapped yet')
+      ).toBeInTheDocument();
+    });
+  });
+
+  it('shows the clear attention state with offline GitHub-connected runtime details', async () => {
+    flushApi({
+      dashboard: {
+        inbox_open: 0,
+        inbox_unassigned: 0,
+        inbox_synced: 0,
+        failed_sessions: 0,
+        pr_reviews: 0,
+        active_sessions: 0,
+        rcas_completed: 0,
+        repositories: 1,
+        indexed_repos: 1,
+        repo_links: 1,
+        risk_recall: 0.92,
+      },
+      connections: { connections: [{ id: 'gc1', repo_full_name: 'org/repo' }] },
+      repoIntel: { repositories: [{ repo_full_name: 'org/repo', status: 'ready' }] },
+      fleet: { bridges: [{ key: 'github', configured: true }], runners: [] },
+    });
+    renderWithQueryClient(<PulseDashboard />);
+    await waitFor(() => {
+      expect(screen.getByText('No urgent Pulse actions')).toBeInTheDocument();
+    });
+    expect(
+      screen.getByText(/Runtime k8s · warm pool offline · GitHub connected/)
+    ).toBeInTheDocument();
+  });
+
+  it('shows the clear attention state with live runner slot details', async () => {
+    flushApi({
+      dashboard: {
+        inbox_open: 0,
+        inbox_unassigned: 0,
+        inbox_synced: 0,
+        failed_sessions: 0,
+        pr_reviews: 0,
+        active_sessions: 0,
+        rcas_completed: 0,
+        repositories: 1,
+        indexed_repos: 1,
+        repo_links: 1,
+        risk_recall: 0.92,
+      },
+      connections: { connections: [{ id: 'gc1', repo_full_name: 'org/repo' }] },
+      repoIntel: { repositories: [{ repo_full_name: 'org/repo', status: 'ready' }] },
+      fleet: { runners_live: 1, capacity: { slots_free: 1 }, runners: [] },
+    });
+    renderWithQueryClient(<PulseDashboard />);
+    await waitFor(() => {
+      expect(screen.getByText('No urgent Pulse actions')).toBeInTheDocument();
+    });
+    expect(screen.getByText(/Runtime k8s · 1 runner live · 1 free slot/)).toBeInTheDocument();
+  });
+
   it('hides the Stop all control when no sessions are running/queued', async () => {
     flushApi({
       sessions: {
@@ -859,6 +1252,28 @@ describe('PulseDashboard', () => {
     fireEvent.click(screen.getByRole('button', { name: /Open Inbox/i }));
     await waitFor(() => {
       expect(screen.getByTestId('workbench')).toHaveTextContent('rows:0');
+    });
+  });
+
+  it('shows the empty-state message for an activity filter with no matching jobs', async () => {
+    flushApi({
+      sessions: {
+        sessions: [
+          {
+            id: 'done',
+            session_type: 'fix',
+            status: 'completed',
+            title: 'Done session',
+            created_at: '2026-06-06T00:00:00Z',
+          },
+        ],
+      },
+    });
+    renderWithQueryClient(<PulseDashboard />);
+    await waitFor(() => screen.getByText('Done session'));
+    fireEvent.click(screen.getByRole('button', { name: /Cancelled 0/i }));
+    await waitFor(() => {
+      expect(screen.getByText('No cancelled jobs')).toBeInTheDocument();
     });
   });
 
