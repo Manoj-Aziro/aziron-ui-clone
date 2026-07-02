@@ -1,15 +1,19 @@
-import { initialAuthState } from '@/redux/slices/authSlice';
+import { initialAuthState, normalizeAuthSessionPayload } from '@/redux/slices/authSlice';
 
 const AUTH_STORAGE_KEY = 'aziron-auth';
 
 const isBrowser = () => typeof window !== 'undefined' && window.localStorage !== undefined;
 
-const sanitizeAuthState = (authState) => ({
-  token: authState?.token ?? null,
-  refreshToken: authState?.refreshToken ?? null,
-  expiresAt: authState?.expiresAt ?? null,
-  user: authState?.user ?? null,
-});
+const sanitizeAuthState = (authState) => {
+  const session = normalizeAuthSessionPayload(authState);
+
+  return {
+    token: session.token,
+    refreshToken: session.refresh_token,
+    expiresAt: session.expires_at,
+    user: session.user,
+  };
+};
 
 export const selectPersistableAuth = (authState) => sanitizeAuthState(authState);
 

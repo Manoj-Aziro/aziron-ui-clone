@@ -185,6 +185,63 @@ describe('apiClient token refresh', () => {
     );
   });
 
+  it('normalizes wrapped access_token refresh responses before retrying requests', async () => {
+    const refreshedResponse = {
+      data: {
+        user: { id: '1', username: 'admin' },
+        access_token: 'wrapped-access-token',
+        expires_at: '2099-01-01T00:00:00.000Z',
+      },
+    };
+    const store = {
+      getState: vi.fn(() => ({
+        auth: {
+          user: { id: '1', username: 'admin' },
+          token: 'expired-access-token',
+          refreshToken: 'refresh-token-2',
+          expiresAt: '2099-01-01T00:00:00.000Z',
+        },
+      })),
+      dispatch: vi.fn(),
+    };
+
+    axiosPostMock.mockResolvedValue({ data: refreshedResponse });
+    apiClientInstance.mockResolvedValue({ data: { ok: true } });
+
+    const { setApiClientStore } = await import('../apiClient');
+    const { setAuthSession } = await import('@/redux/slices/authSlice');
+
+    setApiClientStore(store);
+
+    await responseInterceptors[0].onRejected({
+      message: 'Unauthorized',
+      response: { status: 401 },
+      config: {
+        url: '/api/v1/agents',
+        method: 'get',
+        headers: {
+          Authorization: 'Bearer expired-access-token',
+        },
+      },
+    });
+
+    expect(store.dispatch).toHaveBeenCalledWith(
+      setAuthSession({
+        user: { id: '1', username: 'admin' },
+        token: 'wrapped-access-token',
+        refresh_token: 'refresh-token-2',
+        expires_at: '2099-01-01T00:00:00.000Z',
+      })
+    );
+    expect(apiClientInstance).toHaveBeenCalledWith(
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          Authorization: 'Bearer wrapped-access-token',
+        }),
+      })
+    );
+  });
+
   it('adopts a newer persisted session when refresh fails after another tab rotated it', async () => {
     const newerPersistedSession = {
       user: { id: '1', username: 'admin' },
@@ -322,7 +379,7 @@ describe('apiClient token refresh', () => {
     );
   });
 
-  it('authFetch can suppress logout after a retried 401 for optional detail requests', async () => {
+  it('authFetch keeps the session after a refresh succeeds but the retried request is still 401', async () => {
     const refreshedSession = {
       user: { id: '1', username: 'admin' },
       token: 'fresh-but-still-unauthorized',
@@ -350,9 +407,7 @@ describe('apiClient token refresh', () => {
 
     setApiClientStore(store);
 
-    const response = await authFetch('http://example.test/api/v1/pulse/sessions/s1/pr-review', {
-      skipUnauthorizedLogout: true,
-    });
+    const response = await authFetch('http://example.test/api/v1/pulse/sessions/s1/pr-review');
 
     expect(response.status).toBe(401);
     expect(fetchMock).toHaveBeenCalledTimes(2);
