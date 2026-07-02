@@ -183,9 +183,19 @@ function knownVerdict(value) {
 
 function deriveDisplayVerdict(run, report = {}, signal = {}, metrics = {}) {
   const stored = knownVerdict(run?.verdict);
+  // An all-cached "pass" executed nothing — it is a distinct display state, not the same green PASS
+  // as a run that actually executed tests. report_source=all_cached is the backend's explicit marker;
+  // the executed/cached fallback covers legacy runs that predate it.
+  const allCached =
+    lower(report?.report_source) === 'all_cached' ||
+    (firstNumber(metrics.executed, report.executed) === 0 &&
+      (firstNumber(metrics.cached, report.cached) || 0) > 0 &&
+      TERMINAL.has(lower(run?.status)));
+  if (stored === 'pass' && allCached) return 'all_cached';
   if (stored) return stored;
 
   const reported = knownVerdict(report?.verdict);
+  if (reported === 'pass' && allCached) return 'all_cached';
   if (reported) return reported;
 
   const signaled = knownVerdict(signal?.verdict);
@@ -219,7 +229,9 @@ function deriveDisplayVerdict(run, report = {}, signal = {}, metrics = {}) {
     report.total_candidates_ranked
   );
 
-  if (executed === 0 && (failed == null || failed === 0)) return 'pass';
+  if (executed === 0 && (failed == null || failed === 0)) {
+    return allCached ? 'all_cached' : 'pass';
+  }
   if (
     executed != null &&
     passed != null &&
@@ -248,6 +260,18 @@ function verdictView(verdict) {
         'radial-gradient(120% 130% at 0% 0%, #ecfdf5 0%, transparent 46%), radial-gradient(120% 130% at 100% 0%, #f3f5fd 0%, transparent 42%), #fff',
     };
   }
+  if (v === 'all_cached') {
+    // A pass with ZERO execution: everything was reused from prior green runs. Distinct from PASS so
+    // an "all green" banner never implies tests ran when none did.
+    return {
+      label: 'PASS · ALL CACHED',
+      Icon: ShieldCheck,
+      accent: 'text-sky-600',
+      iconWrap: 'border-sky-200 bg-sky-50',
+      banner:
+        'radial-gradient(120% 130% at 0% 0%, #f0f9ff 0%, transparent 46%), radial-gradient(120% 130% at 100% 0%, #f3f5fd 0%, transparent 42%), #fff',
+    };
+  }
   if (v === 'selection_only') {
     return {
       label: 'SELECTION ONLY',
@@ -260,7 +284,12 @@ function verdictView(verdict) {
   }
   if (v.startsWith('blocked')) {
     return {
-      label: v === 'blocked_infra' ? 'BLOCKED · INFRA' : 'BLOCKED',
+      label:
+        v === 'blocked_infra'
+          ? 'BLOCKED · INFRA'
+          : v === 'blocked_low_confidence'
+            ? 'BLOCKED · LOW CONFIDENCE'
+            : 'BLOCKED',
       Icon: ShieldAlert,
       accent: 'text-amber-600',
       iconWrap: 'border-amber-200 bg-amber-50',
@@ -295,6 +324,28 @@ function verdictView(verdict) {
     iconWrap: 'border-slate-200 bg-slate-50',
     banner: '#fff',
   };
+}
+
+// Short human reason for the attestation state, from the backend's attestation_mode (recorded by the
+// finalizer/orchestrator). Distinguishes "the Auditor audited and declined" from "attestation merely
+// defaulted because nothing ran / no LLM" — states the old binary badge collapsed into one.
+function attestationModeLabel(mode, attested) {
+  switch (String(mode || '').toLowerCase()) {
+    case 'llm':
+      return attested ? 'auditor recall guard passed' : 'auditor declined — recall gaps';
+    case 'no_llm_default':
+      return 'defaulted — auditor LLM disabled';
+    case 'llm_unavailable':
+      return 'defaulted — auditor unavailable';
+    case 'all_cached_reuse':
+      return 'nothing executed — cache reuse';
+    case 'not_run':
+      return 'nothing executed — selection unsound';
+    case 'skipped_blocked_infra':
+      return 'infra-blocked — nothing to audit';
+    default:
+      return '';
+  }
 }
 
 function Pill({ value, tone = STAGE_TONE }) {
@@ -432,13 +483,32 @@ function SignalChainStepper({ sig }) {
           } else if (status === 'failed') {
             StatusIcon = XCircle;
             statusColor = 'text-rose-500';
+          } else if (status === 'skipped') {
+            // A deliberate no-op (fail-open LLM skip, nothing to execute) — not "still waiting".
+            StatusIcon = MinusCircle;
+            statusColor = 'text-slate-400';
+          } else if (status === 'blocked') {
+            StatusIcon = ShieldAlert;
+            statusColor = 'text-amber-500';
           }
           const dur =
             typeof tier.duration_ms === 'number'
               ? tier.duration_ms >= 1000
                 ? `${(tier.duration_ms / 1000).toFixed(1)}s`
                 : `${tier.duration_ms}ms`
-              : 'ruled';
+              : '';
+          // The meta line must never dress a skipped tier in the chain's model: an agent that never
+          // dispatched shows "skipped · not dispatched" (the old fallback rendered "gpt-5.4 · ruled"
+          // for agents that never ran). Deterministic tiers (Selector) are labeled as such.
+          const meta = tier.deterministic
+            ? ['deterministic', dur].filter(Boolean).join(' · ')
+            : status === 'skipped'
+              ? ['skipped', tier.model ? `${tier.model} unavailable` : 'not dispatched']
+                  .filter(Boolean)
+                  .join(' · ')
+              : [tier.model || (status === 'pending' ? 'pending' : ''), dur]
+                  .filter(Boolean)
+                  .join(' · ') || 'pending';
           return (
             <div
               key={agent.key}
@@ -460,9 +530,7 @@ function SignalChainStepper({ sig }) {
                 />
               </div>
               <div className="mt-2 text-[13px] font-bold">{agent.label}</div>
-              <div className="font-mono text-[10px] text-muted-foreground">
-                {(tier.model || model || 'pending') + ' · ' + dur}
-              </div>
+              <div className="font-mono text-[10px] text-muted-foreground">{meta}</div>
               {tier.summary ? (
                 <p className="mt-2 text-[11px] leading-snug text-muted-foreground">
                   {tier.summary}
@@ -597,6 +665,8 @@ function stageTimelineTone(status) {
   if (s === 'failed') return { tone: 'bad', Icon: XCircle };
   if (s === 'running') return { tone: 'info', Icon: CircleDashed };
   if (s === 'blocked') return { tone: 'warn', Icon: ShieldAlert };
+  // skipped is a deliberate no-op (e.g. "nothing to execute"), not a stuck pending stage.
+  if (s === 'skipped' || s === 'cancelled') return { tone: 'pending', Icon: MinusCircle };
   return { tone: 'pending', Icon: Clock3 };
 }
 
@@ -892,6 +962,7 @@ export default function PulseRunDetail() {
       : null;
   const servedRoutes = graph?.served_routes?.length ?? graph?.served_routes ?? null;
   const attested = report.attested ?? sig?.attested ?? false;
+  const attestationMode = sig?.attestation_mode || report.attestation_mode || '';
   const realFailures = typeof failed === 'number' ? failed : null;
   const adjudicator = sig?.tiers?.find((t) => t?.model)?.model || 'claude-sonnet-4-6';
   const displayVerdict = deriveDisplayVerdict(run, report, sig, {
@@ -900,6 +971,7 @@ export default function PulseRunDetail() {
     executed,
     passed,
     failed,
+    cached,
   });
   const vv = verdictView(displayVerdict);
 
@@ -997,14 +1069,23 @@ export default function PulseRunDetail() {
                       {vv.label}
                     </span>
                     {attested ? (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-600">
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-600"
+                        title={attestationModeLabel(attestationMode, true)}
+                      >
                         <ShieldCheck className="h-3 w-3" />
                         attested
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-600">
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-600"
+                        title={attestationModeLabel(attestationMode, false)}
+                      >
                         <ShieldX className="h-3 w-3" />
                         not attested
+                        {attestationModeLabel(attestationMode, false)
+                          ? ` · ${attestationModeLabel(attestationMode, false)}`
+                          : ''}
                       </span>
                     )}
                   </div>
@@ -1402,6 +1483,11 @@ export default function PulseRunDetail() {
                     ? ` · ${realFailures} real failure${realFailures === 1 ? '' : 's'}`
                     : ''}
                 </div>
+                {attestationModeLabel(attestationMode, attested) ? (
+                  <div className="text-[11px] text-muted-foreground">
+                    {attestationModeLabel(attestationMode, attested)}
+                  </div>
+                ) : null}
               </div>
             </div>
             <div className="mt-3 space-y-1.5 border-t pt-3 text-[11px]">
