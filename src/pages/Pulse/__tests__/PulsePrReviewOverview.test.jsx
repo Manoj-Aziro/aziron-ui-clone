@@ -1,10 +1,11 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 import PulsePrReviewOverview from '../PulsePrReviewOverview';
 import { pulseApi } from '@/services/pulseApiService';
 import { toast } from 'sonner';
+import { renderWithQueryClient } from '../../../../tests/utils/renderWithQueryClient';
 
 vi.mock('@/components/app-layout', () => ({
   useHeaderActions: () => ({ setHideAppHeader: vi.fn() }),
@@ -31,7 +32,7 @@ vi.mock('sonner', () => ({
 }));
 
 function renderPage() {
-  return render(
+  return renderWithQueryClient(
     <MemoryRouter initialEntries={['/pulse/pr-review']}>
       <Routes>
         <Route path="/pulse/pr-review" element={<PulsePrReviewOverview />} />

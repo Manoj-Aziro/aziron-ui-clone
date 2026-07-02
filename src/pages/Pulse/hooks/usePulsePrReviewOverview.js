@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
 import { useHeaderActions } from '@/components/app-layout';
@@ -13,11 +14,20 @@ export const RANGES = [
 
 const EMPTY_COUNTS = { approve: 0, comment: 0, request_changes: 0 };
 const EMPTY_FINDINGS = { critical: 0, error: 0, warning: 0, info: 0, note: 0 };
+const EMPTY_LIST = [];
+const EMPTY_OBJECT = {};
 const MODEL_TONES = ['bg-chart-4', 'bg-chart-3', 'bg-chart-2', 'bg-info', 'bg-success'];
 const RANGE_MS = {
   '24h': 24 * 60 * 60 * 1000,
   '7d': 7 * 24 * 60 * 60 * 1000,
   '30d': 30 * 24 * 60 * 60 * 1000,
+};
+const PR_REVIEW_OVERVIEW_QUERY_KEY = ['pulse', 'pr-review-overview'];
+const LIVE_QUERY_OPTIONS = {
+  staleTime: 30 * 1000,
+  refetchInterval: 60 * 1000,
+  refetchIntervalInBackground: false,
+  refetchOnMount: false,
 };
 
 export function fmtCompact(n) {
@@ -280,18 +290,11 @@ function emptyDerived() {
 
 export function usePulsePrReviewOverview() {
   const { setHideAppHeader } = useHeaderActions();
-  const loadSeq = useRef(0);
+  const queryClient = useQueryClient();
+  const loadErrorRef = useRef(null);
+  const [mountedAt] = useState(() => Date.now());
   const [range, setRange] = useState('7d');
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
-  const [dashboard, setDashboard] = useState({});
-  const [connections, setConnections] = useState([]);
-  const [inbox, setInbox] = useState([]);
-  const [sessions, setSessions] = useState([]);
-  const [reviewOutputs, setReviewOutputs] = useState({});
-  const [lastUpdated, setLastUpdated] = useState(null);
-  const [asOf, setAsOf] = useState(() => Date.now());
 
   useEffect(() => {
     setHideAppHeader(true);
@@ -309,60 +312,113 @@ export function usePulsePrReviewOverview() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const load = async ({ quiet = false } = {}) => {
-    const seq = loadSeq.current + 1;
-    loadSeq.current = seq;
-    if (!quiet) setLoading(true);
-    setRefreshing(true);
-    try {
-      const [dash, inboxRes, sessionsRes, connectionsRes] = await Promise.all([
-        pulseApi.dashboard(),
-        pulseApi.inbox({ status: 'all', limit: 200 }),
-        pulseApi.sessions({ metric: 'pr_reviews', limit: 200 }),
-        pulseApi.gitConnections(),
-      ]);
-      const nextSessions = sessionsRes?.sessions || [];
-      const hydrateTargets = nextSessions.slice(0, 80);
-      const hydrated = await Promise.allSettled(
-        hydrateTargets.map((session) => pulseApi.prReview(session.id))
-      );
-      const nextOutputs = {};
-      hydrated.forEach((result, index) => {
-        if (result.status === 'fulfilled' && result.value) {
-          nextOutputs[hydrateTargets[index].id] = result.value;
+  const dashboardQuery = useQuery({
+    queryKey: [...PR_REVIEW_OVERVIEW_QUERY_KEY, 'dashboard'],
+    queryFn: () => pulseApi.dashboard(),
+    ...LIVE_QUERY_OPTIONS,
+  });
+  const inboxQuery = useQuery({
+    queryKey: [...PR_REVIEW_OVERVIEW_QUERY_KEY, 'inbox'],
+    queryFn: () => pulseApi.inbox({ status: 'all', limit: 200 }),
+    ...LIVE_QUERY_OPTIONS,
+  });
+  const sessionsQuery = useQuery({
+    queryKey: [...PR_REVIEW_OVERVIEW_QUERY_KEY, 'sessions'],
+    queryFn: () => pulseApi.sessions({ metric: 'pr_reviews', limit: 200 }),
+    ...LIVE_QUERY_OPTIONS,
+  });
+  const connectionsQuery = useQuery({
+    queryKey: [...PR_REVIEW_OVERVIEW_QUERY_KEY, 'connections'],
+    queryFn: () => pulseApi.gitConnections(),
+    ...LIVE_QUERY_OPTIONS,
+  });
+
+  const dashboard = useMemo(() => dashboardQuery.data || EMPTY_OBJECT, [dashboardQuery.data]);
+  const inbox = useMemo(() => inboxQuery.data?.items || EMPTY_LIST, [inboxQuery.data]);
+  const sessions = useMemo(() => sessionsQuery.data?.sessions || EMPTY_LIST, [sessionsQuery.data]);
+  const connections = useMemo(
+    () => connectionsQuery.data?.connections || EMPTY_LIST,
+    [connectionsQuery.data]
+  );
+  const hydrateTargets = useMemo(() => sessions.slice(0, 80), [sessions]);
+
+  const reviewQueryState = useQueries({
+    queries: hydrateTargets.map((session) => ({
+      queryKey: [...PR_REVIEW_OVERVIEW_QUERY_KEY, 'session', session.id, 'pr-review'],
+      queryFn: async () => {
+        try {
+          return await pulseApi.prReview(session.id);
+        } catch {
+          return null;
+        }
+      },
+      ...LIVE_QUERY_OPTIONS,
+    })),
+    combine: (results) => {
+      const outputs = {};
+      let isFetching = false;
+      let isPending = false;
+      let isSuccess = true;
+      let updatedAt = 0;
+
+      results.forEach((query, index) => {
+        isFetching ||= query.isFetching;
+        isPending ||= query.isPending;
+        isSuccess &&= query.status === 'success';
+        updatedAt = Math.max(updatedAt, query.dataUpdatedAt || 0);
+        if (query.data) {
+          outputs[hydrateTargets[index].id] = query.data;
         }
       });
-      if (loadSeq.current !== seq) return;
-      setDashboard(dash || {});
-      setConnections(connectionsRes?.connections || []);
-      setInbox(inboxRes?.items || []);
-      setSessions(nextSessions);
-      setReviewOutputs(nextOutputs);
-      const loadedAt = Date.now();
-      setAsOf(loadedAt);
-      setLastUpdated(new Date(loadedAt));
-    } catch (error) {
-      if (loadSeq.current === seq) {
-        toast.error(error.message || 'Failed to load PR review overview');
-      }
-    } finally {
-      if (loadSeq.current === seq) {
-        setLoading(false);
-        setRefreshing(false);
-      }
-    }
-  };
+
+      return { isFetching, isPending, isSuccess, outputs, updatedAt };
+    },
+  });
+
+  const loadError =
+    dashboardQuery.error || inboxQuery.error || sessionsQuery.error || connectionsQuery.error;
+  const refreshing =
+    dashboardQuery.isFetching ||
+    inboxQuery.isFetching ||
+    sessionsQuery.isFetching ||
+    connectionsQuery.isFetching ||
+    reviewQueryState.isFetching;
 
   useEffect(() => {
-    const firstLoadId = window.setTimeout(() => load(), 0);
-    const id = window.setInterval(() => {
-      if (!document.hidden) load({ quiet: true });
-    }, 60000);
-    return () => {
-      window.clearTimeout(firstLoadId);
-      window.clearInterval(id);
-    };
-  }, []);
+    if (!loadError || loadErrorRef.current === loadError) {
+      return;
+    }
+    loadErrorRef.current = loadError;
+    toast.error(loadError.message || 'Failed to load PR review overview');
+  }, [loadError]);
+
+  const coreQueriesSettled =
+    dashboardQuery.isSuccess &&
+    inboxQuery.isSuccess &&
+    sessionsQuery.isSuccess &&
+    connectionsQuery.isSuccess;
+  const reviewQueriesSettled = reviewQueryState.isSuccess;
+  const reviewOutputs = reviewQueryState.outputs;
+  const lastUpdatedAt =
+    coreQueriesSettled && reviewQueriesSettled && !refreshing
+      ? Math.max(
+          0,
+          dashboardQuery.dataUpdatedAt,
+          inboxQuery.dataUpdatedAt,
+          sessionsQuery.dataUpdatedAt,
+          connectionsQuery.dataUpdatedAt,
+          reviewQueryState.updatedAt
+        )
+      : 0;
+  const initialLoading =
+    !lastUpdatedAt &&
+    (dashboardQuery.isPending ||
+      inboxQuery.isPending ||
+      sessionsQuery.isPending ||
+      connectionsQuery.isPending ||
+      reviewQueryState.isPending);
+  const lastUpdated = lastUpdatedAt ? new Date(lastUpdatedAt) : null;
+  const asOf = lastUpdatedAt || mountedAt;
 
   const derived = useMemo(() => {
     const cutoff = asOf - RANGE_MS[range];
@@ -518,7 +574,10 @@ export function usePulsePrReviewOverview() {
   );
 
   const refresh = () => {
-    load({ quiet: true });
+    queryClient.invalidateQueries({
+      queryKey: PR_REVIEW_OVERVIEW_QUERY_KEY,
+      refetchType: 'active',
+    });
   };
 
   return {
@@ -527,7 +586,7 @@ export function usePulsePrReviewOverview() {
     connections,
     derived: safeDerived,
     inbox,
-    initialLoading: loading && !lastUpdated,
+    initialLoading,
     lastUpdated,
     range,
     refreshing,
