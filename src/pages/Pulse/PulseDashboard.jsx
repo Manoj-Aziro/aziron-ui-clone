@@ -166,7 +166,7 @@ function AutoCapRow({ cap, checked, master, saving, onToggle }) {
   );
 }
 
-function AutoModeControl({ settings, saving, loading, onToggle }) {
+function AutoModeControl({ settings, saving, loading, onToggle, className }) {
   const available = Boolean(settings);
   const isLoading = loading && !available;
   const master = available && !!settings.auto_mode_enabled;
@@ -193,24 +193,33 @@ function AutoModeControl({ settings, saving, loading, onToggle }) {
       <PopoverTrigger asChild>
         <Button
           variant="outline"
-          className="h-8 min-w-36 justify-between gap-0 overflow-hidden px-0 py-0 pl-1 pr-0 text-xs"
+          className={cn(
+            'h-9 min-w-0 justify-between gap-0 overflow-hidden px-0 py-0 pl-2 pr-0 text-xs sm:min-w-36',
+            className
+          )}
           title="Global Auto Mode"
           disabled={isLoading}
         >
-          <span className="flex items-center gap-1.5">
-            <span className={cn('h-2 w-2 rounded-full', isLoading && 'animate-pulse', dotClass)} />
-            Auto Mode
+          <span className="flex min-w-0 items-center gap-2">
+            <span
+              className={cn(
+                'h-2 w-2 shrink-0 rounded-full',
+                isLoading && 'animate-pulse',
+                dotClass
+              )}
+            />
+            <span className="truncate">Auto Mode</span>
           </span>
           <Badge
             variant="secondary"
-            className="ml-2 flex h-full min-w-8 justify-center gap-1 rounded-none rounded-r-[5px] border-l border-border px-1 text-[10px]"
+            className="ml-1.5 flex h-full min-w-8 justify-center gap-1 rounded-none rounded-r-[5px] border-l border-border px-1 text-[10px]"
           >
             {isLoading ? <RefreshCcw className="h-3 w-3 animate-spin" /> : null}
             {statusLabel}
           </Badge>
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80">
+      <PopoverContent align="end" className="w-[min(20rem,calc(100vw-1.5rem))]">
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-3">
             <div>
@@ -1518,105 +1527,118 @@ export default function PulseDashboard() {
   return (
     <div className="pulse-root flex min-h-full flex-col bg-background text-foreground">
       <header className="sticky top-0 z-30 border-b border-border bg-background/85 backdrop-blur">
-        <div className="flex h-16 items-center gap-3 px-5">
-          <div className="flex min-w-0 items-center gap-2.5">
+        <div className="grid min-h-16 grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-x-2 gap-y-2 px-3 py-2 sm:px-5 md:grid-cols-[minmax(0,1fr)_auto_auto] xl:flex xl:h-16 xl:flex-row xl:items-center xl:gap-3 xl:py-0">
+          <div className="flex min-w-0 items-center gap-2.5 xl:order-1">
             <LiveDot size="h-2.5 w-2.5" />
-            <h1 className="truncate text-[15px] font-semibold">Mission Control</h1>
+            <h1 className="min-w-0 truncate text-[15px] font-semibold">Mission Control</h1>
             {lastUpdated ? (
-              <span className="hidden font-mono text-[11px] text-muted-foreground md:inline">
+              <span className="hidden min-w-0 truncate whitespace-nowrap font-mono text-[11px] text-muted-foreground lg:inline xl:max-w-none">
                 · updated {relativeTime(lastUpdated.toISOString())}
               </span>
             ) : null}
           </div>
-
-          <button
-            type="button"
-            onClick={() => setCmdOpen(true)}
-            className="group ml-auto hidden h-9 w-full max-w-xs items-center gap-2 rounded-lg border border-input bg-muted/50 px-3 text-sm text-muted-foreground transition-colors hover:border-ring/50 md:flex"
-          >
-            <Search className="h-4 w-4" />
-            <span className="truncate">Search runs, repos, findings...</span>
-            <kbd className="ml-auto rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[10px]">
-              ⌘K
-            </kbd>
-          </button>
 
           <AutoModeControl
             settings={autonomy}
             saving={savingAutonomy}
             loading={loading}
             onToggle={toggleAutonomy}
+            className="col-start-2 row-start-1 w-32 sm:w-36 xl:order-3 xl:flex-none"
           />
 
-          <Button onClick={() => setStartRunOpen(true)} className="h-9 gap-2">
-            <Play className="h-4 w-4" />
-            Start run
-          </Button>
+          <div className="col-start-4 row-start-1 flex h-9 min-w-0 items-center justify-end gap-2 md:col-start-3 xl:order-4 xl:w-auto xl:shrink-0">
+            <Button
+              onClick={() => setStartRunOpen(true)}
+              className="h-9 shrink-0 gap-2 px-2 sm:px-3"
+              aria-label="Start run"
+            >
+              <Play className="h-4 w-4" />
+              <span className="hidden sm:inline">Start run</span>
+            </Button>
 
-          <Button
-            variant="outline"
-            size="icon"
-            className="hidden h-9 w-9 lg:inline-flex"
-            aria-label="New Incident"
-            onClick={() => setIncidentSheetOpen(true)}
+            <Button
+              variant="outline"
+              size="icon"
+              className="hidden h-9 w-9 lg:inline-flex"
+              aria-label="New Incident"
+              onClick={() => setIncidentSheetOpen(true)}
+            >
+              <ShieldAlert className="h-4 w-4 text-destructive" />
+            </Button>
+
+            <Button
+              variant="outline"
+              size="icon"
+              className="hidden h-9 w-9 lg:inline-flex"
+              aria-label="Refresh"
+              onClick={load}
+              disabled={loading}
+            >
+              <RefreshCcw className={cn('h-4 w-4', loading && 'animate-spin')} />
+            </Button>
+
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-9 w-9 shrink-0"
+                  aria-label="More actions"
+                >
+                  <Ellipsis className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuItem onClick={() => setIncidentSheetOpen(true)}>
+                  <ShieldAlert className="h-4 w-4 text-destructive" />
+                  New incident
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={load} disabled={loading}>
+                  <RefreshCcw
+                    className={cn('h-4 w-4 text-muted-foreground', loading && 'animate-spin')}
+                  />
+                  Refresh
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={syncInbox}
+                  disabled={syncingInbox || connections.length === 0}
+                >
+                  <DownloadCloud
+                    className={cn('h-4 w-4 text-muted-foreground', syncingInbox && 'animate-pulse')}
+                  />
+                  <span className="flex-1">{syncingInbox ? 'Syncing inbox' : 'Sync inbox'}</span>
+                  <span className="font-mono text-[10px] text-muted-foreground">
+                    {formatNumber(openBacklog)}
+                  </span>
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => navigate('/pulse/settings/repositories')}>
+                  <FolderGit2 className="h-4 w-4 text-muted-foreground" />
+                  <span className="flex-1">Manage repos</span>
+                  <span className="font-mono text-[10px] text-success">
+                    {readyRepos}/{connections.length}
+                  </span>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => setCmdOpen(true)}>
+                  <Search className="h-4 w-4 text-muted-foreground" />
+                  Command search
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setCmdOpen(true)}
+            aria-label="Search runs, repos, findings"
+            className="group col-start-3 row-start-1 grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-input bg-muted/50 p-0 text-sm text-muted-foreground transition-colors hover:border-ring/50 md:col-span-full md:col-start-1 md:row-start-2 md:flex md:w-full md:items-center md:justify-start md:gap-2 md:px-3 xl:order-2 xl:ml-auto xl:max-w-xs"
           >
-            <ShieldAlert className="h-4 w-4 text-destructive" />
-          </Button>
-
-          <Button
-            variant="outline"
-            size="icon"
-            className="hidden h-9 w-9 lg:inline-flex"
-            aria-label="Refresh"
-            onClick={load}
-            disabled={loading}
-          >
-            <RefreshCcw className={cn('h-4 w-4', loading && 'animate-spin')} />
-          </Button>
-
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="icon" className="h-9 w-9" aria-label="More actions">
-                <Ellipsis className="h-4 w-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuItem onClick={() => setIncidentSheetOpen(true)}>
-                <ShieldAlert className="h-4 w-4 text-destructive" />
-                New incident
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={load} disabled={loading}>
-                <RefreshCcw
-                  className={cn('h-4 w-4 text-muted-foreground', loading && 'animate-spin')}
-                />
-                Refresh
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={syncInbox}
-                disabled={syncingInbox || connections.length === 0}
-              >
-                <DownloadCloud
-                  className={cn('h-4 w-4 text-muted-foreground', syncingInbox && 'animate-pulse')}
-                />
-                <span className="flex-1">{syncingInbox ? 'Syncing inbox' : 'Sync inbox'}</span>
-                <span className="font-mono text-[10px] text-muted-foreground">
-                  {formatNumber(openBacklog)}
-                </span>
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => navigate('/pulse/settings/repositories')}>
-                <FolderGit2 className="h-4 w-4 text-muted-foreground" />
-                <span className="flex-1">Manage repos</span>
-                <span className="font-mono text-[10px] text-success">
-                  {readyRepos}/{connections.length}
-                </span>
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => setCmdOpen(true)}>
-                <Search className="h-4 w-4 text-muted-foreground" />
-                Command search
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+            <Search className="h-4 w-4 shrink-0" />
+            <span className="hidden truncate md:inline">Search runs, repos, findings...</span>
+            <kbd className="ml-auto hidden rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[10px] md:inline">
+              ⌘K
+            </kbd>
+          </button>
         </div>
       </header>
 
