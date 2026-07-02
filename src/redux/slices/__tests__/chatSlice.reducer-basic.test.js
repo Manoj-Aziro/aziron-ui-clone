@@ -4,6 +4,7 @@ import chatReducer, {
   addAgentMessage,
   addUserMessage,
   resetChat,
+  setCurrentQuery,
   setUploadingFiles,
   clearUploadedFiles,
   removeUploadedFile,
@@ -35,6 +36,20 @@ describe('chatSlice reducer basics', () => {
     expect(state.chat.messages[1].sender).toBe('agent');
     expect(state.chat.conversationId).toBe('conv-1');
     expect(state.chat.status).toBe('succeeded');
+  });
+
+  it('preserves draft input when an agent response is added', () => {
+    let state = chatReducer(undefined, { type: '@@INIT' });
+    state = chatReducer(state, setCurrentQuery('draft typed during response'));
+
+    state = chatReducer(
+      state,
+      addAgentMessage({
+        response: { content: 'world', model: 'gpt', conversation_id: 'conv-1' },
+      })
+    );
+
+    expect(state.chat.currentQuery).toBe('draft typed during response');
   });
 
   it('tracks uploaded files and removes registry entries on removal/clear/reset', () => {

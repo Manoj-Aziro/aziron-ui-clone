@@ -298,7 +298,6 @@ const chatSlice = createSlice({
         error: false,
         metadata: response?.metadata ?? undefined,
       });
-      state.chat.currentQuery = '';
       state.chat.status = 'succeeded';
       state.chat.error = null;
 

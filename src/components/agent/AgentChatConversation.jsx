@@ -221,16 +221,24 @@ export function AgentChatConversation({
             ? prevUserMsg.content
             : '';
       if (!retryText) return;
+      const previousFileAttachments = Array.isArray(prevUserMsg.fileAttachments)
+        ? prevUserMsg.fileAttachments
+        : [];
+      const retryFileMetadataIds = previousFileAttachments
+        .map((attachment) => attachment?.fileMetadataId)
+        .filter(Boolean);
       dispatch(
         sendAgentMessage({
           agent,
           agentId: agent?.id,
           message: retryText,
           files: [],
+          fileAttachments: previousFileAttachments.length > 0 ? previousFileAttachments : undefined,
+          fileMetadataIds: retryFileMetadataIds.length > 0 ? retryFileMetadataIds : null,
         })
       );
     },
-    [messages, agent?.id, dispatch]
+    [messages, agent, dispatch]
   );
 
   const handleShareMessage = useCallback(() => {

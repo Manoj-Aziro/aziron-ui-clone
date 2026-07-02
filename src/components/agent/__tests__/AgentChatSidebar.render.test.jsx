@@ -1,7 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getConversationHistory, getConversationDetail } from '@/services/apiService';
 import {
   fetchConversationHistory,
   loadConversationDetail,
@@ -116,6 +115,11 @@ const mocks = vi.hoisted(() => ({
   vaults: [],
   refetchVaults: vi.fn(),
   contexts: { sources: [], isLoading: false, refetch: vi.fn() },
+  fetchConversationHistory: vi.fn((payload) => ({
+    type: 'conversationHistory/fetchConversationHistory',
+    payload,
+  })),
+  setHistoryPage: vi.fn((page) => ({ type: 'conversationHistory/setHistoryPage', payload: page })),
   setLeftSidebarOpen: vi.fn(),
   setHideAppHeader: vi.fn(),
   stickToBottomCtx: { isAtBottom: true, scrollToBottom: vi.fn() },
@@ -177,6 +181,22 @@ vi.mock('@/hooks/useVaults', () => ({
   useVaults: () => ({ vaults: mocks.vaults, refetch: mocks.refetchVaults }),
 }));
 
+vi.mock('@/hooks/useConversationHistory', () => ({
+  useConversationHistory: (agentId, options = {}) => {
+    mocks.fetchConversationHistory({ agentId, page: options.page ?? 1 });
+    return {
+      items: mocks.reduxState.conversationHistory.items,
+      page: 1,
+      totalPages: mocks.reduxState.conversationHistory.totalPages,
+      pageSize: 10,
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+      setHistoryPage: mocks.setHistoryPage,
+    };
+  },
+}));
+
 vi.mock('@/hooks/useAgentContexts', () => ({
   useAgentContexts: () => mocks.contexts,
 }));
@@ -227,12 +247,12 @@ vi.mock('@/redux/slices/voiceUiSlice', () => ({
 }));
 
 vi.mock('@/redux/slices/conversationHistorySlice', () => ({
-  fetchConversationHistory: vi.fn(() => ({ type: 'conversationHistory/fetchConversationHistory' })),
+  fetchConversationHistory: mocks.fetchConversationHistory,
   loadConversationDetail: vi.fn(() => ({ type: 'conversationHistory/loadConversationDetail' })),
   downloadHistoryItem: vi.fn(() => ({ type: 'conversationHistory/downloadHistoryItem' })),
   openHistory: vi.fn(() => ({ type: 'conversationHistory/openHistory' })),
   closeHistory: vi.fn(() => ({ type: 'conversationHistory/closeHistory' })),
-  setHistoryPage: vi.fn((p) => ({ type: 'conversationHistory/setHistoryPage', payload: p })),
+  setHistoryPage: mocks.setHistoryPage,
   selectConversationHistoryState: (s) => s?.conversationHistory ?? {},
 }));
 
@@ -274,10 +294,10 @@ vi.mock('@/redux/thunks/fileThunk', () => ({
 vi.mock('@/redux/thunks/chatSessionThunk', () => ({
   loadChatSession: vi.fn(() => ({ type: 'chat/loadChatSession' })),
 }));
-vi.mock('../../redux/thunks/agentMessageThunk', () => ({
+vi.mock('@/redux/thunks/agentMessageThunk', () => ({
   sendAgentMessage: vi.fn((p) => ({ type: 'sendAgent', payload: p })),
 }));
-vi.mock('../../redux/thunks/flowChatThunk', () => ({
+vi.mock('@/redux/thunks/flowChatThunk', () => ({
   sendFlowMessage: vi.fn((p) => ({ type: 'sendFlow', payload: p })),
 }));
 vi.mock('@/redux/slices/chat/fileRegistry', () => ({
@@ -315,9 +335,7 @@ vi.mock('../utils', async (importActual) => {
   const actual = await importActual();
   return {
     ...actual,
-    handleFilePreview: vi.fn(() =>
-      Promise.resolve({ success: true, data: { originalFile: {} } })
-    ),
+    handleFilePreview: vi.fn(() => Promise.resolve({ success: true, data: { originalFile: {} } })),
     buildGeneratedImagePreview: vi.fn(() =>
       Promise.resolve({ success: true, data: { originalFile: {} } })
     ),
@@ -330,7 +348,9 @@ vi.mock('../utils', async (importActual) => {
 // Heavy / leaf child components → lightweight stubs.
 vi.mock('@/assets/svg/agent-loading.svg', () => ({ default: 'agent-loading.svg' }));
 vi.mock('@/components/agent-icon', () => ({ AgentIcon: () => <div data-testid="agent-icon" /> }));
-vi.mock('@/components/agent/ChatBotIcon', () => ({ ChatBotIcon: () => <div data-testid="chatbot-icon" /> }));
+vi.mock('@/components/agent/ChatBotIcon', () => ({
+  ChatBotIcon: () => <div data-testid="chatbot-icon" />,
+}));
 vi.mock('@/components/agent/SaveToKnowledgeHubSection', () => ({
   SaveToKnowledgeHubSection: (props) => {
     mocks.captured.kbSection = props;
@@ -510,7 +530,12 @@ beforeEach(() => {
     selectedContextFiles: [],
   };
   resetReduxState();
-  mocks.resizable = { onToggle: vi.fn(), setPreview: vi.fn(), closePan: vi.fn(), isFullWidth: false };
+  mocks.resizable = {
+    onToggle: vi.fn(),
+    setPreview: vi.fn(),
+    closePan: vi.fn(),
+    isFullWidth: false,
+  };
   mocks.isMobile = false;
   mocks.flowBuilderCtx = null;
   mocks.selectedNode = null;
@@ -1106,9 +1131,7 @@ describe('AgentChatSidebar DOM-driven handlers', () => {
   });
 
   it('opens history popover and selects an item', async () => {
-    mocks.reduxState.conversationHistory.items = [
-      { id: 'h1', agent_id: 'a1', text: 'Past chat' },
-    ];
+    mocks.reduxState.conversationHistory.items = [{ id: 'h1', agent_id: 'a1', text: 'Past chat' }];
     mocks.reduxState.conversationHistory.totalPages = 2;
     mocks.chatState = populatedState();
     renderSidebar();
@@ -1177,21 +1200,32 @@ describe('AgentChatSidebar DOM-driven handlers', () => {
 
   it('retries a previous user message with file attachments', () => {
     const dataUri = 'data:text/plain;base64,' + Buffer.from('hello').toString('base64');
+    const fileAttachments = [
+      { name: 'a.txt', type: 'text/plain', data: dataUri, fileMetadataId: 'file-1' },
+    ];
     mocks.chatState = populatedState({
       messages: [
         {
           id: 'u1',
           sender: 'user',
           data: 'original',
-          fileAttachments: [{ name: 'a.txt', type: 'text/plain', data: dataUri }],
+          fileAttachments,
         },
         { id: 'a1', sender: 'agent', data: 'reply' },
       ],
     });
     renderSidebar();
+    mocks.dispatch.mockClear();
     const item = mocks.captured.chatItem;
-    item.onRetry({ id: 'a1' });
-    expect(mocks.dispatch).toHaveBeenCalled();
+    item.onRetry(item.message);
+    expect(mocks.dispatch).toHaveBeenCalledWith({
+      type: 'sendAgent',
+      payload: expect.objectContaining({
+        message: 'original',
+        fileAttachments,
+        fileMetadataIds: ['file-1'],
+      }),
+    });
   });
 
   it('handles a file drop event', async () => {
@@ -1208,8 +1242,8 @@ describe('AgentChatSidebar DOM-driven handlers', () => {
       items: [{ kind: 'file' }],
     };
     // Drag enter/over/leave then drop on the footer region
-    const dropZone = container.querySelector('.shrink-0.relative.px-2')?.querySelector('div') ||
-      footer;
+    const dropZone =
+      container.querySelector('.shrink-0.relative.px-2')?.querySelector('div') || footer;
     fireEvent.dragEnter(dropZone, { dataTransfer });
     fireEvent.dragOver(dropZone, { dataTransfer });
     fireEvent.dragLeave(dropZone, { dataTransfer });
@@ -1259,9 +1293,7 @@ describe('AgentChatSidebar DOM-driven handlers', () => {
   it('blocks send when files have errors', () => {
     mocks.chatState = populatedState({
       currentQuery: 'hi',
-      uploadedFiles: [
-        { id: 'f1', status: 'error', name: 'x', size: 1, fileMetadataId: 'm1' },
-      ],
+      uploadedFiles: [{ id: 'f1', status: 'error', name: 'x', size: 1, fileMetadataId: 'm1' }],
     });
     renderSidebar();
     const sendBtn = screen.getByTestId('agent-chat-send');
@@ -1337,9 +1369,7 @@ describe('AgentChatSidebar DOM-driven handlers', () => {
   });
 
   it('downloads a history item via the captured popover handler', async () => {
-    mocks.reduxState.conversationHistory.items = [
-      { id: 'h1', agent_id: 'a1', text: 'DownloadMe' },
-    ];
+    mocks.reduxState.conversationHistory.items = [{ id: 'h1', agent_id: 'a1', text: 'DownloadMe' }];
     mocks.chatState = populatedState();
     renderSidebar();
     await waitFor(() => expect(fetchConversationHistory).toHaveBeenCalled());
@@ -1378,9 +1408,7 @@ describe('AgentChatSidebar DOM-driven handlers', () => {
     expect(mocks.dispatch).toHaveBeenCalled();
     // Switch to loading and click again → handleStopMessage aborts
     mocks.chatState = populatedState({ status: 'loading' });
-    rerender(
-      <AgentChatSidebar agent={baseAgent} onClose={vi.fn()} onActiveTabChange={vi.fn()} />
-    );
+    rerender(<AgentChatSidebar agent={baseAgent} onClose={vi.fn()} onActiveTabChange={vi.fn()} />);
     fireEvent.click(screen.getByTestId('agent-chat-send'));
     expect(abort).toHaveBeenCalled();
   });
@@ -1454,7 +1482,11 @@ describe('AgentChatSidebar DOM-driven handlers', () => {
     mocks.voice = { ...mocks.voice, isActive: false, activate };
     mocks.chatState = populatedState();
     renderSidebar();
-    fireEvent.click(mocks.captured.voiceMic.onClick ? screen.getAllByTestId('voice-mic')[0] : screen.getAllByTestId('voice-mic')[0]);
+    fireEvent.click(
+      mocks.captured.voiceMic.onClick
+        ? screen.getAllByTestId('voice-mic')[0]
+        : screen.getAllByTestId('voice-mic')[0]
+    );
     expect(activate).toHaveBeenCalled();
   });
 
