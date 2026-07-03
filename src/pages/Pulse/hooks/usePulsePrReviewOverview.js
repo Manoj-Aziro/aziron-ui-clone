@@ -315,6 +315,10 @@ export function usePulsePrReviewOverview() {
     if (!quiet) setLoading(true);
     setRefreshing(true);
     try {
+      // The backend embeds each session's pr_review payload directly in this response (a single
+      // batch query server-side) — no per-session hydration fan-out needed. Previously this fired
+      // up to 80 concurrent GET /sessions/{id}/pr-review calls on every 60s poll; see
+      // scripts/bench/BASELINE.md for the before/after request-count comparison.
       const [dash, inboxRes, sessionsRes, connectionsRes] = await Promise.all([
         pulseApi.dashboard(),
         pulseApi.inbox({ status: 'all', limit: 200 }),
@@ -322,14 +326,10 @@ export function usePulsePrReviewOverview() {
         pulseApi.gitConnections(),
       ]);
       const nextSessions = sessionsRes?.sessions || [];
-      const hydrateTargets = nextSessions.slice(0, 80);
-      const hydrated = await Promise.allSettled(
-        hydrateTargets.map((session) => pulseApi.prReview(session.id))
-      );
       const nextOutputs = {};
-      hydrated.forEach((result, index) => {
-        if (result.status === 'fulfilled' && result.value) {
-          nextOutputs[hydrateTargets[index].id] = result.value;
+      nextSessions.forEach((session) => {
+        if (session?.pr_review) {
+          nextOutputs[session.id] = session.pr_review;
         }
       });
       if (loadSeq.current !== seq) return;
