@@ -1,4 +1,5 @@
 import {
+  Bot,
   Bug,
   DownloadCloud,
   Ellipsis,
@@ -93,13 +94,17 @@ function AutoModeControl({ settings, saving, loading, onToggle, className }) {
         <Button
           variant="outline"
           className={cn(
-            'h-9 min-w-0 justify-between gap-0 overflow-hidden px-0 py-0 pl-2 pr-0 text-xs sm:min-w-36',
+            'h-9 min-w-[2.25rem] justify-center overflow-hidden px-0 py-0 text-xs sm:min-w-36 sm:justify-between sm:gap-0 sm:pl-2 sm:pr-0',
             className
           )}
+          aria-label="Global Auto Mode"
           title="Global Auto Mode"
           disabled={isLoading}
         >
-          <span className="flex min-w-0 items-center gap-2">
+          <Bot
+            className={cn('h-4 w-4 text-muted-foreground sm:hidden', isLoading && 'animate-pulse')}
+          />
+          <span className="hidden min-w-0 items-center gap-2 sm:flex">
             <span
               className={cn(
                 'h-2 w-2 shrink-0 rounded-full',
@@ -107,11 +112,11 @@ function AutoModeControl({ settings, saving, loading, onToggle, className }) {
                 dotClass
               )}
             />
-            <span className="truncate">Auto Mode</span>
+            <span className="hidden truncate sm:inline">Auto Mode</span>
           </span>
           <Badge
             variant="secondary"
-            className="ml-1.5 flex h-full min-w-8 justify-center gap-1 rounded-none rounded-r-[5px] border-l border-border px-1 text-[10px]"
+            className="ml-1.5 hidden h-full min-w-8 justify-center gap-1 rounded-none rounded-r-[5px] border-l border-border px-1 text-[10px] sm:flex"
           >
             {isLoading ? <RefreshCcw className="h-3 w-3 animate-spin" /> : null}
             {statusLabel}
@@ -188,12 +193,12 @@ export default function PulseDashboardHeader({
 }) {
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-background/85 backdrop-blur">
-      <div className="grid min-h-16 grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-x-2 gap-y-2 px-3 py-2 sm:px-5 md:grid-cols-[minmax(0,1fr)_auto_auto] xl:flex xl:h-16 xl:flex-row xl:items-center xl:gap-3 xl:py-0">
-        <div className="flex min-w-0 items-center gap-2.5 xl:order-1">
+      <div className="flex min-h-16 items-center gap-1.5 px-2 py-2 sm:gap-2 sm:px-5 xl:h-16 xl:gap-3 xl:py-0">
+        <div className="order-1 flex min-w-[8rem] flex-1 items-center gap-2.5 sm:min-w-[9.5rem] lg:min-w-[12rem] xl:min-w-[16rem]">
           <LiveDot size="h-2.5 w-2.5" />
-          <h1 className="min-w-0 truncate text-[15px] font-semibold">Mission Control</h1>
+          <h1 className="shrink-0 whitespace-nowrap text-[15px] font-semibold">Mission Control</h1>
           {lastUpdated ? (
-            <span className="hidden min-w-0 truncate whitespace-nowrap font-mono text-[11px] text-muted-foreground lg:inline xl:max-w-none">
+            <span className="hidden min-w-0 truncate whitespace-nowrap font-mono text-[11px] text-muted-foreground xl:inline xl:max-w-none">
               · updated {relativeTime(lastUpdated.toISOString())}
             </span>
           ) : null}
@@ -204,13 +209,13 @@ export default function PulseDashboardHeader({
           saving={isSavingAutonomy}
           loading={autonomyLoading}
           onToggle={onToggleAutonomy}
-          className="col-start-2 row-start-1 w-32 sm:w-36 xl:order-3 xl:flex-none"
+          className="order-3 w-9 shrink-0 sm:w-36 xl:flex-none"
         />
 
-        <div className="col-start-4 row-start-1 flex h-9 min-w-0 items-center justify-end gap-2 md:col-start-3 xl:order-4 xl:w-auto xl:shrink-0">
+        <div className="order-4 flex h-9 min-w-0 shrink-0 items-center justify-end gap-2 xl:w-auto">
           <Button
             onClick={onStartRun}
-            className="h-9 shrink-0 gap-2 px-2 sm:px-3"
+            className="h-9 w-9 shrink-0 gap-2 px-0 sm:w-auto sm:px-3"
             aria-label="Start run"
           >
             <Play className="h-4 w-4" />
@@ -293,11 +298,11 @@ export default function PulseDashboardHeader({
           type="button"
           onClick={onOpenCommandPalette}
           aria-label="Search runs, repos, findings"
-          className="group col-start-3 row-start-1 grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-input bg-muted/50 p-0 text-sm text-muted-foreground transition-colors hover:border-ring/50 md:col-span-full md:col-start-1 md:row-start-2 md:flex md:w-full md:items-center md:justify-start md:gap-2 md:px-3 xl:order-2 xl:ml-auto xl:max-w-xs"
+          className="group order-2 grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-input bg-muted/50 p-0 text-sm text-muted-foreground transition-colors hover:border-ring/50 lg:flex lg:w-[min(18rem,24vw)] lg:max-w-xs lg:items-center lg:justify-start lg:gap-2 lg:px-3"
         >
           <Search className="h-4 w-4 shrink-0" />
-          <span className="hidden truncate md:inline">Search runs, repos, findings...</span>
-          <kbd className="ml-auto hidden rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[10px] md:inline">
+          <span className="hidden truncate lg:inline">Search runs, repos, findings...</span>
+          <kbd className="ml-auto hidden rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[10px] xl:inline">
             ⌘K
           </kbd>
         </button>
