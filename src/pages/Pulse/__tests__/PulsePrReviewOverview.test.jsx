@@ -121,7 +121,7 @@ describe('PulsePrReviewOverview', () => {
     expect(screen.getByLabelText('Loading PR review overview')).toBeInTheDocument();
   });
 
-  it('defers inbox and review hydration until their sections enter the viewport', async () => {
+  it('defers gated overview sections without fan-out review hydration', async () => {
     const now = new Date().toISOString();
     pulseApi.dashboard.mockResolvedValue({ pr_reviews: 1 });
     pulseApi.inbox.mockResolvedValue({
@@ -143,20 +143,20 @@ describe('PulsePrReviewOverview', () => {
               cost_usd: 0.12,
             },
           },
+          pr_review: {
+            verdict: 'approve',
+            repo_full_name: 'acme/demo',
+            pr_number: 42,
+            summary: { title: 'Tighten PR review overview' },
+            findings: {
+              comments: [
+                { id: 'f1', severity: 'warning' },
+                { id: 'f2', severity: 'info' },
+              ],
+            },
+          },
         },
       ],
-    });
-    pulseApi.prReview.mockResolvedValue({
-      verdict: 'approve',
-      repo_full_name: 'acme/demo',
-      pr_number: 42,
-      summary: { title: 'Tighten PR review overview' },
-      findings: {
-        comments: [
-          { id: 'f1', severity: 'warning' },
-          { id: 'f2', severity: 'info' },
-        ],
-      },
     });
 
     renderPage();
@@ -175,11 +175,9 @@ describe('PulsePrReviewOverview', () => {
 
     triggerSection('PR review analytics');
 
-    await waitFor(() => {
-      expect(pulseApi.prReview).toHaveBeenCalledWith('s1');
-    });
     expect(await screen.findByText('acme/demo')).toBeInTheDocument();
     expect(screen.getByText('1.2K · 1 PRs')).toBeInTheDocument();
+    expect(pulseApi.prReview).not.toHaveBeenCalled();
   });
 
   it('renders empty states after all gated sections become visible', async () => {

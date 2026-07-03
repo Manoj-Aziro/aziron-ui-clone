@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { relativeTime } from '@/lib/pulse/format';
 import { pulseApi } from '@/services/pulseApiService';
@@ -330,44 +330,17 @@ export function usePulsePrReviewOverviewData({
     () => connectionsQuery.data?.connections || EMPTY_LIST,
     [connectionsQuery.data]
   );
-  const hydrateTargets = useMemo(
-    () => (reviewDetailsEnabled ? sessions.slice(0, 80) : EMPTY_LIST),
-    [reviewDetailsEnabled, sessions]
-  );
-
-  const reviewQueryState = useQueries({
-    queries: hydrateTargets.map((session) => ({
-      queryKey: [...PR_REVIEW_OVERVIEW_QUERY_KEY, 'session', session.id, 'pr-review'],
-      queryFn: async () => {
-        try {
-          return await pulseApi.prReview(session.id);
-        } catch {
-          return null;
-        }
-      },
-      enabled: reviewDetailsEnabled,
-      ...LIVE_QUERY_OPTIONS,
-    })),
-    combine: (results) => {
-      const outputs = {};
-      let isFetching = false;
-      let isPending = false;
-      let isSuccess = true;
-      let updatedAt = 0;
-
-      results.forEach((query, index) => {
-        isFetching ||= query.isFetching;
-        isPending ||= query.isPending;
-        isSuccess &&= query.status === 'success';
-        updatedAt = Math.max(updatedAt, query.dataUpdatedAt || 0);
-        if (query.data) {
-          outputs[hydrateTargets[index].id] = query.data;
-        }
-      });
-
-      return { isFetching, isPending, isSuccess, outputs, updatedAt };
-    },
-  });
+  const reviewOutputs = useMemo(() => {
+    // The sessions endpoint already embeds each session's pr_review payload, so the overview
+    // can reuse the batch response instead of fanning out per-session hydration requests.
+    const outputs = {};
+    sessions.forEach((session) => {
+      if (session?.pr_review) {
+        outputs[session.id] = session.pr_review;
+      }
+    });
+    return outputs;
+  }, [sessions]);
 
   const activeQueries = [
     ...(dashboardEnabled ? [dashboardQuery] : EMPTY_LIST),
@@ -381,25 +354,19 @@ export function usePulsePrReviewOverviewData({
     (inboxEnabled ? inboxQuery.error : null) ||
     (sessionDataEnabled ? sessionsQuery.error : null) ||
     (connectionsEnabled ? connectionsQuery.error : null);
-  const refreshing = activeQueries.some((query) => query.isFetching) || reviewQueryState.isFetching;
+  const refreshing = activeQueries.some((query) => query.isFetching);
   const initialLoading =
     activeQueries.length > 0 &&
     !activeQueries.some((query) => query.dataUpdatedAt) &&
-    (activeQueries.some((query) => query.isPending) || reviewQueryState.isPending);
+    activeQueries.some((query) => query.isPending);
 
   const coreQueriesSettled = activeQueries.every((query) => !query.isPending && query.isSuccess);
-  const reviewQueriesSettled = !reviewDetailsEnabled || reviewQueryState.isSuccess;
   const lastUpdatedAt =
-    coreQueriesSettled && reviewQueriesSettled && !refreshing
-      ? Math.max(
-          0,
-          ...activeQueries.map((query) => query.dataUpdatedAt || 0),
-          reviewQueryState.updatedAt
-        )
+    coreQueriesSettled && !refreshing
+      ? Math.max(0, ...activeQueries.map((query) => query.dataUpdatedAt || 0))
       : 0;
   const lastUpdated = lastUpdatedAt ? new Date(lastUpdatedAt) : null;
   const asOf = lastUpdatedAt || mountedAt;
-  const reviewOutputs = reviewQueryState.outputs;
 
   const derived = useMemo(() => {
     const cutoff = asOf - RANGE_MS[range];
