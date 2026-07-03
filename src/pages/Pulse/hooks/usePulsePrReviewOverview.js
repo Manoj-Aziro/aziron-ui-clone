@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { toast } from 'sonner';
+import { useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { useHeaderActions } from '@/components/app-layout';
 import { relativeTime } from '@/lib/pulse/format';
 import { pulseApi } from '@/services/pulseApiService';
 
@@ -13,11 +12,20 @@ export const RANGES = [
 
 const EMPTY_COUNTS = { approve: 0, comment: 0, request_changes: 0 };
 const EMPTY_FINDINGS = { critical: 0, error: 0, warning: 0, info: 0, note: 0 };
+const EMPTY_LIST = [];
+const EMPTY_OBJECT = {};
 const MODEL_TONES = ['bg-chart-4', 'bg-chart-3', 'bg-chart-2', 'bg-info', 'bg-success'];
 const RANGE_MS = {
   '24h': 24 * 60 * 60 * 1000,
   '7d': 7 * 24 * 60 * 60 * 1000,
   '30d': 30 * 24 * 60 * 60 * 1000,
+};
+const PR_REVIEW_OVERVIEW_QUERY_KEY = ['pulse', 'pr-review-overview'];
+const LIVE_QUERY_OPTIONS = {
+  staleTime: 30 * 1000,
+  refetchInterval: 60 * 1000,
+  refetchIntervalInBackground: false,
+  refetchOnMount: false,
 };
 
 export function fmtCompact(n) {
@@ -278,91 +286,87 @@ function emptyDerived() {
   };
 }
 
-export function usePulsePrReviewOverview() {
-  const { setHideAppHeader } = useHeaderActions();
-  const loadSeq = useRef(0);
-  const [range, setRange] = useState('7d');
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [cmdOpen, setCmdOpen] = useState(false);
-  const [dashboard, setDashboard] = useState({});
-  const [connections, setConnections] = useState([]);
-  const [inbox, setInbox] = useState([]);
-  const [sessions, setSessions] = useState([]);
-  const [reviewOutputs, setReviewOutputs] = useState({});
-  const [lastUpdated, setLastUpdated] = useState(null);
-  const [asOf, setAsOf] = useState(() => Date.now());
+export function usePulsePrReviewOverviewData({
+  range = '7d',
+  dashboardEnabled = true,
+  sessionsEnabled = false,
+  inboxEnabled = false,
+  connectionsEnabled = false,
+  reviewDetailsEnabled = false,
+} = {}) {
+  const queryClient = useQueryClient();
+  const [mountedAt] = useState(() => Date.now());
+  const sessionDataEnabled = sessionsEnabled || reviewDetailsEnabled;
 
-  useEffect(() => {
-    setHideAppHeader(true);
-    return () => setHideAppHeader(false);
-  }, [setHideAppHeader]);
+  const dashboardQuery = useQuery({
+    queryKey: [...PR_REVIEW_OVERVIEW_QUERY_KEY, 'dashboard'],
+    queryFn: () => pulseApi.dashboard(),
+    enabled: dashboardEnabled,
+    ...LIVE_QUERY_OPTIONS,
+  });
+  const inboxQuery = useQuery({
+    queryKey: [...PR_REVIEW_OVERVIEW_QUERY_KEY, 'inbox'],
+    queryFn: () => pulseApi.inbox({ status: 'all', limit: 200 }),
+    enabled: inboxEnabled,
+    ...LIVE_QUERY_OPTIONS,
+  });
+  const sessionsQuery = useQuery({
+    queryKey: [...PR_REVIEW_OVERVIEW_QUERY_KEY, 'sessions'],
+    queryFn: () => pulseApi.sessions({ metric: 'pr_reviews', limit: 200 }),
+    enabled: sessionDataEnabled,
+    ...LIVE_QUERY_OPTIONS,
+  });
+  const connectionsQuery = useQuery({
+    queryKey: [...PR_REVIEW_OVERVIEW_QUERY_KEY, 'connections'],
+    queryFn: () => pulseApi.gitConnections(),
+    enabled: connectionsEnabled,
+    ...LIVE_QUERY_OPTIONS,
+  });
 
-  useEffect(() => {
-    const onKey = (event) => {
-      if ((event.metaKey || event.ctrlKey) && (event.key === 'k' || event.key === 'K')) {
-        event.preventDefault();
-        setCmdOpen((value) => !value);
+  const dashboard = useMemo(() => dashboardQuery.data || EMPTY_OBJECT, [dashboardQuery.data]);
+  const inbox = useMemo(() => inboxQuery.data?.items || EMPTY_LIST, [inboxQuery.data]);
+  const sessions = useMemo(() => sessionsQuery.data?.sessions || EMPTY_LIST, [sessionsQuery.data]);
+  const connections = useMemo(
+    () => connectionsQuery.data?.connections || EMPTY_LIST,
+    [connectionsQuery.data]
+  );
+  const reviewOutputs = useMemo(() => {
+    // The sessions endpoint already embeds each session's pr_review payload, so the overview
+    // can reuse the batch response instead of fanning out per-session hydration requests.
+    const outputs = {};
+    sessions.forEach((session) => {
+      if (session?.pr_review) {
+        outputs[session.id] = session.pr_review;
       }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+    });
+    return outputs;
+  }, [sessions]);
 
-  const load = async ({ quiet = false } = {}) => {
-    const seq = loadSeq.current + 1;
-    loadSeq.current = seq;
-    if (!quiet) setLoading(true);
-    setRefreshing(true);
-    try {
-      const [dash, inboxRes, sessionsRes, connectionsRes] = await Promise.all([
-        pulseApi.dashboard(),
-        pulseApi.inbox({ status: 'all', limit: 200 }),
-        pulseApi.sessions({ metric: 'pr_reviews', limit: 200 }),
-        pulseApi.gitConnections(),
-      ]);
-      const nextSessions = sessionsRes?.sessions || [];
-      const hydrateTargets = nextSessions.slice(0, 80);
-      const hydrated = await Promise.allSettled(
-        hydrateTargets.map((session) => pulseApi.prReview(session.id))
-      );
-      const nextOutputs = {};
-      hydrated.forEach((result, index) => {
-        if (result.status === 'fulfilled' && result.value) {
-          nextOutputs[hydrateTargets[index].id] = result.value;
-        }
-      });
-      if (loadSeq.current !== seq) return;
-      setDashboard(dash || {});
-      setConnections(connectionsRes?.connections || []);
-      setInbox(inboxRes?.items || []);
-      setSessions(nextSessions);
-      setReviewOutputs(nextOutputs);
-      const loadedAt = Date.now();
-      setAsOf(loadedAt);
-      setLastUpdated(new Date(loadedAt));
-    } catch (error) {
-      if (loadSeq.current === seq) {
-        toast.error(error.message || 'Failed to load PR review overview');
-      }
-    } finally {
-      if (loadSeq.current === seq) {
-        setLoading(false);
-        setRefreshing(false);
-      }
-    }
-  };
+  const activeQueries = [
+    ...(dashboardEnabled ? [dashboardQuery] : EMPTY_LIST),
+    ...(inboxEnabled ? [inboxQuery] : EMPTY_LIST),
+    ...(sessionDataEnabled ? [sessionsQuery] : EMPTY_LIST),
+    ...(connectionsEnabled ? [connectionsQuery] : EMPTY_LIST),
+  ];
 
-  useEffect(() => {
-    const firstLoadId = window.setTimeout(() => load(), 0);
-    const id = window.setInterval(() => {
-      if (!document.hidden) load({ quiet: true });
-    }, 60000);
-    return () => {
-      window.clearTimeout(firstLoadId);
-      window.clearInterval(id);
-    };
-  }, []);
+  const loadError =
+    (dashboardEnabled ? dashboardQuery.error : null) ||
+    (inboxEnabled ? inboxQuery.error : null) ||
+    (sessionDataEnabled ? sessionsQuery.error : null) ||
+    (connectionsEnabled ? connectionsQuery.error : null);
+  const refreshing = activeQueries.some((query) => query.isFetching);
+  const initialLoading =
+    activeQueries.length > 0 &&
+    !activeQueries.some((query) => query.dataUpdatedAt) &&
+    activeQueries.some((query) => query.isPending);
+
+  const coreQueriesSettled = activeQueries.every((query) => !query.isPending && query.isSuccess);
+  const lastUpdatedAt =
+    coreQueriesSettled && !refreshing
+      ? Math.max(0, ...activeQueries.map((query) => query.dataUpdatedAt || 0))
+      : 0;
+  const lastUpdated = lastUpdatedAt ? new Date(lastUpdatedAt) : null;
+  const asOf = lastUpdatedAt || mountedAt;
 
   const derived = useMemo(() => {
     const cutoff = asOf - RANGE_MS[range];
@@ -491,7 +495,10 @@ export function usePulsePrReviewOverview() {
   }, [asOf, dashboard.pr_reviews, range, reviewOutputs, sessions]);
 
   const safeDerived = derived || emptyDerived();
-  const attention = useMemo(() => buildAttention({ d: safeDerived, inbox }), [safeDerived, inbox]);
+  const attention = useMemo(
+    () => (inboxEnabled ? buildAttention({ d: safeDerived, inbox }) : EMPTY_LIST),
+    [safeDerived, inbox, inboxEnabled]
+  );
   const stream = useMemo(
     () =>
       safeDerived.rows
@@ -518,23 +525,24 @@ export function usePulsePrReviewOverview() {
   );
 
   const refresh = () => {
-    load({ quiet: true });
+    queryClient.invalidateQueries({
+      queryKey: PR_REVIEW_OVERVIEW_QUERY_KEY,
+      refetchType: 'active',
+    });
   };
 
   return {
     attention,
-    cmdOpen,
     connections,
+    dashboard,
     derived: safeDerived,
     inbox,
-    initialLoading: loading && !lastUpdated,
+    initialLoading,
     lastUpdated,
-    range,
+    loadError,
     refreshing,
     refresh,
     sessions,
-    setCmdOpen,
-    setRange,
     stream,
   };
 }
