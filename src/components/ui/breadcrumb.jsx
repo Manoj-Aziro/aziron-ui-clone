@@ -1,12 +1,21 @@
 import { Slot } from '@radix-ui/react-slot';
 import { ChevronRight, MoreHorizontal } from 'lucide-react';
+import PropTypes from 'prop-types';
 
 import { cn } from '@/lib/utils';
+
+const refPropType = PropTypes.oneOfType([
+  PropTypes.func,
+  PropTypes.shape({ current: PropTypes.any }),
+]);
 
 function Breadcrumb({ ref, ...props }) {
   return <nav ref={ref} aria-label="breadcrumb" {...props} />;
 }
 Breadcrumb.displayName = 'Breadcrumb';
+Breadcrumb.propTypes = {
+  ref: refPropType,
+};
 
 function BreadcrumbList({ ref, className, ...props }) {
   return (
@@ -21,11 +30,19 @@ function BreadcrumbList({ ref, className, ...props }) {
   );
 }
 BreadcrumbList.displayName = 'BreadcrumbList';
+BreadcrumbList.propTypes = {
+  ref: refPropType,
+  className: PropTypes.string,
+};
 
 function BreadcrumbItem({ ref, className, ...props }) {
   return <li ref={ref} className={cn('inline-flex items-center gap-1.5', className)} {...props} />;
 }
 BreadcrumbItem.displayName = 'BreadcrumbItem';
+BreadcrumbItem.propTypes = {
+  ref: refPropType,
+  className: PropTypes.string,
+};
 
 function BreadcrumbLink({ ref, asChild, className, ...props }) {
   const Comp = asChild ? Slot : 'a';
@@ -38,12 +55,16 @@ function BreadcrumbLink({ ref, asChild, className, ...props }) {
   );
 }
 BreadcrumbLink.displayName = 'BreadcrumbLink';
+BreadcrumbLink.propTypes = {
+  ref: refPropType,
+  asChild: PropTypes.bool,
+  className: PropTypes.string,
+};
 
 function BreadcrumbPage({ ref, className, ...props }) {
   return (
     <span
       ref={ref}
-      role="link"
       aria-disabled="true"
       aria-current="page"
       className={cn('font-normal text-foreground', className)}
@@ -52,22 +73,24 @@ function BreadcrumbPage({ ref, className, ...props }) {
   );
 }
 BreadcrumbPage.displayName = 'BreadcrumbPage';
+BreadcrumbPage.propTypes = {
+  ref: refPropType,
+  className: PropTypes.string,
+};
 
 const BreadcrumbSeparator = ({ children, className, ...props }) => (
-  <li
-    role="presentation"
-    aria-hidden="true"
-    className={cn('[&>svg]:w-3.5 [&>svg]:h-3.5', className)}
-    {...props}
-  >
+  <li aria-hidden="true" className={cn('[&>svg]:w-3.5 [&>svg]:h-3.5', className)} {...props}>
     {children ?? <ChevronRight />}
   </li>
 );
 BreadcrumbSeparator.displayName = 'BreadcrumbSeparator';
+BreadcrumbSeparator.propTypes = {
+  children: PropTypes.node,
+  className: PropTypes.string,
+};
 
 const BreadcrumbEllipsis = ({ className, ...props }) => (
   <span
-    role="presentation"
     aria-hidden="true"
     className={cn('flex h-9 w-9 items-center justify-center', className)}
     {...props}
@@ -77,6 +100,9 @@ const BreadcrumbEllipsis = ({ className, ...props }) => (
   </span>
 );
 BreadcrumbEllipsis.displayName = 'BreadcrumbElipssis';
+BreadcrumbEllipsis.propTypes = {
+  className: PropTypes.string,
+};
 
 export {
   Breadcrumb,

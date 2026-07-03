@@ -447,6 +447,7 @@ describe('agentWizard', () => {
           goal: 'Assist users',
           handoff: 'Escalate to ops',
           escalationContact: 'ops@example.com',
+          model_mode: 'explicit',
         },
         database_ids: ['db-1'],
         vectordb_collections: ['col-1'],

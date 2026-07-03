@@ -42,7 +42,7 @@ export function ToolCategoryModalContent({
   const form = useForm({
     defaultValues: {
       ...createDefVals(defaultSelectedTools),
-      ...(existingConfiguration?.configValues || {}),
+      ...existingConfiguration?.configValues,
     },
     mode: 'all',
     shouldUnregister: true,
@@ -50,7 +50,7 @@ export function ToolCategoryModalContent({
 
   function onSubmit(e) {
     try {
-      const nextConfigurations = { ...(categoryConfigurations || {}) };
+      const nextConfigurations = { ...categoryConfigurations };
 
       if (activeFormSchema.length === 0) {
         delete nextConfigurations[activeTile?.category_name];

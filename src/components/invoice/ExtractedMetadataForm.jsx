@@ -1,5 +1,31 @@
-import React, { useState, useEffect } from 'react';
+import PropTypes from 'prop-types';
+import { useState } from 'react';
 import { getSchemaForType, getSectionsForType } from '../../constants/documentTypeSchemas';
+
+const metadataValuePropType = PropTypes.oneOfType([
+  PropTypes.string,
+  PropTypes.number,
+  PropTypes.bool,
+  PropTypes.arrayOf(PropTypes.string),
+  PropTypes.object,
+]);
+
+const metadataPropType = PropTypes.objectOf(metadataValuePropType);
+
+const fieldPropType = PropTypes.shape({
+  key: PropTypes.string,
+  label: PropTypes.string,
+  section: PropTypes.string,
+  type: PropTypes.string,
+  readOnly: PropTypes.bool,
+});
+
+const getInputType = (fieldType) => {
+  if (fieldType === 'number') return 'number';
+  if (fieldType === 'email') return 'email';
+  if (fieldType === 'date') return 'date';
+  return 'text';
+};
 
 /**
  * ExtractedMetadataForm
@@ -35,7 +61,7 @@ export default function ExtractedMetadataForm({
   }
 
   function handleChange(field, value) {
-    if (!readOnly && !field.readOnly && onChange) {
+    if (readOnly === false && field.readOnly !== true && Boolean(onChange)) {
       onChange(field.key, value);
     }
   }
@@ -117,7 +143,6 @@ function FieldInput({ field, value, onChange, disabled }) {
         value={value}
         onChange={(v) => onChange(field, v)}
         disabled={disabled}
-        baseClass={baseClass}
       />
     );
   }
@@ -126,15 +151,7 @@ function FieldInput({ field, value, onChange, disabled }) {
     <div>
       <label className="block text-xs text-vscode-descriptionForeground mb-1">{field.label}</label>
       <input
-        type={
-          field.type === 'number'
-            ? 'number'
-            : field.type === 'email'
-              ? 'email'
-              : field.type === 'date'
-                ? 'date'
-                : 'text'
-        }
+        type={getInputType(field.type)}
         value={value}
         onChange={(e) => onChange(field, e.target.value)}
         disabled={disabled}
@@ -146,7 +163,7 @@ function FieldInput({ field, value, onChange, disabled }) {
 
 // ─── TagsInput ───────────────────────────────────────────────────────────────
 
-function TagsInput({ label, value, onChange, disabled, baseClass }) {
+function TagsInput({ label, value, onChange, disabled }) {
   // value is stored as comma-separated string or array.
   const tags = Array.isArray(value)
     ? value
@@ -185,7 +202,7 @@ function TagsInput({ label, value, onChange, disabled, baseClass }) {
       <div className="flex flex-wrap gap-1 min-h-[32px] w-full bg-vscode-input-background border border-vscode-input-border rounded px-2 py-1">
         {tags.map((tag, i) => (
           <span
-            key={i}
+            key={tag}
             className="flex items-center gap-1 px-2 py-0.5 text-xs rounded-full bg-vscode-badge-background text-vscode-badge-foreground"
           >
             {tag}
@@ -215,3 +232,27 @@ function TagsInput({ label, value, onChange, disabled, baseClass }) {
     </div>
   );
 }
+
+ExtractedMetadataForm.propTypes = {
+  docType: PropTypes.string,
+  metadata: metadataPropType,
+  edits: metadataPropType,
+  onChange: PropTypes.func,
+  onSave: PropTypes.func,
+  saving: PropTypes.bool,
+  readOnly: PropTypes.bool,
+};
+
+FieldInput.propTypes = {
+  field: fieldPropType,
+  value: metadataValuePropType,
+  onChange: PropTypes.func,
+  disabled: PropTypes.bool,
+};
+
+TagsInput.propTypes = {
+  label: PropTypes.string,
+  value: metadataValuePropType,
+  onChange: PropTypes.func,
+  disabled: PropTypes.bool,
+};

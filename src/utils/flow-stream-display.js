@@ -186,7 +186,7 @@ const getGroup = (eventType, event) => {
   return 'other';
 };
 
-const hasPayloadProperty = (payload, key) => Object.prototype.hasOwnProperty.call(payload, key);
+const hasPayloadProperty = (payload, key) => Object.hasOwn(payload, key);
 
 const resolvePayloadNodeOutput = (payload) => {
   if (hasPayloadProperty(payload, 'node_output')) {

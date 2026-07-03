@@ -1,4 +1,6 @@
 import { History } from 'lucide-react';
+import PropTypes from 'prop-types';
+
 import { PopoverContent } from '@/components/ui/popover';
 
 export function VersionHistoryPanel({ versionHistory = [], onRestoreVersion, onClose }) {
@@ -18,7 +20,7 @@ export function VersionHistoryPanel({ versionHistory = [], onRestoreVersion, onC
             No saved revisions yet. Edit the flow and press Save (⌘S) to store a new version.
           </p>
         ) : (
-          <ul className="space-y-1" role="listbox">
+          <ul className="space-y-1">
             {versionHistory.map((version) => (
               <li key={version.id}>
                 <div className="flex flex-col gap-1.5 rounded-lg border border-transparent px-2 py-2 hover:bg-muted/50">
@@ -57,3 +59,21 @@ export function VersionHistoryPanel({ versionHistory = [], onRestoreVersion, onC
     </PopoverContent>
   );
 }
+
+VersionHistoryPanel.propTypes = {
+  versionHistory: PropTypes.arrayOf(
+    PropTypes.shape({
+      id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
+      label: PropTypes.string,
+      savedAt: PropTypes.oneOfType([
+        PropTypes.string,
+        PropTypes.number,
+        PropTypes.instanceOf(Date),
+      ]),
+      date: PropTypes.string,
+      stepCount: PropTypes.number,
+    })
+  ),
+  onRestoreVersion: PropTypes.func,
+  onClose: PropTypes.func,
+};

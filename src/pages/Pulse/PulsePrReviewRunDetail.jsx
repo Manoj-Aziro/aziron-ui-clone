@@ -81,6 +81,15 @@ function severityChipTone(sev) {
   return 'muted';
 }
 
+function isReviewPostingSkipped(output) {
+  const refs = output?.evidence_refs || {};
+  const reviewStatus = String(output?.review_status || '').toLowerCase();
+  const postingMode = String(refs.github_posting_mode || '').toLowerCase();
+  return (
+    reviewStatus === 'dry_run' || refs.github_posting_disabled === true || postingMode === 'dry_run'
+  );
+}
+
 // Status-tag for a changed file (added/modified/removed/renamed) — short label + tone class.
 const FILE_STATUS_TAG = {
   added: {
@@ -1347,9 +1356,14 @@ function PrReviewHero({ output, usage, session, severityCounts, findings }) {
 }
 
 function ReviewProgressPanel({ stages, doneCount, runningStage, sessionActive, output, session }) {
-  const reviewUrl =
-    output?.evidence_refs?.github_review_url || output?.pr_url || session?.pr_url || '';
+  const postingSkipped = isReviewPostingSkipped(output);
+  const publishedReviewUrl = output?.evidence_refs?.github_review_url || '';
+  const prUrl = output?.pr_url || session?.pr_url || '';
+  const reviewUrl = postingSkipped ? prUrl : publishedReviewUrl || prUrl;
   const prNumber = output?.pr_number ?? session?.pr_number;
+  const displayStages = postingSkipped
+    ? stages.map((stage) => (stage.key === 'post' ? { ...stage, label: 'Stored' } : stage))
+    : stages;
 
   return (
     <section className="rounded-xl border bg-background shadow-sm dark:border-white/10 dark:bg-white/[0.035] dark:shadow-none">
@@ -1357,10 +1371,10 @@ function ReviewProgressPanel({ stages, doneCount, runningStage, sessionActive, o
         label="Review progress"
         meta={
           sessionActive
-            ? `${doneCount} / ${stages.length} · ${runningStage ? runningStage.label.toLowerCase() : 'working'}`
-            : `${doneCount} / ${stages.length} done`
+            ? `${doneCount} / ${displayStages.length} · ${runningStage ? runningStage.label.toLowerCase() : 'working'}`
+            : `${doneCount} / ${displayStages.length} done`
         }
-        steps={stages}
+        steps={displayStages}
       />
       <div className="border-t p-4 dark:border-white/10">
         {reviewUrl ? (
@@ -1371,11 +1385,15 @@ function ReviewProgressPanel({ stages, doneCount, runningStage, sessionActive, o
             className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-3 text-sm font-black text-primary-foreground shadow-sm transition hover:bg-primary/90"
           >
             <GitPullRequest className="h-4 w-4" />
-            Open review on PR{prNumber ? ` #${prNumber}` : ''}
+            {postingSkipped
+              ? `Open PR${prNumber ? ` #${prNumber}` : ''}`
+              : `Open review on PR${prNumber ? ` #${prNumber}` : ''}`}
           </a>
         ) : (
           <div className="rounded-lg border border-dashed px-3 py-3 text-center text-xs text-muted-foreground dark:border-white/10">
-            Review link appears after posting completes.
+            {postingSkipped
+              ? 'GitHub posting was skipped; the generated review is stored in Pulse.'
+              : 'Review link appears after posting completes.'}
           </div>
         )}
       </div>
@@ -1396,10 +1414,14 @@ function PrReviewOutcomeBar({
   if (!output) return null;
 
   const verdict = output.verdict || '';
-  const posted = Boolean(output.posted_at);
+  const postingSkipped = isReviewPostingSkipped(output);
+  const posted = Boolean(output.posted_at) && !postingSkipped;
   const f = output.findings || {};
   const reviewUrl =
-    output.evidence_refs?.github_review_url || output.pr_url || session?.pr_url || '';
+    (postingSkipped ? '' : output.evidence_refs?.github_review_url) ||
+    output.pr_url ||
+    session?.pr_url ||
+    '';
   const prNumber = output.pr_number ?? session?.pr_number;
   const reviewState = output.evidence_refs?.github_review_state;
   const decisionReasoning = f.decision_reasoning;
@@ -1423,7 +1445,7 @@ function PrReviewOutcomeBar({
         <div className="min-w-0">
           <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
             <MessageSquareText className="h-3.5 w-3.5" />
-            Posted review · TL;DR
+            {postingSkipped ? 'Dry-run review · TL;DR' : 'Posted review · TL;DR'}
             {posted ? (
               <span
                 className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold normal-case tracking-normal text-emerald-700 dark:text-emerald-300"
@@ -1431,6 +1453,12 @@ function PrReviewOutcomeBar({
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                 posted to GitHub
+              </span>
+            ) : null}
+            {postingSkipped ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[10px] font-bold normal-case tracking-normal text-sky-700 dark:text-sky-300">
+                <span className="h-1.5 w-1.5 rounded-full bg-sky-500" />
+                GitHub post skipped
               </span>
             ) : null}
             {reviewState ? (

@@ -1,4 +1,5 @@
 import { Download, GitFork, Settings2, Share2, Trash2 } from 'lucide-react';
+import PropTypes from 'prop-types';
 import { PopoverContent } from '@/components/ui/popover';
 
 export function MoreOptionsMenu({
@@ -64,3 +65,13 @@ export function MoreOptionsMenu({
     </PopoverContent>
   );
 }
+
+MoreOptionsMenu.propTypes = {
+  canFork: PropTypes.bool,
+  onFork: PropTypes.func,
+  onExport: PropTypes.func.isRequired,
+  onShare: PropTypes.func.isRequired,
+  onSettings: PropTypes.func.isRequired,
+  onDelete: PropTypes.func,
+  canDelete: PropTypes.bool,
+};

@@ -13,10 +13,10 @@ function toUtcBasic(date) {
 // RFC 5545 TEXT escaping: backslash, semicolon, comma, and literal newlines.
 function escapeIcsText(value) {
   return String(value || '')
-    .replace(/\\/g, '\\\\')
-    .replace(/;/g, '\\;')
-    .replace(/,/g, '\\,')
-    .replace(/\r?\n/g, '\\n');
+    .replaceAll('\\', String.raw`\\`)
+    .replaceAll(';', String.raw`\;`)
+    .replaceAll(',', String.raw`\,`)
+    .replace(/\r?\n/g, String.raw`\n`);
 }
 
 export function buildInterviewIcs({

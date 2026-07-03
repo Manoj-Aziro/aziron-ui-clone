@@ -1,5 +1,33 @@
+import PropTypes from 'prop-types';
+
 import { arr, propsOf, str } from './helpers';
 import { ListRenderer } from './content';
+
+const jsonValuePropType = PropTypes.oneOfType([
+  PropTypes.string,
+  PropTypes.number,
+  PropTypes.bool,
+  PropTypes.array,
+  PropTypes.object,
+]);
+
+const elementPropType = PropTypes.shape({
+  props: PropTypes.object,
+});
+
+const headerDefPropType = PropTypes.shape({
+  key: PropTypes.string,
+  label: PropTypes.string,
+});
+
+const getStableKey = (prefix, item, index) => {
+  const candidate =
+    item && typeof item === 'object'
+      ? item.id || item.key || item.title || item.label || item.name
+      : item;
+  const normalized = str(candidate || item);
+  return `${prefix}-${normalized || index}`;
+};
 
 const JsonDump = ({ value }) => (
   <pre className="overflow-x-auto rounded-md bg-muted/30 p-2 text-xs text-foreground">
@@ -52,11 +80,19 @@ function TableBodyRenderer({ rows, headerDefs }) {
     <tbody>
       {rows.map((row, rowIndex) => {
         const cells = resolveRowCells(row, effectiveHeaderDefs);
+        const rowKey = getStableKey('row', row, rowIndex);
 
         return (
-          <tr key={`row-${rowIndex}`} className="border-t border-border/50">
+          <tr key={rowKey} className="border-t border-border/50">
             {cells.map((cell, cellIndex) => (
-              <td key={`cell-${rowIndex}-${cellIndex}`} className="px-3 py-2">
+              <td
+                key={getStableKey(
+                  `${rowKey}-cell`,
+                  effectiveHeaderDefs[cellIndex]?.key ?? cell,
+                  cellIndex
+                )}
+                className="px-3 py-2"
+              >
                 {str(cell)}
               </td>
             ))}
@@ -100,7 +136,7 @@ export function TimelineRenderer({ element }) {
   return (
     <div className="space-y-2">
       {items.map((item, index) => (
-        <div key={`timeline-${index}`} className="flex gap-2">
+        <div key={getStableKey('timeline', item, index)} className="flex gap-2">
           <div className="mt-1 h-2 w-2 rounded-full bg-primary" />
           <div className="text-sm">
             <div className="font-medium">{str(item?.title || item?.label)}</div>
@@ -118,7 +154,10 @@ export function AccordionRenderer({ element }) {
   return (
     <div className="space-y-2">
       {items.map((item, index) => (
-        <details key={`acc-${index}`} className="rounded-md border border-border p-2">
+        <details
+          key={getStableKey('accordion', item, index)}
+          className="rounded-md border border-border p-2"
+        >
           <summary className="cursor-pointer text-sm font-medium">
             {str(item?.title || item?.label)}
           </summary>
@@ -139,7 +178,7 @@ export function TabsRenderer({ element }) {
       <div className="flex flex-wrap gap-1">
         {tabs.map((tab, index) => (
           <span
-            key={`tab-pill-${index}`}
+            key={getStableKey('tab-pill', tab, index)}
             className="rounded-md border border-border px-2 py-1 text-xs"
           >
             {str(tab?.label || tab?.title)}
@@ -164,3 +203,36 @@ export function MenuRenderer({ element }) {
     <ListRenderer element={{ props: { items: arr(props.items).map((i) => str(i?.label || i)) } }} />
   );
 }
+
+JsonDump.propTypes = {
+  value: jsonValuePropType,
+};
+
+TableBodyRenderer.propTypes = {
+  rows: PropTypes.arrayOf(jsonValuePropType),
+  headerDefs: PropTypes.arrayOf(headerDefPropType),
+};
+
+TableRenderer.propTypes = {
+  element: elementPropType,
+};
+
+TimelineRenderer.propTypes = {
+  element: elementPropType,
+};
+
+AccordionRenderer.propTypes = {
+  element: elementPropType,
+};
+
+TabsRenderer.propTypes = {
+  element: elementPropType,
+};
+
+TreeRenderer.propTypes = {
+  element: elementPropType,
+};
+
+MenuRenderer.propTypes = {
+  element: elementPropType,
+};

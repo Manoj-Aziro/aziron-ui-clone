@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   CheckCircle2,
   ChevronDown,
@@ -33,6 +33,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { isAdminUser, useAuthUser } from '@/hooks/use-auth';
 import { startGitHubConnection } from '@/lib/appConnections';
 import { cn } from '@/lib/utils';
 import { pulseApi } from '@/services/pulseApiService';
@@ -211,6 +212,83 @@ function Segmented({ tab, setTab, counts }) {
   );
 }
 
+const repoSearchText = (repo) =>
+  [
+    repo.full_name,
+    repo.name,
+    typeof repo.owner === 'string' ? repo.owner : repo.owner?.login,
+    repo.default_branch,
+    repo.language,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+
+const repoIdentity = (repo) =>
+  String(repo?.full_name || repo?.repo_full_name || '')
+    .trim()
+    .toLowerCase();
+
+const repoSourceLabel = (repo) => {
+  if (repo.source === 'github_app') {
+    return repo.github_app_name ? `GitHub App · ${repo.github_app_name}` : 'GitHub App';
+  }
+
+  return repo.github_account_email || repo.github_account_name || 'OAuth account';
+};
+
+const repoSourceKey = (repo) =>
+  [
+    repo.source || 'repo',
+    repo.github_app_id,
+    repo.app_connection_id,
+    repo.github_account_email,
+    repoSourceLabel(repo),
+  ]
+    .filter(Boolean)
+    .join(':');
+
+const appendRepoSource = (sources, repo) => {
+  const key = repoSourceKey(repo);
+  if (sources.some((source) => source.key === key)) {
+    return sources;
+  }
+
+  return [
+    ...sources,
+    {
+      key,
+      label: repoSourceLabel(repo),
+      source: repo.source || 'repo',
+    },
+  ];
+};
+
+const groupAvailableRepos = (repos = []) => {
+  const grouped = new Map();
+
+  for (const repo of repos) {
+    const key = repoIdentity(repo);
+    if (!key) continue;
+
+    const existing = grouped.get(key);
+    const sourceOptions = appendRepoSource(existing?.sourceOptions || [], repo);
+
+    if (!existing) {
+      grouped.set(key, { ...repo, sourceOptions });
+      continue;
+    }
+
+    if (repo.source === 'github_app' && existing.source !== 'github_app') {
+      grouped.set(key, { ...repo, sourceOptions });
+    } else {
+      existing.sourceOptions = sourceOptions;
+    }
+  }
+
+  return Array.from(grouped.values());
+};
+
 function RepositoryCardSkeleton() {
   return (
     <div className="flex h-full flex-col overflow-hidden rounded-lg border bg-card">
@@ -237,6 +315,25 @@ function RepositoryCardSkeleton() {
       <div className="border-t bg-muted/15 px-4 py-2.5">
         <Skeleton className="h-7 w-40 rounded-md" />
       </div>
+    </div>
+  );
+}
+
+function AddRepoRowSkeleton() {
+  return (
+    <div className="flex min-w-0 items-center gap-3 px-4 py-3">
+      <Skeleton className="h-9 w-9 shrink-0 rounded-lg" />
+      <div className="min-w-0 flex-1">
+        <Skeleton className="h-4 w-56 max-w-full" />
+        <div className="mt-2 flex items-center gap-1.5">
+          <Skeleton className="h-3 w-12" />
+          <Skeleton className="h-3 w-1 rounded-full" />
+          <Skeleton className="h-3 w-14" />
+          <Skeleton className="h-3 w-1 rounded-full" />
+          <Skeleton className="h-3 w-20" />
+        </div>
+      </div>
+      <Skeleton className="ml-auto h-8 w-16 shrink-0 rounded-md" />
     </div>
   );
 }
@@ -281,7 +378,7 @@ function CapabilityChip({ connection, capKey, label, onToggled }) {
   );
 }
 
-function LinkedRepoRow({ repo, intel, indexEvent, busy, actions }) {
+function LinkedRepoRow({ repo, intel, indexEvent, busy, actions, isAdmin }) {
   const status = busy.indexing === repo.id ? 'indexing' : intel?.status || 'pending';
   const style = STATUS_STYLE[status] || STATUS_STYLE.pending;
   const stats = [
@@ -304,18 +401,37 @@ function LinkedRepoRow({ repo, intel, indexEvent, busy, actions }) {
               <span className="min-w-0 truncate" title={repo.repo_full_name}>
                 {repo.repo_full_name}
               </span>
-              <a
-                href={`https://github.com/${repo.repo_full_name}`}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-0.5 inline-flex shrink-0 rounded-sm p-0.5 text-muted-foreground/60 hover:bg-background hover:text-foreground"
-                title="Open on GitHub"
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-                <span className="sr-only">Open on GitHub</span>
-              </a>
+              {(() => {
+                const isGerrit = repo.provider === 'gerrit';
+                const href =
+                  repo.repo_url || (isGerrit ? null : `https://github.com/${repo.repo_full_name}`);
+                if (!href) return null;
+                const label = isGerrit ? 'Open on Gerrit' : 'Open on GitHub';
+                return (
+                  <a
+                    href={href}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-0.5 inline-flex shrink-0 rounded-sm p-0.5 text-muted-foreground/60 hover:bg-background hover:text-foreground"
+                    title={label}
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    <span className="sr-only">{label}</span>
+                  </a>
+                );
+              })()}
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-2">
+              <span
+                className={cn(
+                  'rounded-md border bg-background px-1.5 py-0.5 text-[10px] font-medium',
+                  repo.provider === 'gerrit'
+                    ? 'border-sky-500/40 text-sky-600'
+                    : 'text-muted-foreground'
+                )}
+              >
+                {repo.provider === 'gerrit' ? 'Gerrit' : 'GitHub'}
+              </span>
               <span
                 className={cn('inline-flex items-center gap-1.5 text-xs font-medium', style.text)}
               >
@@ -361,19 +477,23 @@ function LinkedRepoRow({ repo, intel, indexEvent, busy, actions }) {
                 )}
                 <span>{indexing ? 'Re-indexing…' : 'Re-index'}</span>
               </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                disabled={unlinking || indexing}
-                onSelect={() => actions.requestUnlink(repo)}
-                className="text-destructive focus:text-destructive"
-              >
-                {unlinking ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Unlink2 className="h-4 w-4" />
-                )}
-                <span>{unlinking ? 'Unlinking…' : 'Unlink'}</span>
-              </DropdownMenuItem>
+              {isAdmin && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    disabled={unlinking || indexing}
+                    onSelect={() => actions.requestUnlink(repo)}
+                    className="text-destructive focus:text-destructive"
+                  >
+                    {unlinking ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Unlink2 className="h-4 w-4" />
+                    )}
+                    <span>{unlinking ? 'Unlinking…' : 'Unlink'}</span>
+                  </DropdownMenuItem>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -412,6 +532,12 @@ function LinkedRepoRow({ repo, intel, indexEvent, busy, actions }) {
             label="fix"
             onToggled={actions.updateConnectionToggle}
           />
+          <CapabilityChip
+            connection={repo}
+            capKey="risk_autocalibrate_enabled"
+            label="auto-cal"
+            onToggled={actions.updateConnectionToggle}
+          />
         </span>
       </div>
     </div>
@@ -425,6 +551,9 @@ export default function PulseRepositoriesPanel() {
   const [unlinkTarget, setUnlinkTarget] = useState(null);
   const [connecting, setConnecting] = useState(false);
   const { actions, busy, counts, githubAccounts, loading, errors } = repos;
+  // Only admins link/unlink by hand; everyone else's repos auto-link (per-user sync). Admins also
+  // don't use the per-user GitHub OAuth connect — they see every installation repo already.
+  const isAdmin = isAdminUser(useAuthUser());
 
   const connectGitHub = async () => {
     setConnecting(true);
@@ -437,13 +566,20 @@ export default function PulseRepositoriesPanel() {
   };
 
   const connectedNames = new Set(repos.connections.map((c) => c.repo_full_name?.toLowerCase()));
-  const filteredRepos = repos.githubRepos
+  const groupedRepos = useMemo(() => groupAvailableRepos(repos.githubRepos), [repos.githubRepos]);
+  const displayCounts = useMemo(
+    () => ({ ...counts, available: groupedRepos.length }),
+    [counts, groupedRepos.length]
+  );
+  const hasBrowseableRepos = groupedRepos.length > 0;
+  const filteredRepos = groupedRepos
     .filter((repo) => {
       const q = query.trim().toLowerCase();
       if (!q) return true;
-      return repo.full_name?.toLowerCase().includes(q) || repo.language?.toLowerCase().includes(q);
+      return repoSearchText(repo).includes(q);
     })
     .slice(0, 50);
+  const showAddRepoSkeletons = loading && groupedRepos.length === 0;
 
   return (
     <div className="space-y-4">
@@ -480,7 +616,7 @@ export default function PulseRepositoriesPanel() {
           </div>
         </div>
         <div className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between">
-          {loading ? <StatClusterSkeleton /> : <StatCluster counts={counts} />}
+          {loading ? <StatClusterSkeleton /> : <StatCluster counts={displayCounts} />}
           <Button
             variant="outline"
             size="sm"
@@ -501,8 +637,8 @@ export default function PulseRepositoriesPanel() {
       ) : null}
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <Segmented tab={tab} setTab={setTab} counts={counts} />
-        {githubAccounts.length === 0 ? (
+        <Segmented tab={tab} setTab={setTab} counts={displayCounts} />
+        {!isAdmin && githubAccounts.length === 0 ? (
           <Button
             size="sm"
             onClick={connectGitHub}
@@ -549,6 +685,7 @@ export default function PulseRepositoriesPanel() {
                 indexEvent={repos.indexLog[connection.id]}
                 busy={busy}
                 actions={{ ...actions, requestUnlink: setUnlinkTarget }}
+                isAdmin={isAdmin}
               />
             ))}
           </div>
@@ -565,20 +702,34 @@ export default function PulseRepositoriesPanel() {
                 className="pl-9"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder={`Search ${repos.githubRepos.length} repositories…`}
-                disabled={githubAccounts.length === 0}
+                placeholder={`Search ${groupedRepos.length} repositories…`}
+                disabled={!hasBrowseableRepos}
               />
             </div>
           </div>
           <div className="max-h-[520px] divide-y overflow-auto">
-            {loading ? (
-              Array.from({ length: 4 }).map((_, index) => <RepositoryCardSkeleton key={index} />)
+            {showAddRepoSkeletons ? (
+              Array.from({ length: 5 }).map((_, index) => <AddRepoRowSkeleton key={index} />)
             ) : filteredRepos.length === 0 ? (
-              <div className="p-8 text-center text-sm text-muted-foreground">
-                {githubAccounts.length === 0
-                  ? 'Connect a GitHub account to browse repositories.'
-                  : 'No repositories match.'}
-              </div>
+              (repos.githubConnectionRequired || githubAccounts.length === 0) && !isAdmin ? (
+                <div className="flex flex-col items-center gap-3 p-8 text-center">
+                  <p className="text-sm text-muted-foreground">
+                    Connect your GitHub account to see the repositories you have access to.
+                  </p>
+                  <Button size="sm" onClick={connectGitHub} disabled={connecting}>
+                    {connecting ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Github className="h-4 w-4" />
+                    )}
+                    Connect GitHub
+                  </Button>
+                </div>
+              ) : (
+                <div className="p-8 text-center text-sm text-muted-foreground">
+                  No repositories match.
+                </div>
+              )
             ) : (
               filteredRepos.map((repo) => {
                 const connected = connectedNames.has(repo.full_name?.toLowerCase());
@@ -601,11 +752,11 @@ export default function PulseRepositoriesPanel() {
                           {repo.full_name}
                         </div>
 
-                        {repo.source === 'github_app' ? (
+                        {repo.source === 'gerrit' ? (
                           <Badge variant="outline" className="shrink-0 text-[10px]">
-                            {repo.github_app_name
-                              ? `GitHub App · ${repo.github_app_name}`
-                              : 'GitHub App'}
+                            {repo.gerrit_server_name
+                              ? `Gerrit · ${repo.gerrit_server_name}`
+                              : 'Gerrit'}
                           </Badge>
                         ) : null}
                       </div>
@@ -632,12 +783,13 @@ export default function PulseRepositoriesPanel() {
                         <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
                         Linked
                       </Badge>
-                    ) : (
+                    ) : isAdmin ? (
                       <Button
                         size="sm"
                         disabled={importing}
+                        data-loading={importing ? 'true' : 'false'}
                         onClick={() => actions.importRepository(repo)}
-                        className="ml-auto h-8 shrink-0 whitespace-nowrap px-2.5 text-xs"
+                        className="ml-auto h-8 shrink-0 whitespace-nowrap px-2.5 text-xs transition-transform duration-150 active:scale-95 data-[loading=true]:animate-pulse"
                       >
                         {importing ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
@@ -646,6 +798,10 @@ export default function PulseRepositoriesPanel() {
                         )}
                         Add
                       </Button>
+                    ) : (
+                      <span className="ml-auto shrink-0 whitespace-nowrap text-xs text-muted-foreground">
+                        Links automatically
+                      </span>
                     )}
                   </div>
                 );
@@ -755,11 +911,20 @@ export default function PulseRepositoriesPanel() {
         icon={Unlink2}
       >
         {unlinkTarget ? (
-          <span>
-            Remove{' '}
-            <span className="font-medium text-foreground">{unlinkTarget.repo_full_name}</span> from
-            Pulse. The GitHub account connection stays active.
-          </span>
+          unlinkTarget.provider === 'gerrit' ? (
+            <span>
+              Remove{' '}
+              <span className="font-medium text-foreground">{unlinkTarget.repo_full_name}</span>{' '}
+              from Pulse. This unlinks it for <span className="font-medium">all users</span> in your
+              organization, and it won&apos;t re-link automatically until an admin adds it again.
+            </span>
+          ) : (
+            <span>
+              Remove{' '}
+              <span className="font-medium text-foreground">{unlinkTarget.repo_full_name}</span>{' '}
+              from Pulse. The GitHub account connection stays active.
+            </span>
+          )
         ) : null}
       </ConfirmDialog>
     </div>

@@ -1,6 +1,11 @@
 import { Brain } from 'lucide-react';
+import PropTypes from 'prop-types';
 
 const combineClassName = (className) => (className ? `h-4 w-4 ${className}` : 'h-4 w-4');
+
+const iconPropTypes = {
+  className: PropTypes.string,
+};
 
 export function ComputerIcon({ className, ...props }) {
   return (
@@ -211,3 +216,14 @@ export function WorkflowIcon({ className, ...props }) {
     </svg>
   );
 }
+
+ComputerIcon.propTypes = iconPropTypes;
+ConnectorsIcon.propTypes = iconPropTypes;
+KeyIcon.propTypes = iconPropTypes;
+ResourcesIcon.propTypes = iconPropTypes;
+StorageIcon.propTypes = iconPropTypes;
+TemplatesIcon.propTypes = iconPropTypes;
+TextFileIcon.propTypes = iconPropTypes;
+UsageIcon.propTypes = iconPropTypes;
+InvoiceIcon.propTypes = iconPropTypes;
+WorkflowIcon.propTypes = iconPropTypes;

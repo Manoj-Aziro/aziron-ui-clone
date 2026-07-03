@@ -5,7 +5,7 @@ const sanitizeCsvString = (value) => {
   return CSV_FORMULA_PREFIX_PATTERN.test(value) ? `'${value}` : value;
 };
 
-const escapeCsvQuotes = (value) => String(value).replace(/"/g, '""');
+const escapeCsvQuotes = (value) => String(value).replaceAll('"', '""');
 
 export const generateCsv = (data, headerMap = {}) => {
   if (!data) return '';
@@ -34,7 +34,7 @@ export const generateCsv = (data, headerMap = {}) => {
       return `"${escapeCsvQuotes(sanitized)}"`;
     }
     if (typeof value === 'object') {
-      return `"${JSON.stringify(value).replace(/"/g, '""')}"`;
+      return `"${JSON.stringify(value).replaceAll('"', '""')}"`;
     }
     return `"${escapeCsvQuotes(value)}"`;
   };

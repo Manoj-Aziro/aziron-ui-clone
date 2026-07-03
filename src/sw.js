@@ -49,7 +49,7 @@ const uploadSyncPlugin = new BackgroundSyncPlugin('agent-upload-queue', {
 
 registerRoute(
   ({ url, request }) =>
-    request.method === 'POST' && url.pathname.match(/\/api\/v1\/agents\/[^/]+\/files/),
+    request.method === 'POST' && /\/api\/v1\/agents\/[^/]+\/files/.exec(url.pathname),
   new NetworkOnly({ plugins: [uploadSyncPlugin] }),
   'POST'
 );

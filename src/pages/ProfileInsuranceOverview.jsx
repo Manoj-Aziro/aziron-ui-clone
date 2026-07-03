@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
-import { useOutletContext } from 'react-router-dom';
+import { Navigate, useNavigate, useOutletContext } from 'react-router-dom';
 
 import InsuranceHeroCard from '@/components/profile/insurance-tab/InsuranceHeroCard';
 import InsuranceDetailsCard from '@/components/profile/insurance-tab/InsuranceDetailsCard';

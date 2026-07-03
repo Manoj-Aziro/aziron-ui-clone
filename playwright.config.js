@@ -60,6 +60,8 @@ export default defineConfig({
         /(^|\/)auth\.spec\.js$/,
         /talent-assurance-auth\.spec\.js/,
         /pulse-pipelines\.spec\.js/,
+        /pulse-verdict-honesty-live\.spec\.js/,
+        /pulse-signalchain-agents-live\.spec\.js/,
         /canvas-.*\.spec\.js/,
         /ta-.*\.spec\.js/,
       ],
@@ -92,6 +94,15 @@ export default defineConfig({
       testMatch: /(ta-.*|talent-assurance-auth)\.spec\.js/,
     },
 
+    // Skill marketplace specs: fully API-mocked + auth-self-seeded (no login
+    // dependency), like ta-mock. Deterministic skill fixtures exercise the
+    // target-icon stack, faceted filters, detail sheet, and install handoff.
+    {
+      name: 'skill-mock',
+      use: { ...devices['Desktop Chrome'] },
+      testMatch: /skill-marketplace\.spec\.js/,
+    },
+
     // Unauthenticated tests (login page, redirect guards)
     {
       name: 'chromium-unauth',
@@ -105,7 +116,7 @@ export default defineConfig({
     {
       name: 'pulse-live',
       use: { ...devices['Desktop Chrome'] },
-      testMatch: /pulse-(pipelines|overview-live|needs-attention)\.spec\.js/,
+      testMatch: /pulse-(pipelines|overview-live|needs-attention|verdict-honesty-live|signalchain-agents-live)\.spec\.js/,
     },
   ],
 

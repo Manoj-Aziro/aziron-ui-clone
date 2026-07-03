@@ -176,15 +176,15 @@ describe('OriginalDocumentViewer extra coverage', () => {
     // handler iterates the rendered [data-page-number] page divs. We exercise it for
     // coverage of the iteration + closest-page comparison branches.
     const { rerender } = render(<OriginalDocumentViewer file={pdfFile} />);
-    const scrollArea = screen.getByRole('document');
+    const scrollArea = screen.getByLabelText('PDF document: ok.pdf');
     fireEvent.scroll(scrollArea);
     expect(scrollArea).toBeInTheDocument();
 
     // Panning re-render makes handlePdfScroll early-return.
     panState.isPanning = true;
     rerender(<OriginalDocumentViewer file={{ ...pdfFile }} />);
-    fireEvent.scroll(screen.getByRole('document'));
-    expect(screen.getByRole('document')).toBeInTheDocument();
+    fireEvent.scroll(screen.getByLabelText('PDF document: ok.pdf'));
+    expect(screen.getByLabelText('PDF document: ok.pdf')).toBeInTheDocument();
   });
 
   it('renders an image and clears loading on image load', () => {

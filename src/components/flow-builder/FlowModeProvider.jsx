@@ -147,9 +147,7 @@ export function FlowModeProvider({ children, mode = FLOW_BUILDER_MODES.EDIT }) {
     let initialPageMode = 'view';
     if (isCreateMode) {
       initialPageMode = 'edit';
-    } else if (isExecuteOnlyMode) {
-      initialPageMode = 'view';
-    } else {
+    } else if (!isExecuteOnlyMode) {
       initialPageMode = location.state?.pageMode || 'view';
     }
 

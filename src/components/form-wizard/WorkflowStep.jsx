@@ -1,6 +1,7 @@
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
+import PropTypes from 'prop-types';
 import { StepFieldHint } from './StepFieldHint';
 
 export function WorkflowStep({ values, errors, showValidation, onFieldChange }) {
@@ -12,6 +13,7 @@ export function WorkflowStep({ values, errors, showValidation, onFieldChange }) 
         <label className="flex items-start gap-3 text-sm">
           <input
             type="checkbox"
+            aria-label="Allow tool execution"
             className="mt-1 h-4 w-4 rounded border-border text-primary"
             checked={values.enableTools}
             onChange={(event) => onFieldChange('enableTools', event.target.checked)}
@@ -79,3 +81,19 @@ export function WorkflowStep({ values, errors, showValidation, onFieldChange }) 
     </div>
   );
 }
+
+WorkflowStep.propTypes = {
+  errors: PropTypes.shape({
+    escalationContact: PropTypes.string,
+    goal: PropTypes.string,
+    handoff: PropTypes.string,
+  }).isRequired,
+  onFieldChange: PropTypes.func.isRequired,
+  showValidation: PropTypes.bool.isRequired,
+  values: PropTypes.shape({
+    enableTools: PropTypes.bool,
+    escalationContact: PropTypes.string,
+    goal: PropTypes.string,
+    handoff: PropTypes.string,
+  }).isRequired,
+};

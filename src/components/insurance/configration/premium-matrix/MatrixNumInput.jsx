@@ -1,3 +1,5 @@
+import PropTypes from 'prop-types';
+
 import { cn } from '@/lib/utils';
 
 export default function MatrixNumInput({
@@ -29,3 +31,15 @@ export default function MatrixNumInput({
     />
   );
 }
+
+MatrixNumInput.propTypes = {
+  value: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  onChange: PropTypes.func.isRequired,
+  ariaLabel: PropTypes.string,
+  placeholder: PropTypes.string,
+  align: PropTypes.oneOf(['left', 'right']),
+  className: PropTypes.string,
+  disabled: PropTypes.bool,
+  onKeyDown: PropTypes.func,
+  onBlur: PropTypes.func,
+};

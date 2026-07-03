@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import PropTypes from 'prop-types';
 import { extractJsonRendererStyle } from '../../utils/getProps';
 import { propsOf, str } from './helpers';
 import { ChatImage } from '../../../generated-image/ChatImage';
@@ -6,6 +7,35 @@ import { HtmlPreview } from './HtmlPreview';
 
 // Languages we can render a live, sandboxed preview for (alongside the source).
 const PREVIEWABLE_LANGUAGES = new Set(['html', 'htm', 'xhtml', 'svg']);
+const jsonRendererElementPropType = PropTypes.shape({
+  props: PropTypes.shape({
+    alt: PropTypes.any,
+    children: PropTypes.any,
+    code: PropTypes.any,
+    content: PropTypes.any,
+    contentType: PropTypes.any,
+    href: PropTypes.any,
+    html: PropTypes.any,
+    icon: PropTypes.any,
+    items: PropTypes.array,
+    label: PropTypes.any,
+    lang: PropTypes.any,
+    language: PropTypes.any,
+    level: PropTypes.any,
+    markdown: PropTypes.any,
+    mime_type: PropTypes.any,
+    mimeType: PropTypes.any,
+    name: PropTypes.any,
+    src: PropTypes.any,
+    text: PropTypes.any,
+    title: PropTypes.any,
+    url: PropTypes.any,
+    value: PropTypes.any,
+  }),
+});
+const rendererPropTypes = {
+  element: jsonRendererElementPropType,
+};
 
 export function TextRenderer({ element }) {
   const props = propsOf(element);
@@ -18,6 +48,7 @@ export function TextRenderer({ element }) {
     </p>
   );
 }
+TextRenderer.propTypes = rendererPropTypes;
 
 export function HeadingRenderer({ element }) {
   const props = propsOf(element);
@@ -31,6 +62,7 @@ export function HeadingRenderer({ element }) {
     </Tag>
   );
 }
+HeadingRenderer.propTypes = rendererPropTypes;
 
 export function ParagraphRenderer({ element }) {
   const props = propsOf(element);
@@ -41,6 +73,7 @@ export function ParagraphRenderer({ element }) {
     </p>
   );
 }
+ParagraphRenderer.propTypes = rendererPropTypes;
 
 export function MarkdownRenderer({ element }) {
   const props = propsOf(element);
@@ -51,6 +84,7 @@ export function MarkdownRenderer({ element }) {
     </div>
   );
 }
+MarkdownRenderer.propTypes = rendererPropTypes;
 
 export function CodeBlockRenderer({ element }) {
   const props = propsOf(element);
@@ -124,6 +158,7 @@ export function CodeBlockRenderer({ element }) {
     </div>
   );
 }
+CodeBlockRenderer.propTypes = rendererPropTypes;
 
 export function HtmlRenderer({ element }) {
   const props = propsOf(element);
@@ -136,6 +171,7 @@ export function HtmlRenderer({ element }) {
     </div>
   );
 }
+HtmlRenderer.propTypes = rendererPropTypes;
 
 export function LinkRenderer({ element }) {
   const props = propsOf(element);
@@ -153,6 +189,7 @@ export function LinkRenderer({ element }) {
     </a>
   ) : null;
 }
+LinkRenderer.propTypes = rendererPropTypes;
 
 export function ImageRenderer({ element }) {
   const props = propsOf(element);
@@ -170,6 +207,7 @@ export function ImageRenderer({ element }) {
     />
   );
 }
+ImageRenderer.propTypes = rendererPropTypes;
 
 export function IconRenderer({ element }) {
   const props = propsOf(element);
@@ -180,6 +218,7 @@ export function IconRenderer({ element }) {
     </span>
   );
 }
+IconRenderer.propTypes = rendererPropTypes;
 
 export function AvatarRenderer({ element }) {
   const props = propsOf(element);
@@ -197,6 +236,7 @@ export function AvatarRenderer({ element }) {
     </div>
   );
 }
+AvatarRenderer.propTypes = rendererPropTypes;
 
 export function BadgeRenderer({ element }) {
   const props = propsOf(element);
@@ -212,6 +252,7 @@ export function BadgeRenderer({ element }) {
     </span>
   );
 }
+BadgeRenderer.propTypes = rendererPropTypes;
 
 export function ChipRenderer({ element }) {
   const props = propsOf(element);
@@ -222,6 +263,7 @@ export function ChipRenderer({ element }) {
     </span>
   );
 }
+ChipRenderer.propTypes = rendererPropTypes;
 
 export function ListRenderer({ element }) {
   const props = propsOf(element);
@@ -237,3 +279,4 @@ export function ListRenderer({ element }) {
     </ul>
   );
 }
+ListRenderer.propTypes = rendererPropTypes;

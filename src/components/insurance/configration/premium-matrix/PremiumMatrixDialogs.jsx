@@ -1,7 +1,13 @@
 import { AlertCircle } from 'lucide-react';
+import PropTypes from 'prop-types';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { DISCARD_CHANGES_DIALOG } from './utils';
+
+const deleteTargetShape = PropTypes.shape({
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
+  label: PropTypes.string.isRequired,
+});
 
 export default function PremiumMatrixDialogs({
   confirmCancel,
@@ -111,3 +117,23 @@ export default function PremiumMatrixDialogs({
     </>
   );
 }
+
+PremiumMatrixDialogs.propTypes = {
+  confirmCancel: PropTypes.oneOfType([PropTypes.bool, PropTypes.object]),
+  confirmDeleteBand: deleteTargetShape,
+  confirmDeleteColumn: deleteTargetShape,
+  importError: PropTypes.string,
+  importOpen: PropTypes.bool,
+  importText: PropTypes.string,
+  isDeletingColumn: PropTypes.bool,
+  onCloseImport: PropTypes.func.isRequired,
+  onConfirmCancel: PropTypes.func.isRequired,
+  onConfirmDeleteBand: PropTypes.func.isRequired,
+  onConfirmDeleteColumn: PropTypes.func.isRequired,
+  onDismissCancel: PropTypes.func.isRequired,
+  onDismissDeleteBand: PropTypes.func.isRequired,
+  onDismissDeleteColumn: PropTypes.func.isRequired,
+  onImportErrorClear: PropTypes.func.isRequired,
+  onImportTextChange: PropTypes.func.isRequired,
+  onRunImport: PropTypes.func.isRequired,
+};

@@ -1,3 +1,5 @@
+import PropTypes from 'prop-types';
+
 import { propsOf, str } from './helpers';
 
 export function ModalRenderer({ children }) {
@@ -17,3 +19,17 @@ export function AlertRenderer({ element }) {
     </div>
   );
 }
+
+ModalRenderer.propTypes = {
+  children: PropTypes.node,
+};
+
+AlertRenderer.propTypes = {
+  element: PropTypes.shape({
+    props: PropTypes.shape({
+      text: PropTypes.any,
+      message: PropTypes.any,
+      content: PropTypes.any,
+    }),
+  }),
+};
