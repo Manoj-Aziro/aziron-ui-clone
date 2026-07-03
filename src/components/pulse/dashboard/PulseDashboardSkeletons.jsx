@@ -121,7 +121,7 @@ export function InboxSkeleton() {
 export function LiveStreamSkeleton() {
   return (
     <aside className="min-w-0" aria-label="Loading live stream">
-      <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card xl:sticky xl:top-0 xl:h-[calc(100vh-6rem)]">
+      <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card xl:sticky xl:top-20 xl:h-[calc(100svh-6.25rem)]">
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <div className="flex items-center gap-2">
             <PulseSkeleton className="h-4 w-4 rounded" />
@@ -154,11 +154,7 @@ export function LiveStreamSkeleton() {
 
 export function PulseDashboardSkeleton() {
   return (
-    <div
-      className="pulse-grid flex-1 overflow-y-auto px-5 py-5"
-      role="status"
-      aria-label="Loading Pulse overview"
-    >
+    <div className="pulse-grid flex-1 px-5 py-5" role="status" aria-label="Loading Pulse overview">
       <div className="mx-auto grid w-full max-w-[1500px] grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-5">
           <FleetPulseSkeleton />

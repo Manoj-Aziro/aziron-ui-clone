@@ -22,6 +22,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 
+import SidebarCollapseToggle from '@/components/SidebarCollapseToggle';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -1444,11 +1445,12 @@ export default function PulsePrReviewOverview() {
   return (
     <div className="pulse-root flex min-h-full flex-col bg-background text-foreground">
       <header className="sticky top-0 z-30 border-b border-border bg-background/85 backdrop-blur">
-        <div className="flex h-16 items-center gap-3 px-5">
-          <div className="flex min-w-0 items-center gap-2.5">
+        <div className="flex min-h-16 items-center gap-1.5 px-2 py-2 sm:gap-2 sm:px-5 xl:h-16 xl:gap-3 xl:py-0">
+          <div className="order-1 flex min-w-[8.5rem] flex-1 items-center gap-2 sm:min-w-[10rem] sm:gap-2.5 lg:min-w-[12rem]">
+            <SidebarCollapseToggle />
             <LiveDot size="h-2.5 w-2.5" />
-            <h1 className="truncate text-[15px] font-semibold">PR Review</h1>
-            <span className="hidden font-mono text-[11px] text-muted-foreground md:inline">
+            <h1 className="shrink-0 whitespace-nowrap text-[15px] font-semibold">PR Review</h1>
+            <span className="hidden min-w-0 truncate whitespace-nowrap font-mono text-[11px] text-muted-foreground lg:inline">
               · {headerDerived.loadedReviews} loaded reviews this {rangeLabel(range)}
               {summaryData.lastUpdated ? ` · updated ${relativeTime(summaryData.lastUpdated)}` : ''}
             </span>
@@ -1457,23 +1459,24 @@ export default function PulsePrReviewOverview() {
           <button
             type="button"
             onClick={() => setCmdOpen(true)}
-            className="group ml-auto hidden h-9 w-full max-w-xs items-center gap-2 rounded-lg border border-input bg-muted/50 px-3 text-sm text-muted-foreground transition-colors hover:border-ring/50 md:flex"
+            aria-label="Search reviews, repos, findings"
+            className="group order-2 grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-input bg-muted/50 p-0 text-sm text-muted-foreground transition-colors hover:border-ring/50 lg:flex lg:w-[min(18rem,24vw)] lg:max-w-xs lg:items-center lg:justify-start lg:gap-2 lg:px-3"
           >
-            <Search className="h-4 w-4" />
-            <span className="truncate">Search reviews, repos, findings…</span>
-            <kbd className="ml-auto rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[10px]">
+            <Search className="h-4 w-4 shrink-0" />
+            <span className="hidden truncate lg:inline">Search reviews, repos, findings…</span>
+            <kbd className="ml-auto hidden rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[10px] xl:inline">
               ⌘K
             </kbd>
           </button>
 
-          <div className="inline-flex gap-1 rounded-lg border border-border bg-muted/40 p-1">
+          <div className="order-3 inline-flex shrink-0 gap-0.5 rounded-lg border border-border bg-muted/40 p-1 sm:gap-1">
             {RANGES.map((r) => (
               <button
                 key={r.id}
                 type="button"
                 onClick={() => setRange(r.id)}
                 className={cn(
-                  'rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+                  'rounded-md px-2 py-1 text-xs font-medium transition-colors sm:px-2.5',
                   range === r.id
                     ? 'bg-background text-foreground shadow-sm'
                     : 'text-muted-foreground hover:text-foreground'
@@ -1487,7 +1490,7 @@ export default function PulsePrReviewOverview() {
           <Button
             variant="outline"
             size="icon"
-            className="h-9 w-9"
+            className="order-4 h-9 w-9 shrink-0"
             aria-label="Refresh"
             onClick={summaryData.refresh}
             disabled={summaryData.refreshing}
