@@ -112,8 +112,8 @@ export default function DashboardConvHistory() {
           <SidebarMenuItem>
             <SidebarMenuButton
               type="button"
-              tooltip={t('history.recentConversations')}
-              aria-label={t('history.recentConversations')}
+              tooltip="Chats"
+              aria-label="Chats"
               onClick={handleCollapsedClick}
               className="justify-center"
             >
@@ -137,11 +137,11 @@ export default function DashboardConvHistory() {
           <SidebarMenuItem>
             <CollapsibleTrigger asChild>
               <SidebarMenuButton
-                tooltip={t('history.recentConversations')}
+                tooltip="Chats"
                 onClick={handleCollapsedClick}
               >
                 <History />
-                <span>{t('history.recentConversations')}</span>
+                <span>Chats</span>
                 <ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
               </SidebarMenuButton>
             </CollapsibleTrigger>
