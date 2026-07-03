@@ -15,6 +15,7 @@ import {
   Wrench,
 } from 'lucide-react';
 
+import SidebarCollapseToggle from '@/components/SidebarCollapseToggle';
 import { LiveDot } from '@/components/pulse/atoms';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -194,7 +195,8 @@ export default function PulseDashboardHeader({
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-background/85 backdrop-blur">
       <div className="flex min-h-16 items-center gap-1.5 px-2 py-2 sm:gap-2 sm:px-5 xl:h-16 xl:gap-3 xl:py-0">
-        <div className="order-1 flex min-w-[8rem] flex-1 items-center gap-2.5 sm:min-w-[9.5rem] lg:min-w-[12rem] xl:min-w-[16rem]">
+        <div className="order-1 flex min-w-[11rem] flex-1 items-center gap-2 sm:min-w-[12.5rem] sm:gap-2.5 lg:min-w-[14rem] xl:min-w-[18rem]">
+          <SidebarCollapseToggle />
           <LiveDot size="h-2.5 w-2.5" />
           <h1 className="shrink-0 whitespace-nowrap text-[15px] font-semibold">Mission Control</h1>
           {lastUpdated ? (
