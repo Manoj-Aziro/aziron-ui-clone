@@ -420,9 +420,47 @@ function llmTiersRan(sig) {
   return Math.min(headers.size, tiers.length);
 }
 
-// SignalChain stepper — a clean horizontal 5-stage stepper (PulsePipelineStepper is fix-flow shaped
-// with mode-keyed matching + loopback arcs, which doesn't fit the model-per-agent SignalChain view).
-// Each card shows the agent's MODEL (from the lens tier) + status glyph + one-line summary.
+// auditorDetail pulls the Auditor's verdict-driving evidence out of its tier — the recall escapes
+// (uncovered impacted files) and the attestation state — for the spotlight panel. It prefers the
+// structured stage metadata and falls back to parsing the summary sentence ("…covering test are
+// <file>, <file>, …."), so it works on runs that predate the structured fields. Returns null when
+// there is no auditor tier yet (the run is still upstream of the Auditor).
+function auditorDetail(tiers) {
+  const list = tiers || [];
+  const t = list.find((x) => x?.key === 'auditor' || x?.stage_key === 'auditor') || list[4];
+  if (!t) return null;
+  const meta = t.metadata || {};
+  let files = Array.isArray(meta.uncovered_impacted_files)
+    ? meta.uncovered_impacted_files.filter((f) => typeof f === 'string' && f)
+    : [];
+  if (!files.length && typeof t.summary === 'string') {
+    const m = t.summary.match(/covering test (?:is|are)\s+(.+?)\.?\s*$/i);
+    if (m)
+      files = m[1]
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+  }
+  const escapes = typeof meta.escapes === 'number' ? meta.escapes : files.length;
+  const status = String(t.status || '').toLowerCase();
+  return {
+    tier: t,
+    files,
+    escapes,
+    attested: Boolean(meta.attested),
+    mode: String(meta.attestation_mode || '').toLowerCase(),
+    status,
+    skipped: status === 'skipped',
+    note: String(meta.recall_note || '').trim(),
+  };
+}
+
+// SignalChain stepper — a compact glance strip of all five agents (each with its own one-line metric)
+// plus a spotlight panel that leads with the verdict-driving Auditor: its recall escapes as file tags
+// when it declined, or the clean attestation when it signed. Moving the Auditor's variable-length file
+// list out of an equal grid cell (where 12+ files blew the row height out) into a dedicated band keeps
+// every agent scannable and foregrounds why the run halted. This supersedes the standalone "Audit
+// findings" panel — the recall escapes now live here, beside the agents that produced them.
 function SignalChainStepper({ sig }) {
   const tiers = sig?.tiers || [];
   const verdict = String(sig?.verdict || '').toLowerCase();
@@ -430,6 +468,9 @@ function SignalChainStepper({ sig }) {
   // Primary model: every tier currently runs claude-sonnet-4-6 — surface the first non-empty.
   const model = tiers.find((t) => t?.model)?.model || '';
   const halted = verdict.startsWith('fail') || verdict === 'blocked';
+  const aud = auditorDetail(tiers);
+  const [showAllEscapes, setShowAllEscapes] = useState(false);
+  const ESCAPE_PREVIEW = 10;
 
   return (
     <div className="rounded-xl border bg-card p-4 shadow-sm">
@@ -520,6 +561,17 @@ function SignalChainStepper({ sig }) {
               : [tier.model || (status === 'pending' ? 'pending' : ''), dur]
                   .filter(Boolean)
                   .join(' · ') || 'pending';
+          // The Auditor's own summary can be a long recall-escape file dump; in the strip it shows a
+          // short verdict line (the files live in the spotlight band below), while every other agent
+          // keeps its one-line summary. Clamped in render so no card ever grows the row.
+          const cardSummary =
+            agent.key === 'auditor' && aud
+              ? aud.skipped
+                ? tier.summary || 'not dispatched'
+                : aud.attested
+                  ? 'attested — recall clean'
+                  : `declined · ${aud.escapes} recall escape${aud.escapes === 1 ? '' : 's'}`
+              : tier.summary || tier.role || 'Waiting…';
           return (
             <div
               key={agent.key}
@@ -542,19 +594,74 @@ function SignalChainStepper({ sig }) {
               </div>
               <div className="mt-2 text-[13px] font-bold">{agent.label}</div>
               <div className="font-mono text-[10px] text-muted-foreground">{meta}</div>
-              {tier.summary ? (
-                <p className="mt-2 text-[11px] leading-snug text-muted-foreground">
-                  {tier.summary}
-                </p>
-              ) : (
-                <p className="mt-2 text-[11px] leading-snug text-muted-foreground">
-                  {tier.role || 'Waiting…'}
-                </p>
-              )}
+              <p className="mt-2 line-clamp-2 text-[11px] leading-snug text-muted-foreground">
+                {cardSummary}
+              </p>
             </div>
           );
         })}
       </div>
+
+      {aud && !aud.skipped ? (
+        <div
+          className={cn(
+            'mt-3 rounded-xl border p-3.5',
+            aud.attested ? 'border-emerald-200 bg-emerald-50/60' : 'border-amber-200 bg-amber-50/60'
+          )}
+        >
+          <div className="flex items-center gap-2">
+            {aud.attested ? (
+              <ShieldCheck className="h-4 w-4 text-emerald-600" />
+            ) : (
+              <ShieldX className="h-4 w-4 text-amber-600" />
+            )}
+            <span className="text-[13px] font-bold">
+              {aud.attested
+                ? 'Auditor signed the run — recall clean'
+                : 'Auditor halted the chain — unsigned'}
+            </span>
+            <span className="ml-auto font-mono text-[10px] text-muted-foreground">
+              {[aud.tier.model, aud.escapes ? `${aud.escapes} escapes` : '']
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+          </div>
+          {!aud.attested && aud.files.length ? (
+            <>
+              <p className="mt-1.5 text-[11.5px] leading-snug text-muted-foreground">
+                {aud.escapes} changed file{aud.escapes === 1 ? '' : 's'} reached the diff with no
+                dedicated covering test.
+              </p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {(showAllEscapes ? aud.files : aud.files.slice(0, ESCAPE_PREVIEW)).map((f) => (
+                  <span
+                    key={f}
+                    className="rounded-md bg-amber-100 px-2 py-0.5 font-mono text-[10px] text-amber-700"
+                    title={f}
+                  >
+                    {f.split('/').pop()}
+                  </span>
+                ))}
+                {aud.files.length > ESCAPE_PREVIEW ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllEscapes((v) => !v)}
+                    className="rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 hover:bg-amber-100"
+                  >
+                    {showAllEscapes ? 'show fewer' : `+${aud.files.length - ESCAPE_PREVIEW} more`}
+                  </button>
+                ) : null}
+              </div>
+            </>
+          ) : !aud.attested && aud.note ? (
+            <p className="mt-1.5 text-[11.5px] leading-snug text-muted-foreground">{aud.note}</p>
+          ) : aud.attested ? (
+            <p className="mt-1.5 text-[11.5px] leading-snug text-muted-foreground">
+              Every impacted file has covering tests — the Auditor signed the report.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -975,12 +1082,8 @@ export default function PulseRunDetail() {
   const servedRoutes = graph?.served_routes?.length ?? graph?.served_routes ?? null;
   const attested = report.attested ?? sig?.attested ?? false;
   const attestationMode = sig?.attestation_mode || report.attestation_mode || '';
-  // Slice 4 verdict feedback + P5 audit findings (from the auditor stage row the lens carries).
-  const auditorTier = (sig?.tiers || []).find((t) => t?.key === 'auditor');
-  const auditorMeta = auditorTier?.metadata || null;
-  const uncoveredImpacted = Array.isArray(auditorMeta?.uncovered_impacted_files)
-    ? auditorMeta.uncovered_impacted_files.filter((f) => typeof f === 'string').slice(0, 12)
-    : [];
+  // Slice 4 verdict feedback — disagree routes through the escape ledger like "@aziron verdict-wrong".
+  // (The Auditor's recall findings moved into the SignalChain spotlight band.)
   const sendVerdictFeedback = async (correct) => {
     try {
       const res = await pulseApi.verdictFeedback(runId, correct, '');
@@ -1574,44 +1677,8 @@ export default function PulseRunDetail() {
         </div>
       </div>
 
-      {/* Audit findings — the Auditor's structured recall verdict (escapes, recall note, uncovered
-          impacted files) from its persisted stage row, replacing the old binary-badge-only view. */}
-      {auditorMeta &&
-      (auditorMeta.escapes > 0 || auditorMeta.recall_note || uncoveredImpacted.length) ? (
-        <div className="rounded-xl border bg-card p-4 shadow-sm">
-          <div className="mb-2 flex items-center gap-2">
-            <ShieldAlert className="h-4 w-4 text-amber-600" />
-            <h3 className="text-[14px] font-bold">Audit findings</h3>
-            {auditorMeta.escapes > 0 ? (
-              <Badge variant="secondary" className="bg-rose-500/10 text-rose-600">
-                {auditorMeta.escapes} recall escape{auditorMeta.escapes === 1 ? '' : 's'}
-              </Badge>
-            ) : null}
-          </div>
-          {auditorMeta.recall_note ? (
-            <p className="text-[12.5px] leading-snug text-muted-foreground">
-              {auditorMeta.recall_note}
-            </p>
-          ) : null}
-          {uncoveredImpacted.length ? (
-            <div className="mt-2">
-              <div className="mb-1 text-[10.5px] font-bold uppercase tracking-wide text-muted-foreground">
-                Impacted files with no covering test
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {uncoveredImpacted.map((f) => (
-                  <span
-                    key={f}
-                    className="rounded-md border bg-muted/40 px-1.5 py-0.5 font-mono text-[10.5px]"
-                  >
-                    {f}
-                  </span>
-                ))}
-              </div>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
+      {/* The Auditor's recall verdict (escapes, recall note, uncovered files) now renders inside the
+          SignalChain spotlight band, beside the agents that produced it — no separate panel. */}
 
       {/* raw detail tabs — secondary, behind a toggle */}
       <div className="rounded-xl border bg-card shadow-sm">
