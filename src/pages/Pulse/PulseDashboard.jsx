@@ -259,7 +259,12 @@ export default function PulseDashboard() {
   }, [calibrateAsync, isCalibrating, refreshPulseQueries]);
 
   const drilldownConfig = drilldown ? DRILLDOWNS[drilldown] : null;
-  const drilldownQuery = useQuery({
+  const {
+    data: drilldownRows,
+    error: drilldownError,
+    isFetching: isDrilldownFetching,
+    isPending: isDrilldownPending,
+  } = useQuery({
     queryKey: drilldownConfig?.queryKey || ['pulse', 'dashboard', 'drilldown', 'idle'],
     queryFn: drilldownConfig?.queryFn || (() => Promise.resolve(null)),
     enabled: Boolean(drilldownConfig),
@@ -271,10 +276,10 @@ export default function PulseDashboard() {
   });
 
   useEffect(() => {
-    if (!drilldownQuery.error || drilldownErrorRef.current === drilldownQuery.error) return;
-    drilldownErrorRef.current = drilldownQuery.error;
-    toast.error(drilldownQuery.error.message || 'Failed to load details');
-  }, [drilldownQuery.error]);
+    if (!drilldownError || drilldownErrorRef.current === drilldownError) return;
+    drilldownErrorRef.current = drilldownError;
+    toast.error(drilldownError.message || 'Failed to load details');
+  }, [drilldownError]);
 
   const toggleAutonomy = useCallback(
     (patch) => {
@@ -434,7 +439,7 @@ export default function PulseDashboard() {
       {isInitialLoading ? (
         <PulseDashboardSkeleton />
       ) : (
-        <div className="pulse-grid flex-1 overflow-y-auto px-5 py-5">
+        <div className="pulse-grid flex-1 px-5 py-5">
           <div className="mx-auto grid w-full max-w-[1500px] grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
             <div className="min-w-0 space-y-5">
               <PulseFleetSection
@@ -539,8 +544,8 @@ export default function PulseDashboard() {
           if (!open) setDrilldown(null);
         }}
         config={drilldownConfig}
-        rows={drilldownQuery.data || EMPTY_LIST}
-        loading={drilldownQuery.isPending || drilldownQuery.isFetching}
+        rows={drilldownRows || EMPTY_LIST}
+        loading={isDrilldownPending || isDrilldownFetching}
         startingItem={startingItem}
         onStart={startFromInbox}
       />

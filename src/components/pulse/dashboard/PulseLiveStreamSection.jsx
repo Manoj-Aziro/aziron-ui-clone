@@ -94,7 +94,7 @@ export default function PulseLiveStreamSection({
       {loading ? (
         <LiveStreamSkeleton />
       ) : (
-        <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card xl:sticky xl:top-0 xl:h-[calc(100vh-6rem)]">
+        <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card xl:sticky xl:top-20 xl:h-[calc(100svh-6.25rem)]">
           <div className="flex items-center justify-between border-b border-border px-4 py-3">
             <div className="flex items-center gap-2">
               <Radio className="h-4 w-4 text-muted-foreground" />
