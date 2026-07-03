@@ -316,6 +316,48 @@ export const API_ENDPOINTS = {
     ATS_SYNC: (provider) => `/api/v1/ta/ats/${encodeURIComponent(provider)}/sync`,
     EVALUATION_PUSH_ATS: (id) => `/api/v1/ta/evaluations/${id}/push-ats`,
   },
+  SIGNAL: {
+    // Overview
+    OVERVIEW: '/signal/api/v1/overview',
+    // Events
+    EVENTS: '/signal/api/v1/events',
+    EVENT: (id) => `/signal/api/v1/events/${id}`,
+    // Incidents
+    INCIDENTS: '/signal/api/v1/incidents',
+    INCIDENT: (id) => `/signal/api/v1/incidents/${id}`,
+    DECLARE: '/signal/api/v1/incidents/declare',
+    RESOLVE_INCIDENT: (id) => `/signal/api/v1/incidents/${id}/resolve`,
+    ACK_INCIDENT: (id) => `/signal/api/v1/incidents/${id}/ack`,
+    POSTMORTEM: (id) => `/signal/api/v1/incidents/${id}/postmortem`,
+    RUN_ACTION: (id, name) => `/signal/api/v1/incidents/${id}/actions/${name}`,
+    // Maintenance windows
+    MAINTENANCE: '/signal/api/v1/maintenance',
+    END_MAINTENANCE: (id) => `/signal/api/v1/maintenance/${id}/end`,
+    // Topology
+    TOPOLOGY: '/signal/api/v1/topology',
+    TOPOLOGY_EDGES: '/signal/api/v1/topology/edges',
+    // Correlation chains
+    CHAINS: '/signal/api/v1/chains',
+    CHAIN: (name) => `/signal/api/v1/chains/${name}`,
+    // Hygiene
+    HYGIENE: '/signal/api/v1/hygiene',
+    // Config
+    CONFIG: '/signal/api/v1/config',
+    // Incident-type catalog (?source=)
+    CATALOG: '/signal/api/v1/catalog',
+    // Integrations / sources
+    INTEGRATIONS: '/signal/api/v1/integrations',
+    INTEGRATION: (key) => `/signal/api/v1/integrations/${key}`,
+    INTEGRATION_SETUP: (key) => `/signal/api/v1/integrations/${key}/setup`,
+    INTEGRATION_TEST: (key) => `/signal/api/v1/integrations/${key}/test`,
+    // Delivery routing
+    DELIVERY: '/signal/api/v1/delivery',
+    // AWS onboarding stack
+    AWS_STACK: '/signal/api/v1/stacks/aws',
+    // Scenario fixtures
+    SCENARIOS: '/signal/api/v1/scenarios',
+    RUN_SCENARIO: (name) => `/signal/api/v1/scenarios/${name}/run`,
+  },
   FILES: {
     EXTRACT_TEXT: '/api/v1/files/extract',
   },
