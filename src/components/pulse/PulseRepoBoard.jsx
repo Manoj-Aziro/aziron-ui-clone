@@ -237,6 +237,9 @@ export default function PulseRepoBoard({
   repoStatusByName,
   sessionByItemId,
   onViewSession,
+  accordionValue: controlledAccordionValue,
+  onAccordionValueChange,
+  showAccordionToolbar = true,
 }) {
   const largeRepoSet = groups.length > LARGE_REPO_THRESHOLD;
   const initialOpenRepos = useMemo(
@@ -245,16 +248,21 @@ export default function PulseRepoBoard({
   );
   const [openRepos, setOpenRepos] = useState([]);
   const [accordionTouched, setAccordionTouched] = useState(false);
-  const accordionValue = useMemo(() => {
+  const internalAccordionValue = useMemo(() => {
     if (!largeRepoSet) return [];
     if (!accordionTouched) return initialOpenRepos;
     const knownRepos = new Set(groups.map((lane) => lane.repo));
     return openRepos.filter((repo) => knownRepos.has(repo));
   }, [accordionTouched, groups, initialOpenRepos, largeRepoSet, openRepos]);
   const updateOpenRepos = (value) => {
+    if (onAccordionValueChange) {
+      onAccordionValueChange(value);
+      return;
+    }
     setAccordionTouched(true);
     setOpenRepos(value);
   };
+  const accordionValue = controlledAccordionValue ?? internalAccordionValue;
 
   if (!groups.length) {
     return (
@@ -267,34 +275,36 @@ export default function PulseRepoBoard({
   if (largeRepoSet) {
     return (
       <div className="space-y-3" data-testid="pulse-repo-board-accordion">
-        <div
-          className="sticky -top-3 z-30 -mx-3 -mt-3 bg-card px-3 py-3"
-          data-testid="pulse-repo-board-toolbar-mask"
-        >
+        {showAccordionToolbar ? (
           <div
-            className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 shadow-lg ring-1 ring-border/40"
-            data-testid="pulse-repo-board-toolbar"
+            className="sticky -top-3 z-30 -mx-3 -mt-3 bg-card px-3 py-3"
+            data-testid="pulse-repo-board-toolbar-mask"
           >
-            <div className="min-w-0">
-              <div className="text-sm font-semibold">Repo lanes</div>
-              <div className="text-xs text-muted-foreground">
-                {groups.length} repos · accordion view for large inboxes
-              </div>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="ml-auto"
-              onClick={() => updateOpenRepos(groups.map((lane) => lane.repo))}
+            <div
+              className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 shadow-lg ring-1 ring-border/40"
+              data-testid="pulse-repo-board-toolbar"
             >
-              Expand visible
-            </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={() => updateOpenRepos([])}>
-              Collapse visible
-            </Button>
+              <div className="min-w-0">
+                <div className="text-sm font-semibold">Repo lanes</div>
+                <div className="text-xs text-muted-foreground">
+                  {groups.length} repos · accordion view for large inboxes
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="ml-auto"
+                onClick={() => updateOpenRepos(groups.map((lane) => lane.repo))}
+              >
+                Expand visible
+              </Button>
+              <Button type="button" variant="ghost" size="sm" onClick={() => updateOpenRepos([])}>
+                Collapse visible
+              </Button>
+            </div>
           </div>
-        </div>
+        ) : null}
         <Accordion
           type="multiple"
           value={accordionValue}

@@ -1,3 +1,5 @@
+import { useMemo, useState } from 'react';
+
 import {
   AlertOctagon,
   DownloadCloud,
@@ -16,11 +18,20 @@ import PulseFilterBar from '@/components/pulse/PulseFilterBar';
 import PulseRepoBoard from '@/components/pulse/PulseRepoBoard';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { inboxOwner, relativeTime } from '@/lib/pulse/format';
 
 import { InboxSkeleton } from './PulseDashboardSkeletons';
 import { formatNumber } from './pulseDashboardData';
+
+const LARGE_REPO_THRESHOLD = 10;
+
+function defaultOpenRepos(groups) {
+  const active = groups.filter((lane) => lane.items.length > 0).slice(0, 3);
+  const lanes = active.length > 0 ? active : groups.slice(0, 3);
+  return lanes.map((lane) => lane.repo);
+}
 
 function SourceBadge({ source }) {
   const key = String(source || '').toLowerCase();
@@ -165,6 +176,24 @@ export default function PulseInboxSection({
   view,
   viewportRef,
 }) {
+  const largeRepoSet = view === 'board' && groups.length > LARGE_REPO_THRESHOLD;
+  const initialOpenRepos = useMemo(
+    () => (largeRepoSet ? defaultOpenRepos(groups) : []),
+    [groups, largeRepoSet]
+  );
+  const [openRepos, setOpenRepos] = useState([]);
+  const [accordionTouched, setAccordionTouched] = useState(false);
+  const accordionValue = useMemo(() => {
+    if (!largeRepoSet) return [];
+    if (!accordionTouched) return initialOpenRepos;
+    const knownRepos = new Set(groups.map((lane) => lane.repo));
+    return openRepos.filter((repo) => knownRepos.has(repo));
+  }, [accordionTouched, groups, initialOpenRepos, largeRepoSet, openRepos]);
+  const updateOpenRepos = (value) => {
+    setAccordionTouched(true);
+    setOpenRepos(value);
+  };
+
   return (
     <section
       ref={viewportRef}
@@ -177,33 +206,51 @@ export default function PulseInboxSection({
         <>
           <div className="relative flex shrink-0 flex-col gap-3 border-b border-border px-4 py-3">
             <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-2">
+              <div className="flex min-w-0 items-center gap-2">
                 <InboxIcon className="h-4 w-4 text-muted-foreground" />
-                <h2 className="text-sm font-semibold">Inbox</h2>
-                <span className="font-mono text-[11px] text-muted-foreground">
-                  {formatNumber(inbox.length)} items · across linked repos
-                </span>
+                <div className="flex min-w-0 items-baseline gap-2">
+                  <h2 className="text-sm font-semibold leading-none">Inbox</h2>
+                  <span className="font-mono text-[11px] leading-none text-muted-foreground">
+                    {formatNumber(inbox.length)} items
+                  </span>
+                </div>
               </div>
               <div className="ml-auto flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={onSyncInbox}
-                  disabled={isSyncingInbox || connections.length === 0}
-                  className="hidden h-8 gap-1.5 text-xs md:inline-flex"
-                >
-                  <DownloadCloud className={cn('h-3.5 w-3.5', isSyncingInbox && 'animate-pulse')} />
-                  {isSyncingInbox ? 'Syncing inbox...' : 'Sync inbox'}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={onManageRepos}
-                  className="hidden h-8 gap-1.5 text-xs md:inline-flex"
-                >
-                  <SlidersHorizontal className="h-3.5 w-3.5" />
-                  Manage Repos
-                </Button>
+                <TooltipProvider delayDuration={150}>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        onClick={onSyncInbox}
+                        disabled={isSyncingInbox || connections.length === 0}
+                        className="h-8 w-8"
+                        aria-label={isSyncingInbox ? 'Syncing inbox' : 'Sync inbox'}
+                      >
+                        <DownloadCloud
+                          className={cn('h-3.5 w-3.5', isSyncingInbox && 'animate-pulse')}
+                        />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {isSyncingInbox ? 'Syncing inbox' : 'Sync inbox'}
+                    </TooltipContent>
+                  </Tooltip>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        onClick={onManageRepos}
+                        className="h-8 w-8"
+                        aria-label="Manage Repos"
+                      >
+                        <SlidersHorizontal className="h-3.5 w-3.5" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Manage Repos</TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
               </div>
             </div>
             <PulseFilterBar
@@ -212,6 +259,9 @@ export default function PulseInboxSection({
               repoOptions={repoFilterOptions}
               view={view}
               onViewChange={onViewChange}
+              showLaneControls={largeRepoSet}
+              onExpandVisible={() => updateOpenRepos(groups.map((lane) => lane.repo))}
+              onCollapseVisible={() => updateOpenRepos([])}
               shown={filteredInbox.length}
               total={inbox.length}
             />
@@ -231,6 +281,9 @@ export default function PulseInboxSection({
                 repoStatusByName={repoStatusByName}
                 sessionByItemId={sessionByItemId}
                 onViewSession={onViewSession}
+                accordionValue={accordionValue}
+                onAccordionValueChange={updateOpenRepos}
+                showAccordionToolbar={false}
               />
             ) : filteredInbox.length === 0 ? (
               <div className="rounded-lg border bg-card">
