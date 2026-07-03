@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import PulseRepositoriesPanel from '../PulseRepositoriesPanel';
@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   pulseApi: {
     gitConnectionBranches: vi.fn(),
     updateGitConnection: vi.fn(),
+    gitConnectionSkills: vi.fn(),
+    refreshGitConnectionSkills: vi.fn(),
   },
 }));
 
@@ -287,5 +289,49 @@ describe('PulseRepositoriesPanel', () => {
         source: 'github_app',
       })
     );
+  });
+
+  it('toggles the per-repo risk auto-calibration chip', async () => {
+    mocks.pulseApi.updateGitConnection.mockResolvedValue({});
+    mocks.pulseApi.gitConnectionSkills.mockResolvedValue({ skills: [], roles: {}, total: 0 });
+    const updateConnectionToggle = vi.fn();
+    mocks.usePulseRepos.mockReturnValue(
+      makeReposState({
+        connections: [
+          {
+            id: 'conn-1',
+            provider: 'github',
+            repo_full_name: 'org/app',
+            repo_url: 'https://github.com/org/app',
+            default_branch: 'develop',
+            review_enabled: true,
+            rca_enabled: true,
+            fix_enabled: false,
+            risk_autocalibrate_enabled: false,
+          },
+        ],
+        counts: { linked: 1, indexed: 0, available: 0, pending: 0 },
+        actions: {
+          ...makeReposState().actions,
+          updateConnectionToggle,
+        },
+      })
+    );
+
+    render(<PulseRepositoriesPanel />);
+
+    // Renders off by default alongside the review/rca/fix chips…
+    const chip = screen.getByRole('button', { name: /auto-cal off/i });
+    fireEvent.click(chip);
+
+    // …and a click PATCHes the per-repo flag and reflects it back into panel state.
+    await waitFor(() =>
+      expect(mocks.pulseApi.updateGitConnection).toHaveBeenCalledWith('conn-1', {
+        risk_autocalibrate_enabled: true,
+      })
+    );
+    expect(updateConnectionToggle).toHaveBeenCalledWith('conn-1', {
+      risk_autocalibrate_enabled: true,
+    });
   });
 });

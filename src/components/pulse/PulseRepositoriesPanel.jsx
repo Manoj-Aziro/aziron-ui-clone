@@ -532,6 +532,12 @@ function LinkedRepoRow({ repo, intel, indexEvent, busy, actions, isAdmin }) {
             label="fix"
             onToggled={actions.updateConnectionToggle}
           />
+          <CapabilityChip
+            connection={repo}
+            capKey="risk_autocalibrate_enabled"
+            label="auto-cal"
+            onToggled={actions.updateConnectionToggle}
+          />
         </span>
       </div>
     </div>

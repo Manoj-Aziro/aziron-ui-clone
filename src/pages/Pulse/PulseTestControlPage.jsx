@@ -51,6 +51,8 @@ import {
 
 import { FlowTileIcon } from '@/components/icons/flow-tile-icon';
 import { Badge } from '@/components/ui/badge';
+import { toast } from 'sonner';
+
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -3407,14 +3409,60 @@ function FlakePage() {
   );
 }
 
-// FlakeLive renders the REAL docket. When the Flake Judge classified every test as a real pass the
-// docket is empty — say so honestly instead of inventing flaky rows.
+// FlakeLive renders the REAL docket with WORKING write actions (Flake Docket T2): per-row
+// quarantine + re-judge hit the durable endpoints, and the estate-quarantine panel releases rows.
+// When the Flake Judge classified every test as a real pass the docket is empty — say so honestly.
 function FlakeLive({ data, run }) {
   const docket = data.docket || [];
   const empty = data.empty || docket.length === 0;
+  const repo = data.repo;
+  const estateQuarantine = data.estate_quarantine || [];
+  const [busy, setBusy] = useState(null);
+  const [rejudged, setRejudged] = useState({});
+  const act = async (key, fn, okMsg) => {
+    setBusy(key);
+    try {
+      const res = await fn();
+      toast.success(okMsg(res));
+      return res;
+    } catch (error) {
+      toast.error(error.message || 'Action failed');
+      return null;
+    } finally {
+      setBusy(null);
+    }
+  };
+  const quarantine = (testId) =>
+    act(
+      `q-${testId}`,
+      () => pulseApi.quarantineTest(repo, testId, 'flake docket'),
+      () => `Quarantined ${testId}`
+    );
+  const release = (testId) =>
+    act(
+      `r-${testId}`,
+      () => pulseApi.releaseQuarantine(repo, testId),
+      () => `Released ${testId}`
+    );
+  const rejudge = async (testId) => {
+    const res = await act(
+      `j-${testId}`,
+      () => pulseApi.rejudgeFlake(repo, testId),
+      (r) => `Re-judged ${testId}: ${r?.verdict || 'done'}`
+    );
+    if (res?.verdict) setRejudged((m) => ({ ...m, [testId]: res }));
+  };
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-end gap-2">
+        {data.scope === 'repo' ? (
+          <Badge
+            variant="outline"
+            title="No labels recorded for this run — showing the repo-wide docket"
+          >
+            repo-wide fallback
+          </Badge>
+        ) : null}
         {empty ? <Badge variant="secondary">no flakes recorded yet</Badge> : null}
         <LiveBadge run={run} />
       </div>
@@ -3422,8 +3470,8 @@ function FlakeLive({ data, run }) {
         <Kpi
           icon={Scale}
           label="Quarantined"
-          value={String(data.quarantined ?? 0)}
-          detail="this run"
+          value={String(data.estate_quarantined ?? data.quarantined ?? 0)}
+          detail={data.estate_quarantined != null ? 'estate (enforced)' : 'this run'}
         />
         <Kpi
           icon={AlertTriangle}
@@ -3443,11 +3491,7 @@ function FlakeLive({ data, run }) {
       <Panel
         icon={Scale}
         title="Flake docket"
-        action={
-          <DisabledButton title="Quarantine writes need Flake Judge persistence.">
-            Toggle quarantine
-          </DisabledButton>
-        }
+        action={<Badge variant="secondary">{data.scope || 'run'}-scoped</Badge>}
       >
         {empty ? (
           <div className="flex items-center gap-3 p-8 text-sm text-muted-foreground">
@@ -3467,20 +3511,49 @@ function FlakeLive({ data, run }) {
                   <th className="px-4 py-2 text-right">Flake score</th>
                   <th className="px-4 py-2">State</th>
                   <th className="px-4 py-2">Fix</th>
+                  <th className="px-4 py-2 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {docket.map((d, i) => (
                   <tr key={`${d.test}-${i}`} className="border-b last:border-0">
                     <td className="px-4 py-3 font-mono text-xs font-semibold">{d.test}</td>
-                    <td className="px-4 py-3 text-muted-foreground">{d.signal || '—'}</td>
+                    <td className="px-4 py-3 text-muted-foreground">
+                      {rejudged[d.test]?.signal || d.signal || '—'}
+                    </td>
                     <td className="px-4 py-3 text-right font-mono">
                       {d.flake_score != null ? Number(d.flake_score).toFixed(2) : '—'}
                     </td>
                     <td className="px-4 py-3">
-                      <Badge variant="secondary">{d.state || 'labeled'}</Badge>
+                      <Badge variant="secondary">
+                        {rejudged[d.test]?.verdict || d.verdict || d.state || 'labeled'}
+                      </Badge>
                     </td>
                     <td className="px-4 py-3 font-mono text-xs text-primary">{d.fix || '—'}</td>
+                    <td className="px-4 py-3 text-right">
+                      <div className="flex justify-end gap-1.5">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 px-2 text-[11px]"
+                          disabled={busy != null}
+                          onClick={() => quarantine(d.test)}
+                          title="Exclude from execution and stop its failures blocking (durable, released from the panel below)"
+                        >
+                          {busy === `q-${d.test}` ? 'Quarantining…' : 'Quarantine'}
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 px-2 text-[11px]"
+                          disabled={busy != null}
+                          onClick={() => rejudge(d.test)}
+                          title="Re-adjudicate REAL vs FLAKE from this test's cross-run history"
+                        >
+                          {busy === `j-${d.test}` ? 'Judging…' : 'Re-judge'}
+                        </Button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -3488,13 +3561,63 @@ function FlakeLive({ data, run }) {
           </div>
         )}
       </Panel>
+      {estateQuarantine.length ? (
+        <Panel
+          icon={Scale}
+          title="Estate quarantine — enforced at selection"
+          action={<Badge variant="secondary">{estateQuarantine.length}</Badge>}
+        >
+          <div className={cn('divide-y', PULSE_TABLE_SCROLL)}>
+            {estateQuarantine.map((q, i) => (
+              <div
+                key={`${q.test_id}-${i}`}
+                className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm"
+              >
+                <span className="min-w-0 flex-1 truncate font-mono text-xs font-semibold">
+                  {q.test_id}
+                </span>
+                {q.reason ? (
+                  <span className="text-xs text-muted-foreground">{q.reason}</span>
+                ) : null}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7 px-2 text-[11px]"
+                  disabled={busy != null}
+                  onClick={() => release(q.test_id)}
+                >
+                  {busy === `r-${q.test_id}` ? 'Releasing…' : 'Release'}
+                </Button>
+              </div>
+            ))}
+          </div>
+        </Panel>
+      ) : null}
     </div>
   );
+}
+
+// escapeSourceLabel renders a regression escape's detection source for the estate list.
+function escapeSourceLabel(source) {
+  switch (String(source || '').toLowerCase()) {
+    case 'revert':
+      return 'revert';
+    case 'fix_reference':
+      return 'fix PR → issue';
+    case 'fullsuite_diff':
+      return 'full-suite diff';
+    case 'gate_override':
+      return 'merged over red gate';
+    default:
+      return source || 'unknown';
+  }
 }
 
 function RiskEstate({ data }) {
   const models = data.models || [];
   const calibrated = models.filter((m) => m.status === 'calibrated').length;
+  const escapes = data.recent_escapes || [];
+  const escapes30d = data.escapes_30d ?? 0;
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
@@ -3502,7 +3625,7 @@ function RiskEstate({ data }) {
           estate · {data.repos} repos
         </Badge>
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi
           icon={BrainCircuit}
           label="Calibrated models"
@@ -3517,6 +3640,13 @@ function RiskEstate({ data }) {
           tone="text-amber-600"
         />
         <Kpi icon={Sigma} label="Repos" value={String(data.repos ?? 0)} detail="with recent runs" />
+        <Kpi
+          icon={AlertTriangle}
+          label="Escapes (30d)"
+          value={String(escapes30d)}
+          detail="regressions past a verdict"
+          tone={escapes30d > 0 ? 'text-rose-600' : 'text-emerald-600'}
+        />
       </div>
       <Panel
         icon={BrainCircuit}
@@ -3527,7 +3657,7 @@ function RiskEstate({ data }) {
           {models.map((m) => (
             <div
               key={m.repo}
-              className="grid items-center gap-2 px-4 py-3 text-sm md:grid-cols-[minmax(0,1fr)_8rem_5rem]"
+              className="grid items-center gap-2 px-4 py-3 text-sm md:grid-cols-[minmax(0,1fr)_8rem_5rem_7rem]"
             >
               <span className="truncate font-mono font-semibold">{m.repo}</span>
               <Badge
@@ -3540,10 +3670,61 @@ function RiskEstate({ data }) {
                 {m.status}
               </Badge>
               <span className="text-xs text-muted-foreground tabular-nums">v{m.version}</span>
+              <span
+                className={cn(
+                  'text-xs tabular-nums',
+                  m.escapes_30d ? 'font-semibold text-rose-600' : 'text-muted-foreground'
+                )}
+                title="Regressions that got past a Pulse verdict in the last 30 days (escape ledger)"
+              >
+                {m.escapes_30d != null
+                  ? `${m.escapes_30d} escape${m.escapes_30d === 1 ? '' : 's'}`
+                  : '—'}
+              </span>
             </div>
           ))}
         </div>
       </Panel>
+      {escapes.length ? (
+        <Panel
+          icon={AlertTriangle}
+          title="Recent regression escapes"
+          action={<Badge variant="secondary">{escapes.length}</Badge>}
+        >
+          <div className={cn('divide-y', PULSE_TABLE_SCROLL)}>
+            {escapes.map((e, i) => (
+              <div
+                key={`${e.repo}-${e.created_at}-${i}`}
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm"
+              >
+                <span className="truncate font-mono text-xs font-semibold">{e.repo}</span>
+                <Badge variant="outline" className="text-amber-600">
+                  {escapeSourceLabel(e.source)}
+                </Badge>
+                {e.issue_ref ? (
+                  <span className="text-xs text-muted-foreground">{e.issue_ref}</span>
+                ) : null}
+                {e.culprit_pr ? (
+                  <span className="text-xs text-muted-foreground">culprit PR #{e.culprit_pr}</span>
+                ) : null}
+                {e.failure_mode ? (
+                  <Badge variant="secondary" className="bg-rose-500/10 text-rose-600">
+                    {e.failure_mode}
+                  </Badge>
+                ) : null}
+                {e.causing_run_id ? (
+                  <Link
+                    to={`/pulse/runs/${e.causing_run_id}`}
+                    className="ml-auto text-xs font-medium text-primary hover:underline"
+                  >
+                    causing run
+                  </Link>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        </Panel>
+      ) : null}
     </div>
   );
 }
