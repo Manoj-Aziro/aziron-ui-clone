@@ -61,6 +61,7 @@ export default defineConfig({
         /talent-assurance-auth\.spec\.js/,
         /pulse-pipelines\.spec\.js/,
         /pulse-verdict-honesty-live\.spec\.js/,
+        /pulse-signalchain-agents-live\.spec\.js/,
         /canvas-.*\.spec\.js/,
         /ta-.*\.spec\.js/,
       ],
@@ -115,7 +116,7 @@ export default defineConfig({
     {
       name: 'pulse-live',
       use: { ...devices['Desktop Chrome'] },
-      testMatch: /pulse-(pipelines|overview-live|needs-attention|verdict-honesty-live)\.spec\.js/,
+      testMatch: /pulse-(pipelines|overview-live|needs-attention|verdict-honesty-live|signalchain-agents-live)\.spec\.js/,
     },
   ],
 
