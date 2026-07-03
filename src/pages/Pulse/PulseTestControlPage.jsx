@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 
-import { pulseTestRunEventsUrl } from '@/services/pulseApiService';
+import { pulseApi, pulseTestRunEventsUrl } from '@/services/pulseApiService';
 import {
   Activity,
   AlertTriangle,
