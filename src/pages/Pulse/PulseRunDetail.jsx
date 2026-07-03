@@ -452,10 +452,21 @@ function SignalChainStepper({ sig }) {
             <ShieldX className="h-3 w-3" />
             halted at Auditor · unsigned
           </span>
-        ) : sig?.attested ? (
+        ) : sig?.attested && String(sig?.attestation_mode || 'llm').toLowerCase() === 'llm' ? (
           <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-600">
             <ShieldCheck className="h-3 w-3" />
             signed · attested
+          </span>
+        ) : sig?.attested ? (
+          // Attestation defaulted (auditor never audited: LLM unavailable/disabled, cache reuse…) —
+          // a green "signed · attested" beside "0/5 ran" reads as a contradiction. Amber + the
+          // mode-specific reason keeps the header honest.
+          <span
+            className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-600"
+            title={attestationModeLabel(sig?.attestation_mode, true)}
+          >
+            <ShieldCheck className="h-3 w-3" />
+            attestation defaulted
           </span>
         ) : null}
       </div>
