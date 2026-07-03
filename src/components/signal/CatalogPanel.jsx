@@ -11,7 +11,7 @@ import apiClient from '@/lib/apiClient';
 import { cn } from '@/lib/utils';
 
 // CatalogPanel — the "Incident types" catalog for an alerts source, from the
-// prototype Integrations view. Loads GET /signal/api/v1/catalog?source={key} and
+// prototype Integrations view. Loads GET /api/v1/signal/catalog?source={key} and
 // shows (a) how the tool delivers alerts (real payload shape) + the evidence
 // read-back APIs the agent calls, and (b) the incident types, each expanding to the
 // 5-step workflow — Detect → Payload → Correlate → Evidence → Remediate. Each type

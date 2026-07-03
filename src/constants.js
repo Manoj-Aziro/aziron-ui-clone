@@ -318,45 +318,45 @@ export const API_ENDPOINTS = {
   },
   SIGNAL: {
     // Overview
-    OVERVIEW: '/signal/api/v1/overview',
+    OVERVIEW: '/api/v1/signal/overview',
     // Events
-    EVENTS: '/signal/api/v1/events',
-    EVENT: (id) => `/signal/api/v1/events/${id}`,
+    EVENTS: '/api/v1/signal/events',
+    EVENT: (id) => `/api/v1/signal/events/${id}`,
     // Incidents
-    INCIDENTS: '/signal/api/v1/incidents',
-    INCIDENT: (id) => `/signal/api/v1/incidents/${id}`,
-    DECLARE: '/signal/api/v1/incidents/declare',
-    RESOLVE_INCIDENT: (id) => `/signal/api/v1/incidents/${id}/resolve`,
-    ACK_INCIDENT: (id) => `/signal/api/v1/incidents/${id}/ack`,
-    POSTMORTEM: (id) => `/signal/api/v1/incidents/${id}/postmortem`,
-    RUN_ACTION: (id, name) => `/signal/api/v1/incidents/${id}/actions/${name}`,
+    INCIDENTS: '/api/v1/signal/incidents',
+    INCIDENT: (id) => `/api/v1/signal/incidents/${id}`,
+    DECLARE: '/api/v1/signal/incidents/declare',
+    RESOLVE_INCIDENT: (id) => `/api/v1/signal/incidents/${id}/resolve`,
+    ACK_INCIDENT: (id) => `/api/v1/signal/incidents/${id}/ack`,
+    POSTMORTEM: (id) => `/api/v1/signal/incidents/${id}/postmortem`,
+    RUN_ACTION: (id, name) => `/api/v1/signal/incidents/${id}/actions/${name}`,
     // Maintenance windows
-    MAINTENANCE: '/signal/api/v1/maintenance',
-    END_MAINTENANCE: (id) => `/signal/api/v1/maintenance/${id}/end`,
+    MAINTENANCE: '/api/v1/signal/maintenance',
+    END_MAINTENANCE: (id) => `/api/v1/signal/maintenance/${id}/end`,
     // Topology
-    TOPOLOGY: '/signal/api/v1/topology',
-    TOPOLOGY_EDGES: '/signal/api/v1/topology/edges',
+    TOPOLOGY: '/api/v1/signal/topology',
+    TOPOLOGY_EDGES: '/api/v1/signal/topology/edges',
     // Correlation chains
-    CHAINS: '/signal/api/v1/chains',
-    CHAIN: (name) => `/signal/api/v1/chains/${name}`,
+    CHAINS: '/api/v1/signal/chains',
+    CHAIN: (name) => `/api/v1/signal/chains/${name}`,
     // Hygiene
-    HYGIENE: '/signal/api/v1/hygiene',
+    HYGIENE: '/api/v1/signal/hygiene',
     // Config
-    CONFIG: '/signal/api/v1/config',
+    CONFIG: '/api/v1/signal/config',
     // Incident-type catalog (?source=)
-    CATALOG: '/signal/api/v1/catalog',
+    CATALOG: '/api/v1/signal/catalog',
     // Integrations / sources
-    INTEGRATIONS: '/signal/api/v1/integrations',
-    INTEGRATION: (key) => `/signal/api/v1/integrations/${key}`,
-    INTEGRATION_SETUP: (key) => `/signal/api/v1/integrations/${key}/setup`,
-    INTEGRATION_TEST: (key) => `/signal/api/v1/integrations/${key}/test`,
+    INTEGRATIONS: '/api/v1/signal/integrations',
+    INTEGRATION: (key) => `/api/v1/signal/integrations/${key}`,
+    INTEGRATION_SETUP: (key) => `/api/v1/signal/integrations/${key}/setup`,
+    INTEGRATION_TEST: (key) => `/api/v1/signal/integrations/${key}/test`,
     // Delivery routing
-    DELIVERY: '/signal/api/v1/delivery',
+    DELIVERY: '/api/v1/signal/delivery',
     // AWS onboarding stack
-    AWS_STACK: '/signal/api/v1/stacks/aws',
+    AWS_STACK: '/api/v1/signal/stacks/aws',
     // Scenario fixtures
-    SCENARIOS: '/signal/api/v1/scenarios',
-    RUN_SCENARIO: (name) => `/signal/api/v1/scenarios/${name}/run`,
+    SCENARIOS: '/api/v1/signal/scenarios',
+    RUN_SCENARIO: (name) => `/api/v1/signal/scenarios/${name}/run`,
   },
   FILES: {
     EXTRACT_TEXT: '/api/v1/files/extract',

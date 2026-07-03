@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils';
 
 // HygieneReport — the Alert Hygiene view from the prototype, reimplemented in
 // React + shadcn. All findings are computed live by the engine from the
-// correlation record (GET /signal/api/v1/hygiene): the noisiest signatures, the
+// correlation record (GET /api/v1/signal/hygiene): the noisiest signatures, the
 // always-suppressed (dead) alerts, flappers, sources that never contributed to an
 // incident, and alerts that expired only ever "observed". Everything below is a
 // weekly-review artefact — nothing here is editable.
@@ -73,7 +73,7 @@ export default function HygieneReport({ hygiene }) {
       <Panel
         icon={Sparkles}
         title="Recommendations"
-        hint="generated per finding · GET /signal/api/v1/hygiene"
+        hint="generated per finding · GET /api/v1/signal/hygiene"
       >
         <div className="space-y-2 p-4">
           {recommendations.length ? (

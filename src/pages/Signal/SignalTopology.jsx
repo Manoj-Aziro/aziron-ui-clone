@@ -128,7 +128,7 @@ export default function SignalTopology() {
               <Plus className="h-4 w-4 text-primary" />
               <span className="text-sm font-semibold text-foreground">Add dependency edge</span>
               <span className="ml-auto font-mono text-[10px] text-muted-foreground">
-                POST /signal/api/v1/topology/edges
+                POST /api/v1/signal/topology/edges
               </span>
             </div>
             <div className="p-4">

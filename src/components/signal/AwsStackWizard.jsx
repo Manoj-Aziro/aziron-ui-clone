@@ -19,7 +19,7 @@ import { ago } from '@/lib/signal/format';
 import { cn } from '@/lib/utils';
 
 // AwsStackWizard — the prominent AWS onboarding wizard from the prototype
-// Integrations view (GET /signal/api/v1/stacks/aws). One CloudFormation deploy
+// Integrations view (GET /api/v1/signal/stacks/aws). One CloudFormation deploy
 // wires CloudWatch alarms, CloudTrail change calls, and EventBridge (RDS + Health)
 // events into Signal. Steps: (1) save a shared X-Signal-Token onto the three
 // EventBridge-fed sources, (2) download/copy the ingest + evidence templates and

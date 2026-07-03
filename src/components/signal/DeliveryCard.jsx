@@ -9,7 +9,7 @@ import { signalApi } from '@/services/signalApiService';
 
 // DeliveryCard — the Jira & Slack delivery routing from the prototype Integrations
 // view. Edits the destinations used by ticket rendering and the agent's notify step
-// on the next incident (PUT /signal/api/v1/delivery). Simulated-mode today; live
+// on the next incident (PUT /api/v1/signal/delivery). Simulated-mode today; live
 // delivery is the M4 swap.
 
 export default function DeliveryCard({ delivery, onSaved }) {

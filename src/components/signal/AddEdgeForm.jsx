@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
 // AddEdgeForm — the runtime "add dependency edge" control from the Topology view
-// (POST /signal/api/v1/topology/edges). Two free-text fields (dependent service →
+// (POST /api/v1/signal/topology/edges). Two free-text fields (dependent service →
 // its dependency) plus a submit; on success the parent re-polls the graph. Kept a
 // dumb controlled form — the request + toast live in useSignalTopology.addEdge.
 export default function AddEdgeForm({ onSubmit, submitting = false }) {

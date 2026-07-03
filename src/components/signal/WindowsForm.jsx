@@ -7,7 +7,7 @@ import { Label } from '@/components/ui/label';
 
 // WindowsForm — the lifecycle-windows editor from the prototype Settings view.
 // Every field is a duration in seconds; edits are applied together via
-// PUT /signal/api/v1/config { windows } and take effect on correlation immediately.
+// PUT /api/v1/signal/config { windows } and take effect on correlation immediately.
 // The keys match the backend windowsDTO exactly.
 
 const WINDOW_FIELDS = [

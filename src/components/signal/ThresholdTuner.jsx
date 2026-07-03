@@ -73,7 +73,7 @@ export default function ThresholdTuner({ open, config, onApply, saving = false }
         <SlidersHorizontal className="h-4 w-4 text-primary" />
         <h2 className="text-sm font-semibold text-foreground">Tune thresholds</h2>
         <span className="ml-auto font-mono text-[10px] text-muted-foreground">
-          applies immediately · survives restart · PUT /signal/api/v1/config
+          applies immediately · survives restart · PUT /api/v1/signal/config
         </span>
       </div>
 
