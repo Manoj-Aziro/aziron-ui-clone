@@ -39,7 +39,7 @@ import {
   DecoratorNode,
   $nodesOfType,
 } from 'lexical';
-import { Bot, Loader2, Sparkles } from 'lucide-react';
+import { Bot, Info, Loader2, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 // Local imports
@@ -607,6 +607,14 @@ function normalizeSkillPickerOption(skill) {
 function SlashPickerDropdown({ options, activeIndex, onSelect, isLoading }) {
   return (
     <div className="w-80 overflow-hidden rounded-lg border border-border bg-popover shadow-lg">
+      <div className="border-b border-border">
+        <div className="flex items-start gap-2 rounded-t-md border border-blue-200 bg-blue-50 px-3 py-2 dark:border-blue-800 dark:bg-blue-950/30">
+          <Info className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-blue-500" aria-hidden />
+          <span className="text-xs leading-tight text-blue-700 dark:text-blue-300">
+            You can select either an agent or skills but cannot select both.
+          </span>
+        </div>
+      </div>
       <div className="max-h-[220px] overflow-y-auto py-1">
         {isLoading && (
           <div className="flex items-center gap-2 px-3 py-2.5 text-sm text-muted-foreground">
@@ -615,9 +623,7 @@ function SlashPickerDropdown({ options, activeIndex, onSelect, isLoading }) {
           </div>
         )}
         {!isLoading && options.length === 0 && (
-          <div className="px-3 py-2.5 text-sm text-muted-foreground">
-            No agents or skills found
-          </div>
+          <div className="px-3 py-2.5 text-sm text-muted-foreground">No agents or skills found</div>
         )}
         {options.map((option, index) => {
           const isActive = index === activeIndex;
