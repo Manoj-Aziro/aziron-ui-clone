@@ -702,6 +702,7 @@ describe('Dashboard page', () => {
     await waitFor(() => {
       expect(mocks.landingProps).toBeTruthy();
     });
+    await waitFor(() => expect(mocks.landingProps.databaseOptions).toHaveLength(1));
 
     // Select a database — triggers embedded seed + async fetch
     await mocks.landingProps.onSelectDatabase('db-1');
@@ -746,6 +747,7 @@ describe('Dashboard page', () => {
     await waitFor(() => {
       expect(mocks.landingProps).toBeTruthy();
     });
+    await waitFor(() => expect(mocks.landingProps.databaseOptions).toHaveLength(2));
 
     // Select db-1 (hangs), then immediately switch to db-2
     mocks.landingProps.onSelectDatabase('db-1');
@@ -1006,6 +1008,7 @@ describe('Dashboard page', () => {
     render(<Dashboard />);
 
     await waitFor(() => expect(mocks.landingProps).toBeTruthy());
+    await waitFor(() => expect(mocks.landingProps.databaseOptions).toHaveLength(1));
 
     // First select a real db so collections are seeded
     await act(async () => {
@@ -1033,6 +1036,7 @@ describe('Dashboard page', () => {
     render(<Dashboard />);
 
     await waitFor(() => expect(mocks.landingProps).toBeTruthy());
+    await waitFor(() => expect(mocks.landingProps.databaseOptions).toHaveLength(1));
 
     await act(async () => {
       await mocks.landingProps.onSelectDatabase('db-1');
@@ -1056,6 +1060,7 @@ describe('Dashboard page', () => {
     render(<Dashboard />);
 
     await waitFor(() => expect(mocks.landingProps).toBeTruthy());
+    await waitFor(() => expect(mocks.landingProps.databaseOptions).toHaveLength(1));
 
     await act(async () => {
       await mocks.landingProps.onSelectDatabase('db-1');
@@ -1079,6 +1084,7 @@ describe('Dashboard page', () => {
     render(<Dashboard />);
 
     await waitFor(() => expect(mocks.landingProps).toBeTruthy());
+    await waitFor(() => expect(mocks.landingProps.databaseOptions).toHaveLength(1));
 
     await act(async () => {
       await mocks.landingProps.onSelectDatabase('db-1');

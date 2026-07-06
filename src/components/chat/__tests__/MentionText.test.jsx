@@ -337,7 +337,7 @@ describe('MentionText', () => {
 
     it('should handle consecutive mentions', () => {
       const vaultKeys = ['A', 'B'];
-      const { container } = render(<MentionText text="/A/B" vaultKeys={vaultKeys} />);
+      render(<MentionText text="/A/B" vaultKeys={vaultKeys} />);
 
       // May or may not highlight depending on parsing, but should render
       expect(screen.getByText(/A\/B/)).toBeInTheDocument();

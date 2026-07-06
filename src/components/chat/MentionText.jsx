@@ -72,10 +72,7 @@ export function MentionText({
   if (badgeMentionPattern) {
     tokenPatterns.unshift(badgeMentionPattern);
   }
-  const mentionPattern = new RegExp(
-    `(${tokenPatterns.join('|')})`,
-    'g'
-  );
+  const mentionPattern = new RegExp(`(${tokenPatterns.join('|')})`, 'g');
 
   const parts = text.split(mentionPattern);
 
