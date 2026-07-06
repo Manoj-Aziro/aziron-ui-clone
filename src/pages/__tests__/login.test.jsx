@@ -55,6 +55,7 @@ vi.mock('@/utils/oauth', () => ({
   getEditorClientFromSearch: (...args) => mocks.getEditorClientFromSearch(...args),
   getEditorClientLabel: (client) => (client === 'pulse' ? 'Aziron Pulse' : 'FusionX'),
   getVscodeCallbackUri: () => 'vscode://default/callback',
+  inferEditorClientFromRedirect: (uri) => (uri?.includes('aziron-pulse-review') ? 'pulse' : ''),
   isExplicitEditorAuthRequest: (...args) => mocks.isExplicitEditorAuthRequest(...args),
   isVscodeRedirect: (candidate) => Boolean(candidate?.startsWith('vscode://')),
 }));
@@ -159,7 +160,7 @@ describe('Login page', () => {
 
     render(<Login />);
 
-    await screen.findByText('Signed in to FusionX');
+    await screen.findByText('Signed in to Aziron Pulse');
     await waitFor(() => {
       expect(window.location.href).toBe(
         'vscode://aziron.aziron-pulse-review/auth/callback?state=s1&token=app-token'
@@ -350,7 +351,7 @@ describe('Login page', () => {
     const decoded = JSON.parse(window.atob(storedState));
     expect(decoded.vscode).toBe(true);
     expect(decoded.redirectUri).toBe('vscode://app/cb');
-    expect(decoded.editorClient).toBe('fusionx');
+    expect(decoded.editorClient).toBe('pulse');
   });
 
   it('starts Microsoft SSO with Pulse editor auth metadata when requested by Pulse', async () => {
@@ -394,7 +395,7 @@ describe('Login page', () => {
     render(<Login />);
 
     await waitFor(() => {
-      expect(screen.getByText('Signed in to FusionX')).toBeInTheDocument();
+      expect(screen.getByText('Signed in to Aziron Pulse')).toBeInTheDocument();
     });
 
     await user.click(screen.getByRole('button', { name: 'Open Editor' }));
