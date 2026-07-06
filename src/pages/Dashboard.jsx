@@ -209,6 +209,30 @@ const buildSkillFilesPayload = (skills) => {
   });
 };
 
+const buildSkillMetadataPayload = (skills) => {
+  if (!Array.isArray(skills)) {
+    return [];
+  }
+
+  return skills
+    .map((skill) => {
+      const id = skill?.id ?? skill?.skill_id ?? skill?.uuid;
+      const name = skill?.name ?? skill?.title ?? skill?.slug;
+      const slug = skill?.slug;
+
+      if (!id && !name && !slug) {
+        return null;
+      }
+
+      return {
+        ...(id ? { id: String(id) } : {}),
+        ...(name ? { name: String(name) } : {}),
+        ...(slug ? { slug: String(slug) } : {}),
+      };
+    })
+    .filter(Boolean);
+};
+
 const hydrateDashboardSkill = async (skill) => {
   const skillId = skill?.id ?? skill?.skill_id ?? skill?.uuid;
   if (!skillId) {
@@ -238,6 +262,41 @@ const hydrateDashboardSkills = async (skills) => {
 
   const hydratedSkills = await Promise.all(skills.map(hydrateDashboardSkill));
   return hydratedSkills.filter(Boolean);
+};
+
+const isInlineSkillFilePayload = (value) =>
+  Boolean(
+    value &&
+    (value.file_path ||
+      value.filePath ||
+      ((value.path || value.name) && (value.content !== undefined || value.body !== undefined)))
+  );
+
+const buildInlineSkillFilesPayload = (skills) => {
+  if (!Array.isArray(skills)) {
+    return [];
+  }
+
+  return skills.filter(isInlineSkillFilePayload).map((file) => {
+    const filePath = file?.file_path ?? file?.filePath ?? file?.path ?? file?.name;
+    return {
+      file_path: String(filePath),
+      content: String(file?.content ?? file?.body ?? ''),
+    };
+  });
+};
+
+const resolveRetrySkillFilesPayload = async (skills) => {
+  if (!Array.isArray(skills) || skills.length === 0) {
+    return [];
+  }
+
+  const inlineFiles = buildInlineSkillFilesPayload(skills);
+  if (inlineFiles.length > 0) {
+    return inlineFiles;
+  }
+
+  return buildSkillFilesPayload(await hydrateDashboardSkills(skills));
 };
 
 const getDashboardProvider = ({ modelSections, selectedModel }) =>
@@ -327,6 +386,7 @@ const buildDashboardMessagePayload = ({
     : attachedSkills
         .map((skill) => (typeof skill?.name === 'string' ? skill.name.trim() : ''))
         .filter(Boolean);
+  const skillMetadata = voiceMode ? [] : buildSkillMetadataPayload(attachedSkills);
   const messagePayload = {
     conversationId: targetConversationId,
     message: apiMessage,
@@ -341,6 +401,7 @@ const buildDashboardMessagePayload = ({
     voiceMode,
     attachedAgent: voiceMode ? null : attachedAgent,
     skillNames,
+    skillMetadata,
   };
 
   if (skills.length > 0) {
@@ -365,8 +426,50 @@ const getRetrySourceMessage = ({ conversation, message }) => {
   return previousMessage.role === 'user' ? previousMessage : null;
 };
 
-const buildRetryMessagePayload = ({ previousMessage, message, routeConversationId, allVaults }) => {
-  const content = previousMessage.content || previousMessage.data || '';
+const stripAttachedLabelsFromMessage = (content, metadata = {}) => {
+  let cleanContent = typeof content === 'string' ? content.trim() : '';
+  const labels = [
+    typeof metadata.attachedAgentName === 'string' ? metadata.attachedAgentName.trim() : '',
+    ...(Array.isArray(metadata.skillNames)
+      ? metadata.skillNames.map((name) => (typeof name === 'string' ? name.trim() : ''))
+      : []),
+  ]
+    .filter(Boolean)
+    .map((name) => `/${name}`);
+
+  labels.forEach((label) => {
+    if (cleanContent === label) {
+      cleanContent = '';
+    } else if (cleanContent.startsWith(`${label} `)) {
+      cleanContent = cleanContent.slice(label.length).trimStart();
+    }
+  });
+
+  return cleanContent;
+};
+
+const getRetryMessageContent = (previousMessage) => {
+  const metadata = previousMessage?.metadata || {};
+  const originalContent =
+    typeof metadata.originalContent === 'string' ? metadata.originalContent.trim() : '';
+
+  if (originalContent) {
+    return originalContent;
+  }
+
+  return stripAttachedLabelsFromMessage(
+    previousMessage.content || previousMessage.data || '',
+    metadata
+  );
+};
+
+const buildRetryMessagePayload = async ({
+  previousMessage,
+  message,
+  routeConversationId,
+  allVaults,
+}) => {
+  const content = getRetryMessageContent(previousMessage);
   const previousFileAttachments = Array.isArray(previousMessage.fileAttachments)
     ? previousMessage.fileAttachments
     : [];
@@ -386,6 +489,11 @@ const buildRetryMessagePayload = ({ previousMessage, message, routeConversationI
         name: originalMetadata.attachedAgentName || 'Agent',
       }
     : null;
+  const originalSkills = Array.isArray(originalMetadata.skills) ? originalMetadata.skills : [];
+  const skillNames = originalSkills
+    .map((skill) => (typeof skill?.name === 'string' ? skill.name.trim() : ''))
+    .filter(Boolean);
+  const retrySkillFiles = await resolveRetrySkillFilesPayload(originalSkills);
 
   const retryPayload = {
     conversationId: routeConversationId,
@@ -395,7 +503,9 @@ const buildRetryMessagePayload = ({ previousMessage, message, routeConversationI
     databaseId: originalMetadata.databaseId || '',
     toolCategories: originalMetadata.toolCategories || [],
     allowedTools: originalMetadata.allowedTools || [],
-    skills: originalMetadata.skills || [],
+    skills: retrySkillFiles,
+    skillNames,
+    skillMetadata: buildSkillMetadataPayload(originalSkills),
     webSearchEnabled: originalMetadata.webSearchEnabled || false,
     vaultKeys: allVaults?.map((v) => v.key) || [],
     attachedAgent: originalAttachedAgent,
@@ -1190,7 +1300,7 @@ export default function Dashboard() {
   }, []);
 
   const handleRetryMessage = useCallback(
-    (message) => {
+    async (message) => {
       if (!conversation || !routeConversationId) return;
 
       const previousMessage = getRetrySourceMessage({ conversation, message });
@@ -1200,7 +1310,7 @@ export default function Dashboard() {
 
       // Send the previous user message with original configuration
       setIsSending(true);
-      const retryPayload = buildRetryMessagePayload({
+      const retryPayload = await buildRetryMessagePayload({
         previousMessage,
         message,
         routeConversationId,

@@ -257,6 +257,34 @@ const normalizeSkillFilesPayload = (values) =>
         .filter(Boolean)
     : [];
 
+const normalizeSkillMetadataPayload = (values, skillNames = []) => {
+  const metadata = Array.isArray(values)
+    ? values
+        .map((value) => {
+          const id = value?.id ?? value?.skill_id ?? value?.uuid;
+          const name = value?.name ?? value?.title ?? value?.slug;
+          const slug = value?.slug;
+
+          if (!id && !name && !slug) {
+            return null;
+          }
+
+          return {
+            ...(id ? { id: String(id) } : {}),
+            ...(name ? { name: String(name) } : {}),
+            ...(slug ? { slug: String(slug) } : {}),
+          };
+        })
+        .filter(Boolean)
+    : [];
+
+  if (metadata.length > 0) {
+    return metadata;
+  }
+
+  return normalizeStringList(skillNames).map((name) => ({ name }));
+};
+
 const buildSkillContextBlock = (skills) => {
   const normalizedSkills = normalizeSkillFilesPayload(skills);
   if (normalizedSkills.length === 0) {
@@ -412,7 +440,7 @@ const buildDashboardStreamMetadata = ({
   toolCategories,
   allowedTools,
   toolsEnabled,
-  skills,
+  skillMetadata,
 }) => ({
   provider: payload.provider,
   model: streamState.model || payload.model,
@@ -422,7 +450,7 @@ const buildDashboardStreamMetadata = ({
   toolCategories,
   allowedTools,
   toolsEnabled,
-  skills,
+  skills: skillMetadata,
   webSearchEnabled: payload.web_search_enabled,
   databaseId: payload.database_id,
   streaming: true,
@@ -458,7 +486,7 @@ const createDashboardChunkHandler = ({
   toolCategories,
   allowedTools,
   toolsEnabled,
-  skills,
+  skillMetadata,
 }) => {
   const metadataContext = {
     payload,
@@ -469,7 +497,7 @@ const createDashboardChunkHandler = ({
     toolCategories,
     allowedTools,
     toolsEnabled,
-    skills,
+    skillMetadata,
   };
 
   return (chunk) => {
@@ -563,7 +591,7 @@ const createDashboardAssistantPayload = ({
   toolCategories,
   allowedTools,
   toolsEnabled,
-  skills,
+  skills: skillMetadata,
 }) => ({
   conversationId,
   agentMessage: {
@@ -580,7 +608,7 @@ const createDashboardAssistantPayload = ({
       toolCategories,
       allowedTools,
       toolsEnabled,
-      skills,
+      skills: skillMetadata,
       webSearchEnabled: payload.web_search_enabled,
       databaseId: payload.database_id,
       conversationId:
@@ -919,6 +947,7 @@ export const sendDashboardMessage = createAsyncThunk(
       allowedTools = [],
       skills = [],
       skillNames = [],
+      skillMetadata = [],
       webSearchEnabled = false,
       maxIterations,
       timeout,
@@ -938,6 +967,9 @@ export const sendDashboardMessage = createAsyncThunk(
     }
 
     const normalizedSkills = voiceMode ? [] : normalizeSkillFilesPayload(skills);
+    const normalizedSkillMetadata = voiceMode
+      ? []
+      : normalizeSkillMetadataPayload(skillMetadata, skillNames);
     // Convert display format (/VARIABLE) to API format ({{VARIABLE}})
     // Only converts valid vault mentions, not URLs or file paths
     const rawApiMessage = convertVaultMentions(trimmed, vaultKeys);
@@ -956,6 +988,7 @@ export const sendDashboardMessage = createAsyncThunk(
         ? {
             attachedAgentName,
             skillNames,
+            originalContent: displayMessage?.trim() || trimmed,
           }
         : undefined;
 
@@ -1026,7 +1059,7 @@ export const sendDashboardMessage = createAsyncThunk(
         toolCategories: normalizedToolCategories,
         allowedTools: normalizedAllowedTools,
         toolsEnabled,
-        skills: normalizedSkills,
+        skillMetadata: normalizedSkillMetadata,
       });
       const response = await sendDashboardStreamingRequest({
         attachedAgentId,
@@ -1051,7 +1084,7 @@ export const sendDashboardMessage = createAsyncThunk(
         toolCategories: normalizedToolCategories,
         allowedTools: normalizedAllowedTools,
         toolsEnabled,
-        skills: normalizedSkills,
+        skills: normalizedSkillMetadata,
       });
     } catch (error) {
       if (isAbortError(error)) {

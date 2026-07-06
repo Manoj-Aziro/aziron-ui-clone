@@ -198,14 +198,8 @@ describe('Dashboard page', () => {
           name: skillId === 'skill-1' ? 'Skill One' : 'Skill Two',
           files: [
             {
-              file_path:
-                skillId === 'skill-1'
-                  ? 'skills/skill-one/SKILL.md'
-                  : 'skill-two/SKILL.md',
-              content:
-                skillId === 'skill-1'
-                  ? 'Hydrated skill body'
-                  : 'Hydrated second skill body',
+              file_path: skillId === 'skill-1' ? 'skills/skill-one/SKILL.md' : 'skill-two/SKILL.md',
+              content: skillId === 'skill-1' ? 'Hydrated skill body' : 'Hydrated second skill body',
             },
           ],
         },
@@ -377,6 +371,10 @@ describe('Dashboard page', () => {
           },
         ],
         skillNames: ['Skill One', 'Skill Two'],
+        skillMetadata: [
+          { id: 'skill-1', name: 'Skill One', slug: 'skill-one' },
+          { id: 'skill-2', name: 'Skill Two', slug: 'skill-two' },
+        ],
       })
     );
   });
@@ -412,6 +410,7 @@ describe('Dashboard page', () => {
           },
         ],
         skillNames: ['Skill One'],
+        skillMetadata: [{ id: 'skill-1', name: 'Skill One', slug: 'skill-one' }],
       })
     );
   });
@@ -619,6 +618,74 @@ describe('Dashboard page', () => {
       expect(mocks.toastInfo).toHaveBeenCalledWith('retryingMessage');
       expect(mocks.toastSuccess).toHaveBeenCalledWith('shareFunctionalityComingSoon');
     });
+  });
+
+  it('retries skill-backed messages with clean user text and rehydrated skill files', async () => {
+    mocks.routeConversationId = 'c1';
+    mocks.selectorState = {
+      dashboardChat: {
+        conversations: {
+          c1: {
+            status: 'idle',
+            messages: [
+              {
+                id: 'm1',
+                role: 'user',
+                content: '/Skill One use skill only',
+                metadata: {
+                  skillNames: ['Skill One'],
+                  originalContent: 'use skill only',
+                },
+              },
+              {
+                id: 'm2',
+                role: 'assistant',
+                content: 'Answer',
+                metadata: {
+                  provider: 'openai',
+                  model: 'gpt',
+                  skills: [{ id: 'skill-1', name: 'Skill One', slug: 'skill-one' }],
+                },
+              },
+            ],
+          },
+        },
+        conversationOrder: ['c1'],
+        activeConversationId: 'c1',
+      },
+    };
+    mocks.dispatch.mockImplementation((action) => {
+      if (action?.type === 'send') {
+        return { finally: (fn) => fn() };
+      }
+      return action;
+    });
+
+    render(<Dashboard />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('chat-view')).toBeInTheDocument();
+    });
+
+    await mocks.chatProps.onRetryMessage({
+      id: 'm2',
+      metadata: {
+        provider: 'openai',
+        model: 'gpt',
+        skills: [{ id: 'skill-1', name: 'Skill One', slug: 'skill-one' }],
+      },
+    });
+
+    expect(mocks.getSkill).toHaveBeenCalledWith('skill-1');
+    expect(mocks.sendDashboardMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        conversationId: 'c1',
+        message: 'use skill only',
+        skills: [{ file_path: 'skills/skill-one/SKILL.md', content: 'Hydrated skill body' }],
+        skillNames: ['Skill One'],
+        skillMetadata: [{ id: 'skill-1', name: 'Skill One', slug: 'skill-one' }],
+      })
+    );
   });
 
   it('selects a database, fetches its collections, and includes them in the send payload', async () => {
@@ -1254,7 +1321,7 @@ describe('Dashboard page', () => {
     });
   });
 
-  it('selects the first available model when the prior selection is gone', async () => {
+  it('keeps the auto-router sentinel when provider models are available', async () => {
     mocks.normalizeModelSections.mockReturnValue([
       { provider: 'anthropic', models: [] },
       { provider: 'openai', models: ['claude-3', 'gpt-x'] },
@@ -1263,8 +1330,8 @@ describe('Dashboard page', () => {
     render(<Dashboard />);
 
     await waitFor(() => expect(mocks.landingProps).toBeTruthy());
-    // Skips the empty-models section and selects the first model of the next one
-    await waitFor(() => expect(mocks.landingProps.selectedModel).toBe('claude-3'));
+    // The dashboard now keeps the auto-router sentinel rather than selecting a provider model.
+    await waitFor(() => expect(mocks.landingProps.selectedModel).toBe('auto'));
   });
 
   it('clears the model selection when discovery returns no sections', async () => {

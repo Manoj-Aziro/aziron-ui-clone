@@ -577,6 +577,10 @@ describe('sendDashboardMessage thunk', () => {
         { filePath: 'skill-2/SKILL.md', body: '# Skill 2' },
       ],
       skillNames: ['Skill One', 'Skill Two'],
+      skillMetadata: [
+        { id: 'skill-1', name: 'Skill One' },
+        { id: 'skill-2', name: 'Skill Two' },
+      ],
       webSearchEnabled: true,
       maxIterations: 9,
       timeout: 30,
@@ -605,13 +609,14 @@ describe('sendDashboardMessage thunk', () => {
     );
     expect(payload.config.max_iterations).toBe(9);
     expect(action.payload.agentMessage.metadata.skills).toEqual([
-      { file_path: 'skill/SKILL.md', content: '# Skill' },
-      { file_path: 'skill-2/SKILL.md', content: '# Skill 2' },
+      { id: 'skill-1', name: 'Skill One' },
+      { id: 'skill-2', name: 'Skill Two' },
     ]);
     expect(getDispatchedUserMessageContent(dispatch)).toBe('/Skill One /Skill Two Say hi');
     expect(getDispatchedUserMessage(dispatch).metadata).toEqual({
       attachedAgentName: '',
       skillNames: ['Skill One', 'Skill Two'],
+      originalContent: 'Say hi',
     });
   });
 
@@ -632,6 +637,7 @@ describe('sendDashboardMessage thunk', () => {
       vectordbCollections: ['collection-1'],
       skills: [{ path: 'skill/SKILL.md', body: '# Agent Skill' }],
       skillNames: ['Agent Skill'],
+      skillMetadata: [{ id: 'agent-skill', name: 'Agent Skill' }],
     })(dispatch, () => baseState, undefined);
 
     expect(action.type).toBe('dashboardChat/sendMessage/fulfilled');
@@ -641,6 +647,7 @@ describe('sendDashboardMessage thunk', () => {
     expect(getDispatchedUserMessage(dispatch).metadata).toEqual({
       attachedAgentName: 'Policy Agent',
       skillNames: ['Agent Skill'],
+      originalContent: 'Say hi',
     });
     const [payload] = mocks.sendAgentStreamMessage.mock.calls[0];
     expect(payload).toMatchObject({
@@ -661,6 +668,7 @@ describe('sendDashboardMessage thunk', () => {
       attachedAgentId: 'agent-123',
       attachedAgentName: 'Policy Agent',
       conversationId: 'agent-conv-1',
+      skills: [{ id: 'agent-skill', name: 'Agent Skill' }],
     });
   });
 
