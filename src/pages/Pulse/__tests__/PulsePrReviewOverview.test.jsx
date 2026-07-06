@@ -170,7 +170,7 @@ describe('PulsePrReviewOverview', () => {
     await waitFor(() => {
       expect(pulseApi.inbox).toHaveBeenCalledWith({ status: 'all', limit: 200 });
     });
-    expect(await screen.findByText('1 open PR inbox items can be reviewed')).toBeInTheDocument();
+    expect(await screen.findByText('1 open PR waiting in the review inbox')).toBeInTheDocument();
     expect(pulseApi.prReview).not.toHaveBeenCalled();
 
     triggerSection('PR review analytics');
@@ -178,6 +178,13 @@ describe('PulsePrReviewOverview', () => {
     expect(await screen.findByText('acme/demo')).toBeInTheDocument();
     expect(screen.getByText('1.2K · 1 PRs')).toBeInTheDocument();
     expect(pulseApi.prReview).not.toHaveBeenCalled();
+
+    triggerSection('Live review stream');
+
+    const streamLink = await screen.findByRole('link', {
+      name: 'Open review demo #42: Tighten PR review overview',
+    });
+    expect(streamLink).toHaveAttribute('href', '/pulse/sessions/s1');
   });
 
   it('renders empty states after all gated sections become visible', async () => {
@@ -185,13 +192,12 @@ describe('PulsePrReviewOverview', () => {
 
     renderPage();
 
+    expect(await screen.findByText('All clear')).toBeInTheDocument();
     expect(
-      await screen.findByText('No live PR review attention items in the loaded data.')
+      screen.getByText('No failed runs, blocking findings, or waiting PRs right now.')
     ).toBeInTheDocument();
-    expect(
-      screen.getByText('Repository names are not available in the loaded PR review data.')
-    ).toBeInTheDocument();
-    expect(screen.getByText('No PR review sessions found in the loaded data.')).toBeInTheDocument();
+    expect(screen.getByText('No repository activity in this range yet.')).toBeInTheDocument();
+    expect(screen.getByText('No reviews in the last 7d')).toBeInTheDocument();
     expect(pulseApi.sessions).toHaveBeenCalledWith({ metric: 'pr_reviews', limit: 200 });
   });
 

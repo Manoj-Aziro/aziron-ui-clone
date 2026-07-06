@@ -137,6 +137,13 @@ function percentile(values, p) {
   return sorted[index];
 }
 
+// Percent change vs the previous window. Null (hidden pill) when either side is
+// missing or the previous value is zero — a "+∞%" delta is noise, not signal.
+function pctDelta(current, previous) {
+  if (!Number.isFinite(current) || !Number.isFinite(previous) || previous <= 0) return null;
+  return Math.round(((current - previous) / previous) * 100);
+}
+
 function reviewComments(output) {
   const comments = output?.findings?.comments;
   return Array.isArray(comments) ? comments : [];
@@ -245,8 +252,8 @@ function buildAttention({ d, inbox }) {
     attention.push({
       key: 'open-prs',
       badge: 'inbox',
-      title: `${openPrs.length} open PR inbox items can be reviewed`,
-      detail: 'From the live Pulse inbox endpoint',
+      title: `${openPrs.length} open PR${openPrs.length === 1 ? '' : 's'} waiting in the review inbox`,
+      detail: 'Trigger reviews from the Pulse inbox',
       action: 'Open inbox',
       to: '/pulse',
     });
@@ -270,6 +277,7 @@ function emptyDerived() {
     medianMins: null,
     p90Mins: null,
     approvalRate: null,
+    deltas: { reviews: null, completed: null, medianMins: null, approvalRate: null },
     findings: { ...EMPTY_FINDINGS },
     findingTotal: 0,
     verdicts: { ...EMPTY_COUNTS },
@@ -280,6 +288,7 @@ function emptyDerived() {
     sparkBars: {
       reviews: [],
       approvals: [],
+      completed: [],
       reviewTime: [],
       findings: [],
     },
@@ -370,30 +379,34 @@ export function usePulsePrReviewOverviewData({
 
   const derived = useMemo(() => {
     const cutoff = asOf - RANGE_MS[range];
-    const rows = sessions
-      .map((session) => {
-        const output = reviewOutputs[session.id];
-        const usage = sessionUsage(session);
-        const tokens = usageTokens(usage);
-        const findings = findingCounts(output);
-        return {
-          session,
-          output,
-          usage,
-          tokens,
-          cost: numberOrZero(usage.cost_usd),
-          model: sessionModel(session),
-          repo: sessionRepo(session, output),
-          verdict: normalizeVerdict(output?.verdict || session?.verdict),
-          findings,
-          findingTotal: Object.values(findings).reduce((sum, n) => sum + n, 0),
-          duration: sessionDurationMinutes(session, asOf),
-        };
-      })
-      .filter((row) => {
-        const time = parseTime(row.session.created_at || row.session.completed_at);
-        return !time || time >= cutoff;
-      });
+    const mapped = sessions.map((session) => {
+      const output = reviewOutputs[session.id];
+      const usage = sessionUsage(session);
+      const tokens = usageTokens(usage);
+      const findings = findingCounts(output);
+      return {
+        session,
+        output,
+        usage,
+        tokens,
+        cost: numberOrZero(usage.cost_usd),
+        model: sessionModel(session),
+        repo: sessionRepo(session, output),
+        verdict: normalizeVerdict(output?.verdict || session?.verdict),
+        findings,
+        findingTotal: Object.values(findings).reduce((sum, n) => sum + n, 0),
+        duration: sessionDurationMinutes(session, asOf),
+      };
+    });
+    const rows = mapped.filter((row) => {
+      const time = parseTime(row.session.created_at || row.session.completed_at);
+      return !time || time >= cutoff;
+    });
+    // Same-width window immediately before the current one, for trend deltas.
+    const prevRows = mapped.filter((row) => {
+      const time = parseTime(row.session.created_at || row.session.completed_at);
+      return time && time >= cutoff - RANGE_MS[range] && time < cutoff;
+    });
 
     const verdicts = { ...EMPTY_COUNTS };
     const findings = { ...EMPTY_FINDINGS };
@@ -436,6 +449,24 @@ export function usePulsePrReviewOverviewData({
     const findingTotal = Object.values(findings).reduce((sum, n) => sum + n, 0);
     const hydratedCount = rows.filter((row) => row.output).length;
     const verdictTotal = Object.values(verdicts).reduce((sum, n) => sum + n, 0);
+    const completed = rows.filter((row) => row.session.status === 'completed').length;
+    const medianMins = percentile(durations, 50);
+    const approvalRate = verdictTotal ? verdicts.approve / verdictTotal : null;
+
+    const prevCompleted = prevRows.filter((row) => row.session.status === 'completed').length;
+    const prevDurations = prevRows
+      .filter((row) => Number.isFinite(row.duration) && row.session.status === 'completed')
+      .map((row) => row.duration);
+    const prevVerdictRows = prevRows.filter((row) => row.verdict);
+    const prevApprovalRate = prevVerdictRows.length
+      ? prevVerdictRows.filter((row) => row.verdict === 'approve').length / prevVerdictRows.length
+      : null;
+    const deltas = {
+      reviews: pctDelta(rows.length, prevRows.length),
+      completed: pctDelta(completed, prevCompleted),
+      medianMins: pctDelta(medianMins, percentile(prevDurations, 50)),
+      approvalRate: pctDelta(approvalRate, prevApprovalRate),
+    };
     const models = [...modelMap.values()]
       .sort((a, b) => b.tokens - a.tokens)
       .slice(0, 5)
@@ -458,6 +489,7 @@ export function usePulsePrReviewOverviewData({
         (bucket) => bucket.approve + bucket.comment + bucket.changes
       ),
       approvals: sparkBarsFromSeries(prSeries, (bucket) => bucket.approve),
+      completed: sparkBarsFromSeries(prSeries, (bucket) => bucket.completed),
       reviewTime: sparkBarsFromSeries(prSeries, (bucket) =>
         bucket.durations.length
           ? bucket.durations.reduce((sum, duration) => sum + duration, 0) / bucket.durations.length
@@ -473,16 +505,17 @@ export function usePulsePrReviewOverviewData({
       rows,
       reviews: dashboard.pr_reviews ?? rows.length,
       loadedReviews: rows.length,
-      completed: rows.filter((row) => row.session.status === 'completed').length,
+      completed,
       failed: rows.filter((row) => row.session.status === 'failed').length,
       running: rows.filter((row) => ['pending', 'running'].includes(row.session.status)).length,
       hydratedCount,
       totalTokens,
       totalCost,
       tokensPerReview: rows.length ? totalTokens / rows.length : 0,
-      medianMins: percentile(durations, 50),
+      medianMins,
       p90Mins: percentile(durations, 90),
-      approvalRate: verdictTotal ? verdicts.approve / verdictTotal : null,
+      approvalRate,
+      deltas,
       findings,
       findingTotal,
       verdicts,
@@ -514,6 +547,7 @@ export function usePulsePrReviewOverviewData({
           pr: sessionPrLabel(row.session, row.output),
           title: sessionTitle(row.session, row.output),
           verdict: row.verdict,
+          status: row.session.status,
           findings: row.findingTotal,
           tokens: row.tokens ? fmtCompact(row.tokens) : 'n/a',
           mins: formatMinutes(row.duration),
