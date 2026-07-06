@@ -8,8 +8,22 @@ import { cn } from '@/lib/utils';
 export function SkillOpenTabs({ openFiles, activePath, dirtyPaths, onSelectFile, onCloseFile }) {
   const { t } = useTranslation('skills');
 
+  const handleWheel = (event) => {
+    const tabsList = event.currentTarget;
+    const hasHorizontalOverflow = tabsList.scrollWidth > tabsList.clientWidth;
+    const isMostlyVerticalWheel = Math.abs(event.deltaY) > Math.abs(event.deltaX);
+
+    if (!hasHorizontalOverflow || !isMostlyVerticalWheel) return;
+
+    event.preventDefault();
+    tabsList.scrollLeft += event.deltaY;
+  };
+
   return (
-    <div className="flex min-h-10 shrink-0 overflow-x-auto border-b border-border bg-card">
+    <div
+      className="flex min-h-10 shrink-0 overflow-x-auto overflow-y-hidden border-b border-border bg-card"
+      onWheel={handleWheel}
+    >
       {openFiles.map((file) => {
         const isActive = file.path === activePath;
         const fileName = getFileName(file.path);
@@ -27,7 +41,7 @@ export function SkillOpenTabs({ openFiles, activePath, dirtyPaths, onSelectFile,
               }
             }}
             className={cn(
-              'group/tab flex h-10 min-w-0 max-w-[220px] items-center gap-2 border-r border-border px-3 text-left text-xs transition-colors',
+              'group/tab flex h-10 min-w-[120px] max-w-[220px] shrink-0 items-center gap-2 border-r border-border px-3 text-left text-xs transition-colors',
               isActive ? 'bg-background text-foreground' : 'text-muted-foreground hover:bg-muted/60'
             )}
           >

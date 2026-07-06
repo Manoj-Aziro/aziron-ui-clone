@@ -9,6 +9,8 @@ import {
 } from '@/lib/appConnections';
 import { pulseApi, pulseIndexEventsUrl } from '@/services/pulseApiService';
 
+import { GERRIT_EMAIL_STORAGE_KEY } from './gerritConstants';
+
 // usePulseRepos is the single source of truth for Pulse repository management — linked git
 // connections, the App Connect GitHub account(s), the browseable GitHub repos, per-repo index
 // intelligence, and internal-link suggestions — plus the actions to link/unlink/index/sync a repo
@@ -21,6 +23,9 @@ export function usePulseRepos() {
   const [packageDependencies, setPackageDependencies] = useState([]);
   const [githubAccounts, setGithubAccounts] = useState([]);
   const [githubRepos, setGithubRepos] = useState([]);
+  // True when the GitHub App repo picker came back empty because the (non-admin) user has not
+  // connected a GitHub account, so we can't tell which repos they may see. Drives the connect prompt.
+  const [githubConnectionRequired, setGithubConnectionRequired] = useState(false);
   const [githubError, setGithubError] = useState('');
   const [pulseError, setPulseError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -30,12 +35,34 @@ export function usePulseRepos() {
   const [syncingRepo, setSyncingRepo] = useState('');
   const [indexLog, setIndexLog] = useState({}); // connectionId -> latest index event
   const indexSourcesRef = useRef(new Map());
+  // The Gerrit email the user typed on the integrations page (their Gerrit sign-in identity, often
+  // different from their Pulse/SSO email). Persisted so it survives reloads and the auto-sync keeps
+  // surfacing their repos. A ref mirrors it so load() reads the latest value without being recreated.
+  const [gerritEmail, setGerritEmailState] = useState(() => {
+    try {
+      return window.localStorage.getItem(GERRIT_EMAIL_STORAGE_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
+  const gerritEmailRef = useRef(gerritEmail);
+  // Reasons the Gerrit picker came back empty, surfaced from the server so the UI can prompt
+  // correctly (no matching Gerrit account for the email vs. bot missing the Run As capability).
+  const [gerritStatus, setGerritStatus] = useState({
+    accountRequired: false,
+    runAsUnavailable: false,
+  });
+  // True when an admin has configured an org-wide Gerrit server, so the per-user "enter your Gerrit
+  // email" card is worth showing. The picker returns gerrit_connection_required when unconfigured.
+  const [gerritConfigured, setGerritConfigured] = useState(false);
 
   const noteIndex = (connectionId, event) =>
     setIndexLog((current) => ({ ...current, [connectionId]: event }));
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async ({ showLoading = true } = {}) => {
+    if (showLoading) {
+      setLoading(true);
+    }
     setGithubError('');
     setPulseError('');
     try {
@@ -68,9 +95,9 @@ export function usePulseRepos() {
       setPackageDependencies(dependenciesRes?.dependencies || []);
       setGithubAccounts(githubOnly);
 
-      // Repos come from two sources: per-user OAuth connections AND installed GitHub Apps (many).
-      // GitHub App repos work without any OAuth account (installation-token based); each is tagged
-      // with the app it belongs to so linking can pick the right installation.
+      // GitHub repos come from two sources: per-user OAuth connections AND installed GitHub Apps
+      // (many). GitHub App repos work without any OAuth account (installation-token based); each is
+      // tagged with the app it belongs to so linking can pick the right installation.
       const appReposPromise = getGitHubAppConfigs()
         .then((appList) =>
           Promise.all(
@@ -78,8 +105,8 @@ export function usePulseRepos() {
               .filter((a) => a.installed)
               .map((a) =>
                 fetchGitHubAppRepositories(a.app_id)
-                  .then((repos) =>
-                    (repos || []).map((r) => ({
+                  .then(({ repositories }) =>
+                    (repositories || []).map((r) => ({
                       ...r,
                       source: 'github_app',
                       github_app_id: a.app_id,
@@ -96,7 +123,18 @@ export function usePulseRepos() {
       if (githubOnly.length > 0) {
         try {
           const results = await Promise.all(
-            githubOnly.map((c) => fetchGitHubRepositories(c.id).catch(() => []))
+            githubOnly.map((c) =>
+              fetchGitHubRepositories(c.id)
+                .then((repos) =>
+                  (repos || []).map((r) => ({
+                    ...r,
+                    app_connection_id: r.app_connection_id || c.id,
+                    github_account_email: c.account_email,
+                    github_account_name: c.account_name || c.account_email,
+                  }))
+                )
+                .catch(() => [])
+            )
           );
           oauthRepos = results.flat().map((r) => ({ ...r, source: 'oauth' }));
         } catch (error) {
@@ -104,18 +142,91 @@ export function usePulseRepos() {
         }
       }
       const appRepos = await appReposPromise;
-      // De-dupe by full_name; prefer the OAuth entry when a repo is reachable both ways.
-      const seen = new Set(oauthRepos.map((r) => r.full_name?.toLowerCase()));
-      setGithubRepos([
-        ...oauthRepos,
-        ...appRepos.filter((r) => !seen.has(r.full_name?.toLowerCase())),
-      ]);
+
+      // Gerrit projects from the configured server are offered in the SAME picker (source='gerrit'),
+      // exactly like the GitHub-App repos. Best-effort: a missing/unreachable Gerrit config just
+      // yields no Gerrit rows and never blocks the GitHub picker.
+      const gerritEmailParam = gerritEmailRef.current;
+      const gerritRes = await pulseApi
+        .gerritProjects(gerritEmailParam)
+        .catch(() => ({ repositories: [] }));
+      const gerritRepos = (gerritRes?.repositories || []).map((r) => ({
+        ...r,
+        source: 'gerrit',
+      }));
+      setGerritStatus({
+        accountRequired: Boolean(gerritRes?.gerrit_account_required),
+        runAsUnavailable: Boolean(gerritRes?.gerrit_runas_unavailable),
+      });
+      // Configured = the picker call succeeded and didn't ask us to connect a server first. A failed
+      // call (catch → {repositories:[]}) leaves this false so we don't show a Gerrit card pointlessly.
+      const gerritConfiguredNow =
+        Boolean(gerritRes) && gerritRes.gerrit_connection_required !== true && 'count' in gerritRes;
+      setGerritConfigured(gerritConfiguredNow);
+
+      // One picker list for every source: OAuth repos, GitHub App repos, and Gerrit projects.
+      setGithubRepos([...oauthRepos, ...appRepos, ...gerritRepos]);
+      setGithubConnectionRequired(
+        githubOnly.length === 0 && appRepos.length === 0 && gerritRepos.length === 0
+      );
+
+      // Auto-sync: a user's accessible GitHub App repos AND enabled Gerrit projects are linked
+      // automatically (their own per-user connections) — no manual "add" needed. Only sync repos not
+      // already linked, so this is a no-op on subsequent loads. Best-effort: failures don't disrupt
+      // the page. Gerrit sync also prunes connections no longer enabled/accessible (server-side
+      // convergence), so run it whenever a server is configured even if nothing new is linkable.
+      const linkedNames = new Set(
+        (response?.connections || []).map((c) => c.repo_full_name?.toLowerCase())
+      );
+      const toSync = appRepos.filter(
+        (r) => r.full_name && !linkedNames.has(r.full_name.toLowerCase())
+      );
+      if (toSync.length > 0 || gerritConfiguredNow) {
+        try {
+          if (toSync.length > 0) {
+            await pulseApi.syncGitConnectionsFromGitHubApp(
+              toSync.map((r) => ({
+                github_app_id: r.github_app_id,
+                repo_full_name: r.full_name,
+                repo_url: r.clone_url,
+                default_branch: r.default_branch || 'main',
+              }))
+            );
+          }
+          if (gerritConfiguredNow) {
+            await pulseApi.syncGerritProjects(gerritEmailRef.current);
+          }
+          const refreshed = await pulseApi.gitConnections().catch(() => null);
+          if (refreshed?.connections) setConnections(refreshed.connections);
+        } catch {
+          /* auto-sync is best-effort; manual refresh still works */
+        }
+      }
     } catch (error) {
       toast.error(error.message || 'Failed to load repositories');
     } finally {
-      setLoading(false);
+      if (showLoading) {
+        setLoading(false);
+      }
     }
   }, []);
+
+  // applyGerritEmail records the Gerrit sign-in email the user typed, persists it, and reloads so the
+  // picker fetches that identity's accessible projects (and auto-links them). Passing '' clears it.
+  const applyGerritEmail = useCallback(
+    (email) => {
+      const trimmed = (email || '').trim();
+      gerritEmailRef.current = trimmed;
+      setGerritEmailState(trimmed);
+      try {
+        window.localStorage.setItem(GERRIT_EMAIL_STORAGE_KEY, trimmed);
+      } catch {
+        /* ignore storage failures (private mode) */
+      }
+      return load();
+    },
+    [load]
+  );
 
   useEffect(() => {
     const sources = indexSourcesRef.current;
@@ -142,7 +253,7 @@ export function usePulseRepos() {
           window.clearTimeout(timer);
           source.close();
           indexSourcesRef.current.delete(connectionId);
-          window.setTimeout(load, 600);
+          window.setTimeout(() => load({ showLoading: false }), 600);
         };
         const timer = window.setTimeout(close, 180000);
         source.addEventListener('index_log', (event) => {
@@ -157,7 +268,7 @@ export function usePulseRepos() {
         });
         source.onerror = close;
       } catch {
-        window.setTimeout(load, 600);
+        window.setTimeout(() => load({ showLoading: false }), 600);
       }
     },
     [load]
@@ -169,33 +280,54 @@ export function usePulseRepos() {
       try {
         const payload = {
           repo_full_name: repo.full_name,
-          repo_url: repo.clone_url,
+          repo_url: repo.clone_url || repo.repo_url,
           default_branch: repo.default_branch || 'main',
           review_enabled: true,
           fix_enabled: false,
         };
         // GitHub App repos link via the installation (no per-user token); OAuth repos carry an
-        // app_connection_id. Both produce a git_connection that fetches PRs/issues + indexes.
-        const connection =
-          repo.source === 'github_app'
-            ? await pulseApi.createGitConnectionFromGitHubApp({
-                ...payload,
-                github_app_id: repo.github_app_id,
-              })
-            : await pulseApi.createGitConnectionFromAppConnection({
-                ...payload,
-                app_connection_id: repo.app_connection_id,
-              });
+        // app_connection_id; Gerrit projects link via the configured bot account. Each produces a
+        // git_connection that fetches changes/PRs and surfaces them in the inbox.
+        let connection;
+        if (repo.source === 'gerrit') {
+          connection = await pulseApi.createGitConnectionFromGerrit(payload);
+        } else if (repo.source === 'github_app') {
+          connection = await pulseApi.createGitConnectionFromGitHubApp({
+            ...payload,
+            github_app_id: repo.github_app_id,
+          });
+        } else {
+          connection = await pulseApi.createGitConnectionFromAppConnection({
+            ...payload,
+            app_connection_id: repo.app_connection_id,
+          });
+        }
+        const createdConnection =
+          connection?.connection || connection?.git_connection || connection;
         toast.success(`${repo.full_name} added to Pulse`);
-        if (connection?.id) {
-          noteIndex(connection.id, {
+        if (createdConnection?.id) {
+          const normalizedConnection = {
+            ...createdConnection,
+            repo_full_name: createdConnection.repo_full_name || repo.full_name,
+            default_branch: createdConnection.default_branch || repo.default_branch || 'main',
+            review_enabled: createdConnection.review_enabled ?? true,
+            fix_enabled: createdConnection.fix_enabled ?? false,
+          };
+          setConnections((current) => {
+            if (current.some((item) => item.id === normalizedConnection.id)) {
+              return current;
+            }
+            return [normalizedConnection, ...current];
+          });
+          noteIndex(normalizedConnection.id, {
             step: 'queue',
             status: 'running',
             message: 'Indexing queued',
           });
-          void followIndex(connection.id);
+          void followIndex(normalizedConnection.id);
+        } else {
+          void load({ showLoading: false });
         }
-        load();
       } catch (error) {
         toast.error(error.message || 'Failed to add repository');
       } finally {
@@ -312,6 +444,10 @@ export function usePulseRepos() {
     connections,
     githubAccounts,
     githubRepos,
+    githubConnectionRequired,
+    gerritEmail,
+    gerritStatus,
+    gerritConfigured,
     repoIntelligence,
     suggestions,
     packageDependencies,
@@ -328,6 +464,7 @@ export function usePulseRepos() {
     },
     actions: {
       refresh: load,
+      applyGerritEmail,
       importRepository,
       unlinkRepository,
       triggerIndex,

@@ -143,7 +143,10 @@ async function loadGitHubAppRepositories({
   setReposLoading(true);
   setReposError('');
   try {
-    setRepos(await fetchGitHubAppRepositories(appId));
+    // fetchGitHubAppRepositories returns { repositories, githubConnectionRequired };
+    // the panel below renders the array, so unwrap it (an object here would throw on .map).
+    const { repositories } = await fetchGitHubAppRepositories(appId);
+    setRepos(repositories);
   } catch (err) {
     setRepos([]);
     setReposError(err?.response?.data?.error || err?.message || 'Could not list repositories');

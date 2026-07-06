@@ -60,6 +60,11 @@ export default defineConfig({
         /(^|\/)auth\.spec\.js$/,
         /talent-assurance-auth\.spec\.js/,
         /pulse-pipelines\.spec\.js/,
+        /pulse-ut-flow-mock\.spec\.js/,
+        /pulse-ut-flow-live\.spec\.js/,
+        /pulse-verdict-honesty-live\.spec\.js/,
+        /pulse-signalchain-agents-live\.spec\.js/,
+        /pulse-demo-verify-live\.spec\.js/,
         /canvas-.*\.spec\.js/,
         /ta-.*\.spec\.js/,
       ],
@@ -101,6 +106,16 @@ export default defineConfig({
       testMatch: /skill-marketplace\.spec\.js/,
     },
 
+    // UT fix-flow specs: fully API-mocked + auth-self-seeded, like skill-mock.
+    // Deterministic flow-run / test-run / coverage-lens fixtures exercise the UT stage
+    // presentation, skills visibility, the UT & Coverage rail pane, and the durable
+    // test-run → fix-flow link, plus a classic five-stage regression page.
+    {
+      name: 'pulse-ut-mock',
+      use: { ...devices['Desktop Chrome'] },
+      testMatch: /pulse-ut-flow-mock\.spec\.js/,
+    },
+
     // Unauthenticated tests (login page, redirect guards)
     {
       name: 'chromium-unauth',
@@ -114,7 +129,7 @@ export default defineConfig({
     {
       name: 'pulse-live',
       use: { ...devices['Desktop Chrome'] },
-      testMatch: /pulse-(pipelines|overview-live|needs-attention)\.spec\.js/,
+      testMatch: /pulse-(pipelines|overview-live|needs-attention|ut-flow-live|verdict-honesty-live|demo-verify-live|signalchain-agents-live)\.spec\.js/,
     },
   ],
 

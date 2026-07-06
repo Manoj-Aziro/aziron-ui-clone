@@ -1,11 +1,14 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 
 import {
   isVscodeRedirect,
   getVscodeCallbackUri,
   extractRedirectUriFromSearch,
+  getEditorClientFromSearch,
+  getEditorClientLabel,
   buildVscodeCallbackUrl,
   getExternalRedirectAllowlist,
+  isExplicitEditorAuthRequest,
   isAllowedExternalRedirect,
   buildExternalCallbackUrl,
 } from '../oauth';
@@ -70,6 +73,34 @@ describe('oauth — extractRedirectUriFromSearch', () => {
     expect(extractRedirectUriFromSearch('?redirect_uri=vscode%3A%2F%2Fabc%2F%E0%A4%A')).toMatch(
       /^vscode:\/\//
     );
+  });
+});
+
+describe('oauth — editor auth metadata', () => {
+  it('reads a valid editor client from the query string', () => {
+    expect(getEditorClientFromSearch('?editor_auth=1&editor_client=pulse')).toBe('pulse');
+    expect(getEditorClientFromSearch('?editor_auth=1&editor_client=FusionX')).toBe('fusionx');
+    expect(getEditorClientFromSearch('?editor_client=pulse')).toBe('');
+  });
+
+  it('rejects malformed editor client names', () => {
+    expect(getEditorClientFromSearch('?editor_client=https://evil.example')).toBe('');
+    expect(getEditorClientFromSearch('?editor_client=pulse%20editor')).toBe('');
+  });
+
+  it('requires both the explicit flag and an editor callback for editor auth requests', () => {
+    const callback = 'vscode%3A%2F%2Faziron.aziron-pulse-review%2Fauth%2Fcallback';
+    expect(isExplicitEditorAuthRequest(`?editor_auth=1&redirect_uri=${callback}`)).toBe(true);
+    expect(isExplicitEditorAuthRequest(`?redirect_uri=${callback}`)).toBe(false);
+    expect(isExplicitEditorAuthRequest('?editor_auth=1&redirect_uri=https%3A%2F%2Fapp')).toBe(
+      false
+    );
+  });
+
+  it('maps known editor clients to user-facing labels', () => {
+    expect(getEditorClientLabel('pulse')).toBe('Aziron Pulse');
+    expect(getEditorClientLabel('fusionx')).toBe('FusionX');
+    expect(getEditorClientLabel('unknown')).toBe('FusionX');
   });
 });
 
@@ -168,7 +199,7 @@ describe('oauth — external redirect helpers', () => {
     // Force isAllowedExternalRedirect to pass, then make the URL constructor throw.
     const realURL = global.URL;
     let calls = 0;
-    urlSpy = vi.spyOn(global, 'URL').mockImplementation((arg) => {
+    urlSpy = vi.spyOn(global, 'URL').mockImplementation((_arg) => {
       calls += 1;
       // First call is inside isAllowedExternalRedirect — succeed.
       if (calls === 1) return new realURL('http://localhost:5173');

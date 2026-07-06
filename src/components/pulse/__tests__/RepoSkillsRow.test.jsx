@@ -1,0 +1,81 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { RepoSkillsRow } from '../PulseRepositoriesPanel';
+
+const mocks = vi.hoisted(() => ({
+  pulseApi: {
+    gitConnectionSkills: vi.fn(),
+    refreshGitConnectionSkills: vi.fn(),
+  },
+  usePulseRepos: vi.fn(),
+}));
+
+vi.mock('@/services/pulseApiService', () => ({ pulseApi: mocks.pulseApi }));
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+vi.mock('@/components/pulse/usePulseRepos', () => ({
+  usePulseRepos: () => mocks.usePulseRepos(),
+}));
+vi.mock('@/lib/appConnections', () => ({ startGitHubConnection: vi.fn() }));
+vi.mock('@/hooks/use-auth', () => ({
+  isAdminUser: () => false,
+  useAuthUser: () => ({ id: 'u-1', role: 'user' }),
+}));
+
+const CATALOG = {
+  total: 3,
+  skills: [],
+  roles: {
+    qa: {
+      slug: 'ut-triage',
+      name: 'UT Triage',
+      description: 'Coverage triage guidance',
+      path: '.agents/skills/ut-triage/SKILL.md',
+    },
+    rca: {
+      slug: 'rca-playbook',
+      name: 'RCA Playbook',
+      description: '',
+      path: '.claude/skills/rca/SKILL.md',
+    },
+  },
+};
+
+describe('RepoSkillsRow', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('renders the mapped role→skill chips from the skills catalog', async () => {
+    mocks.pulseApi.gitConnectionSkills.mockResolvedValue(CATALOG);
+    render(<RepoSkillsRow repo={{ id: 'conn-1' }} />);
+
+    expect(screen.getByText('Agent skills')).toBeInTheDocument();
+    const qaChip = await screen.findByTestId('repo-skill-qa');
+    expect(qaChip).toHaveTextContent('ut-triage');
+    expect(screen.getByTestId('repo-skill-rca')).toHaveTextContent('rca-playbook');
+    // 3 discovered, 2 mapped → "+1 more"
+    expect(screen.getByText('+1 more')).toBeInTheDocument();
+    expect(mocks.pulseApi.gitConnectionSkills).toHaveBeenCalledWith('conn-1');
+  });
+
+  it('shows an honest empty state and rescans on demand', async () => {
+    mocks.pulseApi.gitConnectionSkills.mockResolvedValue({ skills: [], roles: {}, total: 0 });
+    mocks.pulseApi.refreshGitConnectionSkills.mockResolvedValue(CATALOG);
+    render(<RepoSkillsRow repo={{ id: 'conn-1' }} />);
+
+    expect(await screen.findByText('none detected')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /rescan agent skills/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId('repo-skill-qa')).toHaveTextContent('ut-triage');
+    });
+    expect(mocks.pulseApi.refreshGitConnectionSkills).toHaveBeenCalledWith('conn-1');
+  });
+
+  it('degrades to the empty catalog when the fetch fails', async () => {
+    mocks.pulseApi.gitConnectionSkills.mockRejectedValue(new Error('boom'));
+    render(<RepoSkillsRow repo={{ id: 'conn-1' }} />);
+    expect(await screen.findByText('none detected')).toBeInTheDocument();
+  });
+});

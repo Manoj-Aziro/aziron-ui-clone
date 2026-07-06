@@ -111,16 +111,12 @@ function renderParagraph(data, styleConfig) {
 function renderTimeline(data, styleConfig) {
   if (!Array.isArray(data)) return null;
 
-  const timelineKey = createUniqueKey();
-
   return (
     <div className={styleConfig.timelineContainer} data-testid="resume-timeline">
       {data.map((item, index) => {
-        const highlightKey = createUniqueKey();
-
         return (
           <div
-            key={timelineKey('timeline', item)}
+            key={getTimelineItemKey(item, index)}
             className={styleConfig.timelineItem}
             data-testid={`resume-timeline-entry-${index}`}
           >
@@ -155,8 +151,11 @@ function renderTimeline(data, styleConfig) {
             )}
             {item.highlights && item.highlights.length > 0 && (
               <ul className={styleConfig.list}>
-                {item.highlights.map((highlight) => (
-                  <li key={highlightKey('highlight', highlight)} className={styleConfig.listItem}>
+                {item.highlights.map((highlight, highlightIndex) => (
+                  <li
+                    key={getValueKey('highlight', highlight, highlightIndex)}
+                    className={styleConfig.listItem}
+                  >
                     {highlight}
                   </li>
                 ))}
@@ -179,13 +178,11 @@ function renderTags(data, styleConfig) {
   const isGrouped = data.length > 0 && typeof data[0] === 'object' && data[0].highlights;
 
   if (isGrouped) {
-    const groupKey = createUniqueKey();
-
     return (
       <div className={styleConfig.tagsGroupContainer} data-testid="resume-tags-grouped">
         {data.map((group, index) => (
           <p
-            key={groupKey('tag-group', group)}
+            key={getTagGroupKey(group, index)}
             className={styleConfig.baseText}
             data-testid={`resume-tag-group-${index}`}
           >
@@ -210,13 +207,11 @@ function renderTags(data, styleConfig) {
 function renderList(data, styleConfig) {
   if (!Array.isArray(data)) return null;
 
-  const listKey = createUniqueKey();
-
   return (
     <ul className={styleConfig.list} data-testid="resume-list">
       {data.map((item, index) => (
         <li
-          key={listKey('list-item', item)}
+          key={getListItemKey(item, index)}
           className={styleConfig.listItem}
           data-testid={`resume-list-item-${index}`}
         >
@@ -241,16 +236,12 @@ function renderList(data, styleConfig) {
 function renderCards(data, styleConfig) {
   if (!Array.isArray(data)) return null;
 
-  const cardKey = createUniqueKey();
-
   return (
     <div className={styleConfig.cardsContainer} data-testid="resume-cards">
       {data.map((card, index) => {
-        const tagKey = createUniqueKey();
-
         return (
           <div
-            key={cardKey('card', card)}
+            key={getCardKey(card, index)}
             className={styleConfig.card}
             data-testid={`resume-card-${index}`}
           >
@@ -258,8 +249,8 @@ function renderCards(data, styleConfig) {
             {card.description && <p className={styleConfig.baseText}>{card.description}</p>}
             {card.tags && card.tags.length > 0 && (
               <div className={styleConfig.tagsContainer}>
-                {card.tags.map((tag) => (
-                  <span key={tagKey('tag', tag)} className={styleConfig.tag}>
+                {card.tags.map((tag, tagIndex) => (
+                  <span key={getValueKey('tag', tag, tagIndex)} className={styleConfig.tag}>
                     {tag}
                   </span>
                 ))}
@@ -281,16 +272,42 @@ function renderCards(data, styleConfig) {
   );
 }
 
-function createUniqueKey() {
-  const keyCounts = new Map();
+function getTimelineItemKey(item, index) {
+  return buildStableKey(
+    'timeline',
+    [item?.id, item?.title, item?.organization, item?.startDate, item?.endDate],
+    index
+  );
+}
 
-  return (prefix, value) => {
-    const baseKey = `${prefix}-${stringifyKeyPart(value)}`;
-    const count = keyCounts.get(baseKey) || 0;
-    keyCounts.set(baseKey, count + 1);
+function getTagGroupKey(group, index) {
+  return buildStableKey('tag-group', [group?.id, group?.title], index);
+}
 
-    return count === 0 ? baseKey : `${baseKey}-${count + 1}`;
-  };
+function getListItemKey(item, index) {
+  if (typeof item !== 'object' || item === null) {
+    return getValueKey('list-item', item, index);
+  }
+
+  return buildStableKey('list-item', [item.id, item.name, item.issuer, item.date], index);
+}
+
+function getCardKey(card, index) {
+  return buildStableKey('card', [card?.id, card?.title], index);
+}
+
+function getValueKey(prefix, value, index) {
+  return buildStableKey(prefix, [value], index);
+}
+
+function buildStableKey(prefix, parts, index) {
+  const keyParts = parts.filter((part) => part !== null && part !== undefined && part !== '');
+
+  if (keyParts.length === 0) {
+    keyParts.push(index);
+  }
+
+  return `${prefix}-${keyParts.map(stringifyKeyPart).join('-')}-${index}`;
 }
 
 function stringifyKeyPart(value) {

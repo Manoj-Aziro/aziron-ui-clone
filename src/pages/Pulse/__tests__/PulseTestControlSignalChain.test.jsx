@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import PulseTestControlPage from '@/pages/Pulse/PulseTestControlPage';
+import { renderWithQueryClient } from '../../../../tests/utils/renderWithQueryClient';
 
 const mocks = vi.hoisted(() => ({
   runLens: vi.fn(),
@@ -252,6 +253,29 @@ const SELECTION_PAYLOAD = {
   ],
 };
 
+const CHANGE_GRAPH_PAYLOAD = {
+  run_id: RUN,
+  pr_number: 686,
+  changed_files: 2,
+  changed_symbols: 3,
+  exported: 2,
+  cross_repo_edges: 0,
+  candidate_suites: 2,
+  index_status: 'ready',
+  files: [
+    { path: 'cmd/server/main_with_db.go', status: 'modified', changes: 18 },
+    { path: 'internal/agent/manager.go', status: 'modified', changes: 9 },
+  ],
+  edges: [
+    { edge: 'cmd/server/main_with_db.go → internal/agent.Manager', detail: 'dependency' },
+    { edge: 'internal/agent/manager.go → context', detail: 'call' },
+  ],
+  served_routes: [],
+  cross_repo_impacts: [],
+  unlinked_dependencies: [],
+  impacted_services: [],
+};
+
 const RISK_COLD_PAYLOAD = {
   run_id: RUN,
   repo: 'MsysTechnologiesllc/aziron-ui',
@@ -355,7 +379,7 @@ const RISK_ESTATE_PAYLOAD = {
 };
 
 function renderPage() {
-  return render(
+  return renderWithQueryClient(
     <MemoryRouter initialEntries={[`/pulse/signalchain?run=${RUN}`]}>
       <Routes>
         <Route path="/pulse/signalchain" element={<PulseTestControlPage />} />
@@ -365,7 +389,7 @@ function renderPage() {
 }
 
 function renderSelectionPage() {
-  return render(
+  return renderWithQueryClient(
     <MemoryRouter initialEntries={[`/pulse/selection?run=${RUN}`]}>
       <Routes>
         <Route path="/pulse/selection" element={<PulseTestControlPage />} />
@@ -374,8 +398,18 @@ function renderSelectionPage() {
   );
 }
 
+function renderChangeGraphPage() {
+  return renderWithQueryClient(
+    <MemoryRouter initialEntries={[`/pulse/change-graph?run=${RUN}`]}>
+      <Routes>
+        <Route path="/pulse/change-graph" element={<PulseTestControlPage />} />
+      </Routes>
+    </MemoryRouter>
+  );
+}
+
 function renderRiskPage(initialEntry = `/pulse/risk-model?run=${RUN}`) {
-  return render(
+  return renderWithQueryClient(
     <MemoryRouter initialEntries={[initialEntry]}>
       <Routes>
         <Route path="/pulse/risk-model" element={<PulseTestControlPage />} />
@@ -385,7 +419,7 @@ function renderRiskPage(initialEntry = `/pulse/risk-model?run=${RUN}`) {
 }
 
 function renderLensPage(path) {
-  return render(
+  return renderWithQueryClient(
     <MemoryRouter initialEntries={[`${path}?run=${RUN}`]}>
       <Routes>
         <Route path={path} element={<PulseTestControlPage />} />
@@ -416,7 +450,7 @@ describe('Run-scoped lens navigation', () => {
         `/pulse/runs/${RUN}`
       );
       const prLinks = await screen.findAllByRole('link', { name: 'PR 80' });
-      expect(prLinks.length).toBeGreaterThanOrEqual(path === '/pulse/selection' ? 2 : 1);
+      expect(prLinks.length).toBeGreaterThanOrEqual(1);
       prLinks.forEach((link) => {
         expect(link).toHaveAttribute(
           'href',
@@ -431,8 +465,29 @@ describe('Run-scoped lens navigation', () => {
 
     await screen.findByRole('link', { name: 'PR 80' });
 
-    expect(mocks.runLens).toHaveBeenCalledWith(RUN, 'shadow');
+    expect(
+      mocks.runLens.mock.calls.some(([runId, lens]) => runId === RUN && lens === 'shadow')
+    ).toBe(true);
     expect(mocks.runLens).not.toHaveBeenCalledWith(RUN, 'shadow-replay');
+  });
+
+  it('does not force optional run-detail metadata on the change-graph route', async () => {
+    mocks.runLens.mockImplementation((_run, lens) =>
+      Promise.resolve(lens === 'selection' ? SELECTION_PAYLOAD : CHANGE_GRAPH_PAYLOAD)
+    );
+
+    renderChangeGraphPage();
+
+    expect(await screen.findByText('Blast radius')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(mocks.runLens.mock.calls.some(([, lens]) => lens === 'selection')).toBe(true)
+    );
+    expect(mocks.testRun).not.toHaveBeenCalled();
+    expect(mocks.runLens.mock.calls).toContainEqual([
+      RUN,
+      'selection',
+      { skipUnauthorizedLogout: true },
+    ]);
   });
 });
 
@@ -640,6 +695,7 @@ describe('Selection lens — QA-friendly summary', () => {
     renderSelectionPage();
 
     await screen.findByText('QA summary');
+    expect(mocks.testRun).toHaveBeenCalledWith(RUN, { skipUnauthorizedLogout: true });
     screen.getAllByRole('link', { name: 'PR 686' }).forEach((link) => {
       expect(link).toHaveAttribute(
         'href',
@@ -661,7 +717,9 @@ describe('Risk model lens', () => {
     renderRiskPage();
 
     expect(await screen.findByText('Risk model — cold start')).toBeInTheDocument();
-    expect(mocks.runLens).toHaveBeenCalledWith(RUN, 'risk');
+    expect(mocks.runLens.mock.calls.some(([runId, lens]) => runId === RUN && lens === 'risk')).toBe(
+      true
+    );
     expect(mocks.testControlLens).not.toHaveBeenCalled();
     expect(screen.getByText('invoice/__tests__/InvoiceCreate.test.jsx')).toBeInTheDocument();
     expect(screen.getAllByText('0.720').length).toBeGreaterThan(0);

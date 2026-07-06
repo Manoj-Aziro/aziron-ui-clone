@@ -18,6 +18,7 @@ import {
   RotateCcw,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   XCircle,
 } from 'lucide-react';
 
@@ -104,6 +105,51 @@ const FALLBACK_MODE = {
   Icon: Code2,
   node: 'bg-muted text-muted-foreground border-border',
   handoffTo: 'next',
+};
+
+// ── UT fix flow: per-NODE presentation (keyed by node_id, not mode) ─────────────────────────────
+// The UT fix flow (dispatched from a test run's "Fix failing tests" / "Raise coverage") runs TWO
+// distinct stages on the same baked FusionX 'qa' mode: qa_automation (coverage triage before the
+// coder) and coverage_verify (independent rerun after it). Keying the card off mode would render
+// two identical "QA" cards, so — like CANVAS_NODE — these are consulted FIRST in visualFor.
+export const UT_NODE = {
+  qa_automation: {
+    label: 'QA Automation',
+    role: 'coverage triage · read tests',
+    Icon: FlaskConical,
+    node: 'bg-emerald-100 text-emerald-600 border-emerald-300 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/40',
+    handoffTo: 'Coder',
+  },
+  coverage_verify: {
+    label: 'Coverage Verify',
+    role: 'independent rerun · PASS/FAIL',
+    Icon: Gauge,
+    node: 'bg-teal-100 text-teal-600 border-teal-300 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/40',
+    handoffTo: 'Reviewer',
+  },
+};
+
+// Titleize a node id / graph label for the unknown-node fallback ("coverage_verify" → "Coverage
+// Verify"). Mirrors lib/pulse/pipeline.js titleize.
+const titleize = (value) =>
+  String(value || '')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+
+// Unknown nodes: prefer the backend graph node's label (titleized), else the node id, with a
+// mode-derived icon/theme — instead of every custom stage collapsing to the literal 'Stage' (or
+// several custom stages sharing one mode collapsing to the same mode label).
+const fallbackVisual = (nodeId, mode, nodeLabel) => {
+  const name = nodeLabel || nodeId || mode;
+  if (!name) return FALLBACK_MODE;
+  const modeBase = FLOW_MODE[mode];
+  return {
+    ...FALLBACK_MODE,
+    role: modeBase?.role || FALLBACK_MODE.role,
+    node: modeBase?.node || FALLBACK_MODE.node,
+    label: titleize(name),
+    Icon: modeBase?.Icon || FALLBACK_MODE.Icon,
+  };
 };
 
 // ── Canvas flow: per-NODE presentation (keyed by node_id, not mode) ──────────────────────────────
@@ -213,10 +259,18 @@ const CANVAS_NODE = {
   },
 };
 
-// Resolve a stage's presentation: prefer its node_id (distinct per Canvas stage), then its mode
-// (fix-flow nodes have node_id === mode, e.g. 'coder'), then the generic fallback.
-export const visualFor = (nodeId, mode) =>
-  CANVAS_NODE[nodeId] || FLOW_MODE[nodeId] || FLOW_MODE[mode] || FALLBACK_MODE;
+// Resolve a stage's presentation: prefer its node_id (distinct per UT/Canvas stage), then its mode
+// (fix-flow nodes have node_id === mode, e.g. 'coder'), then the graph-label/titleized fallback.
+// `nodeLabel` is the backend graph node's label (optional) — only used when nothing else matches.
+export const visualFor = (nodeId, mode, nodeLabel) =>
+  UT_NODE[nodeId] ||
+  CANVAS_NODE[nodeId] ||
+  FLOW_MODE[nodeId] ||
+  // A backend graph label beats the bare mode map for unknown node ids: two custom nodes sharing
+  // one mode keep their own names (builtin nodes have node_id === mode, so they never reach here).
+  (nodeLabel ? fallbackVisual(nodeId, mode, nodeLabel) : null) ||
+  FLOW_MODE[mode] ||
+  fallbackVisual(nodeId, mode, nodeLabel);
 
 // Icon-dot tone (a `text-*` class) per Canvas node, derived from the same palette family as the
 // CANVAS_NODE badge above so the horizontal PulsePipelineStepper reads as one component family with
@@ -262,7 +316,7 @@ export const CANVAS_LOOP_EDGE_LABEL = {
 // nested timeline uses, so both steppers share one source of truth. Pair with matchKey="node_id".
 export function buildCanvasPipeline(graphNodes = []) {
   return graphNodes.map((n) => {
-    const v = visualFor(n.id, n.mode);
+    const v = visualFor(n.id, n.mode, n.label);
     return {
       mode: n.id,
       label: v.label,
@@ -294,6 +348,14 @@ const nodeStateClass = (status) => {
 // Stable DOM id for a stage card so the rail's pipeline mini-map can scroll to it.
 export const stageDomId = (stage) => `flow-stage-${stage.node_id}-${stage.id || 'pending'}`;
 
+// node_id → backend graph label, so visualFor's unknown-node fallback can use the flow
+// definition's own stage label instead of the literal 'Stage'.
+const labelByNodeId = (graphNodes = []) => {
+  const out = {};
+  for (const n of graphNodes) if (n?.id) out[n.id] = n.label || '';
+  return out;
+};
+
 // Real runs in start order, then Pending placeholders for graph nodes that haven't run yet (in
 // graph order), so the whole pipeline is always visible. Shared by the timeline and the stepper.
 function buildOrderedStages(stages = [], graphNodes = []) {
@@ -306,7 +368,7 @@ function buildOrderedStages(stages = [], graphNodes = []) {
   const placeholders = [];
   let prevLabel = null;
   for (const n of graphNodes) {
-    const modeLabel = visualFor(n.id, n.mode).label.toLowerCase();
+    const modeLabel = visualFor(n.id, n.mode, n.label).label.toLowerCase();
     if (!ranNodes.has(n.id)) {
       placeholders.push({ node_id: n.id, mode: n.mode, status: 'pending', waitingFor: prevLabel });
     }
@@ -334,6 +396,7 @@ function buildStepperNodes(stages = [], graphNodes = []) {
 // Running uses the app's sky "running" hue so it matches the active stage card it points to.
 export function PulseFlowStepper({ stages = [], graphNodes = [], className }) {
   const nodes = useMemo(() => buildStepperNodes(stages, graphNodes), [stages, graphNodes]);
+  const nodeLabels = useMemo(() => labelByNodeId(graphNodes), [graphNodes]);
   if (nodes.length < 2) return null;
   return (
     <div
@@ -347,7 +410,7 @@ export function PulseFlowStepper({ stages = [], graphNodes = [], className }) {
       </span>
       <div className="flex min-w-0 flex-1 items-start">
         {nodes.map((n, i) => {
-          const mode = visualFor(n.node_id, n.mode);
+          const mode = visualFor(n.node_id, n.mode, nodeLabels[n.node_id]);
           const s = String(n.status || '').toLowerCase();
           const done = s === 'completed';
           const running = isActive(s);
@@ -449,7 +512,18 @@ function collapsedSummary(stage, mode, memorySection) {
     : mode.role || 'Stage not started yet.';
 }
 
-function StageGroup({ stage, mode, open, onToggle, register, events, memorySection, stats, now }) {
+function StageGroup({
+  stage,
+  mode,
+  open,
+  onToggle,
+  register,
+  events,
+  memorySection,
+  stats,
+  now,
+  skill,
+}) {
   const active = isActive(stage.status);
   const placeholder = !stage.session_id && !stage.id;
   const completed = String(stage.status).toLowerCase() === 'completed';
@@ -537,6 +611,15 @@ function StageGroup({ stage, mode, open, onToggle, register, events, memorySecti
           <span className="ml-1 shrink-0">
             <StatusBadge status={stage.status} />
           </span>
+          {skill?.slug ? (
+            <span
+              data-testid={`flow-stage-skill-${stage.node_id}`}
+              title={`${skill.name || skill.slug}${skill.path ? `\n${skill.path}` : ''}`}
+              className="hidden shrink-0 items-center gap-1 rounded-md border border-primary/30 bg-primary/5 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-primary sm:inline-flex"
+            >
+              <Sparkles className="h-3 w-3" /> Skill: {skill.slug}
+            </span>
+          ) : null}
           {stage.attempt > 1 ? (
             <span className="font-mono text-[11px] text-muted-foreground">·{stage.attempt}</span>
           ) : null}
@@ -601,10 +684,12 @@ export default function PulseFlowTimeline({
   openByKey = {},
   onToggle,
   now,
+  skillsByNode = {},
 }) {
   // Real runs in start order, then Pending placeholders for graph nodes with no run yet (in graph
   // order), so the whole pipeline is visible like the prototype.
   const ordered = useMemo(() => buildOrderedStages(stages, graphNodes), [stages, graphNodes]);
+  const nodeLabels = useMemo(() => labelByNodeId(graphNodes), [graphNodes]);
 
   // Canvas one-runner mode streams every stage of a run on ONE session, so a stage card keyed only by
   // session_id would render the WHOLE run's events (e.g. the Layout & UX directive under the Datasource
@@ -686,7 +771,7 @@ export default function PulseFlowTimeline({
         }}
       />
       {ordered.map((stage, i) => {
-        const mode = visualFor(stage.node_id, stage.mode);
+        const mode = visualFor(stage.node_id, stage.mode, nodeLabels[stage.node_id]);
         const key = stage.id || `pending-${stage.node_id}`;
         const open = key in openByKey ? openByKey[key] : isActive(stage.status);
         const prev = ordered[i - 1];
@@ -705,6 +790,8 @@ export default function PulseFlowTimeline({
             'canvas_data_validator',
             'canvas_review_data',
             'canvas_review_spec',
+            'qa_automation',
+            'coverage_verify',
           ].includes(prev.node_id);
         return (
           <div key={key}>
@@ -712,7 +799,9 @@ export default function PulseFlowTimeline({
               <LoopbackRow>
                 {prev.node_id === 'qa' ||
                 prev.node_id === 'canvas_qa_smoke' ||
-                prev.node_id === 'canvas_data_validator'
+                prev.node_id === 'canvas_data_validator' ||
+                prev.node_id === 'qa_automation' ||
+                prev.node_id === 'coverage_verify'
                   ? 'QA FAIL'
                   : 'Reviewer REQUEST_CHANGES'}{' '}
                 looped back to Builder
@@ -728,9 +817,12 @@ export default function PulseFlowTimeline({
                 else delete nodeRefs.current[key];
               }}
               events={ev.events}
-              memorySection={memory[stage.mode]}
+              // node_id first: the UT flow runs TWO stages on mode 'qa' (qa_automation /
+              // coverage_verify) — a mode-keyed lookup would show both cards the same section.
+              memorySection={memory[stage.node_id] ?? memory[stage.mode]}
               stats={stage.session_id ? stageStats(stage, ev) : null}
               now={now}
+              skill={skillsByNode[stage.node_id]}
             />
             {/* Static pipeline-shape hints (prototype): the loop edges, shown only while the stage
                 is still a Pending placeholder — once it actually runs, the dynamic loopback rows

@@ -5,6 +5,8 @@ import {
   GitBranch,
   LayoutGrid,
   List as ListIcon,
+  Maximize2,
+  Minimize2,
   Search,
   ShieldAlert,
   Tag,
@@ -16,6 +18,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { ITEM_TYPE_FILTERS, SEVERITY_OPTIONS, STATUS_OPTIONS } from '@/lib/pulse/format';
 import { emptyFilters } from '@/lib/pulse/filters';
@@ -173,6 +176,9 @@ export default function PulseFilterBar({
   view,
   onViewChange,
   shown,
+  showLaneControls = false,
+  onExpandVisible,
+  onCollapseVisible,
   total,
 }) {
   const repoOptionValues = useMemo(
@@ -294,44 +300,49 @@ export default function PulseFilterBar({
           allLabel="All repositories"
           searchable
         />
-        <MultiSelect
-          label="Status"
-          icon={Tag}
-          options={STATUS_OPTIONS.map((s) => ({ value: s, label: s }))}
-          selected={filters.statuses}
-          onToggle={(v) => toggleSet('statuses', v)}
-          onClear={() => setFilters((f) => ({ ...f, statuses: new Set() }))}
-        />
-        <MultiSelect
-          label="Severity"
-          icon={ShieldAlert}
-          options={SEVERITY_OPTIONS.map((s) => ({ value: s, label: s }))}
-          selected={filters.severities}
-          onToggle={(v) => toggleSet('severities', v)}
-          onClear={() => setFilters((f) => ({ ...f, severities: new Set() }))}
-        />
+      </div>
 
-        <div className="relative">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[14rem] flex-1 lg:max-w-xs">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={filters.q}
             onChange={(event) => setFilters((f) => ({ ...f, q: event.target.value }))}
             placeholder="Search title, repo, author…"
-            className="h-9 w-56 pl-8"
+            className="h-9 w-full pl-8"
           />
         </div>
 
-        <div className="ml-auto flex items-center gap-2">
-          <span className="text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-2">
+          <MultiSelect
+            label="Status"
+            icon={Tag}
+            options={STATUS_OPTIONS.map((s) => ({ value: s, label: s }))}
+            selected={filters.statuses}
+            onToggle={(v) => toggleSet('statuses', v)}
+            onClear={() => setFilters((f) => ({ ...f, statuses: new Set() }))}
+          />
+          <MultiSelect
+            label="Severity"
+            icon={ShieldAlert}
+            options={SEVERITY_OPTIONS.map((s) => ({ value: s, label: s }))}
+            selected={filters.severities}
+            onToggle={(v) => toggleSet('severities', v)}
+            onClear={() => setFilters((f) => ({ ...f, severities: new Set() }))}
+          />
+        </div>
+
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <span className="shrink-0 text-xs text-muted-foreground">
             {shown}
             {typeof total === 'number' && total !== shown ? ` / ${total}` : ''} items
           </span>
-          <div className="flex overflow-hidden rounded-md border">
+          <div className="flex overflow-hidden rounded-md border bg-background">
             <button
               type="button"
               onClick={() => onViewChange('board')}
               className={cn(
-                'flex items-center gap-1 px-2.5 py-1.5 text-xs',
+                'flex h-8 items-center gap-1 px-2.5 text-xs',
                 view === 'board'
                   ? 'bg-muted font-medium'
                   : 'text-muted-foreground hover:bg-muted/50'
@@ -343,13 +354,48 @@ export default function PulseFilterBar({
               type="button"
               onClick={() => onViewChange('list')}
               className={cn(
-                'flex items-center gap-1 border-l px-2.5 py-1.5 text-xs',
+                'flex h-8 items-center gap-1 border-l px-2.5 text-xs',
                 view === 'list' ? 'bg-muted font-medium' : 'text-muted-foreground hover:bg-muted/50'
               )}
             >
               <ListIcon className="h-3.5 w-3.5" /> List
             </button>
           </div>
+          {showLaneControls ? (
+            <TooltipProvider delayDuration={150}>
+              <div
+                className="flex overflow-hidden rounded-md border bg-background"
+                aria-label="Repo lane controls"
+              >
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      onClick={onExpandVisible}
+                      className="flex h-8 w-8 items-center justify-center text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+                      aria-label="Expand visible repo lanes"
+                    >
+                      <Maximize2 className="h-3.5 w-3.5" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>Expand visible repo lanes</TooltipContent>
+                </Tooltip>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      onClick={onCollapseVisible}
+                      className="flex h-8 w-8 items-center justify-center border-l text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+                      aria-label="Collapse visible repo lanes"
+                    >
+                      <Minimize2 className="h-3.5 w-3.5" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>Collapse visible repo lanes</TooltipContent>
+                </Tooltip>
+              </div>
+            </TooltipProvider>
+          ) : null}
         </div>
       </div>
 

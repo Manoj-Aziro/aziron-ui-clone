@@ -14,9 +14,9 @@ import AccountSection from '@/components/setting/AccountSection';
 import AppearanceSection from '@/components/setting/AppearanceSection';
 import AppConnectSection from '@/components/setting/AppConnectSection';
 import SettingsTabList from '@/components/setting/SettingsTabList';
-import KeySection from '@/components/setting/api-key/KeySection';
 import NotificationSection from '@/components/setting/NotificationSection';
-import { useAuthUser } from '@/hooks/use-auth';
+import LlmProvidersSection from '@/components/setting/llm-providers/LlmProvidersSection';
+import { useAuthUser, isSuperUser } from '@/hooks/use-auth';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { fetchUserProfile } from '@/services/userService';
 import { ENV_VALUE, PROFILE_TABS } from '@/constants';
@@ -46,16 +46,19 @@ export default function Settings() {
           if (tab.value === 'notification' && (!isNotificationSystemEnabled || featureDisable)) {
             return false;
           }
-          if (tab.value === 'api-keys' && featureDisable) return false;
           if (tab.value === 'integration' && featureDisable) return false;
           if (tab.value === 'support' && featureDisable) return false;
+          // LLM Providers is a super-admin-only configuration area (NOT a plain
+          // org admin) — the backend requires super_user and it exposes key/secret
+          // management.
+          if (tab.value === 'llm-providers' && !isSuperUser(authUser)) return false;
           return true;
         })
         .map((tab) => ({
           ...tab,
           label: t(`tabs.${tab.value}`, tab.label),
         })),
-    [t, featureDisable]
+    [t, featureDisable, authUser]
   );
 
   useEffect(() => {
@@ -117,12 +120,12 @@ export default function Settings() {
       return <NotificationSection />;
     }
 
-    if (tabValue === 'api-keys') {
-      return <KeySection />;
-    }
-
     if (tabValue === 'integration') {
       return <AppConnectSection />;
+    }
+
+    if (tabValue === 'llm-providers') {
+      return <LlmProvidersSection />;
     }
 
     if (tabValue === 'support') {
@@ -177,18 +180,12 @@ export default function Settings() {
                 {renderTabContent('appearance')}
               </TabsContent>
 
-              <TabsContent value="api-keys" className="mt-0">
-                {renderTabContent('api-keys')}
-              </TabsContent>
-
               <TabsContent value="support" className="mt-0">
                 {renderTabContent('support')}
               </TabsContent>
 
               {translatedTabs
-                .filter(
-                  (tab) => !['account', 'appearance', 'api-keys', 'support'].includes(tab.value)
-                )
+                .filter((tab) => !['account', 'appearance', 'support'].includes(tab.value))
                 .map((tab) => (
                   <TabsContent key={tab.value} value={tab.value} className="mt-0">
                     {renderTabContent(tab.value)}
