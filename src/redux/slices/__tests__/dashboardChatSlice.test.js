@@ -55,6 +55,10 @@ const getDispatchedUserMessageContent = (dispatch) =>
   dispatch.mock.calls.map(([action]) => action).find((action) => action?.type === addMessage.type)
     ?.payload?.message?.content;
 
+const getDispatchedUserMessage = (dispatch) =>
+  dispatch.mock.calls.map(([action]) => action).find((action) => action?.type === addMessage.type)
+    ?.payload?.message;
+
 describe('dashboardChatSlice reducers', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -605,6 +609,10 @@ describe('sendDashboardMessage thunk', () => {
       { file_path: 'skill-2/SKILL.md', content: '# Skill 2' },
     ]);
     expect(getDispatchedUserMessageContent(dispatch)).toBe('/Skill One /Skill Two Say hi');
+    expect(getDispatchedUserMessage(dispatch).metadata).toEqual({
+      attachedAgentName: '',
+      skillNames: ['Skill One', 'Skill Two'],
+    });
   });
 
   it('uses the selected agent stream API when an agent is attached', async () => {
@@ -630,6 +638,10 @@ describe('sendDashboardMessage thunk', () => {
     expect(mocks.sendSearchMessage).not.toHaveBeenCalled();
     expect(mocks.sendAgentStreamMessage).toHaveBeenCalledTimes(1);
     expect(getDispatchedUserMessageContent(dispatch)).toBe('/Policy Agent /Agent Skill Say hi');
+    expect(getDispatchedUserMessage(dispatch).metadata).toEqual({
+      attachedAgentName: 'Policy Agent',
+      skillNames: ['Agent Skill'],
+    });
     const [payload] = mocks.sendAgentStreamMessage.mock.calls[0];
     expect(payload).toMatchObject({
       agentId: 'agent-123',

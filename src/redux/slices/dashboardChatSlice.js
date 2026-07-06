@@ -289,7 +289,7 @@ const getAttachedAgentInfo = (attachedAgent) => ({
   name: attachedAgent?.name || attachedAgent?.title || attachedAgent?.display_name || '',
 });
 
-const createDashboardUserMessage = ({ content, fileAttachments }) => {
+const createDashboardUserMessage = ({ content, fileAttachments, metadata }) => {
   const message = {
     id: generateId(),
     role: 'user',
@@ -301,15 +301,25 @@ const createDashboardUserMessage = ({ content, fileAttachments }) => {
     message.fileAttachments = fileAttachments;
   }
 
+  if (metadata && typeof metadata === 'object') {
+    message.metadata = metadata;
+  }
+
   return message;
 };
 
-const dispatchDashboardUserMessage = ({ dispatch, conversationId, content, fileAttachments }) => {
+const dispatchDashboardUserMessage = ({
+  dispatch,
+  conversationId,
+  content,
+  fileAttachments,
+  metadata,
+}) => {
   dispatch(ensureConversationExists({ conversationId }));
   dispatch(
     addMessage({
       conversationId,
-      message: createDashboardUserMessage({ content, fileAttachments }),
+      message: createDashboardUserMessage({ content, fileAttachments, metadata }),
     })
   );
   dispatch(setActiveConversation(conversationId));
@@ -941,6 +951,13 @@ export const sendDashboardMessage = createAsyncThunk(
       attachedName: attachedAgentName,
       skillNames,
     });
+    const userMessageMetadata =
+      attachedAgentName || skillNames.length > 0
+        ? {
+            attachedAgentName,
+            skillNames,
+          }
+        : undefined;
 
     const normalizedFileAttachments = Array.isArray(fileAttachments) ? fileAttachments : [];
     dispatchDashboardUserMessage({
@@ -948,6 +965,7 @@ export const sendDashboardMessage = createAsyncThunk(
       conversationId: id,
       content: uiMessage,
       fileAttachments: normalizedFileAttachments,
+      metadata: userMessageMetadata,
     });
 
     if (!attachedAgentId && !model) {

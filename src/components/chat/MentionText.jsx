@@ -1,5 +1,34 @@
 import PropTypes from 'prop-types';
+import { Bot, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
+
+const escapeRegExp = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+
+const getMentionBadgeClasses = (type) =>
+  type === 'skill'
+    ? 'border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-900 dark:bg-violet-950/30 dark:text-violet-300'
+    : 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300';
+
+function MentionBadge({ label, type = 'agent' }) {
+  const Icon = type === 'skill' ? Sparkles : Bot;
+
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-1 px-1.5 py-0.5 mx-px rounded-full border text-xs font-medium align-baseline',
+        getMentionBadgeClasses(type)
+      )}
+    >
+      <Icon className="h-3 w-3" aria-hidden />
+      {label}
+    </span>
+  );
+}
+
+MentionBadge.propTypes = {
+  label: PropTypes.string.isRequired,
+  type: PropTypes.oneOf(['agent', 'skill']),
+};
 
 /**
  * MentionText - Component that parses text and renders mentions with styling
@@ -7,19 +36,44 @@ import { cn } from '@/lib/utils';
  * Also renders @user@email.com user-mention patterns as chips.
  * Only highlights vault mentions that exist in the vaultKeys array
  */
-export function MentionText({ text, trigger = '/', className, vaultKeys = [] }) {
+export function MentionText({
+  text,
+  trigger = '/',
+  className,
+  vaultKeys = [],
+  badgeMentions = [],
+}) {
   if (!text) return null;
 
   // Escape trigger for use in RegExp
-  const escapedTrigger = trigger.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+  const escapedTrigger = escapeRegExp(trigger);
+  const normalizedBadgeMentions = badgeMentions
+    .map((mention) => {
+      const label = typeof mention?.label === 'string' ? mention.label.trim() : '';
+      const type = mention?.type === 'skill' ? 'skill' : 'agent';
+      return label ? { label, type } : null;
+    })
+    .filter(Boolean);
+  const badgeMentionMap = new Map(
+    normalizedBadgeMentions.map((mention) => [mention.label, mention.type])
+  );
+  const badgeMentionPattern = normalizedBadgeMentions
+    .map((mention) => mention.label)
+    .sort((left, right) => right.length - left.length)
+    .map(escapeRegExp)
+    .join('|');
 
   // Match either a brace-style mention {{VARIABLE}}, trigger-style /VARIABLE,
   // or a user mention @local@domain.tld
   const bracePattern = String.raw`\{\{[A-Z_][A-Z0-9_]*\}\}`;
   const triggerPattern = `${escapedTrigger}[A-Z_][A-Z0-9_]{1,}`;
   const userMentionPattern = String.raw`@[\w.+%-]+@[\w.-]+\.[a-zA-Z]{2,}`;
+  const tokenPatterns = [bracePattern, triggerPattern, userMentionPattern];
+  if (badgeMentionPattern) {
+    tokenPatterns.unshift(badgeMentionPattern);
+  }
   const mentionPattern = new RegExp(
-    `(${bracePattern}|${triggerPattern}|${userMentionPattern})`,
+    `(${tokenPatterns.join('|')})`,
     'g'
   );
 
@@ -36,6 +90,10 @@ export function MentionText({ text, trigger = '/', className, vaultKeys = [] }) 
       {parts.map((part, index) => {
         if (!part) {
           return null;
+        }
+
+        if (badgeMentionMap.has(part)) {
+          return <MentionBadge key={index} label={part} type={badgeMentionMap.get(part)} />;
         }
 
         // Handle user mentions: @email@domain.tld
@@ -99,6 +157,12 @@ MentionText.propTypes = {
   trigger: PropTypes.string,
   className: PropTypes.string,
   vaultKeys: PropTypes.arrayOf(PropTypes.string),
+  badgeMentions: PropTypes.arrayOf(
+    PropTypes.shape({
+      label: PropTypes.string.isRequired,
+      type: PropTypes.oneOf(['agent', 'skill']),
+    })
+  ),
 };
 
 export default MentionText;

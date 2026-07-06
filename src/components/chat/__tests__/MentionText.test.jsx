@@ -155,6 +155,29 @@ describe('MentionText', () => {
     });
   });
 
+  describe('Agent and skill badge mentions', () => {
+    it('renders exact agent and skill labels as badges with spaces in the name', () => {
+      const { container } = render(
+        <MentionText
+          text="/GitHub Workflow Manager /Skill One Tell me what to do"
+          badgeMentions={[
+            { label: '/GitHub Workflow Manager', type: 'agent' },
+            { label: '/Skill One', type: 'skill' },
+          ]}
+        />
+      );
+
+      const agentBadge = container.querySelector('.bg-emerald-50');
+      const skillBadge = container.querySelector('.bg-violet-50');
+
+      expect(agentBadge).toBeInTheDocument();
+      expect(agentBadge).toHaveTextContent('/GitHub Workflow Manager');
+      expect(skillBadge).toBeInTheDocument();
+      expect(skillBadge).toHaveTextContent('/Skill One');
+      expect(screen.getByText(/Tell me what to do/)).toBeInTheDocument();
+    });
+  });
+
   describe('Mixed mentions', () => {
     it('should handle both brace and trigger style mentions in one string', () => {
       const vaultKeys = ['USERNAME', 'EMAIL'];
