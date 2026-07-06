@@ -74,6 +74,9 @@ vi.mock('@/pages/Logs', () => ({ default: () => <div>LogsPage</div> }));
 vi.mock('@/pages/Connectors', () => ({ default: () => <div>ConnectorsPage</div> }));
 vi.mock('@/pages/Workspace', () => ({ default: () => <div>WorkspacePage</div> }));
 vi.mock('@/pages/invoice/Reports', () => ({ default: () => <div>ReportsPage</div> }));
+vi.mock('@/remotes/invoice/InvoiceRemoteBoundary', () => ({
+  default: () => <div>InvoiceRemoteBoundary</div>,
+}));
 vi.mock('@/pages/invoice/reports/ReceivablesOverdueReport', () => ({
   default: () => <div>ReceivablesReportPage</div>,
 }));
@@ -189,6 +192,7 @@ describe('App routing and guards', () => {
     authState.recoverFromChunkLoadError.mockReset();
     authState.recoverFromChunkLoadError.mockResolvedValue(false);
     vi.unstubAllEnvs();
+    vi.stubEnv('VITE_INVOICE_MFE_ENABLED', 'false');
   });
 
   afterEach(() => {
@@ -311,6 +315,44 @@ describe('App routing and guards', () => {
 
     renderAt('/invoice-reports/project-revenue');
     expect(await screen.findByText('ProjectRevenueReportPage')).toBeInTheDocument();
+  });
+
+  it('uses the invoice remote boundary for invoice routes when the MFE flag is enabled', async () => {
+    authState.isAuthenticated = true;
+    authState.isFinance = true;
+    vi.stubEnv('VITE_INVOICE_MFE_ENABLED', 'true');
+
+    renderAt('/invoices/list');
+    expect(await screen.findByText('InvoiceRemoteBoundary')).toBeInTheDocument();
+  });
+
+  it('uses the invoice remote boundary for invoice wildcard routes when the MFE flag is enabled', async () => {
+    authState.isAuthenticated = true;
+    authState.isStakeholder = true;
+    vi.stubEnv('VITE_INVOICE_MFE_ENABLED', 'true');
+
+    renderAt('/invoice-reports/aging');
+    expect(await screen.findByText('InvoiceRemoteBoundary')).toBeInTheDocument();
+  });
+
+  it('keeps the finance guard in front of invoice remote routes', async () => {
+    authState.isAuthenticated = true;
+    vi.stubEnv('VITE_INVOICE_MFE_ENABLED', 'true');
+
+    renderAt('/invoices/list');
+    expect(await screen.findByText('DashboardPage')).toBeInTheDocument();
+    expect(screen.queryByText('InvoiceRemoteBoundary')).not.toBeInTheDocument();
+  });
+
+  it('keeps the AR-admin guard in front of invoice remote write routes', async () => {
+    authState.isAuthenticated = true;
+    authState.isFinance = true;
+    authState.isAr = false;
+    vi.stubEnv('VITE_INVOICE_MFE_ENABLED', 'true');
+
+    renderAt('/invoices/create');
+    expect(await screen.findByText('InvoiceRemoteBoundary')).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/invoices/list');
   });
 
   it('redirects legacy project-msa invoice report route to project-sow', async () => {

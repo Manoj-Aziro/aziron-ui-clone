@@ -82,8 +82,13 @@ const CanvasStudioPage = lazy(() => import('@/pages/Canvas/CanvasStudio'));
 const CanvasPublishedPage = lazy(() => import('@/pages/Canvas/CanvasPublished'));
 
 const CANVAS_STUDIO_ENABLED = import.meta.env.VITE_CANVAS_STUDIO === '1';
+const INVOICE_MFE_ENABLED_VALUE = 'true';
+const isInvoiceMfeEnabled = () =>
+  String(import.meta.env.VITE_INVOICE_MFE_ENABLED || '').toLowerCase() ===
+  INVOICE_MFE_ENABLED_VALUE;
 
 // Invoice Management Pages (Admin Only)
+const InvoiceRemoteBoundary = lazy(() => import('@/remotes/invoice/InvoiceRemoteBoundary'));
 const CustomersPage = lazy(() => import('@/pages/invoice/Customers'));
 const ProjectsPage = lazy(() => import('@/pages/invoice/Projects'));
 const InvoiceCustomerDetailPage = lazy(() => import('@/pages/invoice/InvoiceCustomerDetail'));
@@ -107,6 +112,85 @@ const ProjectRevenueReportPage = lazy(() => import('@/pages/invoice/reports/Proj
 const PendingInvoiceReportPage = lazy(() => import('@/pages/invoice/reports/PendingInvoiceReport'));
 const CustomerMsaReportPage = lazy(() => import('@/pages/invoice/reports/CustomerMsaReport'));
 const ProjectSowReportPage = lazy(() => import('@/pages/invoice/reports/ProjectSowReport'));
+
+const renderInvoiceReportsRoutes = () => {
+  if (isInvoiceMfeEnabled()) {
+    return <Route path="invoice-reports/*" element={<InvoiceRemoteBoundary />} />;
+  }
+
+  return (
+    <Route path="invoice-reports">
+      <Route index element={<ReportsPage />} />
+      <Route path="receivables" element={<ReceivablesReportPage />} />
+      <Route path="customer-revenue" element={<CustomerRevenueReportPage />} />
+      <Route path="project-revenue" element={<ProjectRevenueReportPage />} />
+      <Route path="pending-invoices" element={<PendingInvoiceReportPage />} />
+      <Route path="customer-msa" element={<CustomerMsaReportPage />} />
+      <Route path="project-msa" element={<Navigate to="/invoice-reports/project-sow" replace />} />
+      <Route path="project-sow" element={<ProjectSowReportPage />} />
+    </Route>
+  );
+};
+
+const renderFinanceInvoiceRoutes = () => {
+  if (isInvoiceMfeEnabled()) {
+    return (
+      <>
+        <Route path="invoices">
+          <Route element={<RequireArAdmin />}>
+            <Route path="create/*" element={<InvoiceRemoteBoundary />} />
+            <Route path=":invoiceId/edit/*" element={<InvoiceRemoteBoundary />} />
+          </Route>
+          <Route path="*" element={<InvoiceRemoteBoundary />} />
+        </Route>
+        <Route path="invoice-customers/*" element={<InvoiceRemoteBoundary />} />
+        <Route path="invoice-projects">
+          <Route element={<RequireArAdmin />}>
+            <Route path=":projectId/upload/*" element={<InvoiceRemoteBoundary />} />
+          </Route>
+          <Route path="*" element={<InvoiceRemoteBoundary />} />
+        </Route>
+        <Route path="currency-rates/*" element={<InvoiceRemoteBoundary />} />
+        <Route path="payments/*" element={<InvoiceRemoteBoundary />} />
+        <Route element={<RequireArAdmin />}>
+          <Route path="invoice-users/*" element={<InvoiceRemoteBoundary />} />
+        </Route>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <Route path="invoices">
+        <Route index element={<Navigate to="/invoice-reports" replace />} />
+        {/* <Route path="dashboard" element={<InvoiceDashboard />} /> */}
+        <Route path="dashboard" element={<Navigate to="/invoices/list" replace />} />
+        <Route path="list" element={<InvoiceListPage />} />
+        <Route element={<RequireArAdmin />}>
+          <Route path="create" element={<InvoiceCreatePage />} />
+          <Route path=":invoiceId/edit" element={<InvoiceEditPage />} />
+        </Route>
+        <Route path=":invoiceId" element={<InvoiceDetailPage />} />
+      </Route>
+      <Route path="invoice-customers">
+        <Route index element={<CustomersPage />} />
+        <Route path=":customerId" element={<InvoiceCustomerDetailPage />} />
+      </Route>
+      <Route path="invoice-projects">
+        <Route index element={<ProjectsPage />} />
+        <Route path=":projectId" element={<InvoiceProjectDetailPage />} />
+        <Route element={<RequireArAdmin />}>
+          <Route path=":projectId/upload" element={<InvoiceProjectUploadPage />} />
+        </Route>
+      </Route>
+      <Route path="currency-rates" element={<CurrencyRatesPage />} />
+      <Route path="payments">
+        <Route index element={<PaymentsPage />} />
+        <Route path="advance" element={<AdvancePaymentsPage />} />
+      </Route>
+    </>
+  );
+};
 
 // Talent Assurance Pages (admin and az_ta_* groups)
 const InterviewDashboardPage = lazy(() => import('@/pages/interview/InterviewDashboard'));
@@ -490,52 +574,14 @@ function App() {
             {/* Invoice Reports Routes */}
             <Route element={<RequireInvoiceReportsAccess />}>
               <Route path="/" element={<AppLayout />}>
-                <Route path="invoice-reports">
-                  <Route index element={<ReportsPage />} />
-                  <Route path="receivables" element={<ReceivablesReportPage />} />
-                  <Route path="customer-revenue" element={<CustomerRevenueReportPage />} />
-                  <Route path="project-revenue" element={<ProjectRevenueReportPage />} />
-                  <Route path="pending-invoices" element={<PendingInvoiceReportPage />} />
-                  <Route path="customer-msa" element={<CustomerMsaReportPage />} />
-                  <Route
-                    path="project-msa"
-                    element={<Navigate to="/invoice-reports/project-sow" replace />}
-                  />
-                  <Route path="project-sow" element={<ProjectSowReportPage />} />
-                </Route>
+                {renderInvoiceReportsRoutes()}
               </Route>
             </Route>
 
             {/* Finance Invoice Management Routes */}
             <Route element={<RequireFinance />}>
               <Route path="/" element={<AppLayout />}>
-                <Route path="invoices">
-                  <Route index element={<Navigate to="/invoice-reports" replace />} />
-                  {/* <Route path="dashboard" element={<InvoiceDashboard />} /> */}
-                  <Route path="dashboard" element={<Navigate to="/invoices/list" replace />} />
-                  <Route path="list" element={<InvoiceListPage />} />
-                  <Route element={<RequireArAdmin />}>
-                    <Route path="create" element={<InvoiceCreatePage />} />
-                    <Route path=":invoiceId/edit" element={<InvoiceEditPage />} />
-                  </Route>
-                  <Route path=":invoiceId" element={<InvoiceDetailPage />} />
-                </Route>
-                <Route path="invoice-customers">
-                  <Route index element={<CustomersPage />} />
-                  <Route path=":customerId" element={<InvoiceCustomerDetailPage />} />
-                </Route>
-                <Route path="invoice-projects">
-                  <Route index element={<ProjectsPage />} />
-                  <Route path=":projectId" element={<InvoiceProjectDetailPage />} />
-                  <Route element={<RequireArAdmin />}>
-                    <Route path=":projectId/upload" element={<InvoiceProjectUploadPage />} />
-                  </Route>
-                </Route>
-                <Route path="currency-rates" element={<CurrencyRatesPage />} />
-                <Route path="payments">
-                  <Route index element={<PaymentsPage />} />
-                  <Route path="advance" element={<AdvancePaymentsPage />} />
-                </Route>
+                {renderFinanceInvoiceRoutes()}
               </Route>
             </Route>
 

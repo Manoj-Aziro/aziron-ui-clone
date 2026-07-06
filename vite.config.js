@@ -1,4 +1,5 @@
-import { defineConfig } from 'vite';
+import { federation } from '@module-federation/vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react-swc';
 import { VitePWA } from 'vite-plugin-pwa';
 import path from 'path';
@@ -43,6 +44,31 @@ const appVersion = process.env.VITE_APP_VERSION || packageJson.version;
 const appRelease = `v${appVersion}+${buildNumber}`;
 const isElectron = process.env.BUILD_TARGET === 'electron';
 const includesAny = (id, patterns) => patterns.some((pattern) => id.includes(pattern));
+const federationSharedSingletons = [
+  'react',
+  'react-dom',
+  'react-router-dom',
+  'react-redux',
+  '@reduxjs/toolkit',
+  'i18next',
+  'react-i18next',
+].reduce(
+  (shared, dependencyName) => ({
+    ...shared,
+    [dependencyName]: { singleton: true },
+  }),
+  {}
+);
+const federationOptimizedDeps = [
+  'react',
+  'react-dom',
+  'react-dom/client',
+  'react-router-dom',
+  'react-redux',
+  '@reduxjs/toolkit',
+  'i18next',
+  'react-i18next',
+];
 
 const getManualChunkName = (id) => {
   if (!id.includes('node_modules')) {
@@ -86,11 +112,25 @@ const getManualChunkName = (id) => {
 export default defineConfig(({ mode }) => {
   const isProfilingBuild = mode === 'profiling' || process.env.VITE_REACT_PROFILING === 'true';
   const isE2ECoverage = process.env.VITE_E2E_COVERAGE === 'true';
+  const env = loadEnv(mode, __dirname, '');
+  const invoiceRemoteEntry = env.VITE_INVOICE_REMOTE_ENTRY || '/invoice-mf/remoteEntry.js';
 
   return {
     base: isElectron ? './' : '/',
     plugins: [
       react(),
+      federation({
+        name: 'aziron_host',
+        remotes: {
+          aziron_invoice: {
+            type: 'module',
+            name: 'aziron_invoice',
+            entry: invoiceRemoteEntry,
+          },
+        },
+        dts: false,
+        shared: federationSharedSingletons,
+      }),
       VitePWA({
         strategies: 'injectManifest',
         srcDir: 'src',
@@ -218,7 +258,7 @@ export default defineConfig(({ mode }) => {
       },
     },
     optimizeDeps: {
-      include: ['style-to-js', 'docx-preview'],
+      include: [...federationOptimizedDeps, 'style-to-js', 'docx-preview'],
     },
   };
 });
