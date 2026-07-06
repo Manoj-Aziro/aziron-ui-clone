@@ -151,7 +151,7 @@ export default function Login() {
     stateEditorClient ||
     storedEditorAuthRequest?.editorClient ||
     inferEditorClientFromRedirect(effectiveEditorRedirectUri) ||
-    'pulse';
+    '';
   const editorProductName = getEditorClientLabel(editorClient);
   const hasProcessedRef = useRef(false);
   const vscodeTimerRef = useRef(null);
@@ -202,7 +202,7 @@ export default function Login() {
     storeEditorAuthRequest({
       redirectUri: vscodeCandidate,
       editorClient:
-        queryEditorClient || inferEditorClientFromRedirect(vscodeCandidate) || 'pulse',
+        queryEditorClient || inferEditorClientFromRedirect(vscodeCandidate) || 'fusionx',
     });
   }, [queryEditorClient, vscodeCandidate]);
 
@@ -468,7 +468,7 @@ export default function Login() {
           nonce: createOAuthStateNonce(),
           vscode: true,
           redirectUri: effectiveEditorRedirectUri,
-          editorClient: editorClient || 'pulse',
+          editorClient: editorClient || 'fusionx',
         }
       : { nonce: createOAuthStateNonce(), vscode: false };
 

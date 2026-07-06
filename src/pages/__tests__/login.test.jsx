@@ -351,7 +351,7 @@ describe('Login page', () => {
     const decoded = JSON.parse(window.atob(storedState));
     expect(decoded.vscode).toBe(true);
     expect(decoded.redirectUri).toBe('vscode://app/cb');
-    expect(decoded.editorClient).toBe('pulse');
+    expect(decoded.editorClient).toBe('fusionx');
   });
 
   it('starts Microsoft SSO with Pulse editor auth metadata when requested by Pulse', async () => {
