@@ -605,6 +605,19 @@ function normalizeSkillPickerOption(skill) {
 }
 
 function SlashPickerDropdown({ options, activeIndex, onSelect, isLoading }) {
+  const optionSections = options.reduce((sections, option, optionIndex) => {
+    const currentSection = sections[sections.length - 1];
+    if (!currentSection || currentSection.optionType !== option.optionType) {
+      sections.push({
+        optionType: option.optionType,
+        items: [],
+      });
+    }
+
+    sections[sections.length - 1].items.push({ option, optionIndex });
+    return sections;
+  }, []);
+
   return (
     <div className="w-80 overflow-hidden rounded-lg border border-border bg-popover shadow-lg">
       <div className="border-b border-border">
@@ -615,7 +628,7 @@ function SlashPickerDropdown({ options, activeIndex, onSelect, isLoading }) {
           </span>
         </div>
       </div>
-      <div className="max-h-[220px] overflow-y-auto py-1">
+      <div className="max-h-[220px] overflow-y-auto pb-1">
         {isLoading && (
           <div className="flex items-center gap-2 px-3 py-2.5 text-sm text-muted-foreground">
             <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
@@ -625,60 +638,62 @@ function SlashPickerDropdown({ options, activeIndex, onSelect, isLoading }) {
         {!isLoading && options.length === 0 && (
           <div className="px-3 py-2.5 text-sm text-muted-foreground">No agents or skills found</div>
         )}
-        {options.map((option, index) => {
-          const isActive = index === activeIndex;
-          const previousOption = options[index - 1];
-          const sectionChanged = !previousOption || previousOption.optionType !== option.optionType;
-          const status = String(option.status || option.visibility || '').toLowerCase();
-          const isSkill = option.optionType === 'skill';
+        {optionSections.map((section, sectionIndex) => {
+          const isSkillSection = section.optionType === 'skill';
           return (
-            <div key={option.optionKey || `${option.optionType}:${option.id}`}>
-              {sectionChanged && (
-                <div className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  {isSkill ? 'Skills' : 'Agents'}
-                </div>
-              )}
-              <button
-                type="button"
-                className={cn(
-                  'flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors',
-                  'hover:bg-accent hover:text-accent-foreground',
-                  'focus:bg-accent focus:text-accent-foreground focus:outline-none',
-                  isActive && 'bg-accent text-accent-foreground'
-                )}
-                onMouseDown={(event) => {
-                  event.preventDefault();
-                  onSelect(option);
-                }}
-              >
-                <span
-                  className={cn(
-                    'flex h-7 w-7 shrink-0 items-center justify-center rounded-full',
-                    isSkill ? 'bg-violet-500/10 text-violet-600' : 'bg-primary/10 text-primary'
-                  )}
-                >
-                  {isSkill ? (
-                    <Sparkles className="h-3.5 w-3.5" aria-hidden />
-                  ) : (
-                    <Bot className="h-3.5 w-3.5" aria-hidden />
-                  )}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{option.name}</span>
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {option.description ||
-                      option.model ||
-                      option.provider ||
-                      option.slug ||
-                      option.id}
-                  </span>
-                </span>
-                {status && (
-                  <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase text-muted-foreground">
-                    {status}
-                  </span>
-                )}
-              </button>
+            <div key={`${section.optionType}-${sectionIndex}`}>
+              <div className="sticky top-0 z-10 border-b border-border/60 bg-popover px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                {isSkillSection ? 'Skills' : 'Agents'}
+              </div>
+              {section.items.map(({ option, optionIndex }) => {
+                const isActive = optionIndex === activeIndex;
+                const status = String(option.status || option.visibility || '').toLowerCase();
+                const isSkill = option.optionType === 'skill';
+                return (
+                  <button
+                    key={option.optionKey || `${option.optionType}:${option.id}`}
+                    type="button"
+                    className={cn(
+                      'flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors',
+                      'hover:bg-accent hover:text-accent-foreground',
+                      'focus:bg-accent focus:text-accent-foreground focus:outline-none',
+                      isActive && 'bg-accent text-accent-foreground'
+                    )}
+                    onMouseDown={(event) => {
+                      event.preventDefault();
+                      onSelect(option);
+                    }}
+                  >
+                    <span
+                      className={cn(
+                        'flex h-7 w-7 shrink-0 items-center justify-center rounded-full',
+                        isSkill ? 'bg-violet-500/10 text-violet-600' : 'bg-primary/10 text-primary'
+                      )}
+                    >
+                      {isSkill ? (
+                        <Sparkles className="h-3.5 w-3.5" aria-hidden />
+                      ) : (
+                        <Bot className="h-3.5 w-3.5" aria-hidden />
+                      )}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium">{option.name}</span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {option.description ||
+                          option.model ||
+                          option.provider ||
+                          option.slug ||
+                          option.id}
+                      </span>
+                    </span>
+                    {status && (
+                      <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase text-muted-foreground">
+                        {status}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
           );
         })}
