@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   ChevronDown,
@@ -53,6 +53,110 @@ const STATUS_STYLE = {
   failed: { dot: 'bg-red-500', label: 'failed', text: 'text-red-600 dark:text-red-400' },
   pending: { dot: 'bg-muted-foreground/40', label: 'pending', text: 'text-muted-foreground' },
 };
+
+// Flow roles a repo agent skill can be auto-mapped to, with the flows each role powers. Mirrors
+// the backend catalog (models.SkillRoles): the mapped skill's guidance is injected into those
+// flows' stage prompts.
+const SKILL_ROLE_META = {
+  rca: { label: 'RCA', flows: 'RCA runs · Fix flow (RCA stage)' },
+  qa: { label: 'QA / UT', flows: 'UT fix flow (triage + coverage verify) · Fix flow (QA stage)' },
+  pr_review: { label: 'PR review', flows: 'PR reviews · flow reviewer stage' },
+};
+
+// RepoSkillsRow shows which repo-defined agent skills (.agents/skills, .claude/skills, .codex,
+// copilot folders) power which Pulse flows for a linked repo, with an on-demand rescan.
+// Exported for unit tests.
+export function RepoSkillsRow({ repo }) {
+  const [catalog, setCatalog] = useState(null);
+  const [scanning, setScanning] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    pulseApi
+      .gitConnectionSkills(repo.id)
+      .then((res) => {
+        if (!cancelled) setCatalog(res);
+      })
+      .catch(() => {
+        if (!cancelled) setCatalog({ skills: [], roles: {}, total: 0 });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [repo.id]);
+
+  const rescan = async () => {
+    setScanning(true);
+    try {
+      const res = await pulseApi.refreshGitConnectionSkills(repo.id);
+      setCatalog(res);
+      toast.success(
+        res?.total
+          ? `Found ${res.total} agent skill${res.total === 1 ? '' : 's'}`
+          : 'No agent skills found'
+      );
+    } catch (error) {
+      toast.error(error.message || 'Skill scan failed');
+    } finally {
+      setScanning(false);
+    }
+  };
+
+  const roles = catalog?.roles || {};
+  const mapped = Object.entries(SKILL_ROLE_META).filter(([role]) => roles[role]);
+  const total = catalog?.total || 0;
+
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-1.5" data-testid="repo-skills-row">
+      <span className="inline-flex items-center gap-1">
+        <Sparkles className="h-3 w-3" />
+        Agent skills
+      </span>
+      {catalog == null ? (
+        <span className="text-muted-foreground/60">loading…</span>
+      ) : mapped.length ? (
+        mapped.map(([role, meta]) => {
+          const skill = roles[role];
+          return (
+            <span
+              key={role}
+              data-testid={`repo-skill-${role}`}
+              title={`${skill.name} — ${skill.description || 'no description'}\nSource: ${skill.path}\nUsed by: ${meta.flows}`}
+              className="inline-flex max-w-full items-center gap-1 rounded-md border bg-background px-1.5 py-0.5 text-[10px] font-medium"
+            >
+              <span className="text-primary">{meta.label}</span>
+              <span className="max-w-[140px] truncate text-muted-foreground">{skill.slug}</span>
+            </span>
+          );
+        })
+      ) : (
+        <span className="text-muted-foreground/60">none detected</span>
+      )}
+      {total > mapped.length ? (
+        <span
+          className="text-[10px] text-muted-foreground/70"
+          title="Skills discovered in the repo's agent folders that are not mapped to a flow role"
+        >
+          +{total - mapped.length} more
+        </span>
+      ) : null}
+      <button
+        type="button"
+        onClick={rescan}
+        disabled={scanning}
+        title="Rescan the repo's .agents/.claude/.codex/copilot skill folders"
+        className="inline-flex items-center rounded-sm p-0.5 text-muted-foreground/60 hover:bg-background hover:text-foreground disabled:opacity-50"
+      >
+        {scanning ? (
+          <Loader2 className="h-3 w-3 animate-spin" />
+        ) : (
+          <RefreshCcw className="h-3 w-3" />
+        )}
+        <span className="sr-only">Rescan agent skills</span>
+      </button>
+    </div>
+  );
+}
 
 // BranchSelect renders a connection's base/default branch as an inline dropdown that auto-saves on
 // change. Branch names are fetched lazily on first open (so the linked list does not fan out a GitHub
@@ -510,29 +614,38 @@ function LinkedRepoRow({ repo, intel, indexEvent, busy, actions, isAdmin }) {
           ))}
         </div>
       </div>
-      <div className="flex min-w-0 flex-wrap items-center gap-2 border-t bg-muted/15 px-4 py-2.5 text-xs text-muted-foreground">
-        <span>Base branch</span>
-        <BranchSelect connection={repo} onChange={actions.updateConnectionBranch} />
-        <span className="inline-flex min-w-0 flex-wrap items-center gap-1">
-          <CapabilityChip
-            connection={repo}
-            capKey="review_enabled"
-            label="review"
-            onToggled={actions.updateConnectionToggle}
-          />
-          <CapabilityChip
-            connection={repo}
-            capKey="rca_enabled"
-            label="rca"
-            onToggled={actions.updateConnectionToggle}
-          />
-          <CapabilityChip
-            connection={repo}
-            capKey="fix_enabled"
-            label="fix"
-            onToggled={actions.updateConnectionToggle}
-          />
-        </span>
+      <div className="space-y-2 border-t bg-muted/15 px-4 py-2.5 text-xs text-muted-foreground">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <span>Base branch</span>
+          <BranchSelect connection={repo} onChange={actions.updateConnectionBranch} />
+          <span className="inline-flex min-w-0 flex-wrap items-center gap-1">
+            <CapabilityChip
+              connection={repo}
+              capKey="review_enabled"
+              label="review"
+              onToggled={actions.updateConnectionToggle}
+            />
+            <CapabilityChip
+              connection={repo}
+              capKey="rca_enabled"
+              label="rca"
+              onToggled={actions.updateConnectionToggle}
+            />
+            <CapabilityChip
+              connection={repo}
+              capKey="fix_enabled"
+              label="fix"
+              onToggled={actions.updateConnectionToggle}
+            />
+            <CapabilityChip
+              connection={repo}
+              capKey="risk_autocalibrate_enabled"
+              label="auto-cal"
+              onToggled={actions.updateConnectionToggle}
+            />
+          </span>
+        </div>
+        <RepoSkillsRow repo={repo} />
       </div>
     </div>
   );

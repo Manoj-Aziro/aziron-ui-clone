@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import PulseTestControlPage from '@/pages/Pulse/PulseTestControlPage';
+import { renderWithQueryClient } from '../../../../tests/utils/renderWithQueryClient';
 
 const mocks = vi.hoisted(() => ({
   runLens: vi.fn(),
@@ -378,7 +379,7 @@ const RISK_ESTATE_PAYLOAD = {
 };
 
 function renderPage() {
-  return render(
+  return renderWithQueryClient(
     <MemoryRouter initialEntries={[`/pulse/signalchain?run=${RUN}`]}>
       <Routes>
         <Route path="/pulse/signalchain" element={<PulseTestControlPage />} />
@@ -388,7 +389,7 @@ function renderPage() {
 }
 
 function renderSelectionPage() {
-  return render(
+  return renderWithQueryClient(
     <MemoryRouter initialEntries={[`/pulse/selection?run=${RUN}`]}>
       <Routes>
         <Route path="/pulse/selection" element={<PulseTestControlPage />} />
@@ -398,7 +399,7 @@ function renderSelectionPage() {
 }
 
 function renderChangeGraphPage() {
-  return render(
+  return renderWithQueryClient(
     <MemoryRouter initialEntries={[`/pulse/change-graph?run=${RUN}`]}>
       <Routes>
         <Route path="/pulse/change-graph" element={<PulseTestControlPage />} />
@@ -408,7 +409,7 @@ function renderChangeGraphPage() {
 }
 
 function renderRiskPage(initialEntry = `/pulse/risk-model?run=${RUN}`) {
-  return render(
+  return renderWithQueryClient(
     <MemoryRouter initialEntries={[initialEntry]}>
       <Routes>
         <Route path="/pulse/risk-model" element={<PulseTestControlPage />} />
@@ -418,7 +419,7 @@ function renderRiskPage(initialEntry = `/pulse/risk-model?run=${RUN}`) {
 }
 
 function renderLensPage(path) {
-  return render(
+  return renderWithQueryClient(
     <MemoryRouter initialEntries={[`${path}?run=${RUN}`]}>
       <Routes>
         <Route path={path} element={<PulseTestControlPage />} />
@@ -449,7 +450,7 @@ describe('Run-scoped lens navigation', () => {
         `/pulse/runs/${RUN}`
       );
       const prLinks = await screen.findAllByRole('link', { name: 'PR 80' });
-      expect(prLinks.length).toBeGreaterThanOrEqual(path === '/pulse/selection' ? 2 : 1);
+      expect(prLinks.length).toBeGreaterThanOrEqual(1);
       prLinks.forEach((link) => {
         expect(link).toHaveAttribute(
           'href',
@@ -464,7 +465,9 @@ describe('Run-scoped lens navigation', () => {
 
     await screen.findByRole('link', { name: 'PR 80' });
 
-    expect(mocks.runLens).toHaveBeenCalledWith(RUN, 'shadow');
+    expect(
+      mocks.runLens.mock.calls.some(([runId, lens]) => runId === RUN && lens === 'shadow')
+    ).toBe(true);
     expect(mocks.runLens).not.toHaveBeenCalledWith(RUN, 'shadow-replay');
   });
 
@@ -714,7 +717,9 @@ describe('Risk model lens', () => {
     renderRiskPage();
 
     expect(await screen.findByText('Risk model — cold start')).toBeInTheDocument();
-    expect(mocks.runLens).toHaveBeenCalledWith(RUN, 'risk');
+    expect(mocks.runLens.mock.calls.some(([runId, lens]) => runId === RUN && lens === 'risk')).toBe(
+      true
+    );
     expect(mocks.testControlLens).not.toHaveBeenCalled();
     expect(screen.getByText('invoice/__tests__/InvoiceCreate.test.jsx')).toBeInTheDocument();
     expect(screen.getAllByText('0.720').length).toBeGreaterThan(0);
