@@ -563,6 +563,15 @@ const dedupeSkills = (skills = []) => {
   return result;
 };
 
+export const getBoundedPickerIndex = (currentIndex, delta, optionCount) => {
+  if (!Number.isFinite(optionCount) || optionCount <= 0) {
+    return 0;
+  }
+
+  const nextIndex = Number.isFinite(currentIndex) ? currentIndex + delta : 0;
+  return Math.min(Math.max(nextIndex, 0), optionCount - 1);
+};
+
 function normalizeAgentPickerOption(agent) {
   const id = agent?.id ?? agent?.agent_id ?? agent?.uuid;
   const name = agent?.name ?? agent?.title ?? agent?.display_name ?? agent?.displayName;
@@ -604,7 +613,14 @@ function normalizeSkillPickerOption(skill) {
   };
 }
 
-function SlashPickerDropdown({ options, activeIndex, onSelect, isLoading }) {
+export function SlashPickerDropdown({
+  options,
+  activeIndex,
+  onSelect,
+  isLoading,
+  showRestrictionBanner,
+}) {
+  const activeOptionRef = useRef(null);
   const optionSections = options.reduce((sections, option, optionIndex) => {
     const currentSection = sections[sections.length - 1];
     if (!currentSection || currentSection.optionType !== option.optionType) {
@@ -618,16 +634,22 @@ function SlashPickerDropdown({ options, activeIndex, onSelect, isLoading }) {
     return sections;
   }, []);
 
+  useLayoutEffect(() => {
+    activeOptionRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [activeIndex]);
+
   return (
     <div className="w-80 overflow-hidden rounded-lg border border-border bg-popover shadow-lg">
-      <div className="border-b border-border">
-        <div className="flex items-start gap-2 rounded-t-md border border-blue-200 bg-blue-50 px-3 py-2 dark:border-blue-800 dark:bg-blue-950/30">
-          <Info className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-blue-500" aria-hidden />
-          <span className="text-xs leading-tight text-blue-700 dark:text-blue-300">
-            You can select either an agent or skills but cannot select both.
-          </span>
+      {showRestrictionBanner && (
+        <div className="border-b border-border">
+          <div className="flex items-start gap-2 rounded-t-md border border-blue-200 bg-blue-50 px-3 py-2 dark:border-blue-800 dark:bg-blue-950/30">
+            <Info className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-blue-500" aria-hidden />
+            <span className="text-xs leading-tight text-blue-700 dark:text-blue-300">
+              You can select either an agent or skills but cannot select both.
+            </span>
+          </div>
         </div>
-      </div>
+      )}
       <div className="max-h-[220px] overflow-y-auto pb-1">
         {isLoading && (
           <div className="flex items-center gap-2 px-3 py-2.5 text-sm text-muted-foreground">
@@ -652,6 +674,7 @@ function SlashPickerDropdown({ options, activeIndex, onSelect, isLoading }) {
                 return (
                   <button
                     key={option.optionKey || `${option.optionType}:${option.id}`}
+                    ref={isActive ? activeOptionRef : null}
                     type="button"
                     className={cn(
                       'flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors',
@@ -718,12 +741,14 @@ SlashPickerDropdown.propTypes = {
   activeIndex: PropTypes.number.isRequired,
   onSelect: PropTypes.func.isRequired,
   isLoading: PropTypes.bool,
+  showRestrictionBanner: PropTypes.bool,
 };
 
 function AgentSlashPickerPlugin({
   agents,
   skills,
   isLoading = false,
+  showRestrictionBanner = false,
   onAgentSelect,
   onSkillSelect,
   onSkillsSelect,
@@ -772,6 +797,10 @@ function AgentSlashPickerPlugin({
     filteredOptionsRef.current = filteredOptions;
     activeIndexRef.current = activeIndex;
   });
+
+  useEffect(() => {
+    setActiveIndex((current) => getBoundedPickerIndex(current, 0, filteredOptions.length));
+  }, [filteredOptions.length]);
 
   useEffect(() => {
     if (isMentionMenuOpenRef) {
@@ -987,7 +1016,7 @@ function AgentSlashPickerPlugin({
         const len = filteredOptionsRef.current.length;
         if (len === 0) return false;
         event?.preventDefault();
-        setActiveIndex((current) => (current + 1) % len);
+        setActiveIndex((current) => getBoundedPickerIndex(current, 1, len));
         return true;
       },
       COMMAND_PRIORITY_HIGH
@@ -998,7 +1027,7 @@ function AgentSlashPickerPlugin({
         const len = filteredOptionsRef.current.length;
         if (len === 0) return false;
         event?.preventDefault();
-        setActiveIndex((current) => (current - 1 + len) % len);
+        setActiveIndex((current) => getBoundedPickerIndex(current, -1, len));
         return true;
       },
       COMMAND_PRIORITY_HIGH
@@ -1045,6 +1074,7 @@ function AgentSlashPickerPlugin({
         activeIndex={activeIndex}
         onSelect={handleSelect}
         isLoading={isLoading}
+        showRestrictionBanner={showRestrictionBanner}
       />
     </div>,
     document.body
@@ -1055,6 +1085,7 @@ AgentSlashPickerPlugin.propTypes = {
   agents: PropTypes.array,
   skills: PropTypes.array,
   isLoading: PropTypes.bool,
+  showRestrictionBanner: PropTypes.bool,
   onAgentSelect: PropTypes.func,
   onSkillSelect: PropTypes.func,
   onSkillsSelect: PropTypes.func,
@@ -2066,6 +2097,7 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
               agents={agentOptions}
               skills={skillOptions}
               isLoading={agentOptionsLoading || skillOptionsLoading}
+              showRestrictionBanner={!agentOptionsLoading || !skillOptionsLoading}
               onAgentSelect={onAgentSelect}
               onSkillSelect={onSkillSelect}
               onSkillsSelect={onSkillsSelect}
