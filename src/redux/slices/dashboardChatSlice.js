@@ -209,25 +209,80 @@ const findLatestAgentConversationId = (conversation, agentId) => {
   return null;
 };
 
-const buildAttachedDisplayMessage = ({ message, attachedName }) => {
+const buildAttachedDisplayMessage = ({ message, attachedName, skillNames = [] }) => {
   const baseMessage = typeof message === 'string' ? message.trim() : '';
-  const name = typeof attachedName === 'string' ? attachedName.trim() : '';
-  if (!baseMessage || !name) {
+  if (!baseMessage) {
     return baseMessage;
   }
 
-  const label = `/${name}`;
-  if (baseMessage.startsWith(label) || baseMessage.includes(label)) {
+  const labels = [
+    typeof attachedName === 'string' ? attachedName.trim() : '',
+    ...normalizeStringList(skillNames),
+  ]
+    .filter(Boolean)
+    .map((name) => `/${name}`)
+    .filter((label, index, values) => values.indexOf(label) === index);
+
+  if (labels.length === 0) {
     return baseMessage;
   }
 
-  return `${label} ${baseMessage}`;
+  const missingLabels = labels.filter((label) => !baseMessage.includes(label));
+  if (missingLabels.length === 0) {
+    return baseMessage;
+  }
+
+  return `${missingLabels.join(' ')} ${baseMessage}`;
 };
 
 const normalizeStringList = (values) =>
   Array.isArray(values)
     ? values.map((value) => (typeof value === 'string' ? value.trim() : '')).filter(Boolean)
     : [];
+
+const normalizeSkillFilesPayload = (values) =>
+  Array.isArray(values)
+    ? values
+        .map((value) => {
+          const filePath = value?.file_path ?? value?.filePath ?? value?.path ?? value?.name;
+          if (!filePath) {
+            return null;
+          }
+
+          return {
+            file_path: String(filePath),
+            content: String(value?.content ?? value?.body ?? ''),
+          };
+        })
+        .filter(Boolean)
+    : [];
+
+const buildSkillContextBlock = (skills) => {
+  const normalizedSkills = normalizeSkillFilesPayload(skills);
+  if (normalizedSkills.length === 0) {
+    return '';
+  }
+
+  const skillBlocks = normalizedSkills.map(
+    (skill, index) =>
+      `Skill file ${index + 1}\nfile_path: ${skill.file_path}\ncontent:\n${
+        skill.content || '(empty file content)'
+      }`
+  );
+
+  return ['Attached skill files:', ...skillBlocks].join('\n\n---\n\n');
+};
+
+const prependSkillContextToMessage = (message, skills) => {
+  const baseMessage = typeof message === 'string' ? message.trim() : '';
+  const skillContext = buildSkillContextBlock(skills);
+
+  if (!skillContext) {
+    return baseMessage;
+  }
+
+  return `${skillContext}\n\nUser message:\n${baseMessage}`;
+};
 
 const getAttachedAgentInfo = (attachedAgent) => ({
   id: attachedAgent?.id || attachedAgent?.agent_id || attachedAgent?.uuid || null,
@@ -347,6 +402,7 @@ const buildDashboardStreamMetadata = ({
   toolCategories,
   allowedTools,
   toolsEnabled,
+  skills,
 }) => ({
   provider: payload.provider,
   model: streamState.model || payload.model,
@@ -356,6 +412,7 @@ const buildDashboardStreamMetadata = ({
   toolCategories,
   allowedTools,
   toolsEnabled,
+  skills,
   webSearchEnabled: payload.web_search_enabled,
   databaseId: payload.database_id,
   streaming: true,
@@ -391,6 +448,7 @@ const createDashboardChunkHandler = ({
   toolCategories,
   allowedTools,
   toolsEnabled,
+  skills,
 }) => {
   const metadataContext = {
     payload,
@@ -401,6 +459,7 @@ const createDashboardChunkHandler = ({
     toolCategories,
     allowedTools,
     toolsEnabled,
+    skills,
   };
 
   return (chunk) => {
@@ -494,6 +553,7 @@ const createDashboardAssistantPayload = ({
   toolCategories,
   allowedTools,
   toolsEnabled,
+  skills,
 }) => ({
   conversationId,
   agentMessage: {
@@ -510,6 +570,7 @@ const createDashboardAssistantPayload = ({
       toolCategories,
       allowedTools,
       toolsEnabled,
+      skills,
       webSearchEnabled: payload.web_search_enabled,
       databaseId: payload.database_id,
       conversationId:
@@ -846,6 +907,8 @@ export const sendDashboardMessage = createAsyncThunk(
       vectordbCollections = [],
       toolCategories = [],
       allowedTools = [],
+      skills = [],
+      skillNames = [],
       webSearchEnabled = false,
       maxIterations,
       timeout,
@@ -864,14 +927,19 @@ export const sendDashboardMessage = createAsyncThunk(
       return rejectWithValue({ conversationId: id, error: 'Message cannot be empty.' });
     }
 
+    const normalizedSkills = voiceMode ? [] : normalizeSkillFilesPayload(skills);
     // Convert display format (/VARIABLE) to API format ({{VARIABLE}})
     // Only converts valid vault mentions, not URLs or file paths
     const rawApiMessage = convertVaultMentions(trimmed, vaultKeys);
-    const apiMessage = voiceMode ? buildVoiceModeRequestMessage(rawApiMessage) : rawApiMessage;
+    const messageWithSkillContext = prependSkillContextToMessage(rawApiMessage, normalizedSkills);
+    const apiMessage = voiceMode
+      ? buildVoiceModeRequestMessage(rawApiMessage)
+      : messageWithSkillContext;
     const { id: attachedAgentId, name: attachedAgentName } = getAttachedAgentInfo(attachedAgent);
     const uiMessage = buildAttachedDisplayMessage({
       message: displayMessage?.trim() || trimmed,
       attachedName: attachedAgentName,
+      skillNames,
     });
 
     const normalizedFileAttachments = Array.isArray(fileAttachments) ? fileAttachments : [];
@@ -940,6 +1008,7 @@ export const sendDashboardMessage = createAsyncThunk(
         toolCategories: normalizedToolCategories,
         allowedTools: normalizedAllowedTools,
         toolsEnabled,
+        skills: normalizedSkills,
       });
       const response = await sendDashboardStreamingRequest({
         attachedAgentId,
@@ -964,6 +1033,7 @@ export const sendDashboardMessage = createAsyncThunk(
         toolCategories: normalizedToolCategories,
         allowedTools: normalizedAllowedTools,
         toolsEnabled,
+        skills: normalizedSkills,
       });
     } catch (error) {
       if (isAbortError(error)) {
