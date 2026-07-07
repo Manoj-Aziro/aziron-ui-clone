@@ -20,7 +20,7 @@ vi.mock('@/hooks/useRedux', () => ({
   useAppDispatch: () => mockDispatch,
 }));
 
-vi.mock('@/redux/slices/flowChatSlice', () => ({
+vi.mock('@/redux/slices/chatSlice', () => ({
   setAgentConversationHistory: (payload) => ({
     type: 'flowChat/setAgentConversationHistory',
     payload,

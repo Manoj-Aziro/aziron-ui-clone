@@ -48,6 +48,7 @@ import { useVaultValue } from '@/hooks/use-vault-value';
 import { debounce } from './utils';
 import UserPickerDropdown from '@/components/agent/UserPickerDropdown';
 import { searchUsers } from '@/services/userService';
+import { useUserSearch } from '@/hooks/useUserSearch';
 import VaultMentionConvertPlugin from './VaultMentionConvertPlugin';
 
 /**
@@ -1137,21 +1138,20 @@ function AtMentionPlugin() {
   });
 
   // Fetch users on mount with empty query — result stored as the permanent base list
+  const { users: cachedUsers } = useUserSearch({ limit: USER_MENTION_LIMIT });
+
   useEffect(() => {
-    searchUsers('', USER_MENTION_LIMIT, 0)
-      .then((data) => {
-        const normalized = normalizeUsersResponse(data);
-        setBaseUsers(normalized);
-        setUsers(normalized);
-        setHasMore(normalized.length === USER_MENTION_LIMIT);
-        setOffset(USER_MENTION_LIMIT);
-        basePaginationRef.current = {
-          offset: USER_MENTION_LIMIT,
-          hasMore: normalized.length === USER_MENTION_LIMIT,
-        };
-      })
-      .catch(() => {});
-  }, []);
+    if (cachedUsers.length === 0) return;
+    const normalized = normalizeUsersResponse(cachedUsers);
+    setBaseUsers(normalized);
+    setUsers(normalized);
+    setHasMore(normalized.length === USER_MENTION_LIMIT);
+    setOffset(USER_MENTION_LIMIT);
+    basePaginationRef.current = {
+      offset: USER_MENTION_LIMIT,
+      hasMore: normalized.length === USER_MENTION_LIMIT,
+    };
+  }, [cachedUsers]);
 
   // Debounced search — fires when query reaches 3+ characters (resets pagination)
   const debouncedSearch = useMemo(
@@ -1831,6 +1831,7 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
     menuHeader = 'List',
     onVaultCreated,
     testId,
+    id,
   },
   ref
 ) {
@@ -2063,6 +2064,7 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
                 contentEditable={!disabled}
                 tabIndex={disabled ? -1 : 0}
                 data-testid={testId}
+                id={id}
               />
             }
             placeholder={
@@ -2074,7 +2076,7 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
           />
 
           <HistoryPlugin />
-          <OnChangePlugin onChange={handleChange} />
+          <OnChangePlugin onChange={handleChange} ignoreSelectionChange />
           <CustomKeyboardPlugin onKeyDown={onKeyDown} isMentionMenuOpen={isMentionMenuOpen} />
           {mentionData.length > 0 && (
             <CustomTriggerTrackerPlugin hasTriggerRef={hasTriggerRef} mentionTriggers={triggers} />
@@ -2155,6 +2157,7 @@ CustomMentionsEditor.propTypes = {
   onSkillsSelect: PropTypes.func,
   menuHeader: PropTypes.string,
   onVaultCreated: PropTypes.func,
+  id: PropTypes.string,
 };
 
 export default CustomMentionsEditor;

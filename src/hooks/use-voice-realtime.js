@@ -1,17 +1,12 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 
 import {
   addAgentMessage,
   setVoiceSummary as setAgentVoiceSummary,
   stopMessage as stopAgentMessage,
-} from '@/redux/slices/agentChatSlice';
-import {
-  addAgentMessage as addFlowAgentMessage,
-  setVoiceSummary as setFlowVoiceSummary,
-  stopMessage as stopFlowMessage,
-  setAgentConversationId as setFlowConversationId,
-} from '@/redux/slices/flowChatSlice';
+  setAgentConversationId,
+} from '@/redux/slices/chatSlice';
 
 import { sendFlowMessage } from '@/redux/thunks/flowChatThunk';
 import { sendAgentMessage } from '@/redux/thunks/agentMessageThunk';
@@ -67,7 +62,7 @@ const dispatchAgentVoiceMessage = ({
   databaseIds,
   vectordbCollections,
 }) => {
-  dispatch(setAgentVoiceSummary({ agentId, summary: null }));
+  dispatch(setAgentVoiceSummary(null));
   return dispatch(
     sendAgentMessage({
       agentId,
@@ -124,7 +119,7 @@ const getResponseAcknowledgementKey = (chatState) => {
   return [chatState.voiceSummary ?? '', getLastInboundAgentMessageId(messages)].join('::');
 };
 
-const resolveVoiceConversationId = ({ agent, agentId, conversationId, dispatch }) => {
+const resolveVoiceConversationId = ({ agent, conversationId, dispatch }) => {
   if (conversationId) {
     return conversationId;
   }
@@ -134,15 +129,13 @@ const resolveVoiceConversationId = ({ agent, agentId, conversationId, dispatch }
   }
 
   const nextConversationId = createVoiceConversationId();
-  dispatch(setFlowConversationId({ agentId, conversationId: nextConversationId }));
+  dispatch(setAgentConversationId(nextConversationId));
   return nextConversationId;
 };
 
-const dispatchVoiceSessionEnded = ({ agentId, dispatch, isFlowAgent }) => {
-  const addMessageAction = isFlowAgent ? addFlowAgentMessage : addAgentMessage;
+const dispatchVoiceSessionEnded = ({ dispatch }) => {
   dispatch(
-    addMessageAction({
-      agentId,
+    addAgentMessage({
       response: {
         content: 'Voice chat ended.',
         model: 'voice-session',
@@ -153,8 +146,7 @@ const dispatchVoiceSessionEnded = ({ agentId, dispatch, isFlowAgent }) => {
     })
   );
 
-  const setVoiceSummaryAction = isFlowAgent ? setFlowVoiceSummary : setAgentVoiceSummary;
-  dispatch(setVoiceSummaryAction({ agentId, summary: null }));
+  dispatch(setAgentVoiceSummary(null));
 };
 
 const shouldIgnoreTranscript = (text, { eager = false } = {}) => {
@@ -175,13 +167,6 @@ const shouldIgnoreTranscript = (text, { eager = false } = {}) => {
   }
 
   return wordCount < MIN_WORD_COUNT;
-};
-
-const getVoiceChatState = (state, agentId, isFlowAgent) => {
-  if (!agentId) return null;
-  return isFlowAgent
-    ? (state.flowChat?.chats?.[agentId] ?? null)
-    : (state.agentChat?.chats?.[agentId] ?? null);
 };
 
 export function useVoiceRealtime(agentId, agent, options = {}) {
@@ -205,30 +190,16 @@ export function useVoiceRealtime(agentId, agent, options = {}) {
   // Determine if this is a flow agent to read from correct state slice
   const isFlowAgent = agent?.isFlow === true;
 
-  const uploadedFiles = useSelector((state) => {
-    const chatState = getVoiceChatState(state, agentId, isFlowAgent);
-    return chatState?.uploadedFiles ?? [];
-  });
+  const chatState = useSelector((state) => state.chat?.chat ?? null);
+  const uploadedFiles = chatState?.uploadedFiles ?? [];
+  const voiceSummary = chatState?.voiceSummary ?? null;
+  const conversationId = chatState?.conversationId ?? null;
+  const conversationHistory = Array.isArray(chatState?.messages) ? chatState.messages : [];
 
-  const voiceSummary = useSelector((state) => {
-    const chatState = getVoiceChatState(state, agentId, isFlowAgent);
-    return chatState?.voiceSummary ?? null;
-  });
-
-  const conversationId = useSelector((state) => {
-    const chatState = getVoiceChatState(state, agentId, isFlowAgent);
-    return chatState?.conversationId ?? null;
-  });
-
-  const conversationHistory = useSelector((state) => {
-    const chatState = getVoiceChatState(state, agentId, isFlowAgent);
-    return Array.isArray(chatState?.messages) ? chatState.messages : [];
-  });
-
-  const responseAcknowledgementKey = useSelector((state) => {
-    const chatState = getVoiceChatState(state, agentId, isFlowAgent);
-    return getResponseAcknowledgementKey(chatState);
-  });
+  const responseAcknowledgementKey = useMemo(
+    () => getResponseAcknowledgementKey(chatState),
+    [chatState]
+  );
 
   // Ref so flushPending can stop live voice without closing the just-dispatched turn.
   const deactivateLiveVoiceRef = useRef(null);
@@ -326,8 +297,7 @@ export function useVoiceRealtime(agentId, agent, options = {}) {
     }
 
     if (agentId) {
-      const stopMessageAction = agentRef.current?.isFlow ? stopFlowMessage : stopAgentMessage;
-      dispatch(stopMessageAction({ agentId }));
+      dispatch(stopAgentMessage());
     }
   }, [dispatch, agentId]);
 
@@ -349,8 +319,7 @@ export function useVoiceRealtime(agentId, agent, options = {}) {
     voiceSummarySource: voiceSummary,
     responseAcknowledgementKey,
     onUserTranscript: handleUserTranscript,
-    onResolveConversationId: () =>
-      resolveVoiceConversationId({ agent, agentId, conversationId, dispatch }),
+    onResolveConversationId: () => resolveVoiceConversationId({ agent, conversationId, dispatch }),
     onAssistantResponse: undefined,
     onAbortCurrentTurn: handleAbortCurrentTurn,
   });
@@ -375,12 +344,7 @@ export function useVoiceRealtime(agentId, agent, options = {}) {
     deactivateLiveVoice();
 
     if (agentId) {
-      // Dispatch to correct slice based on agent type
-      dispatchVoiceSessionEnded({
-        agentId,
-        dispatch,
-        isFlowAgent: agentRef.current?.isFlow,
-      });
+      dispatchVoiceSessionEnded({ dispatch });
     }
   }, [agentId, deactivateLiveVoice, dispatch]);
 

@@ -34,6 +34,7 @@ const PROVIDER_TOKEN_DEFAULTS = {
   anthropic: 'anthropic-token-1',
   openai: 'openai-token-1',
 };
+const NEW_CONVERSATION_SEED = 'ping-e2e-new-conv-seed';
 
 test.describe('Agent Chat Tests', () => {
   test.describe.configure({ mode: 'serial' });
@@ -251,16 +252,32 @@ test.describe('Agent Chat Tests', () => {
   // ─── Group 4: New Conversation ───────────────────────────────────────────────
 
   test.describe('Agent Chat — New Conversation', () => {
-    test.beforeEach(async ({ agentChatPage }) => {
+    test.beforeEach(async ({ agentChatPage, page }) => {
+      await page.route(`**/api/v1/agents/${testAgent.id}/stream**`, async (route) => {
+        const conversationId = `e2e-new-conv-${Date.now().toString(36)}`;
+        const events = [
+          { event_type: 'create_conversation', conversation_id: conversationId },
+          {
+            event_type: 'agent_response_complete',
+            content: 'new conversation seed response',
+          },
+        ];
+        await route.fulfill({
+          status: 200,
+          headers: { 'content-type': 'text/event-stream' },
+          body: `${events.map((event) => `data: ${JSON.stringify(event)}`).join('\n\n')}\n\n`,
+        });
+      });
       await agentChatPage.gotoAgent(testAgent.id);
-      await agentChatPage.sendMessage('ping-e2e-new-conv-seed');
+      await agentChatPage.sendMessage(NEW_CONVERSATION_SEED);
+      await expect(page.getByText(NEW_CONVERSATION_SEED).first()).toBeVisible({ timeout: 10000 });
       await agentChatPage.waitForResponse();
     });
 
     test('new conversation button clears the message list', async ({ agentChatPage, page }) => {
       await agentChatPage.newChatBtn.click();
-      // After starting new conversation, sent message should no longer be in view
-      await expect(page.getByText('ping-e2e-new-conv-seed')).not.toBeVisible({ timeout: 5000 });
+      await expect(page.getByText(NEW_CONVERSATION_SEED)).not.toBeVisible({ timeout: 5000 });
+      await expect(page.locator('[data-message-sender]')).toHaveCount(0, { timeout: 5000 });
     });
 
     test('starting new conversation does not navigate away from /agents', async ({

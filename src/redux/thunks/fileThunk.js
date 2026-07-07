@@ -1,6 +1,6 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
 import { fileRegistry } from '../slices/chat/fileRegistry';
-import { updateFilesUploadProgress } from '../slices/agentChatActions';
+import { updateFilesUploadProgress } from '../slices/chatSlice';
 import { extractErrorMessage } from '@/utils/chat-error-utils';
 
 // Helper function to convert File to base64
@@ -19,7 +19,7 @@ export const convertFilesToBase64 = createAsyncThunk(
   async ({ agentId, fileMetadataIds }, { getState, rejectWithValue }) => {
     try {
       const state = getState();
-      const agentState = state.agentChat?.chats?.[agentId] ?? state.flowChat?.chats?.[agentId];
+      const agentState = state.chat?.chat;
 
       if (!agentState) {
         return { agentId, convertedFiles: [] };
@@ -70,8 +70,8 @@ export const uploadAgentFiles = createAsyncThunk(
   async ({ agentId, files, onProgress }, { rejectWithValue, getState, dispatch, requestId }) => {
     try {
       const state = getState();
-      const isFlowChat = !state.agentChat?.chats?.[agentId] && !!state.flowChat?.chats?.[agentId];
-      const agentState = state.agentChat?.chats?.[agentId] ?? state.flowChat?.chats?.[agentId];
+      const isFlowChat = state.chat?.activeAgent?.isFlow === true;
+      const agentState = state.chat?.chat;
 
       if (!agentState) {
         return rejectWithValue({ agentId, error: 'Agent not found' });
@@ -112,9 +112,7 @@ export const uploadAgentFiles = createAsyncThunk(
       // Read those IDs from state now (synchronously, before any awaits) so the progress
       // callback can reference them — fileEntries built above has no id field.
       const stateAfterPending = getState();
-      const agentStateAfterPending =
-        stateAfterPending.agentChat?.chats?.[agentId] ??
-        stateAfterPending.flowChat?.chats?.[agentId];
+      const agentStateAfterPending = stateAfterPending.chat?.chat;
       const uploadingFileIds = (agentStateAfterPending?.uploadedFiles ?? [])
         .filter((f) => f.status === 'uploading' && f.id.startsWith(requestId + '-'))
         .map((f) => f.id);
@@ -129,7 +127,6 @@ export const uploadAgentFiles = createAsyncThunk(
         // Dispatch progress update for all files being uploaded together
         dispatch(
           updateFilesUploadProgress({
-            agentId,
             fileIds: uploadingFileIds,
             progress: percentage,
           })

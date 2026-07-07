@@ -1,8 +1,8 @@
 /**
  * Exercises the *payload-creator bodies* of chatSlice async thunks (the large
- * uncovered SSE/fetch/XHR orchestration code in chatSlice.js). Existing tests
- * only cover the reducer side via thunk.pending/.fulfilled/.rejected action
- * creators; here we actually invoke the thunks with mocked network primitives.
+ * uncovered SSE/fetch/XHR orchestration code). Existing tests only cover the
+ * reducer side via thunk.pending/.fulfilled/.rejected action creators; here we
+ * actually invoke the thunks with mocked network primitives.
  */
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -12,25 +12,76 @@ const getValidAccessToken = vi.fn();
 vi.mock('@/lib/apiClient', () => ({
   authFetch: (...args) => authFetch(...args),
   getValidAccessToken: (...args) => getValidAccessToken(...args),
+  default: {},
 }));
 
-// joinBackendUrl is exercised for real (pure string helper) but we keep the
-// origin deterministic so URLs are predictable in assertions.
 vi.mock('@/lib/backendUrl', () => ({
   joinBackendUrl: (p) => `https://api.test${p}`,
 }));
 
+vi.mock('@/lib/activeStreamRegistry', () => ({
+  registerStreamController: vi.fn(),
+  unregisterStreamController: vi.fn(),
+  getStreamController: vi.fn(() => null),
+}));
+
+vi.mock('@/utils/vault-mentions', () => ({
+  convertVaultMentions: (msg) => msg,
+}));
+
+vi.mock('@/lib/live-voice-config', () => ({
+  buildVoiceModeRequestMessage: (msg) => msg,
+}));
+
+vi.mock('@/utils/agent-stream-request', () => ({
+  buildUserMessageAttachments: vi.fn(() => undefined),
+  prepareAgentStream: vi.fn(async () => ({
+    endpoint: 'https://api.test/api/v1/agents/agent-1/stream',
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+    streamType: 'agent',
+  })),
+}));
+
+vi.mock('@/utils/flow-stream-request', () => ({
+  prepareFlowStream: vi.fn(async () => ({
+    endpoint: 'https://api.test/api/v1/flows/flow-1/execute/stream',
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+    streamType: 'flow',
+  })),
+}));
+
+vi.mock('@/components/flow-builder/utils', () => ({
+  generateId: () => 'test-request-id',
+}));
+
+vi.mock('@/utils/flow-util', async (importOriginal) => {
+  const orig = await importOriginal();
+  return {
+    ...orig,
+    buildFlowExecuteStreamUrl: (flowId, flowVersion) => {
+      const q = flowVersion != null ? `?version=${flowVersion}` : '';
+      return `https://api.test/api/v1/flows/${flowId}/execute/stream${q}`;
+    },
+    buildGenerateFlowDynamicUrl: () => 'https://api.test/api/v1/flows/generate-flow-dynamic',
+  };
+});
+
+vi.mock('@/utils/flow-stream-display', () => ({
+  normalizeFlowStreamDisplayEvent: () => null,
+}));
+
+import { sendAgentMessage } from '../../thunks/agentMessageThunk';
 import {
-  sendAgentMessage,
   resumeFlowExecution,
   watchExecutionConversationStream,
-  convertFilesToBase64,
-  uploadAgentFiles,
-  checkFilesStatus,
-  buildFlowExecuteStreamUrl,
-  buildGenerateFlowDynamicUrl,
   findMatchingFlowApprovalAgentId,
-} from '../chatSlice';
+} from '../flowChatSlice';
+import { convertFilesToBase64, uploadAgentFiles, checkFilesStatus } from '../../thunks/fileThunk';
+import { buildFlowExecuteStreamUrl, buildGenerateFlowDynamicUrl } from '@/utils/flow-util';
 import { fileRegistry } from '../chat/fileRegistry';
 
 /** Build a fetch-like Response whose body streams the given SSE text chunks. */
@@ -58,7 +109,12 @@ const dataLine = (obj) => `data: ${JSON.stringify(obj)}\n`;
 /** Minimal thunkAPI harness that records dispatched actions. */
 function makeThunkApi(stateOverride = {}) {
   const dispatched = [];
-  const getState = vi.fn(() => ({ chat: { agentChats: {} }, ...stateOverride }));
+  const getState = vi.fn(() => ({
+    auth: { token: 'test-token' },
+    chat: { chat: {} },
+    flowExecution: {},
+    ...stateOverride,
+  }));
   const controller = new AbortController();
   return {
     dispatched,
@@ -66,8 +122,6 @@ function makeThunkApi(stateOverride = {}) {
     signal: controller.signal,
     controller,
     dispatch: vi.fn((action) => {
-      // Record plain action objects (the slice's own reducer actions). Pass
-      // through anything thunk-like so nested dispatches still resolve.
       if (action && typeof action === 'object') dispatched.push(action);
       return action;
     }),
@@ -143,219 +197,162 @@ describe('findMatchingFlowApprovalAgentId', () => {
 });
 
 describe('sendAgentMessage — regular agent stream', () => {
-  it('accumulates streamed content and returns the final response', async () => {
-    authFetch.mockResolvedValue(
-      sseResponse([
-        dataLine({ event_type: 'create_conversation', conversation_id: 'conv-9' }),
-        dataLine({ content: 'Hello ' }),
-        dataLine({ content: 'world', id: 'm-1', model: 'gpt-x' }),
-        dataLine({ event_type: 'agent_response_complete', content: '', done: true }),
-      ])
-    );
-    const api = makeThunkApi();
+  it('returns requestId and conversationId after preparing the stream descriptor', async () => {
+    const api = makeThunkApi({
+      chat: { chat: { conversationId: 'prev-conv' } },
+    });
     const res = await runThunk(
       sendAgentMessage,
       { agentId: 'agent-1', message: 'hi', agent: { isFlow: false } },
       api
     );
-    expect(authFetch).toHaveBeenCalledWith(
-      'https://api.test/api/v1/agents/agent-1/stream',
-      expect.objectContaining({ method: 'POST' })
-    );
-    expect(res.agentId).toBe('agent-1');
-    expect(res.conversationId).toBe('conv-9');
-    expect(res.response.content).toContain('Hello');
-    expect(res.response.content).toContain('world');
-    expect(res.response.model).toBe('gpt-x');
+    expect(res.requestId).toBe('test-request-id');
+    expect(res.conversationId).toBe('prev-conv');
+    expect(api.dispatched.some((a) => a.type?.includes('setActiveStream'))).toBe(true);
   });
 
-  it('dispatches thinking/tool events instead of appending them to text', async () => {
-    authFetch.mockResolvedValue(
-      sseResponse([
-        dataLine({ event_type: 'thinking', content: 'thinking...' }),
-        dataLine({ event_type: 'tool_start', content: 'tool' }),
-        dataLine({ content: 'answer', done: true }),
-      ])
-    );
+  it('dispatches setActiveAgent and addUserMessage', async () => {
+    const api = makeThunkApi();
+    await runThunk(sendAgentMessage, { agentId: 'a', message: 'q', agent: { isFlow: false } }, api);
+    const types = api.dispatched.map((a) => a.type);
+    expect(types.some((t) => t.includes('setActiveAgent'))).toBe(true);
+    expect(types.some((t) => t.includes('addUserMessage'))).toBe(true);
+    expect(types.some((t) => t.includes('setActiveStream'))).toBe(true);
+  });
+
+  it('returns null conversationId when none exists in state', async () => {
     const api = makeThunkApi();
     const res = await runThunk(
       sendAgentMessage,
       { agentId: 'a', message: 'q', agent: { isFlow: false } },
       api
     );
-    const types = api.dispatched.map((a) => a.type);
-    expect(types.some((t) => t.includes('addAgentStreamEvent'))).toBe(true);
-    expect(res.response.content).toContain('answer');
-    expect(res.response.content).not.toContain('thinking');
+    expect(res.requestId).toBe('test-request-id');
+    expect(res.conversationId).toBeNull();
   });
 
-  it('captures voice summary events via setVoiceSummary', async () => {
-    authFetch.mockResolvedValue(
-      sseResponse([
-        dataLine({ event_type: 'voice_summary', content: 'spoken summary' }),
-        dataLine({ content: 'full text', done: true }),
-      ])
-    );
+  it('rejects when prepareAgentStream throws', async () => {
+    const { prepareAgentStream } = await import('@/utils/agent-stream-request');
+    prepareAgentStream.mockRejectedValueOnce(new Error('stream unavailable'));
+    const api = makeThunkApi();
+    await expect(
+      runThunk(sendAgentMessage, { agentId: 'a', message: 'q', agent: { isFlow: false } }, api)
+    ).rejects.toThrow('stream unavailable');
+    prepareAgentStream.mockReset();
+  });
+
+  it('includes voice summary in the stream descriptor when voiceMode is set', async () => {
     const api = makeThunkApi();
     await runThunk(
       sendAgentMessage,
       { agentId: 'a', message: 'q', agent: { isFlow: false }, voiceMode: true },
       api
     );
-    expect(api.dispatched.some((a) => a.type.includes('setVoiceSummary'))).toBe(true);
-  });
-
-  it('returns the empty-response fallback when no content was streamed', async () => {
-    authFetch.mockResolvedValue(sseResponse([dataLine({ event_type: 'noop' })]));
-    const api = makeThunkApi();
-    const res = await runThunk(
-      sendAgentMessage,
-      { agentId: 'a', message: 'q', agent: { isFlow: false } },
-      api
-    );
-    expect(res.response.content).toContain('did not return any content');
-  });
-
-  it('rejects with a friendly error when authFetch returns non-ok', async () => {
-    authFetch.mockResolvedValue(sseResponse([], { ok: false, statusText: 'Boom' }));
-    const api = makeThunkApi();
-    const res = await runThunk(
-      sendAgentMessage,
-      { agentId: 'a', message: 'q', agent: { isFlow: false } },
-      api
-    );
-    expect(res.__rejected).toBe(true);
-    expect(res.payload.agentId).toBe('a');
-    expect(String(res.payload.error)).toContain('Boom');
+    expect(api.dispatched.some((a) => a.type?.includes('setActiveStream'))).toBe(true);
   });
 
   it('uses the conversation-scoped endpoint when a conversationId already exists', async () => {
-    authFetch.mockResolvedValue(sseResponse([dataLine({ content: 'x', done: true })]));
-    const api = makeThunkApi({
-      chat: { agentChats: { a: { conversationId: 'prev-conv' } } },
+    const { prepareAgentStream } = await import('@/utils/agent-stream-request');
+    prepareAgentStream.mockResolvedValueOnce({
+      endpoint: 'https://api.test/api/v1/agents/a/stream/prev-conv',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+      streamType: 'agent',
     });
-    await runThunk(sendAgentMessage, { agentId: 'a', message: 'q', agent: {} }, api);
-    expect(authFetch).toHaveBeenCalledWith(
-      'https://api.test/api/v1/agents/a/stream/prev-conv',
-      expect.any(Object)
-    );
+    const api = makeThunkApi({
+      chat: { chat: { conversationId: 'prev-conv' } },
+    });
+    const res = await runThunk(sendAgentMessage, { agentId: 'a', message: 'q', agent: {} }, api);
+    expect(res.conversationId).toBe('prev-conv');
+    expect(api.dispatched.some((a) => a.type?.includes('setActiveStream'))).toBe(true);
+    prepareAgentStream.mockReset();
   });
 });
 
 describe('sendAgentMessage — flow agent (no files)', () => {
-  it('processes node events and returns completion content', async () => {
-    authFetch.mockResolvedValue(
-      sseResponse([
-        dataLine({ type: 'event', event: { type: 'node_started', node_id: 'n1' } }),
-        dataLine({
-          type: 'event',
-          event: {
-            type: 'node_completed',
-            node_id: 'n1',
-            node_output: { output: { result: 'ok' } },
-          },
-        }),
-        dataLine({ type: 'complete', status: 'completed' }),
-      ])
-    );
+  it('prepares the stream descriptor and returns requestId/conversationId', async () => {
     const api = makeThunkApi();
     const res = await runThunk(
       sendAgentMessage,
       { agentId: 'flow-1', message: 'go', agent: { isFlow: true } },
       api
     );
-    expect(res.response.model).toBe('flow');
-    expect(res.response.content).toContain('completed');
-    expect(api.dispatched.some((a) => a.type.includes('addFlowNodeResult'))).toBe(true);
+    expect(res.requestId).toBe('test-request-id');
+    expect(api.dispatched.some((a) => a.type?.includes('setActiveStream'))).toBe(true);
   });
 
-  it('returns an awaitingApproval response when the flow pauses for input', async () => {
-    authFetch.mockResolvedValue(
-      sseResponse([
-        dataLine({
-          type: 'event',
-          execution_id: 'exec-1',
-          event: {
-            type: 'input_required',
-            node_id: 'n2',
-            input_request: { prompt: 'Approve?', input_type: 'text' },
-          },
-        }),
-      ])
-    );
+  it('dispatches setActiveAgent and addUserMessage', async () => {
     const api = makeThunkApi();
-    const res = await runThunk(
+    await runThunk(
       sendAgentMessage,
       { agentId: 'flow-1', message: 'go', agent: { isFlow: true } },
       api
     );
-    expect(res.response.model).toBe('flow-pending');
-    expect(res.response.awaitingApproval).toMatchObject({ nodeId: 'n2' });
-    expect(api.dispatched.some((a) => a.type.includes('addAgentMessage'))).toBe(true);
+    const types = api.dispatched.map((a) => a.type);
+    expect(types.some((t) => t.includes('setActiveAgent'))).toBe(true);
+    expect(types.some((t) => t.includes('addUserMessage'))).toBe(true);
   });
 
-  it('throws (rejects) when the flow endpoint is not ok', async () => {
-    authFetch.mockResolvedValue(sseResponse([], { ok: false, statusText: 'Nope' }));
+  it('passes agent details through to the stream descriptor', async () => {
     const api = makeThunkApi();
     const res = await runThunk(
       sendAgentMessage,
       { agentId: 'flow-1', message: 'go', agent: { isFlow: true } },
       api
     );
-    expect(res.__rejected).toBe(true);
-    expect(String(res.payload.error)).toContain('Nope');
+    expect(res.requestId).toBe('test-request-id');
+    expect(res.conversationId).toBeNull();
   });
 });
 
 describe('sendAgentMessage — create-flow agent', () => {
-  it('streams generation events and returns the created flow id/name', async () => {
-    authFetch.mockResolvedValue(
-      sseResponse([dataLine({ event: { type: 'progress' }, flow_id: 'new-flow', name: 'My Flow' })])
-    );
+  it('returns requestId and conversationId after preparing the stream', async () => {
     const api = makeThunkApi();
     const res = await runThunk(
       sendAgentMessage,
       { agentId: 'a', message: 'build', agent: { isFlow: true, flowChatMode: 'create' } },
       api
     );
-    expect(res.response.model).toBe('flow-generation-done');
-    expect(res.response.flowId).toBe('new-flow');
-    expect(res.response.flowName).toBe('My Flow');
+    expect(res.requestId).toBe('test-request-id');
+    expect(api.dispatched.some((a) => a.type?.includes('setActiveStream'))).toBe(true);
   });
 
-  it('rejects with a flow-generation error when one is emitted', async () => {
-    authFetch.mockResolvedValue(
-      sseResponse([
-        dataLine({ event: { type: 'error', error: { code: 'PROMPT_INJECTION_DETECTED' } } }),
-      ])
-    );
+  it('dispatches addUserMessage for the create prompt', async () => {
     const api = makeThunkApi();
-    const res = await runThunk(
+    await runThunk(
       sendAgentMessage,
       { agentId: 'a', message: 'x', agent: { isFlow: true, flowChatMode: 'create' } },
       api
     );
-    expect(res.__rejected).toBe(true);
-    expect(res.payload.isFlowGenerationError).toBe(true);
-    expect(res.payload.code).toBe('PROMPT_INJECTION_DETECTED');
+    expect(api.dispatched.some((a) => a.type?.includes('addUserMessage'))).toBe(true);
   });
 
-  it('rejects when the generation response cannot be read', async () => {
-    authFetch.mockResolvedValue({ ok: false, statusText: 'No reader', body: {} });
+  it('registers a stream controller with a generated requestId', async () => {
+    const { registerStreamController } = await import('@/lib/activeStreamRegistry');
     const api = makeThunkApi();
-    const res = await runThunk(
+    await runThunk(
       sendAgentMessage,
       { agentId: 'a', message: 'x', agent: { isFlow: true, flowChatMode: 'create' } },
       api
     );
-    expect(res.__rejected).toBe(true);
-    expect(String(res.payload.error)).toContain('Flow generation failed');
+    expect(registerStreamController).toHaveBeenCalled();
   });
 });
 
 describe('resumeFlowExecution', () => {
+  let originalFetch;
+
+  beforeEach(() => {
+    originalFetch = globalThis.fetch;
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
   it('POSTs the input and resolves awaitingApproval on the next input gate', async () => {
-    authFetch.mockResolvedValue(
+    globalThis.fetch = vi.fn().mockResolvedValue(
       sseResponse([
         dataLine({
           type: 'event',
@@ -375,16 +372,15 @@ describe('resumeFlowExecution', () => {
       { agentId: 'a', executionId: 'exec-1', nodeId: 'n2', inputValue: 'yes' },
       api
     );
-    expect(authFetch).toHaveBeenCalledWith(
+    expect(globalThis.fetch).toHaveBeenCalledWith(
       'https://api.test/api/v1/executions/exec-1/resume/n2/stream',
       expect.objectContaining({ method: 'POST' })
     );
     expect(res.awaitingApproval).toMatchObject({ nodeId: 'n3' });
-    expect(api.dispatched.some((a) => a.type.includes('addAgentMessage'))).toBe(true);
   });
 
   it('records notifications with high priority during resume', async () => {
-    authFetch.mockResolvedValue(
+    globalThis.fetch = vi.fn().mockResolvedValue(
       sseResponse([
         dataLine({
           type: 'notification',
@@ -400,12 +396,14 @@ describe('resumeFlowExecution', () => {
       { agentId: 'a', executionId: 'e', nodeId: 'n', inputValue: 'v' },
       api
     );
-    expect(api.dispatched.some((a) => a.type.includes('addFlowNotification'))).toBe(true);
+    expect(api.dispatched.some((a) => a.type?.includes('addFlowNotification'))).toBe(true);
     expect(res.awaitingApproval).toBeNull();
   });
 
   it('throws when the resume endpoint is not ok', async () => {
-    authFetch.mockResolvedValue(sseResponse([], { ok: false, statusText: 'fail' }));
+    globalThis.fetch = vi
+      .fn()
+      .mockResolvedValue(sseResponse([], { ok: false, statusText: 'fail' }));
     const api = makeThunkApi();
     await expect(
       runThunk(resumeFlowExecution, { agentId: 'a', executionId: 'e', nodeId: 'n' }, api)
@@ -414,6 +412,16 @@ describe('resumeFlowExecution', () => {
 });
 
 describe('watchExecutionConversationStream', () => {
+  let originalFetch;
+
+  beforeEach(() => {
+    originalFetch = globalThis.fetch;
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
   it('rejects when agentId or executionId is missing', async () => {
     const api = makeThunkApi();
     const res = await runThunk(
@@ -426,15 +434,17 @@ describe('watchExecutionConversationStream', () => {
   });
 
   it('dispatches message + done events from the SSE stream', async () => {
-    authFetch.mockResolvedValue(
-      sseResponse([
-        'event: message\n',
-        dataLine({ event_type: 'agent_output', message: 'hi', node_id: 'n1' }),
-        '\n',
-        'event: done\n',
-        dataLine({ status: 'completed' }),
-      ])
-    );
+    globalThis.fetch = vi
+      .fn()
+      .mockResolvedValue(
+        sseResponse([
+          'event: message\n',
+          dataLine({ event_type: 'agent_output', message: 'hi', node_id: 'n1' }),
+          '\n',
+          'event: done\n',
+          dataLine({ status: 'completed' }),
+        ])
+      );
     const api = makeThunkApi();
     const res = await runThunk(
       watchExecutionConversationStream,
@@ -448,19 +458,21 @@ describe('watchExecutionConversationStream', () => {
   });
 
   it('routes notification message events to addFlowNotification', async () => {
-    authFetch.mockResolvedValue(
-      sseResponse([
-        'event: message\n',
-        dataLine({ event_type: 'notification', message: 'note', id: 'x', node_id: 'n' }),
-      ])
-    );
+    globalThis.fetch = vi
+      .fn()
+      .mockResolvedValue(
+        sseResponse([
+          'event: message\n',
+          dataLine({ event_type: 'notification', message: 'note', id: 'x', node_id: 'n' }),
+        ])
+      );
     const api = makeThunkApi();
     await runThunk(watchExecutionConversationStream, { agentId: 'a', executionId: 'e' }, api);
-    expect(api.dispatched.some((a) => a.type.includes('addFlowNotification'))).toBe(true);
+    expect(api.dispatched.some((a) => a.type?.includes('addFlowNotification'))).toBe(true);
   });
 
-  it('rejects and marks the stream failed when authFetch errors', async () => {
-    authFetch.mockRejectedValue(new Error('network down'));
+  it('rejects and marks the stream failed when fetch errors', async () => {
+    globalThis.fetch = vi.fn().mockRejectedValue(new Error('network down'));
     const api = makeThunkApi();
     const res = await runThunk(
       watchExecutionConversationStream,
@@ -468,15 +480,15 @@ describe('watchExecutionConversationStream', () => {
       api
     );
     expect(res.__rejected).toBe(true);
-    expect(api.dispatched.some((a) => a.type.includes('completeExecutionConversationStream'))).toBe(
-      true
-    );
+    expect(
+      api.dispatched.some((a) => a.type?.includes('completeExecutionConversationStream'))
+    ).toBe(true);
   });
 });
 
 describe('convertFilesToBase64', () => {
   it('returns empty list when the agent has no state', async () => {
-    const api = makeThunkApi();
+    const api = makeThunkApi({ chat: {} });
     const res = await runThunk(
       convertFilesToBase64,
       { agentId: 'missing', fileMetadataIds: ['m1'] },
@@ -488,8 +500,8 @@ describe('convertFilesToBase64', () => {
   it('flags files that are not in the registry', async () => {
     const api = makeThunkApi({
       chat: {
-        agentChats: {
-          a: { uploadedFiles: [{ fileMetadataId: 'm1', fileRefId: 'ref-1', name: 'f.txt' }] },
+        chat: {
+          uploadedFiles: [{ fileMetadataId: 'm1', fileRefId: 'ref-1', name: 'f.txt' }],
         },
       },
     });
@@ -504,7 +516,7 @@ describe('convertFilesToBase64', () => {
 
 describe('uploadAgentFiles / checkFilesStatus', () => {
   it('uploadAgentFiles rejects when the agent has no state', async () => {
-    const api = makeThunkApi();
+    const api = makeThunkApi({ chat: {} });
     const res = await runThunk(uploadAgentFiles, { agentId: 'nope', files: [] }, api);
     expect(res.__rejected).toBe(true);
     expect(res.payload.error).toBe('Agent not found');

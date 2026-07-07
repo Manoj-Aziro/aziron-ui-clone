@@ -18,7 +18,7 @@ export class ChatStatusAccordionPage {
 
   /** Individual reasoning row by index */
   reasoningRow(i) {
-    return this.page.getByTestId(`chat-status-reasoning-row-${i}`);
+    return this.page.getByTestId('chat-status-reasoning-row').nth(i);
   }
 
   /** Step trigger button by index */

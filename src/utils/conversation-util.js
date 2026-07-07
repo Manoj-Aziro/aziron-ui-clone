@@ -299,6 +299,7 @@ export function normalizeConversationMessages(conversationData) {
           // Strip backend control markers injected by the agent runtime
           const cleanText = text
             .replaceAll('<FINAL_RESPONSE>STOP_TOOL_CALLS</FINAL_RESPONSE>', '')
+            .replace(/\[VOICE_MODE_POLICY\][\s\S]*?User message:\s*/g, '')
             .trimEnd();
 
           if (!cleanText) {
