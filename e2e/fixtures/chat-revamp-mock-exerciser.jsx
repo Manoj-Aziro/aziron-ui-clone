@@ -233,7 +233,12 @@ export async function exerciseNewConversationClearsMessages() {
 
   await waitFor(() => host.textContent?.includes('ping-e2e-new-conv-seed'));
   host.querySelector('[data-testid="agent-chat-new"]').click();
-  await waitFor(() => store.getState().chat.chat.messages.length === 0);
+  await waitFor(
+    () =>
+      store.getState().chat.chat.messages.length === 0 &&
+      !host.textContent?.includes('ping-e2e-new-conv-seed') &&
+      host.textContent?.includes(`Start a conversation with ${MOCK_AGENT.name}`)
+  );
 
   return {
     messageCount: store.getState().chat.chat.messages.length,
