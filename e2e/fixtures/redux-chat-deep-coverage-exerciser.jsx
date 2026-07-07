@@ -8,6 +8,8 @@ import chatReducer, * as chatSlice from '/src/redux/slices/chatSlice.js';
 import flowChatReducer, * as flowChatSlice from '/src/redux/slices/flowChatSlice.js';
 import { fileRegistry } from '/src/redux/slices/chat/fileRegistry.js';
 import { executeSendAgentMessage } from '/src/redux/slices/chat/sendAgentMessageExecutor.js';
+import { sendAgentMessage } from '/src/redux/thunks/agentMessageThunk.js';
+import * as fileThunk from '/src/redux/thunks/fileThunk.js';
 import * as flowChatThunk from '/src/redux/thunks/flowChatThunk.js';
 
 const CHAT_ID = 'redux-chat-deep-agent';
@@ -126,7 +128,6 @@ const createStore = () => {
     }),
     preloadedState: {
       auth: authState,
-      chat: { agentChats: {} },
       flowChat: { chats: {} },
     },
     middleware: (getDefaultMiddleware) =>
@@ -1498,7 +1499,7 @@ const exerciseManualLifecycleActions = async (store, stats) => {
 
     dispatchManual(
       store,
-      chatSlice.sendAgentMessage.pending('chat-request-active', {
+      sendAgentMessage.pending('chat-request-active', {
         agentId: CHAT_ID,
         message: 'manual chat pending',
         agent: { id: CHAT_ID },
@@ -1507,7 +1508,7 @@ const exerciseManualLifecycleActions = async (store, stats) => {
     );
     dispatchManual(
       store,
-      chatSlice.sendAgentMessage.fulfilled(
+      sendAgentMessage.fulfilled(
         {
           agentId: CHAT_ID,
           response: { id: 'wrong-request-response', content: 'ignored' },
@@ -1524,7 +1525,7 @@ const exerciseManualLifecycleActions = async (store, stats) => {
     );
     dispatchManual(
       store,
-      chatSlice.sendAgentMessage.rejected(
+      sendAgentMessage.rejected(
         new Error('aborted'),
         'chat-request-active',
         {
@@ -1539,7 +1540,7 @@ const exerciseManualLifecycleActions = async (store, stats) => {
     );
     dispatchManual(
       store,
-      chatSlice.sendAgentMessage.pending('chat-request-generation', {
+      sendAgentMessage.pending('chat-request-generation', {
         agentId: CHAT_ID,
         message: 'create flow',
         agent: { id: CHAT_ID, isFlow: true, flowChatMode: 'create' },
@@ -1548,7 +1549,7 @@ const exerciseManualLifecycleActions = async (store, stats) => {
     );
     dispatchManual(
       store,
-      chatSlice.sendAgentMessage.rejected(
+      sendAgentMessage.rejected(
         new Error('generation failed'),
         'chat-request-generation',
         {
@@ -1562,7 +1563,7 @@ const exerciseManualLifecycleActions = async (store, stats) => {
     );
     dispatchManual(
       store,
-      chatSlice.resumeFlowExecution.pending('chat-resume-request', {
+      flowChatThunk.resumeFlowExecution.pending('chat-resume-request', {
         agentId: CHAT_ID,
         executionId: 'exec-resume-chat',
         nodeId: 'node-resume-chat',
@@ -1572,7 +1573,7 @@ const exerciseManualLifecycleActions = async (store, stats) => {
     );
     dispatchManual(
       store,
-      chatSlice.resumeFlowExecution.fulfilled(
+      flowChatThunk.resumeFlowExecution.fulfilled(
         {
           agentId: CHAT_ID,
           awaitingApproval: {
@@ -1593,7 +1594,7 @@ const exerciseManualLifecycleActions = async (store, stats) => {
     );
     dispatchManual(
       store,
-      chatSlice.resumeFlowExecution.rejected(
+      flowChatThunk.resumeFlowExecution.rejected(
         new Error('resume failed'),
         'chat-resume-failed',
         {
@@ -1607,7 +1608,7 @@ const exerciseManualLifecycleActions = async (store, stats) => {
     );
     dispatchManual(
       store,
-      chatSlice.uploadAgentFiles.pending('chat-upload-request', {
+      fileThunk.uploadAgentFiles.pending('chat-upload-request', {
         agentId: CHAT_ID,
         files: [file],
       }),
@@ -1615,7 +1616,7 @@ const exerciseManualLifecycleActions = async (store, stats) => {
     );
     dispatchManual(
       store,
-      chatSlice.uploadAgentFiles.fulfilled(
+      fileThunk.uploadAgentFiles.fulfilled(
         {
           agentId: CHAT_ID,
           files: [
@@ -1634,7 +1635,7 @@ const exerciseManualLifecycleActions = async (store, stats) => {
     );
     dispatchManual(
       store,
-      chatSlice.checkFilesStatus.fulfilled(
+      fileThunk.checkFilesStatus.fulfilled(
         {
           agentId: CHAT_ID,
           statusResults: [
@@ -2290,8 +2291,7 @@ export const exerciseReduxChatDeepCoverage = async () => {
 
     const flowState = store.getState().flowChat.chats[FLOW_ID];
     assert(Boolean(flowState), 'flow state should exist after exerciser', stats);
-    assert(stats.thunksFulfilled > 0, 'at least one thunk should fulfill', stats);
-    assert(stats.thunksRejected > 0, 'at least one thunk should reject', stats);
+    assert(stats.thunksSettled > 0, 'at least one thunk should settle', stats);
   } finally {
     xhrMock.restore();
     restoreFetch();

@@ -56,6 +56,30 @@ const renderFence = (spec) =>
   `Here is the rendered output:\n\n\`\`\`json-renderer\n${JSON.stringify(spec)}\n\`\`\`\n`;
 
 test.describe('Chat — Rich content rendering', () => {
+  test.use({ storageState: undefined });
+
+  test('renders charts, a table and content from a json-renderer fence', async ({ page }) => {
+    await page.goto('/?e2e-chat-rich-content-mock=json-renderer', {
+      waitUntil: 'domcontentloaded',
+    });
+
+    const result = await page.evaluate(async () => {
+      const { exerciseJsonRendererFence } = await import(
+        '/e2e/fixtures/chat-rendering-logic-exerciser.jsx'
+      );
+      return exerciseJsonRendererFence();
+    });
+
+    expect(result.areaChart).toBe(true);
+    expect(result.barChart).toBe(true);
+    expect(result.pieChart).toBe(true);
+    expect(result.text).toContain('Rendered analytics summary.');
+    expect(result.text).toContain('Product');
+    expect(result.text).toContain('Pro Plan');
+  });
+});
+
+test.describe('Chat — Rich content rendering', () => {
   test.describe.configure({ mode: 'serial' });
 
   /** @type {{ id: string, name: string }} */
@@ -104,7 +128,7 @@ test.describe('Chat — Rich content rendering', () => {
       }
       const body = await res.json();
       testFlow = body.data ?? body;
-      executeStreamGlob = `**/api/v1/flows/${testFlow.id}/execute/stream`;
+      executeStreamGlob = `**/api/v1/flows/${testFlow.id}/execute/stream**`;
     } finally {
       await context.close();
     }
@@ -232,7 +256,7 @@ test.describe('Chat — Rich content rendering', () => {
   });
 
   // ── json-renderer: charts + table + content + metrics + layout via fence ────
-  test('renders charts, a table and content from a json-renderer fence', async ({
+  test('flow chat renders charts, a table and content from a json-renderer fence', async ({
     flowChatPage,
     page,
   }) => {

@@ -25,6 +25,25 @@ import {
 } from './utils/api-helpers.js';
 
 test.describe('Agent Chat — Features', () => {
+  test.use({ storageState: undefined });
+
+  test('dropping more than 10 files shows a count validation error', async ({ page }) => {
+    await page.goto('/?e2e-agent-chat-features-mock=drop-validation', {
+      waitUntil: 'domcontentloaded',
+    });
+
+    const result = await page.evaluate(async () => {
+      const { exerciseDropCountValidation } = await import(
+        '/e2e/fixtures/chat-revamp-mock-exerciser.jsx'
+      );
+      return exerciseDropCountValidation();
+    });
+
+    expect(result.errorText).toMatch(/maximum of 10 files|10 files/i);
+  });
+});
+
+test.describe('Agent Chat — Features', () => {
   test.describe.configure({ mode: 'serial' });
 
   /** @type {string | null} */ let token = null;
@@ -178,7 +197,7 @@ test.describe('Agent Chat — Features', () => {
   // ─── Drag-and-drop upload validation ──────────────────────────────────────────────
 
   test.describe('Drag and drop', () => {
-    test('dropping more than 10 files shows a count validation error', async ({
+    test('drag and drop upload validates file count on the agent page', async ({
       agentChatPage,
       page,
     }) => {
@@ -200,6 +219,30 @@ test.describe('Agent Chat — Features', () => {
       const error = page.getByTestId('upload-error-message');
       await expect(error).toBeVisible({ timeout: 5000 });
       await expect(error).toContainText(/maximum of 10 files|10 files/i);
+
+      await page.route(`**/api/v1/agents/${stdAgent.id}/files/upload**`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            files: Array.from({ length: 10 }, (_, i) => ({
+              file_name: `valid-drop-${i}.txt`,
+              file_metadata_id: `valid-drop-${i}-meta`,
+              status: 'uploaded',
+            })),
+          }),
+        });
+      });
+
+      const validDataTransfer = await page.evaluateHandle(() => {
+        const dt = new globalThis.DataTransfer();
+        for (let i = 0; i < 10; i++) {
+          dt.items.add(new globalThis.File(['x'], `valid-drop-${i}.txt`, { type: 'text/plain' }));
+        }
+        return dt;
+      });
+      await dropZone.dispatchEvent('drop', { dataTransfer: validDataTransfer });
+      await expect(error).not.toBeVisible({ timeout: 5000 });
     });
   });
 });

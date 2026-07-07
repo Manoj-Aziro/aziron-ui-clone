@@ -34,6 +34,33 @@ const MD_IMAGE_PATH = '/api/v1/files/e2e-render-image/stream';
 const sse = (events) => `${events.map((e) => `data: ${JSON.stringify(e)}`).join('\n\n')}\n\n`;
 
 test.describe('Agent Chat — Response Rendering', () => {
+  test.use({ storageState: undefined });
+
+  test('renders markdown headings, bold, lists, links, blockquote and inline code', async ({
+    page,
+  }) => {
+    await page.goto('/?e2e-agent-chat-rendering-mock=markdown', {
+      waitUntil: 'domcontentloaded',
+    });
+
+    const result = await page.evaluate(async () => {
+      const { exerciseMarkdownRendering } = await import(
+        '/e2e/fixtures/chat-rendering-logic-exerciser.jsx'
+      );
+      return exerciseMarkdownRendering();
+    });
+
+    expect(result.heading).toContain('Rendered Heading');
+    expect(result.strong).toContain('bolded text');
+    expect(result.code).toContain('inlineCode');
+    expect(result.listItems.join('\n')).toContain('First bullet');
+    expect(result.listItems.join('\n')).toContain('Second bullet');
+    expect(result.blockquote).toContain('A quoted insight.');
+    expect(result.linkHref).toContain('https://example.com');
+  });
+});
+
+test.describe('Agent Chat — Response Rendering', () => {
   test.describe.configure({ mode: 'serial' });
 
   /** @type {string | null} */ let token = null;
@@ -92,7 +119,7 @@ test.describe('Agent Chat — Response Rendering', () => {
 
   // ─── Markdown formatting ────────────────────────────────────────────────────
 
-  test('renders markdown headings, bold, lists, links, blockquote and inline code', async ({
+  test('streamed response renders markdown headings, bold, lists, links, blockquote and inline code', async ({
     agentChatPage,
     page,
   }) => {
