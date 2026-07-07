@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { VoiceMicButton } from '@/components/voice/VoiceMicButton';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { MAX_FILES_PER_UPLOAD } from '@/components/agent/utils';
+import { isDashboardToolSelectorEnabled } from '@/config/featureFlags';
 
 import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
@@ -192,12 +193,14 @@ function LandingView({
                       isLoading={isDatabaseLoading}
                     />
 
-                    <ToolSelector
-                      selectedTool={selectedTool}
-                      onSelectTool={onSelectTool}
-                      categories={toolCategories}
-                      isLoading={isToolLoading}
-                    />
+                    {isDashboardToolSelectorEnabled ? (
+                      <ToolSelector
+                        selectedTool={selectedTool}
+                        onSelectTool={onSelectTool}
+                        categories={toolCategories}
+                        isLoading={isToolLoading}
+                      />
+                    ) : null}
                   </div>
 
                   <div className="flex flex-shrink-0 items-center gap-2">
