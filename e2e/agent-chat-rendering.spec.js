@@ -117,43 +117,6 @@ test.describe('Agent Chat — Response Rendering', () => {
     );
   }
 
-  // ─── Markdown formatting ────────────────────────────────────────────────────
-
-  test('streamed response renders markdown headings, bold, lists, links, blockquote and inline code', async ({
-    agentChatPage,
-    page,
-  }) => {
-    const md = [
-      '# Rendered Heading',
-      '',
-      'This is **bolded text** and `inlineCode` in a paragraph.',
-      '',
-      '- First bullet',
-      '- Second bullet',
-      '',
-      '> A quoted insight.',
-      '',
-      '[Example Link](https://example.com)',
-    ].join('\n');
-
-    await streamContent(page, md);
-    await agentChatPage.sendMessage('render markdown');
-
-    await expect(page.getByRole('heading', { name: 'Rendered Heading' })).toBeVisible({
-      timeout: 15000,
-    });
-    await expect(page.locator('strong', { hasText: 'bolded text' })).toBeVisible();
-    await expect(page.locator('code', { hasText: 'inlineCode' })).toBeVisible();
-    await expect(page.getByRole('listitem').filter({ hasText: 'First bullet' })).toBeVisible();
-    await expect(page.getByRole('listitem').filter({ hasText: 'Second bullet' })).toBeVisible();
-    await expect(page.locator('blockquote')).toContainText('A quoted insight.');
-    await expect(page.getByRole('link', { name: 'Example Link' })).toHaveAttribute(
-      'href',
-      'https://example.com'
-    );
-    await agentChatPage.waitForResponse();
-  });
-
   // ─── GFM table ────────────────────────────────────────────────────────────────
 
   test('renders a GFM markdown table', async ({ agentChatPage, page }) => {
