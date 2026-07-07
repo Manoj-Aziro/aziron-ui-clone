@@ -60,6 +60,30 @@ const DOC_PAYLOAD = {
 };
 
 test.describe('Agent Chat — Document Preview', () => {
+  test.use({ storageState: undefined });
+
+  test('a sent file attachment renders a clickable thumbnail on the user message', async ({
+    page,
+  }) => {
+    await page.goto('/?e2e-agent-chat-document-preview-mock=original-thumbnail', {
+      waitUntil: 'domcontentloaded',
+    });
+
+    const result = await page.evaluate(async () => {
+      const { exerciseOriginalAttachmentPreview } = await import(
+        '/e2e/fixtures/chat-revamp-mock-exerciser.jsx'
+      );
+      return exerciseOriginalAttachmentPreview();
+    });
+
+    expect(result.thumbnailLabel).toContain('e2e-original.png');
+    expect(result.previewName).toBe('e2e-original.png');
+    expect(result.previewType).toBe('image/png');
+    expect(result.showOriginal).toBe(true);
+  });
+});
+
+test.describe('Agent Chat — Document Preview', () => {
   test.describe.configure({ mode: 'serial' });
 
   /** @type {string | null} */ let token = null;
@@ -79,7 +103,7 @@ test.describe('Agent Chat — Document Preview', () => {
         token,
         buildAgentPayload({ name: `E2E Doc Preview ${Date.now().toString(36)}`, ...pm })
       );
-      if (agent?.id) streamGlob = `**/api/v1/agents/${agent.id}/stream`;
+      if (agent?.id) streamGlob = `**/api/v1/agents/${agent.id}/stream**`;
     } finally {
       await context.close();
     }
@@ -197,6 +221,33 @@ test.describe('Agent Chat — Document Preview', () => {
      */
     async function attachAndSend(agentChatPage, page) {
       await streamReply(page, 'Received your file.');
+      const fileMetadataId = 'e2e-original-meta';
+      await page.route(`**/api/v1/agents/${agent.id}/files/upload**`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            files: [
+              {
+                file_name: FILE_NAME,
+                file_metadata_id: fileMetadataId,
+                status: 'uploaded',
+              },
+            ],
+          }),
+        });
+      });
+      await page.route(
+        `**/api/v1/agents/${agent.id}/files/${fileMetadataId}/status**`,
+        async (route) => {
+          await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({ file_metadata_id: fileMetadataId, status: 'completed' }),
+          });
+        }
+      );
+
       const fileInput = page.locator('input[type="file"]').first();
       test.skip((await fileInput.count()) === 0, 'File input not present — upload disabled');
 
@@ -220,7 +271,7 @@ test.describe('Agent Chat — Document Preview', () => {
       return originalHeading;
     }
 
-    test('a sent file attachment renders a clickable thumbnail on the user message', async ({
+    test('uploaded file attachment renders a clickable thumbnail through the upload flow', async ({
       agentChatPage,
       page,
     }) => {

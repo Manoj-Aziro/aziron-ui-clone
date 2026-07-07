@@ -265,6 +265,8 @@ export function ChatFooter() {
         return;
       }
 
+      setUploadError(null);
+
       const result = handleFileDrop(files, uploadedFiles, validateFile, {
         maxSizeMB: MAX_FILE_SIZE_MB,
         allowedMimeTypes: ALLOWED_FILE_TYPES,

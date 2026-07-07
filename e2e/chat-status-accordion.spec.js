@@ -13,6 +13,46 @@ import {
   buildCombinedSSE,
 } from './fixtures/mock-sse-events.js';
 
+test.describe('ChatStatusAccordion', () => {
+  test.use({ storageState: undefined });
+
+  test('reasoning rows are visible while streaming', async ({ page }) => {
+    await page.goto('/?e2e-chat-status-accordion-mock=reasoning-streaming', {
+      waitUntil: 'domcontentloaded',
+    });
+
+    const result = await page.evaluate(async () => {
+      const { exerciseStreamingReasoningAccordion } = await import(
+        '/e2e/fixtures/chat-status-accordion-reasoning-exerciser.jsx'
+      );
+      return exerciseStreamingReasoningAccordion();
+    });
+
+    expect(result.contentVisible).toBe(true);
+    expect(result.rowText).toContain('Reasoning step one.');
+    expect(result.toggleText).toContain('Thinking');
+  });
+
+  test('completed reasoning rows can be inspected after expanding the collapsed block', async ({
+    page,
+  }) => {
+    await page.goto('/?e2e-chat-status-accordion-mock=reasoning-completed', {
+      waitUntil: 'domcontentloaded',
+    });
+
+    const result = await page.evaluate(async () => {
+      const { exerciseCompletedReasoningAccordion } = await import(
+        '/e2e/fixtures/chat-status-accordion-reasoning-exerciser.jsx'
+      );
+      return exerciseCompletedReasoningAccordion();
+    });
+
+    expect(result.collapsedBeforeOpen).toBe(true);
+    expect(result.contentVisibleAfterOpen).toBe(true);
+    expect(result.rowText).toContain('Reasoning step one.');
+  });
+});
+
 // ─── Shared state ────────────────────────────────────────────────────────────
 
 test.describe('ChatStatusAccordion', () => {
@@ -140,7 +180,10 @@ test.describe('ChatStatusAccordion', () => {
       await expect(accordion.reasoningToggle).toContainText('Thinking');
     });
 
-    test('reasoning rows are visible after stream completes', async ({ agentChatPage, page }) => {
+    test('streamed reasoning rows can be inspected after expanding the collapsed block', async ({
+      agentChatPage,
+      page,
+    }) => {
       test.setTimeout(60000);
       if (!(await openFreshChat(agentChatPage))) return;
 
@@ -150,9 +193,10 @@ test.describe('ChatStatusAccordion', () => {
         buildReasoningSSE('r-conv-2')
       );
 
-      // Accordion defaults to collapsed after streaming ends (no user interaction)
-      // Click to expand so rows become visible
-      await accordion.reasoningToggle.click();
+      // While streaming, reasoning rows are auto-expanded. Completed streams collapse
+      // until the user expands the block again.
+      const isExpanded = await accordion.reasoningContent.isVisible().catch(() => false);
+      if (!isExpanded) await accordion.reasoningToggle.click();
       await expect(accordion.reasoningContent).toBeAttached({ timeout: 5000 });
       await expect(accordion.reasoningRow(0)).toBeAttached({ timeout: 5000 });
       await expect(accordion.reasoningRow(0)).toContainText('Reasoning step one.');

@@ -105,7 +105,7 @@ test.describe('Flow Chat — Execution Stream', () => {
       }
       const body = await res.json();
       testFlow = body.data ?? body;
-      executeStreamGlob = `**/api/v1/flows/${testFlow.id}/execute/stream`;
+      executeStreamGlob = `**/api/v1/flows/${testFlow.id}/execute/stream**`;
     } finally {
       await context.close();
     }
@@ -282,6 +282,10 @@ test.describe('Flow Chat — Execution Stream', () => {
     await flowChatPage.sendMessage('run the full flow');
 
     await expect(page.getByText('Flow Progress')).toBeVisible({ timeout: 10000 });
+    const firstStep = page.getByText('Started: Parse User Input (Agent Call)');
+    if (!(await firstStep.isVisible().catch(() => false))) {
+      await page.getByRole('button', { name: /Flow Progress/i }).last().click();
+    }
     await expect(page.getByText('Started: Parse User Input (Agent Call)')).toBeVisible();
     await expect(page.getByText('Running tool: web_search')).toBeVisible();
     await expect(page.getByText('Tool result: web_search')).toBeVisible();
