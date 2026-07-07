@@ -53,10 +53,18 @@ vi.mock('@/lib/apiClient', () => ({
 }));
 
 vi.mock('@/components/ui/sidebar', () => ({
-  Sidebar: ({ children }) => <aside>{children}</aside>,
-  SidebarContent: ({ children }) => <div>{children}</div>,
+  Sidebar: ({ children, className }) => (
+    <aside data-testid="sidebar-shell" className={className}>
+      {children}
+    </aside>
+  ),
+  SidebarContent: ({ children, ...props }) => (
+    <div data-testid="sidebar-content" {...props}>
+      {children}
+    </div>
+  ),
   SidebarFooter: ({ children }) => <footer>{children}</footer>,
-  SidebarHeader: ({ children }) => <header>{children}</header>,
+  SidebarHeader: ({ children, className }) => <header className={className}>{children}</header>,
   SidebarMenu: ({ children }) => <div>{children}</div>,
   SidebarMenuItem: ({ children }) => <div>{children}</div>,
   SidebarMenuButton: ({ children }) => <button type="button">{children}</button>,
@@ -216,6 +224,26 @@ describe('SidebarLeft', () => {
 
     expect(screen.getAllByText('Insurance').length).toBeGreaterThan(0);
     expect(screen.getByText('ADMIN')).toBeInTheDocument();
+  });
+
+  it('reserves a stable scrollbar gutter on the content area', () => {
+    render(<SidebarLeft />);
+
+    expect(screen.getByTestId('sidebar-content')).toHaveStyle({
+      scrollbarGutter: 'stable',
+    });
+  });
+
+  it('keeps the outer sidebar shell free of layout padding', () => {
+    render(<SidebarLeft />);
+
+    expect(screen.getByTestId('sidebar-shell')).not.toHaveClass('p-2');
+  });
+
+  it('moves content spacing inside the scroll container', () => {
+    render(<SidebarLeft />);
+
+    expect(screen.getByTestId('sidebar-content')).toHaveClass('px-2', 'pb-2');
   });
 
   it('shows finance/invoice items for finance users', () => {

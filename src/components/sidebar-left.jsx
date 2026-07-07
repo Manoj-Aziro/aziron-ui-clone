@@ -542,12 +542,12 @@ export function SidebarLeft({ data, ...props }) {
 
   return (
     <>
-      <Sidebar collapsible="icon" className="border-r-0 p-2 bg-sidebar z-29" {...props}>
-        <SidebarHeader className="px-0 py-0">
+      <Sidebar collapsible="icon" className="border-r-0 bg-sidebar z-29" {...props}>
+        <SidebarHeader>
           <TeamSwitcher />
         </SidebarHeader>
 
-        <SidebarContent style={{ scrollbarGutter: 'stable' }}>
+        <SidebarContent className="px-2 pb-2" style={{ scrollbarGutter: 'stable' }}>
           <NavMain items={filteredNavMain} />
         </SidebarContent>
 
