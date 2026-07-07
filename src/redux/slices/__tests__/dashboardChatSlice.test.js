@@ -55,6 +55,10 @@ const getDispatchedUserMessageContent = (dispatch) =>
   dispatch.mock.calls.map(([action]) => action).find((action) => action?.type === addMessage.type)
     ?.payload?.message?.content;
 
+const getDispatchedUserMessage = (dispatch) =>
+  dispatch.mock.calls.map(([action]) => action).find((action) => action?.type === addMessage.type)
+    ?.payload?.message;
+
 describe('dashboardChatSlice reducers', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -568,6 +572,15 @@ describe('sendDashboardMessage thunk', () => {
       provider: 'openai',
       toolCategories: ['search', '', 123],
       allowedTools: ['calc'],
+      skills: [
+        { file_path: 'skill/SKILL.md', content: '# Skill' },
+        { filePath: 'skill-2/SKILL.md', body: '# Skill 2' },
+      ],
+      skillNames: ['Skill One', 'Skill Two'],
+      skillMetadata: [
+        { id: 'skill-1', name: 'Skill One' },
+        { id: 'skill-2', name: 'Skill Two' },
+      ],
       webSearchEnabled: true,
       maxIterations: 9,
       timeout: 30,
@@ -581,7 +594,30 @@ describe('sendDashboardMessage thunk', () => {
     const [payload] = mocks.sendSearchMessage.mock.calls[0];
     expect(payload.config.tool_categories).toEqual(['search']);
     expect(payload.config.allowed_tools).toEqual(['calc']);
+    expect(payload.skills).toBeUndefined();
+    expect(payload.system_prompt).toBeUndefined();
+    expect(payload.message).toMatch(/^Attached skill files:/);
+    expect(payload.message).toContain('Skill file 1');
+    expect(payload.message).toContain('file_path: skill/SKILL.md');
+    expect(payload.message).toContain('content:\n# Skill');
+    expect(payload.message).toContain('Skill file 2');
+    expect(payload.message).toContain('file_path: skill-2/SKILL.md');
+    expect(payload.message).toContain('content:\n# Skill 2');
+    expect(payload.message).toContain('User message:\nSay hi');
+    expect(payload.message.indexOf('Attached skill files:')).toBeLessThan(
+      payload.message.indexOf('User message:\nSay hi')
+    );
     expect(payload.config.max_iterations).toBe(9);
+    expect(action.payload.agentMessage.metadata.skills).toEqual([
+      { id: 'skill-1', name: 'Skill One' },
+      { id: 'skill-2', name: 'Skill Two' },
+    ]);
+    expect(getDispatchedUserMessageContent(dispatch)).toBe('/Skill One /Skill Two Say hi');
+    expect(getDispatchedUserMessage(dispatch).metadata).toEqual({
+      attachedAgentName: '',
+      skillNames: ['Skill One', 'Skill Two'],
+      originalContent: 'Say hi',
+    });
   });
 
   it('uses the selected agent stream API when an agent is attached', async () => {
@@ -599,25 +635,40 @@ describe('sendDashboardMessage thunk', () => {
       webSearchEnabled: true,
       databaseId: 'db-1',
       vectordbCollections: ['collection-1'],
+      skills: [{ path: 'skill/SKILL.md', body: '# Agent Skill' }],
+      skillNames: ['Agent Skill'],
+      skillMetadata: [{ id: 'agent-skill', name: 'Agent Skill' }],
     })(dispatch, () => baseState, undefined);
 
     expect(action.type).toBe('dashboardChat/sendMessage/fulfilled');
     expect(mocks.sendSearchMessage).not.toHaveBeenCalled();
     expect(mocks.sendAgentStreamMessage).toHaveBeenCalledTimes(1);
-    expect(getDispatchedUserMessageContent(dispatch)).toBe('/Policy Agent Say hi');
+    expect(getDispatchedUserMessageContent(dispatch)).toBe('/Policy Agent /Agent Skill Say hi');
+    expect(getDispatchedUserMessage(dispatch).metadata).toEqual({
+      attachedAgentName: 'Policy Agent',
+      skillNames: ['Agent Skill'],
+      originalContent: 'Say hi',
+    });
     const [payload] = mocks.sendAgentStreamMessage.mock.calls[0];
     expect(payload).toMatchObject({
       agentId: 'agent-123',
-      message: 'Say hi',
+      message: expect.stringContaining('User message:\nSay hi'),
       conversationId: null,
       webSearchEnabled: true,
       databaseIds: ['db-1'],
       vectordbCollections: ['collection-1'],
     });
+    expect(payload.skills).toBeUndefined();
+    expect(payload.systemPrompt).toBeUndefined();
+    expect(payload.message).toMatch(/^Attached skill files:/);
+    expect(payload.message).toContain('Skill file 1');
+    expect(payload.message).toContain('file_path: skill/SKILL.md');
+    expect(payload.message).toContain('content:\n# Agent Skill');
     expect(action.payload.agentMessage.metadata).toMatchObject({
       attachedAgentId: 'agent-123',
       attachedAgentName: 'Policy Agent',
       conversationId: 'agent-conv-1',
+      skills: [{ id: 'agent-skill', name: 'Agent Skill' }],
     });
   });
 

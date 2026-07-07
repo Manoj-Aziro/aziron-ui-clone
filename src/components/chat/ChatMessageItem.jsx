@@ -337,6 +337,7 @@ FileAttachmentPreview.propTypes = {
 };
 
 function UserMessageContent({
+  badgeMentions,
   content,
   hasFileAttachments,
   messageId,
@@ -347,7 +348,7 @@ function UserMessageContent({
   if (!hasFileAttachments) {
     return (
       <div className="rounded-lg bg-primary px-3 py-2 text-primary-foreground">
-        <MentionText text={content} vaultKeys={vaultKeys} />
+        <MentionText text={content} vaultKeys={vaultKeys} badgeMentions={badgeMentions} />
       </div>
     );
   }
@@ -367,7 +368,7 @@ function UserMessageContent({
       </div>
       {content.trim() && (
         <div className="rounded-lg bg-primary px-3 py-2 text-primary-foreground">
-          <MentionText text={content} vaultKeys={vaultKeys} />
+          <MentionText text={content} vaultKeys={vaultKeys} badgeMentions={badgeMentions} />
         </div>
       )}
     </div>
@@ -375,12 +376,44 @@ function UserMessageContent({
 }
 
 UserMessageContent.propTypes = {
+  badgeMentions: PropTypes.arrayOf(
+    PropTypes.shape({
+      label: PropTypes.string.isRequired,
+      type: PropTypes.oneOf(['agent', 'skill']),
+    })
+  ),
   content: PropTypes.string.isRequired,
   hasFileAttachments: PropTypes.bool,
   messageId: PropTypes.string,
   onFileAttachmentClick: PropTypes.func,
   resolvedAttachments: PropTypes.array.isRequired,
   vaultKeys: PropTypes.arrayOf(PropTypes.string).isRequired,
+};
+
+const buildUserMessageBadgeMentions = (message) => {
+  const metadata = message?.metadata;
+  if (!metadata || typeof metadata !== 'object') {
+    return [];
+  }
+
+  const mentions = [];
+  const attachedAgentName =
+    typeof metadata.attachedAgentName === 'string' ? metadata.attachedAgentName.trim() : '';
+
+  if (attachedAgentName) {
+    mentions.push({ label: `/${attachedAgentName}`, type: 'agent' });
+  }
+
+  if (Array.isArray(metadata.skillNames)) {
+    metadata.skillNames.forEach((name) => {
+      const skillName = typeof name === 'string' ? name.trim() : '';
+      if (skillName) {
+        mentions.push({ label: `/${skillName}`, type: 'skill' });
+      }
+    });
+  }
+
+  return mentions;
 };
 
 const getMessageWrapperClass = ({ isAgentMessage, isError }) => {
@@ -656,6 +689,7 @@ const renderMessageContent = ({
 
   return (
     <UserMessageContent
+      badgeMentions={buildUserMessageBadgeMentions(message)}
       content={content}
       hasFileAttachments={hasFileAttachments}
       messageId={message?.id}
