@@ -26,6 +26,32 @@ const resolveContent = (message) => {
   return '';
 };
 
+const buildUserMessageBadgeMentions = (message) => {
+  const metadata = message?.metadata;
+  if (!metadata || typeof metadata !== 'object') {
+    return [];
+  }
+
+  const mentions = [];
+  const attachedAgentName =
+    typeof metadata.attachedAgentName === 'string' ? metadata.attachedAgentName.trim() : '';
+
+  if (attachedAgentName) {
+    mentions.push({ label: `/${attachedAgentName}`, type: 'agent' });
+  }
+
+  if (Array.isArray(metadata.skillNames)) {
+    metadata.skillNames.forEach((name) => {
+      const skillName = typeof name === 'string' ? name.trim() : '';
+      if (skillName) {
+        mentions.push({ label: `/${skillName}`, type: 'skill' });
+      }
+    });
+  }
+
+  return mentions;
+};
+
 export const UserMessageItem = memo(function UserMessageItem({
   message,
   vaultKeys = [],
@@ -42,6 +68,7 @@ export const UserMessageItem = memo(function UserMessageItem({
   const isFullWidth = flowBuilderCtx?.isFullWidth ?? false;
 
   const content = resolveContent(message);
+  const badgeMentions = useMemo(() => buildUserMessageBadgeMentions(message), [message]);
   const rawFileAttachments = message?.fileAttachments;
   const fileAttachments = useMemo(
     () => (Array.isArray(rawFileAttachments) ? rawFileAttachments : []),
@@ -179,7 +206,7 @@ export const UserMessageItem = memo(function UserMessageItem({
               </div>
               {content.trim() && (
                 <div className="rounded-lg bg-primary px-3 py-2 text-primary-foreground">
-                  <MentionText text={content} vaultKeys={vaultKeys} />
+                  <MentionText text={content} vaultKeys={vaultKeys} badgeMentions={badgeMentions} />
                 </div>
               )}
             </div>

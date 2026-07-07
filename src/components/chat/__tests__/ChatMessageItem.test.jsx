@@ -17,7 +17,10 @@ vi.mock('@/hooks/useRedux', () => ({
 }));
 
 vi.mock('@/redux/slices/documentPreviewSlice', () => ({
-  openDocumentPreview: vi.fn((payload) => ({ type: 'documentPreview/openDocumentPreview', payload })),
+  openDocumentPreview: vi.fn((payload) => ({
+    type: 'documentPreview/openDocumentPreview',
+    payload,
+  })),
 }));
 
 vi.mock('@/utils/download-util', () => ({
@@ -121,7 +124,15 @@ vi.mock('../../agent/FilePreviewThumbnail', () => ({
 }));
 
 vi.mock('../MentionText', () => ({
-  default: ({ text }) => <span data-testid="mention-text">{text}</span>,
+  default: ({ text, badgeMentions = [], vaultKeys = [] }) => (
+    <span
+      data-testid="mention-text"
+      data-badge-mentions={JSON.stringify(badgeMentions)}
+      data-vault-keys={JSON.stringify(vaultKeys)}
+    >
+      {text}
+    </span>
+  ),
 }));
 
 vi.mock('lucide-react', () => ({
@@ -155,6 +166,7 @@ vi.mock('lucide-react', () => ({
   Grid3x3: () => <div data-testid="grid-icon" />,
   HelpCircle: () => <div data-testid="help-icon" />,
   KeySquare: () => <div data-testid="key-icon" />,
+  Server: () => <div data-testid="server-icon" />,
 }));
 
 vi.mock('@/redux/slices/chat/fileRegistry', () => ({
@@ -780,6 +792,28 @@ describe('ChatMessageItem', () => {
       render(<ChatMessageItem message={msg} />);
 
       expect(screen.getByTestId('mention-text')).toBeInTheDocument();
+    });
+  });
+
+  describe('Attachment badge integration', () => {
+    it('passes selected agent and skill labels to MentionText for user bubbles', () => {
+      const msg = {
+        id: '1',
+        sender: 'user',
+        content: '/Policy Agent /Skill One /Skill Two Summarize this',
+        metadata: {
+          attachedAgentName: 'Policy Agent',
+          skillNames: ['Skill One', 'Skill Two'],
+        },
+      };
+
+      render(<ChatMessageItem message={msg} />);
+
+      expect(JSON.parse(screen.getByTestId('mention-text').dataset.badgeMentions)).toEqual([
+        { label: '/Policy Agent', type: 'agent' },
+        { label: '/Skill One', type: 'skill' },
+        { label: '/Skill Two', type: 'skill' },
+      ]);
     });
   });
 

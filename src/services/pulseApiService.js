@@ -77,6 +77,20 @@ async function keepaliveRequest(path, options = {}) {
 
 export const pulseApi = {
   dashboard: () => request('/api/v1/pulse/dashboard'),
+  // PR Review workspace: server-computed dashboard payload + traceability guardrail console.
+  prReviewOverview: (range = '7d') =>
+    request(`/api/v1/pulse/pr-review/overview?range=${encodeURIComponent(range)}`),
+  prReviewTraceability: () => request('/api/v1/pulse/pr-review/traceability'),
+  updateTraceabilityMode: (mode) =>
+    request('/api/v1/pulse/pr-review/traceability/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ mode }),
+    }),
+  createTraceabilityLink: (data) =>
+    request('/api/v1/pulse/pr-review/traceability/links', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
   inbox: (params = {}) => request(`/api/v1/pulse/inbox?${new URLSearchParams(params)}`),
   createInboxItem: (data) =>
     request('/api/v1/pulse/inbox', { method: 'POST', body: JSON.stringify(data) }),

@@ -270,6 +270,10 @@ function ChatView({
   agentOptions,
   isAgentLoading,
   onAgentSelect,
+  skillOptions,
+  isSkillLoading,
+  onSkillSelect,
+  onSkillsSelect,
   onEditMessage,
   onRetryMessage,
   onShareMessage,
@@ -531,6 +535,10 @@ function ChatView({
                       agentOptions={agentOptions}
                       agentOptionsLoading={isAgentLoading}
                       onAgentSelect={onAgentSelect}
+                      skillOptions={skillOptions}
+                      skillOptionsLoading={isSkillLoading}
+                      onSkillSelect={onSkillSelect}
+                      onSkillsSelect={onSkillsSelect}
                       menuHeader={t('chatVaultVariables')}
                       onVaultCreated={onVaultCreated}
                     />
@@ -763,6 +771,10 @@ ChatView.propTypes = {
   agentOptions: PropTypes.arrayOf(PropTypes.object),
   isAgentLoading: PropTypes.bool,
   onAgentSelect: PropTypes.func,
+  skillOptions: PropTypes.arrayOf(PropTypes.object),
+  isSkillLoading: PropTypes.bool,
+  onSkillSelect: PropTypes.func,
+  onSkillsSelect: PropTypes.func,
   onEditMessage: PropTypes.func,
   onRetryMessage: PropTypes.func,
   onShareMessage: PropTypes.func,
@@ -801,6 +813,10 @@ ChatView.defaultProps = {
   agentOptions: [],
   isAgentLoading: false,
   onAgentSelect: undefined,
+  skillOptions: [],
+  isSkillLoading: false,
+  onSkillSelect: undefined,
+  onSkillsSelect: undefined,
   uploadedFiles: [],
   uploadError: null,
   onFileSelect: undefined,
