@@ -18,6 +18,7 @@ import {
   isExplicitEditorAuthRequest,
   isVscodeRedirect,
 } from '@/utils/oauth';
+import { consumePendingPostAuthTarget, storePendingPostAuthTarget } from '@/utils/postAuthRedirect';
 import azironGroupedLogo from '@/assets/gif/aziron-logo.gif';
 import { MS_OAUTH_STATE_STORAGE_KEY, VS_CODE_REDIRECT_DELAY_MS } from '@/constants';
 
@@ -105,13 +106,33 @@ const markEditorHandoffCompleted = (redirectUri = '') => {
   }
 };
 
+const getLocationStateTarget = (fromLocation) => {
+  if (!fromLocation) return null;
+  if (typeof fromLocation === 'string') return fromLocation;
+  if (typeof fromLocation !== 'object') return null;
+
+  const pathname = typeof fromLocation.pathname === 'string' ? fromLocation.pathname : '';
+  const search = typeof fromLocation.search === 'string' ? fromLocation.search : '';
+  const hash = typeof fromLocation.hash === 'string' ? fromLocation.hash : '';
+
+  if (!pathname) return null;
+  return `${pathname}${search}${hash}`;
+};
+
 export default function Login() {
   const location = useLocation();
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const { isAuthenticated, token } = useAuth();
+  const locationKey = typeof location.key === 'string' ? location.key : '';
+  const locationPathname = location.pathname || '';
+  const locationHash = location.hash || '';
 
   const locationSearch = location.search || '';
+  const locationStateTarget = useMemo(
+    () => getLocationStateTarget(location.state?.from),
+    [locationHash, locationKey, locationPathname, locationSearch]
+  );
   const params = new window.URLSearchParams(locationSearch);
   const authCode = params.get('code');
   const stateParam = params.get('state');
@@ -171,6 +192,12 @@ export default function Login() {
       editorRedirectRef.current = effectiveEditorRedirectUri;
     }
   }, [effectiveEditorRedirectUri]);
+
+  useEffect(() => {
+    if (locationStateTarget) {
+      storePendingPostAuthTarget(locationStateTarget);
+    }
+  }, [locationStateTarget]);
 
   const authenticatedEditorReturn = useMemo(() => {
     if (authCode || !isAuthenticated || !token || !resolvedEditorRedirectUri) return null;
@@ -237,6 +264,11 @@ export default function Login() {
     return `/login?redirect_uri=${encodeURIComponent(redirectUri)}`;
   }, [effectiveEditorRedirectUri]);
 
+  const getPostAuthSuccessTarget = useCallback(
+    () => consumePendingPostAuthTarget() || '/dashboard',
+    []
+  );
+
   useEffect(() => {
     if (!activeEditorReturnRedirectUri || !activeEditorReturnToken) return undefined;
     if (hasEditorHandoffCompleted(activeEditorReturnRedirectUri)) return undefined;
@@ -292,7 +324,7 @@ export default function Login() {
           startEditorReturn(vscodeRedirectUri, finalToken);
           navigate('/login', { replace: true });
         } else {
-          navigate('/dashboard', { replace: true });
+          navigate(getPostAuthSuccessTarget(), { replace: true });
         }
       })
       .catch((err) => {
@@ -318,6 +350,7 @@ export default function Login() {
     loginPathWithEditorRedirect,
     stateParam,
     vscodeRedirectUri,
+    getPostAuthSuccessTarget,
     navigate,
     startEditorReturn,
   ]);
@@ -427,7 +460,7 @@ export default function Login() {
           navigate('/login', { replace: true });
           return;
         }
-        navigate('/dashboard', { replace: true });
+        navigate(getPostAuthSuccessTarget(), { replace: true });
       } else {
         setFormError(result.payload || 'unable to login');
       }
