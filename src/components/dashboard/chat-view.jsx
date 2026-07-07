@@ -16,6 +16,7 @@ import FileUploadPreview from '@/components/file-upload-preview';
 import { VITAL_EVENTS_GROUPS } from '@/constants';
 import { cn } from '@/lib/utils';
 import { handleFilePreview, MAX_FILES_PER_UPLOAD } from '@/components/agent/utils';
+import { isDashboardToolSelectorEnabled } from '@/config/featureFlags';
 
 import ChatMessage from './chat-message';
 import DatabaseSelector from './database-selector';
@@ -560,12 +561,14 @@ function ChatView({
                         isLoading={isDatabaseLoading}
                       />
 
-                      <ToolSelector
-                        selectedTool={selectedTool}
-                        onSelectTool={onSelectTool}
-                        categories={toolCategories}
-                        isLoading={isToolLoading}
-                      />
+                      {isDashboardToolSelectorEnabled ? (
+                        <ToolSelector
+                          selectedTool={selectedTool}
+                          onSelectTool={onSelectTool}
+                          categories={toolCategories}
+                          isLoading={isToolLoading}
+                        />
+                      ) : null}
                     </div>
 
                     <div className="flex flex-shrink-0 items-center gap-2">
