@@ -87,7 +87,8 @@ export const convertToBase64 = (file) => {
     const reader = new window.FileReader();
     reader.readAsDataURL(file); // returns "data:application/pdf;base64,JVBERi0xLjc..."
     reader.onload = () => resolve(reader.result);
-    reader.onerror = (error) => reject(error);
+    reader.onerror = (error) =>
+      reject(error instanceof Error ? error : new Error('Failed to read file with FileReader'));
   });
 };
 

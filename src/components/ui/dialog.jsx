@@ -1,5 +1,6 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
+import PropTypes from 'prop-types';
 
 import { cn } from '@/lib/utils';
 import React from 'react';
@@ -65,6 +66,9 @@ const DialogHeader = ({ className, ...props }) => (
   />
 );
 DialogHeader.displayName = 'DialogHeader';
+DialogHeader.propTypes = {
+  className: PropTypes.string,
+};
 
 const DialogFooter = ({ className, ...props }) => (
   <div
@@ -73,6 +77,9 @@ const DialogFooter = ({ className, ...props }) => (
   />
 );
 DialogFooter.displayName = 'DialogFooter';
+DialogFooter.propTypes = {
+  className: PropTypes.string,
+};
 
 function DialogTitle({ ref, className, ...props }) {
   return (
@@ -88,6 +95,10 @@ function DialogTitle({ ref, className, ...props }) {
   );
 }
 DialogTitle.displayName = DialogPrimitive.Title.displayName;
+DialogTitle.propTypes = {
+  ref: PropTypes.oneOfType([PropTypes.func, PropTypes.shape({ current: PropTypes.any })]),
+  className: PropTypes.string,
+};
 
 function DialogDescription({ ref, className, ...props }) {
   return (
@@ -100,6 +111,10 @@ function DialogDescription({ ref, className, ...props }) {
 }
 
 DialogDescription.displayName = DialogPrimitive.Description.displayName;
+DialogDescription.propTypes = {
+  ref: PropTypes.oneOfType([PropTypes.func, PropTypes.shape({ current: PropTypes.any })]),
+  className: PropTypes.string,
+};
 
 export {
   Dialog,

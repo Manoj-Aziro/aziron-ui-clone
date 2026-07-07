@@ -1,4 +1,5 @@
 import { Upload, Save, X, Loader2 } from 'lucide-react';
+import PropTypes from 'prop-types';
 
 export default function PremiumMatrixActions({
   editing,
@@ -62,3 +63,15 @@ export default function PremiumMatrixActions({
     </div>
   );
 }
+
+PremiumMatrixActions.propTypes = {
+  addBandMode: PropTypes.bool,
+  addCoverageMode: PropTypes.bool,
+  editing: PropTypes.bool,
+  onCancel: PropTypes.func,
+  onEdit: PropTypes.func,
+  onImport: PropTypes.func,
+  onSave: PropTypes.func,
+  saveDisabled: PropTypes.bool,
+  saving: PropTypes.bool,
+};

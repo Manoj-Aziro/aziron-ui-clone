@@ -12,6 +12,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import PropTypes from 'prop-types';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 
@@ -88,6 +89,76 @@ const DEFAULT_PROVIDER_PATHS = {
     stage_update_path: '',
   },
 };
+
+const settingsRowPropType = PropTypes.shape({
+  label: PropTypes.node,
+  description: PropTypes.node,
+  value: PropTypes.node,
+});
+
+const connectorOptionPropType = PropTypes.shape({
+  value: PropTypes.string.isRequired,
+  label: PropTypes.string.isRequired,
+});
+
+const connectorFormPropType = PropTypes.shape({
+  name: PropTypes.string,
+  status: PropTypes.string,
+  base_url: PropTypes.string,
+  auth_type: PropTypes.string,
+  auth_token_env: PropTypes.string,
+  client_id_env: PropTypes.string,
+  client_secret_env: PropTypes.string,
+  token_url_env: PropTypes.string,
+  token_auth_method: PropTypes.string,
+  scope: PropTypes.string,
+  webhook_secret_env: PropTypes.string,
+});
+
+const connectorPropType = PropTypes.shape({
+  provider: PropTypes.string,
+  name: PropTypes.string,
+  status: PropTypes.string,
+  auth_type: PropTypes.string,
+  ready_for_sync: PropTypes.bool,
+  base_url_configured: PropTypes.bool,
+  oauth_client_configured: PropTypes.bool,
+  client_header_configured: PropTypes.bool,
+  auth_token_configured: PropTypes.bool,
+  webhook_secret_configured: PropTypes.bool,
+  token_url_configured: PropTypes.bool,
+  client_id_env: PropTypes.string,
+  client_secret_env: PropTypes.string,
+  auth_token_env: PropTypes.string,
+  settings: PropTypes.shape({
+    config_source: PropTypes.string,
+    app_connect_account: PropTypes.string,
+  }),
+});
+
+const connectorResultPropType = PropTypes.shape({
+  type: PropTypes.string,
+  at: PropTypes.string,
+  error: PropTypes.node,
+  data: PropTypes.shape({
+    dry_run: PropTypes.bool,
+    status: PropTypes.string,
+    requisitions_imported: PropTypes.number,
+    candidates_imported: PropTypes.number,
+    applications_imported: PropTypes.number,
+    records_read: PropTypes.number,
+    skipped: PropTypes.number,
+    validated: PropTypes.string,
+    checks: PropTypes.arrayOf(
+      PropTypes.shape({
+        capability: PropTypes.string,
+        status: PropTypes.string,
+        error: PropTypes.node,
+        records: PropTypes.number,
+      })
+    ),
+  }),
+});
 
 function connectorToForm(connector = {}) {
   const settings = connector.settings || {};
@@ -325,6 +396,11 @@ function SettingsCard({ title, description, rows }) {
     </Card>
   );
 }
+SettingsCard.propTypes = {
+  title: PropTypes.node,
+  description: PropTypes.node,
+  rows: PropTypes.arrayOf(settingsRowPropType),
+};
 
 function ConnectorFormField({ id, label, value, onChange, placeholder = '' }) {
   return (
@@ -341,6 +417,13 @@ function ConnectorFormField({ id, label, value, onChange, placeholder = '' }) {
     </div>
   );
 }
+ConnectorFormField.propTypes = {
+  id: PropTypes.string,
+  label: PropTypes.node,
+  value: PropTypes.node,
+  onChange: PropTypes.func,
+  placeholder: PropTypes.string,
+};
 
 function ConnectorSelectField({ label, value, onChange, options }) {
   return (
@@ -361,6 +444,12 @@ function ConnectorSelectField({ label, value, onChange, options }) {
     </div>
   );
 }
+ConnectorSelectField.propTypes = {
+  label: PropTypes.node,
+  value: PropTypes.string,
+  onChange: PropTypes.func,
+  options: PropTypes.arrayOf(connectorOptionPropType),
+};
 
 function ATSConnectorEditForm({ connector, form, onChange, onSave, onCancel, saving }) {
   const provider = connector?.provider;
@@ -514,6 +603,14 @@ function ATSConnectorEditForm({ connector, form, onChange, onSave, onCancel, sav
     </div>
   );
 }
+ATSConnectorEditForm.propTypes = {
+  connector: connectorPropType,
+  form: connectorFormPropType,
+  onChange: PropTypes.func,
+  onSave: PropTypes.func,
+  onCancel: PropTypes.func,
+  saving: PropTypes.bool,
+};
 
 function ATSConnectorPanel({
   connector,
@@ -687,6 +784,20 @@ function ATSConnectorPanel({
     </Card>
   );
 }
+ATSConnectorPanel.propTypes = {
+  connector: connectorPropType,
+  form: connectorFormPropType,
+  editing: PropTypes.bool,
+  result: connectorResultPropType,
+  actioning: PropTypes.string,
+  onEdit: PropTypes.func,
+  onCancelEdit: PropTypes.func,
+  onFormChange: PropTypes.func,
+  onSave: PropTypes.func,
+  onValidate: PropTypes.func,
+  onPreview: PropTypes.func,
+  onSync: PropTypes.func,
+};
 
 function InterviewSettings() {
   const [settings, setSettings] = useState(null);

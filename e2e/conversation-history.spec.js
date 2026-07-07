@@ -220,6 +220,16 @@ test.describe('Conversation History Tests', () => {
       // as soon as conversationId is set, so intercepting after that point only catches
       // a later re-fetch (pagination change) which never happens here.
       await page.route('**/api/v1/conversations*', (route) => route.abort('failed'));
+      await page.route(`**/api/v1/agents/${testAgent?.id}/stream**`, (route) =>
+        route.fulfill({
+          status: 200,
+          headers: { 'content-type': 'text/event-stream' },
+          body: [
+            `data: ${JSON.stringify({ event_type: 'create_conversation', conversation_id: 'conv-history-error' })}`,
+            `data: ${JSON.stringify({ event_type: 'agent_response_complete', content: 'history error seeded' })}`,
+          ].join('\n\n'),
+        })
+      );
 
       await agentChatPage.gotoAgent(/** @type {string} */ (testAgent?.id));
       await agentChatPage.sendMessage('ping-e2e-history-error');

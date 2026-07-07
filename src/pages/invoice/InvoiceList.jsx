@@ -69,6 +69,10 @@ import { isArAdmin } from '@/hooks/use-auth';
 const columnHelper = createColumnHelper();
 const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
 const DEFAULT_INVOICE_LIST_SORT = '-created_at';
+const INVOICE_LIST_SKELETON_KEYS = Array.from(
+  { length: 5 },
+  (_, index) => `invoice-list-skeleton-${index}`
+);
 
 const STATUS_FILTER_OPTIONS_KEYS = [
   { value: '', labelKey: 'list.filters.allStatuses' },
@@ -198,6 +202,184 @@ const buildProjectFilterOptions = (projects, customerId, allProjectsLabel) => {
   ];
 };
 
+const hasActiveInvoiceFilters = (filters) => Object.values(filters).some(Boolean);
+
+const renderInvoiceNumberCell = (info, onView) => (
+  <button
+    type="button"
+    onClick={() => onView(info.row.original)}
+    className="font-medium text-az-primary hover:underline"
+  >
+    {info.getValue()}
+  </button>
+);
+
+const renderMutedCell = (info) => <span className="text-muted-foreground">{info.getValue()}</span>;
+
+const renderCurrencyCell = (info) => (
+  <CurrencyDisplay amount={info.getValue()} currency={info.row.original.currency} />
+);
+
+const renderInvoiceActionsCell = (props, onView, onEdit, userIsArAdmin) => (
+  <InvoiceTableActions
+    invoice={props.row.original}
+    onView={() => onView(props.row.original)}
+    onEdit={userIsArAdmin ? () => onEdit(props.row.original) : undefined}
+  />
+);
+
+const createInvoiceColumns = ({ t, allCustomers, allProjects, onView, onEdit, userIsArAdmin }) => [
+  columnHelper.accessor('invoice_number', {
+    header: t('list.table.invoiceNumber'),
+    cell: (info) => renderInvoiceNumberCell(info, onView),
+  }),
+  columnHelper.accessor('invoice_date', {
+    header: t('list.table.date'),
+    cell: (info) => <DateDisplay date={info.getValue()} />,
+  }),
+  columnHelper.accessor((row) => getInvoiceCustomerName(row, allCustomers), {
+    id: 'customer_name',
+    header: t('list.table.customer'),
+    cell: renderMutedCell,
+  }),
+  columnHelper.accessor((row) => getInvoiceProjectName(row, allProjects), {
+    id: 'project_name',
+    header: t('list.table.project'),
+    cell: renderMutedCell,
+  }),
+  columnHelper.accessor((row) => getInvoiceTotalAmount(row), {
+    id: 'total_amount',
+    header: t('list.table.amount'),
+    cell: renderCurrencyCell,
+  }),
+  columnHelper.accessor((row) => getInvoiceOutstandingAmount(row), {
+    id: 'outstanding_amount',
+    header: t('list.table.outstanding'),
+    cell: renderCurrencyCell,
+  }),
+  columnHelper.accessor((row) => getInvoiceAgeDays(row), {
+    id: 'aging',
+    header: t('list.table.aging'),
+    cell: (info) => renderAgingValue(info.getValue()),
+    enableSorting: false,
+  }),
+  columnHelper.accessor('status', {
+    header: t('list.table.status'),
+    cell: (info) => <InvoiceStatusBadge status={info.getValue()} />,
+  }),
+  columnHelper.display({
+    id: 'actions',
+    header: t('list.table.actions'),
+    cell: (props) => renderInvoiceActionsCell(props, onView, onEdit, userIsArAdmin),
+  }),
+];
+
+const renderInvoiceTable = (table) => (
+  <div className="space-y-4">
+    <div className="rounded-md border">
+      <Table>
+        <TableHeader>
+          {table.getHeaderGroups().map((headerGroup) => (
+            <TableRow key={headerGroup.id}>
+              {headerGroup.headers.map((header) => (
+                <TableHead key={header.id}>
+                  {header.isPlaceholder
+                    ? null
+                    : flexRender(header.column.columnDef.header, header.getContext())}
+                </TableHead>
+              ))}
+            </TableRow>
+          ))}
+        </TableHeader>
+        <TableBody>
+          {table.getRowModel().rows.map((row) => (
+            <TableRow key={row.id}>
+              {row.getVisibleCells().map((cell) => (
+                <TableCell key={cell.id}>
+                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                </TableCell>
+              ))}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+
+    {/* Pagination */}
+    <DataTablePagination table={table} />
+  </div>
+);
+
+const renderEmptyInvoiceAction = ({
+  hasActiveFilters,
+  handleClearFilters,
+  navigate,
+  t,
+  userIsArAdmin,
+}) => {
+  if (hasActiveFilters) {
+    return <Button onClick={handleClearFilters}>{t('list.actions.clearFilters')}</Button>;
+  }
+
+  if (!userIsArAdmin) {
+    return null;
+  }
+
+  return (
+    <Button onClick={() => navigate('/invoices/create')}>{t('list.actions.createInvoice')}</Button>
+  );
+};
+
+const renderInvoiceListBody = ({
+  hasActiveFilters,
+  handleClearFilters,
+  invoices,
+  loading,
+  navigate,
+  t,
+  table,
+  userIsArAdmin,
+}) => {
+  if (loading) {
+    return (
+      <div className="space-y-3">
+        {INVOICE_LIST_SKELETON_KEYS.map((key) => (
+          <Skeleton key={key} className="h-12 w-full" />
+        ))}
+      </div>
+    );
+  }
+
+  if (invoices.length === 0) {
+    return (
+      <Empty className="border border-dashed border-border/70 bg-card/50">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <Plus className="h-10 w-10 text-muted-foreground" />
+          </EmptyMedia>
+          <EmptyTitle>{t('list.empty.title')}</EmptyTitle>
+          <EmptyDescription>
+            {hasActiveFilters
+              ? t('list.empty.descriptionWithFilters')
+              : t('list.empty.description')}
+          </EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          {renderEmptyInvoiceAction({
+            hasActiveFilters,
+            handleClearFilters,
+            navigate,
+            t,
+            userIsArAdmin,
+          })}
+        </EmptyContent>
+      </Empty>
+    );
+  }
+
+  return renderInvoiceTable(table);
+};
+
 export default function InvoiceList() {
   const { t } = useTranslation(['invoice-list', 'invoice-common']);
   const dispatch = useDispatch();
@@ -219,6 +401,7 @@ export default function InvoiceList() {
     replaceFilters,
   } = useFilterState(INITIAL_INVOICE_FILTERS);
   const sanitizedReduxFilters = useMemo(() => sanitizeInvoiceFilters(filters), [filters]);
+  const hasActiveFilters = hasActiveInvoiceFilters(localFilters);
   const projectOptions = useMemo(
     () =>
       buildProjectFilterOptions(
@@ -392,69 +575,14 @@ export default function InvoiceList() {
     }
   }, [sanitizedReduxFilters, allCustomers, allProjects]);
 
-  const columns = [
-    columnHelper.accessor('invoice_number', {
-      header: t('list.table.invoiceNumber'),
-      cell: (info) => (
-        <button
-          type="button"
-          onClick={() => handleView(info.row.original)}
-          className="font-medium text-az-primary hover:underline"
-        >
-          {info.getValue()}
-        </button>
-      ),
-    }),
-    columnHelper.accessor('invoice_date', {
-      header: t('list.table.date'),
-      cell: (info) => <DateDisplay date={info.getValue()} />,
-    }),
-    columnHelper.accessor((row) => getInvoiceCustomerName(row, allCustomers), {
-      id: 'customer_name',
-      header: t('list.table.customer'),
-      cell: (info) => <span className="text-muted-foreground">{info.getValue()}</span>,
-    }),
-    columnHelper.accessor((row) => getInvoiceProjectName(row, allProjects), {
-      id: 'project_name',
-      header: t('list.table.project'),
-      cell: (info) => <span className="text-muted-foreground">{info.getValue()}</span>,
-    }),
-    columnHelper.accessor((row) => getInvoiceTotalAmount(row), {
-      id: 'total_amount',
-      header: t('list.table.amount'),
-      cell: (info) => (
-        <CurrencyDisplay amount={info.getValue()} currency={info.row.original.currency} />
-      ),
-    }),
-    columnHelper.accessor((row) => getInvoiceOutstandingAmount(row), {
-      id: 'outstanding_amount',
-      header: t('list.table.outstanding'),
-      cell: (info) => (
-        <CurrencyDisplay amount={info.getValue()} currency={info.row.original.currency} />
-      ),
-    }),
-    columnHelper.accessor((row) => getInvoiceAgeDays(row), {
-      id: 'aging',
-      header: t('list.table.aging'),
-      cell: (info) => renderAgingValue(info.getValue()),
-      enableSorting: false,
-    }),
-    columnHelper.accessor('status', {
-      header: t('list.table.status'),
-      cell: (info) => <InvoiceStatusBadge status={info.getValue()} />,
-    }),
-    columnHelper.display({
-      id: 'actions',
-      header: t('list.table.actions'),
-      cell: (props) => (
-        <InvoiceTableActions
-          invoice={props.row.original}
-          onView={() => handleView(props.row.original)}
-          onEdit={userIsArAdmin ? () => handleEdit(props.row.original) : undefined}
-        />
-      ),
-    }),
-  ];
+  const columns = createInvoiceColumns({
+    t,
+    allCustomers,
+    allProjects,
+    onView: handleView,
+    onEdit: handleEdit,
+    userIsArAdmin,
+  });
   const table = useReactTable({
     data: invoices,
     columns,
@@ -656,70 +784,16 @@ export default function InvoiceList() {
         </div>
       )}
 
-      {loading ? (
-        <div className="space-y-3">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <Skeleton key={i} className="h-12 w-full" />
-          ))}
-        </div>
-      ) : invoices.length === 0 ? (
-        <Empty className="border border-dashed border-border/70 bg-card/50">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <Plus className="h-10 w-10 text-muted-foreground" />
-            </EmptyMedia>
-            <EmptyTitle>{t('list.empty.title')}</EmptyTitle>
-            <EmptyDescription>
-              {Object.values(localFilters).some((v) => v)
-                ? t('list.empty.descriptionWithFilters')
-                : t('list.empty.description')}
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            {Object.values(localFilters).some((v) => v) ? (
-              <Button onClick={handleClearFilters}>{t('list.actions.clearFilters')}</Button>
-            ) : userIsArAdmin ? (
-              <Button onClick={() => navigate('/invoices/create')}>
-                {t('list.actions.createInvoice')}
-              </Button>
-            ) : null}
-          </EmptyContent>
-        </Empty>
-      ) : (
-        <div className="space-y-4">
-          <div className="rounded-md border">
-            <Table>
-              <TableHeader>
-                {table.getHeaderGroups().map((headerGroup) => (
-                  <TableRow key={headerGroup.id}>
-                    {headerGroup.headers.map((header) => (
-                      <TableHead key={header.id}>
-                        {header.isPlaceholder
-                          ? null
-                          : flexRender(header.column.columnDef.header, header.getContext())}
-                      </TableHead>
-                    ))}
-                  </TableRow>
-                ))}
-              </TableHeader>
-              <TableBody>
-                {table.getRowModel().rows.map((row) => (
-                  <TableRow key={row.id}>
-                    {row.getVisibleCells().map((cell) => (
-                      <TableCell key={cell.id}>
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-
-          {/* Pagination */}
-          <DataTablePagination table={table} />
-        </div>
-      )}
+      {renderInvoiceListBody({
+        hasActiveFilters,
+        handleClearFilters,
+        invoices,
+        loading,
+        navigate,
+        t,
+        table,
+        userIsArAdmin,
+      })}
       <BulkInvoiceUploadDialog
         open={bulkUploadOpen}
         onOpenChange={setBulkUploadOpen}

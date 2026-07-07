@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { VoiceMicButton } from '@/components/voice/VoiceMicButton';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { MAX_FILES_PER_UPLOAD } from '@/components/agent/utils';
+import { isDashboardToolSelectorEnabled } from '@/config/featureFlags';
 
 import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
@@ -67,6 +68,10 @@ function LandingView({
   agentOptions,
   isAgentLoading,
   onAgentSelect,
+  skillOptions,
+  isSkillLoading,
+  onSkillSelect,
+  onSkillsSelect,
   isVoiceActive,
   isVoiceConnecting,
   onVoiceActivate,
@@ -163,6 +168,10 @@ function LandingView({
                     agentOptions={agentOptions}
                     agentOptionsLoading={isAgentLoading}
                     onAgentSelect={onAgentSelect}
+                    skillOptions={skillOptions}
+                    skillOptionsLoading={isSkillLoading}
+                    onSkillSelect={onSkillSelect}
+                    onSkillsSelect={onSkillsSelect}
                     menuHeader={t('landingVaultVariables')}
                     onVaultCreated={onVaultCreated}
                   />
@@ -184,12 +193,14 @@ function LandingView({
                       isLoading={isDatabaseLoading}
                     />
 
-                    <ToolSelector
-                      selectedTool={selectedTool}
-                      onSelectTool={onSelectTool}
-                      categories={toolCategories}
-                      isLoading={isToolLoading}
-                    />
+                    {isDashboardToolSelectorEnabled ? (
+                      <ToolSelector
+                        selectedTool={selectedTool}
+                        onSelectTool={onSelectTool}
+                        categories={toolCategories}
+                        isLoading={isToolLoading}
+                      />
+                    ) : null}
                   </div>
 
                   <div className="flex flex-shrink-0 items-center gap-2">
@@ -377,6 +388,10 @@ LandingView.propTypes = {
   agentOptions: PropTypes.arrayOf(PropTypes.object),
   isAgentLoading: PropTypes.bool,
   onAgentSelect: PropTypes.func,
+  skillOptions: PropTypes.arrayOf(PropTypes.object),
+  isSkillLoading: PropTypes.bool,
+  onSkillSelect: PropTypes.func,
+  onSkillsSelect: PropTypes.func,
   uploadedFiles: PropTypes.arrayOf(PropTypes.object),
   uploadError: PropTypes.string,
   onFileSelect: PropTypes.func,
@@ -393,6 +408,10 @@ LandingView.defaultProps = {
   agentOptions: [],
   isAgentLoading: false,
   onAgentSelect: undefined,
+  skillOptions: [],
+  isSkillLoading: false,
+  onSkillSelect: undefined,
+  onSkillsSelect: undefined,
   webSearchEnabled: false,
   isVoiceActive: false,
   isVoiceConnecting: false,

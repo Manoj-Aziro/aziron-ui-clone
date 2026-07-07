@@ -1,7 +1,7 @@
 /**
- * Covers the flow-agent file-upload branch of sendAgentMessage, which uploads
+ * Covers the flow-agent file-upload branch of sendFlowMessage, which uploads
  * via XMLHttpRequest and parses the streamed SSE response into a document
- * preview payload. This is the large uncovered XHR block in chatSlice.js.
+ * preview payload. This is the large uncovered XHR block in flowChatThunk.js.
  */
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -14,7 +14,7 @@ vi.mock('@/lib/apiClient', () => ({
 }));
 vi.mock('@/lib/backendUrl', () => ({ joinBackendUrl: (p) => `https://api.test${p}` }));
 
-import { sendAgentMessage } from '../chatSlice';
+import { sendFlowMessage } from '../../thunks/flowChatThunk';
 
 /** Fake XMLHttpRequest that replays a configured body + status on send(). */
 function installFakeXHR({ status = 200, body = '' } = {}) {
@@ -47,7 +47,11 @@ function makeThunkApi(stateOverride = {}) {
   const dispatched = [];
   return {
     dispatched,
-    getState: vi.fn(() => ({ chat: { agentChats: {} }, ...stateOverride })),
+    getState: vi.fn(() => ({
+      auth: { token: 'tok' },
+      chat: { chat: { conversationId: null, uploadedFiles: [] } },
+      ...stateOverride,
+    })),
     dispatch: vi.fn((action) => {
       if (action && typeof action === 'object') dispatched.push(action);
       return action;
@@ -75,7 +79,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('sendAgentMessage — flow agent with file upload (XHR)', () => {
+describe('sendFlowMessage — flow agent with file upload (XHR)', () => {
   // Must be a real Blob/File: FormData.append(name, value, filename) throws if
   // value is a plain object, which would short-circuit the upload branch.
   const file = new File(['resume bytes'], 'resume.pdf', { type: 'application/pdf' });
@@ -93,7 +97,7 @@ describe('sendAgentMessage — flow agent with file upload (XHR)', () => {
     });
     const api = makeThunkApi();
     return runThunk(
-      sendAgentMessage,
+      sendFlowMessage,
       { agentId: 'flow-1', message: 'parse', agent: { isFlow: true }, files: [file] },
       api
     ).then((res) => {
@@ -110,7 +114,7 @@ describe('sendAgentMessage — flow agent with file upload (XHR)', () => {
     });
     const api = makeThunkApi();
     return runThunk(
-      sendAgentMessage,
+      sendFlowMessage,
       { agentId: 'flow-1', message: 'parse', agent: { isFlow: true }, files: [file] },
       api
     ).then((res) => {
@@ -123,7 +127,7 @@ describe('sendAgentMessage — flow agent with file upload (XHR)', () => {
     installFakeXHR({ status: 500, body: '' });
     const api = makeThunkApi();
     return runThunk(
-      sendAgentMessage,
+      sendFlowMessage,
       { agentId: 'flow-1', message: 'parse', agent: { isFlow: true }, files: [file] },
       api
     ).then((res) => {

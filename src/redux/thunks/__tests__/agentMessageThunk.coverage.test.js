@@ -1,24 +1,21 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TextEncoder } from 'util';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Configurable mocks so each test can drive the stream-processing branches.
 const mocks = vi.hoisted(() => ({
   convertVaultMentions: vi.fn((msg) => msg),
   buildVoiceModeRequestMessage: vi.fn((msg) => `voice:${msg}`),
-  extractErrorMessage: vi.fn(() => 'pretty error'),
-  isAbortError: vi.fn(() => false),
-  resolveAgentStreamPayload: vi.fn((parsed) => parsed?.payload ?? parsed ?? {}),
-  resolveAgentStreamEventType: vi.fn(
-    (parsed, payload) => payload?.event_type || parsed?.event_type || parsed?.type || ''
-  ),
-  resolveAgentStreamContent: vi.fn((parsed, payload) => payload?.content ?? parsed?.content ?? ''),
-  buildDocumentPreviewPayload: vi.fn((x) => ({ preview: true, ...x })),
-  normalizePreviewContent: vi.fn(() => ({ documentData: null })),
-  generateId: vi.fn(() => 'generated-id'),
-  joinBackendUrl: vi.fn((p) => `BASE${p}`),
-  mergeStreamText: vi.fn((a, b) => `${a}${b ?? ''}`),
-  addAgentStreamEvent: vi.fn((payload) => ({ type: 'addAgentStreamEvent', payload })),
-  setVoiceSummary: vi.fn((payload) => ({ type: 'setVoiceSummary', payload })),
+  setActiveAgent: vi.fn((payload) => ({ type: 'chat/setActiveAgent', payload })),
+  addUserMessage: vi.fn((payload) => ({ type: 'chat/addUserMessage', payload })),
+  setActiveStream: vi.fn((payload) => ({ type: 'chat/setActiveStream', payload })),
+  registerStreamController: vi.fn(),
+  prepareAgentStream: vi.fn().mockResolvedValue({
+    endpoint: '/api/v1/agents/a1/stream',
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+    streamType: 'agent',
+  }),
+  buildUserMessageAttachments: vi.fn().mockReturnValue(undefined),
+  generateId: vi.fn(() => 'gen-id'),
 }));
 
 vi.mock('@/utils/vault-mentions', () => ({
@@ -27,360 +24,238 @@ vi.mock('@/utils/vault-mentions', () => ({
 vi.mock('@/lib/live-voice-config', () => ({
   buildVoiceModeRequestMessage: (...args) => mocks.buildVoiceModeRequestMessage(...args),
 }));
-vi.mock('@/utils/chat-error-utils', () => ({
-  extractErrorMessage: (...args) => mocks.extractErrorMessage(...args),
-  isAbortError: (...args) => mocks.isAbortError(...args),
+vi.mock('@/redux/slices/chatSlice', () => ({
+  setActiveAgent: (...args) => mocks.setActiveAgent(...args),
+  addUserMessage: (...args) => mocks.addUserMessage(...args),
+  setActiveStream: (...args) => mocks.setActiveStream(...args),
 }));
-vi.mock('@/utils/agent-util', () => ({
-  resolveAgentStreamContent: (...args) => mocks.resolveAgentStreamContent(...args),
-  resolveAgentStreamEventType: (...args) => mocks.resolveAgentStreamEventType(...args),
-  resolveAgentStreamPayload: (...args) => mocks.resolveAgentStreamPayload(...args),
+vi.mock('@/lib/activeStreamRegistry', () => ({
+  registerStreamController: (...args) => mocks.registerStreamController(...args),
 }));
-vi.mock('@/redux/slices/chat/preview-utils', () => ({
-  buildDocumentPreviewPayload: (...args) => mocks.buildDocumentPreviewPayload(...args),
-  normalizePreviewContent: (...args) => mocks.normalizePreviewContent(...args),
+vi.mock('@/utils/agent-stream-request', () => ({
+  prepareAgentStream: (...args) => mocks.prepareAgentStream(...args),
+  buildUserMessageAttachments: (...args) => mocks.buildUserMessageAttachments(...args),
 }));
 vi.mock('@/components/flow-builder/utils', () => ({
   generateId: (...args) => mocks.generateId(...args),
 }));
-vi.mock('@/lib/backendUrl', () => ({ joinBackendUrl: (...args) => mocks.joinBackendUrl(...args) }));
-vi.mock('@/utils/mergeStreamText', () => ({
-  default: (...args) => mocks.mergeStreamText(...args),
-}));
-vi.mock('@/constants/agents-constants', () => ({ EMPTY_RESPONSE_FALLBACK: 'fallback' }));
-vi.mock('@/redux/slices/agentChatActions', () => ({
-  addAgentStreamEvent: (...args) => mocks.addAgentStreamEvent(...args),
-  setVoiceSummary: (...args) => mocks.setVoiceSummary(...args),
-}));
 
 import { sendAgentMessage } from '../agentMessageThunk';
 
-const enc = new TextEncoder();
-
-// Build a streaming reader yielding each provided chunk (string) then done.
-function readerFromChunks(chunks) {
-  const queue = chunks.map((c) => enc.encode(c));
-  let i = 0;
-  return {
-    read: () =>
-      i < queue.length
-        ? Promise.resolve({ done: false, value: queue[i++] })
-        : Promise.resolve({ done: true, value: undefined }),
-    cancel: vi.fn(),
-  };
-}
-
-function fetchResolving(reader, { ok = true, statusText = 'OK' } = {}) {
-  return vi.fn().mockResolvedValue({
-    ok,
-    statusText,
-    body: { getReader: () => reader },
-  });
-}
-
-const baseState = (agentId, chatRoot = {}) => ({
+const makeState = (overrides = {}) => ({
   auth: { token: 'tok' },
-  agentChat: { chats: { [agentId]: chatRoot } },
+  chat: {
+    activeAgentId: 'a1',
+    chat: {
+      conversationId: null,
+      uploadedFiles: [],
+      ...overrides,
+    },
+  },
 });
 
-function run(arg, { dispatch = vi.fn((a) => a), state } = {}) {
-  return sendAgentMessage(arg)(dispatch, () => state ?? baseState(arg.agentId), undefined);
-}
+const run = (arg, { dispatch = vi.fn((a) => a), state } = {}) =>
+  sendAgentMessage(arg)(dispatch, () => state ?? makeState(), undefined);
 
 describe('sendAgentMessage thunk - coverage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    mocks.isAbortError.mockReturnValue(false);
-    mocks.resolveAgentStreamPayload.mockImplementation((parsed) => parsed?.payload ?? parsed ?? {});
-    mocks.resolveAgentStreamEventType.mockImplementation(
-      (parsed, payload) => payload?.event_type || parsed?.event_type || parsed?.type || ''
-    );
-    mocks.resolveAgentStreamContent.mockImplementation(
-      (parsed, payload) => payload?.content ?? parsed?.content ?? ''
-    );
-    mocks.normalizePreviewContent.mockReturnValue({ documentData: null });
-  });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it('throws (and rejects) when response is not ok', async () => {
-    global.fetch = fetchResolving(readerFromChunks([]), { ok: false, statusText: 'Bad Gateway' });
-
-    const action = await run({ agentId: 'a1', message: 'hi' });
-
-    expect(action.type).toBe('chat/sendAgentMessage/rejected');
-    expect(action.payload).toEqual({ agentId: 'a1', error: 'pretty error' });
-    expect(mocks.extractErrorMessage).toHaveBeenCalled();
-  });
-
-  it('uses knowledge-hub endpoint and request body when agent.isKnowledgeHub', async () => {
-    const fetchSpy = fetchResolving(readerFromChunks([]));
-    global.fetch = fetchSpy;
-
-    await run({
-      agentId: 'khub',
-      message: 'q',
-      agent: { isKnowledgeHub: true, collectionId: 'col1', fileId: 'f1' },
+    mocks.convertVaultMentions.mockImplementation((msg) => msg);
+    mocks.buildVoiceModeRequestMessage.mockImplementation((msg) => `voice:${msg}`);
+    mocks.prepareAgentStream.mockResolvedValue({
+      endpoint: '/api/v1/agents/a1/stream',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+      streamType: 'agent',
     });
-
-    const [url, opts] = fetchSpy.mock.calls[0];
-    expect(url).toBe('BASE/api/v1/vectordb/khub/chat');
-    const body = JSON.parse(opts.body);
-    expect(body).toMatchObject({ message: 'q', collection_id: 'col1', file_ids: ['f1'] });
-    expect(body.stream).toBeUndefined();
+    mocks.buildUserMessageAttachments.mockReturnValue(undefined);
+    mocks.generateId.mockReturnValue('gen-id');
   });
 
-  it('includes conversation_id in khub body when an existing conversation exists', async () => {
-    const fetchSpy = fetchResolving(readerFromChunks([]));
-    global.fetch = fetchSpy;
-
-    await run(
-      { agentId: 'khub2', message: 'q', agent: { isKnowledgeHub: true } },
-      { state: baseState('khub2', { conversationId: 'conv-9' }) }
-    );
-
-    const [, opts] = fetchSpy.mock.calls[0];
-    const body = JSON.parse(opts.body);
-    expect(body.conversation_id).toBe('conv-9');
-  });
-
-  it('uses the per-conversation stream path when an existing conversation exists', async () => {
-    const fetchSpy = fetchResolving(readerFromChunks([]));
-    global.fetch = fetchSpy;
-
-    await run(
-      { agentId: 'a2', message: 'hi' },
-      { state: baseState('a2', { conversationId: 'conv-1' }) }
-    );
-
-    const [url] = fetchSpy.mock.calls[0];
-    expect(url).toBe('BASE/api/v1/agents/a2/stream/conv-1');
-  });
-
-  it('uses the base stream path with file metadata + voice mode flags', async () => {
-    const fetchSpy = fetchResolving(readerFromChunks([]));
-    global.fetch = fetchSpy;
-
-    await run({
-      agentId: 'a3',
-      message: 'hi',
-      fileMetadataIds: ['m1', 'm2'],
-      voiceMode: true,
-    });
-
-    expect(mocks.buildVoiceModeRequestMessage).toHaveBeenCalledWith('hi');
-    const [url, opts] = fetchSpy.mock.calls[0];
-    expect(url).toBe('BASE/api/v1/agents/a3/stream');
-    const body = JSON.parse(opts.body);
-    expect(body).toMatchObject({
-      message: 'voice:hi',
-      file_metadata_ids: ['m1', 'm2'],
-      stream: true,
-      voice_mode: true,
-    });
-  });
-
-  it('merges text chunks and returns the final response on agent_response_complete', async () => {
-    const chunks = [
-      `data: ${JSON.stringify({ content: 'Hello ', id: 'm-1', model: 'gpt' })}\n`,
-      `data: ${JSON.stringify({ content: 'World', usage: { tokens: 5 } })}\n`,
-      `data: ${JSON.stringify({ event_type: 'agent_response_complete', content: '' })}\n`,
-    ];
-    global.fetch = fetchResolving(readerFromChunks(chunks));
-
-    const action = await run({ agentId: 'a4', message: 'hi' });
-
-    expect(action.type).toBe('chat/sendAgentMessage/fulfilled');
-    expect(action.payload).toMatchObject({
-      agentId: 'a4',
-      response: {
-        id: 'm-1',
-        content: 'Hello World',
-        model: 'gpt',
-        usage: { tokens: 5 },
-      },
-    });
-  });
-
-  it('strips <FINAL_RESPONSE> markers from the final content', async () => {
-    const chunks = [
-      `data: ${JSON.stringify({ content: 'keep <FINAL_RESPONSE>secret</FINAL_RESPONSE> tail' })}\n`,
-      `data: ${JSON.stringify({ done: true, content: '' })}\n`,
-    ];
-    global.fetch = fetchResolving(readerFromChunks(chunks));
-
-    const action = await run({ agentId: 'a5', message: 'hi' });
-
-    expect(action.type).toBe('chat/sendAgentMessage/fulfilled');
-    expect(action.payload.response.content).toBe('keep  tail');
-  });
-
-  it('returns a document preview payload when normalizePreviewContent yields a preview viewType', async () => {
-    mocks.normalizePreviewContent.mockReturnValue({
-      documentData: {
-        metadata: { viewType: 'preview', title: 'doc.pdf', type: 'pdf', size: 100 },
-      },
-    });
-    const chunks = [
-      `data: ${JSON.stringify({ content: 'body' })}\n`,
-      `data: ${JSON.stringify({ event_type: 'final_response', content: '' })}\n`,
-    ];
-    global.fetch = fetchResolving(readerFromChunks(chunks));
-
-    const action = await run({ agentId: 'a6', message: 'hi' });
-
-    expect(action.type).toBe('chat/sendAgentMessage/fulfilled');
-    expect(mocks.buildDocumentPreviewPayload).toHaveBeenCalled();
-    expect(action.payload.response.model).toBe('document-processor');
-    const content = JSON.parse(action.payload.response.content);
-    expect(content.preview).toBe(true);
-  });
-
-  it('dispatches voice summary and continues without ending the stream', async () => {
-    const dispatch = vi.fn((a) => a);
-    const chunks = [
-      `data: ${JSON.stringify({ event_type: 'voice_summary', content: 'a short summary' })}\n`,
-      `data: ${JSON.stringify({ event_type: 'agent_response_complete', content: 'final' })}\n`,
-    ];
-    global.fetch = fetchResolving(readerFromChunks(chunks));
-
-    const action = await run({ agentId: 'a7', message: 'hi' }, { dispatch });
-
-    expect(mocks.setVoiceSummary).toHaveBeenCalledWith({
-      agentId: 'a7',
-      summary: 'a short summary',
-    });
-    expect(action.type).toBe('chat/sendAgentMessage/fulfilled');
-  });
-
-  it('dispatches intermediate stream events (thinking/tool/vector) and continues', async () => {
-    const dispatch = vi.fn((a) => a);
-    const chunks = [
-      `data: ${JSON.stringify({ event_type: 'thinking', content: 'x' })}\n`,
-      `data: ${JSON.stringify({ event_type: 'tool_start', content: 'x' })}\n`,
-      `data: ${JSON.stringify({ event_type: 'vector_search_complete', content: 'x' })}\n`,
-      `data: ${JSON.stringify({ done: true, content: 'answer' })}\n`,
-    ];
-    global.fetch = fetchResolving(readerFromChunks(chunks));
-
+  it('handles null conversationId in state', async () => {
     const action = await run(
-      { agentId: 'a8', message: 'hi' },
-      { dispatch, state: baseState('a8', { activeRequestId: 'req-1' }) }
+      { agentId: 'a1', message: 'hi' },
+      { state: makeState({ conversationId: null }) }
     );
+    expect(action.payload.conversationId).toBeNull();
+    expect(mocks.prepareAgentStream).toHaveBeenCalledWith(
+      expect.objectContaining({ conversationId: null })
+    );
+  });
 
-    expect(mocks.addAgentStreamEvent).toHaveBeenCalledTimes(3);
-    expect(mocks.addAgentStreamEvent.mock.calls[0][0]).toMatchObject({
-      agentId: 'a8',
-      requestId: 'req-1',
-      event: { eventType: 'thinking' },
+  it('defaults uploadedFiles to empty array when missing from state', async () => {
+    await run({ agentId: 'a1', message: 'hi' });
+    expect(mocks.buildUserMessageAttachments).toHaveBeenCalledWith({
+      uploadedFiles: [],
+      fileAttachments: null,
+      fileMetadataIds: null,
     });
-    expect(action.type).toBe('chat/sendAgentMessage/fulfilled');
   });
 
-  it('captures conversation_id from the stream and skips create/stream_complete sentinels', async () => {
-    const chunks = [
-      `data: ${JSON.stringify({ event_type: 'create_conversation', conversation_id: 'cv-new' })}\n`,
-      `data: ${JSON.stringify({ content: 'hi' })}\n`,
-      `data: ${JSON.stringify({ event_type: 'stream_complete', conversation_id: 'cv-new' })}\n`,
-    ];
-    global.fetch = fetchResolving(readerFromChunks(chunks));
-
-    const action = await run({ agentId: 'a9', message: 'hi' });
-
-    expect(action.type).toBe('chat/sendAgentMessage/fulfilled');
-    expect(action.payload.conversationId).toBe('cv-new');
+  it('passes uploadedFiles from state to buildUserMessageAttachments', async () => {
+    const uploadedFiles = [{ name: 'doc.pdf', fileMetadataId: 'fm1' }];
+    await run(
+      { agentId: 'a1', message: 'hi', fileMetadataIds: ['fm1'] },
+      { state: makeState({ uploadedFiles }) }
+    );
+    expect(mocks.buildUserMessageAttachments).toHaveBeenCalledWith({
+      uploadedFiles,
+      fileAttachments: null,
+      fileMetadataIds: ['fm1'],
+    });
   });
 
-  it('captures a generated image from chunk metadata and attaches it to the response', async () => {
-    const chunks = [
-      `data: ${JSON.stringify({ metadata: { generated_image: { url: 'img://1' } }, content: 'pic' })}\n`,
-      `data: ${JSON.stringify({ done: true, content: '' })}\n`,
-    ];
-    global.fetch = fetchResolving(readerFromChunks(chunks));
-
-    const action = await run({ agentId: 'a10', message: 'hi' });
-
-    expect(action.payload.response.metadata).toEqual({ generated_image: { url: 'img://1' } });
+  it('passes fileAttachments when provided', async () => {
+    const fileAttachments = [{ name: 'a.pdf' }];
+    await run({ agentId: 'a1', message: 'hi', fileAttachments });
+    expect(mocks.buildUserMessageAttachments).toHaveBeenCalledWith({
+      uploadedFiles: [],
+      fileAttachments,
+      fileMetadataIds: null,
+    });
   });
 
-  it('reaches the error-event branch which is swallowed by the per-line try/catch', async () => {
-    // Note: the `throw` on an `error` event lives inside the per-line try/catch,
-    // so it is logged via console.error and the stream still resolves with the
-    // (empty) accumulated response rather than rejecting.
-    const chunks = [`data: ${JSON.stringify({ event_type: 'error', error: 'kaput' })}\n`];
-    global.fetch = fetchResolving(readerFromChunks(chunks));
-
-    const action = await run({ agentId: 'a11', message: 'hi' });
-
-    expect(console.error).toHaveBeenCalled();
-    expect(action.type).toBe('chat/sendAgentMessage/fulfilled');
-    expect(action.payload.response.content).toBe('fallback');
+  it('forwards fileMetadataIds to prepareAgentStream', async () => {
+    await run({ agentId: 'a1', message: 'hi', fileMetadataIds: ['fm1', 'fm2'] });
+    expect(mocks.prepareAgentStream).toHaveBeenCalledWith(
+      expect.objectContaining({ fileMetadataIds: ['fm1', 'fm2'] })
+    );
   });
 
-  it('propagates a top-level stream error (reader.read rejects) to a rejected payload', async () => {
-    const badReader = {
-      read: vi.fn().mockRejectedValue(new Error('reader exploded')),
-      cancel: vi.fn(),
+  it('forwards webSearchEnabled to prepareAgentStream', async () => {
+    await run({ agentId: 'a1', message: 'hi', webSearchEnabled: true });
+    expect(mocks.prepareAgentStream).toHaveBeenCalledWith(
+      expect.objectContaining({ webSearchEnabled: true })
+    );
+  });
+
+  it('forwards databaseIds to prepareAgentStream', async () => {
+    await run({ agentId: 'a1', message: 'hi', databaseIds: ['db1', 'db2'] });
+    expect(mocks.prepareAgentStream).toHaveBeenCalledWith(
+      expect.objectContaining({ databaseIds: ['db1', 'db2'] })
+    );
+  });
+
+  it('forwards vectordbCollections to prepareAgentStream', async () => {
+    await run({ agentId: 'a1', message: 'hi', vectordbCollections: ['col1'] });
+    expect(mocks.prepareAgentStream).toHaveBeenCalledWith(
+      expect.objectContaining({ vectordbCollections: ['col1'] })
+    );
+  });
+
+  it('forwards vaultKeys to convertVaultMentions', async () => {
+    await run({ agentId: 'a1', message: 'hi @vault', vaultKeys: ['vk1', 'vk2'] });
+    expect(mocks.convertVaultMentions).toHaveBeenCalledWith('hi @vault', ['vk1', 'vk2']);
+  });
+
+  it('applies both vault mentions and voice mode transforms', async () => {
+    mocks.convertVaultMentions.mockReturnValue('vault-converted');
+    await run({ agentId: 'a1', message: 'raw @vault', voiceMode: true, vaultKeys: ['k1'] });
+    expect(mocks.convertVaultMentions).toHaveBeenCalledWith('raw @vault', ['k1']);
+    expect(mocks.buildVoiceModeRequestMessage).toHaveBeenCalledWith('vault-converted');
+    expect(mocks.prepareAgentStream).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'voice:vault-converted' })
+    );
+  });
+
+  it('generates unique requestId via generateId', async () => {
+    mocks.generateId.mockReturnValueOnce('id-1');
+    const r1 = await run({ agentId: 'a1', message: 'hi' });
+    expect(r1.payload.requestId).toBe('id-1');
+
+    mocks.generateId.mockReturnValueOnce('id-2');
+    const r2 = await run({ agentId: 'a2', message: 'hi' });
+    expect(r2.payload.requestId).toBe('id-2');
+  });
+
+  it('calls registerStreamController with the requestId and an AbortController', async () => {
+    await run({ agentId: 'a1', message: 'hi' });
+    expect(mocks.registerStreamController).toHaveBeenCalledTimes(1);
+    expect(mocks.registerStreamController).toHaveBeenCalledWith(
+      'gen-id',
+      expect.any(AbortController)
+    );
+  });
+
+  it('returns rejected payload when prepareAgentStream rejects', async () => {
+    mocks.prepareAgentStream.mockRejectedValueOnce(new Error('network'));
+    const action = await run({ agentId: 'a1', message: 'hi' });
+    expect(action.type).toBe('chat/sendAgentMessage/rejected');
+  });
+
+  it('does not dispatch addUserMessage when both message and fileAttachments are falsy', async () => {
+    mocks.buildUserMessageAttachments.mockReturnValue(undefined);
+    await run({ agentId: 'a1', message: '   ' });
+    expect(mocks.addUserMessage).not.toHaveBeenCalled();
+  });
+
+  it('dispatches addUserMessage when message has content even without files', async () => {
+    await run({ agentId: 'a1', message: 'real message' });
+    expect(mocks.addUserMessage).toHaveBeenCalledTimes(1);
+    expect(mocks.addUserMessage).toHaveBeenCalledWith({
+      message: 'real message',
+      fileAttachments: undefined,
+    });
+  });
+
+  it('passes the agent object to setActiveAgent', async () => {
+    const agent = { id: 'a1', name: 'Agent 1', isKnowledgeHub: false };
+    await run({ agentId: 'a1', message: 'hi', agent });
+    expect(mocks.setActiveAgent).toHaveBeenCalledWith({ agent });
+  });
+
+  it('forwards all params to prepareAgentStream in the correct order', async () => {
+    const agent = { id: 'a99' };
+    await run({
+      agentId: 'a99',
+      message: 'go',
+      agent,
+      fileMetadataIds: ['m1'],
+      voiceMode: true,
+      webSearchEnabled: false,
+      databaseIds: ['d1'],
+      vectordbCollections: ['c1'],
+      conversationId: 'conv-x',
+    });
+    expect(mocks.prepareAgentStream).toHaveBeenCalledWith({
+      agentId: 'a99',
+      agent,
+      message: 'voice:go',
+      fileMetadataIds: ['m1'],
+      voiceMode: true,
+      webSearchEnabled: false,
+      databaseIds: ['d1'],
+      vectordbCollections: ['c1'],
+      conversationId: 'conv-x',
+      token: 'tok',
+      signal: expect.any(Object),
+    });
+  });
+
+  it('skips voice mode when voiceMode is false/undefined', async () => {
+    await run({ agentId: 'a1', message: 'hi' });
+    expect(mocks.buildVoiceModeRequestMessage).not.toHaveBeenCalled();
+  });
+
+  it('defaults _files and _fileAttachments to null when not provided', async () => {
+    await run({ agentId: 'a1', message: 'hi' });
+    expect(mocks.buildUserMessageAttachments).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fileAttachments: null,
+        fileMetadataIds: null,
+      })
+    );
+  });
+
+  it('uses token from auth state', async () => {
+    const state = {
+      auth: { token: 'special-token' },
+      chat: { activeAgentId: 'a1', chat: { conversationId: null, uploadedFiles: [] } },
     };
-    global.fetch = fetchResolving(badReader);
-
-    const action = await run({ agentId: 'a11b', message: 'hi' });
-
-    expect(action.type).toBe('chat/sendAgentMessage/rejected');
-    expect(action.payload).toEqual({ agentId: 'a11b', error: 'pretty error' });
-  });
-
-  it('skips comment lines, non-JSON lines, and [DONE], then returns the fallback when empty', async () => {
-    const chunks = [': this is a comment\n', 'plain text not json\n', '[DONE]\n'];
-    global.fetch = fetchResolving(readerFromChunks(chunks));
-
-    const action = await run({ agentId: 'a12', message: 'hi' });
-
-    expect(console.warn).toHaveBeenCalled();
-    expect(action.type).toBe('chat/sendAgentMessage/fulfilled');
-    expect(action.payload.response.content).toBe('fallback');
-    expect(action.payload.response.id).toBe('generated-id');
-  });
-
-  it('logs and recovers from a JSON parse error inside a data line', async () => {
-    const chunks = [
-      'data: {not valid json\n',
-      `data: ${JSON.stringify({ done: true, content: 'ok' })}\n`,
-    ];
-    global.fetch = fetchResolving(readerFromChunks(chunks));
-
-    const action = await run({ agentId: 'a13', message: 'hi' });
-
-    expect(console.error).toHaveBeenCalled();
-    expect(action.type).toBe('chat/sendAgentMessage/fulfilled');
-    expect(action.payload.response.content).toBe('ok');
-  });
-
-  it('falls through to the post-loop preview return when stream ends with a preview document', async () => {
-    mocks.normalizePreviewContent.mockReturnValue({
-      documentData: { metadata: { viewType: 'preview', title: 't', type: 'md', size: 1 } },
-    });
-    const chunks = [`data: ${JSON.stringify({ content: 'body' })}\n`];
-    global.fetch = fetchResolving(readerFromChunks(chunks));
-
-    const action = await run({ agentId: 'a14', message: 'hi' });
-
-    expect(action.type).toBe('chat/sendAgentMessage/fulfilled');
-    expect(action.payload.response.model).toBe('document-processor');
-    expect(mocks.buildDocumentPreviewPayload).toHaveBeenCalled();
-  });
-
-  it('returns a null error payload when the underlying error is an abort', async () => {
-    mocks.isAbortError.mockReturnValue(true);
-    global.fetch = vi.fn().mockRejectedValue(new Error('aborted'));
-
-    const action = await run({ agentId: 'a15', message: 'hi' });
-
-    expect(action.type).toBe('chat/sendAgentMessage/rejected');
-    expect(action.payload).toEqual({ agentId: 'a15', error: null });
+    await run({ agentId: 'a1', message: 'hi' }, { state });
+    expect(mocks.prepareAgentStream).toHaveBeenCalledWith(
+      expect.objectContaining({ token: 'special-token' })
+    );
   });
 });

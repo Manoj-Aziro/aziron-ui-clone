@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { Plus, Search, Loader2, FileText } from 'lucide-react';
+import PropTypes from 'prop-types';
 import { toast } from 'sonner';
 
 import interviewApiClient from '@/lib/interviewApiClient';
@@ -36,6 +37,33 @@ const STATUS_COLORS = {
   reviewed: 'bg-emerald-100 text-emerald-800',
   closed: 'bg-slate-100 text-slate-700',
 };
+
+const APPLICATION_SKELETON_ROWS = [
+  'application-skeleton-row-1',
+  'application-skeleton-row-2',
+  'application-skeleton-row-3',
+  'application-skeleton-row-4',
+  'application-skeleton-row-5',
+];
+
+const APPLICATION_SKELETON_CELLS = [
+  'candidate',
+  'requisition',
+  'status',
+  'applied',
+  'precheck',
+  'actions',
+];
+
+const idPropType = PropTypes.oneOfType([PropTypes.string, PropTypes.number]);
+
+function formatPrecheckToast(score) {
+  if (score === null || score === undefined) {
+    return 'Precheck refreshed';
+  }
+
+  return `Precheck score: ${score}`;
+}
 
 function ApplicationForm({ candidates, requisitions, onSave, onCancel, saving }) {
   const [form, setForm] = useState({ candidate_id: '', requisition_id: '' });
@@ -90,6 +118,27 @@ function ApplicationForm({ candidates, requisitions, onSave, onCancel, saving })
     </div>
   );
 }
+
+ApplicationForm.propTypes = {
+  candidates: PropTypes.arrayOf(
+    PropTypes.shape({
+      email: PropTypes.string,
+      id: idPropType.isRequired,
+      name: PropTypes.string,
+    })
+  ).isRequired,
+  onCancel: PropTypes.func.isRequired,
+  onSave: PropTypes.func.isRequired,
+  requisitions: PropTypes.arrayOf(
+    PropTypes.shape({
+      department: PropTypes.string,
+      id: idPropType.isRequired,
+      status: PropTypes.string,
+      title: PropTypes.string,
+    })
+  ).isRequired,
+  saving: PropTypes.bool.isRequired,
+};
 
 function Applications() {
   const [applications, setApplications] = useState([]);
@@ -168,7 +217,7 @@ function Applications() {
     try {
       const res = await interviewApiClient.post(API_ENDPOINTS.INTERVIEW.APPLICATION_PRECHECK(id));
       const score = res.data?.score ?? res.data?.precheck_score;
-      toast.success(score != null ? `Precheck score: ${score}` : 'Precheck refreshed');
+      toast.success(formatPrecheckToast(score));
       load();
     } catch (error) {
       toast.error(apiErrorMessage(error, 'Failed to run precheck'));
@@ -189,6 +238,89 @@ function Applications() {
       setActioning(null);
     }
   };
+
+  let tableRows;
+  if (loading) {
+    tableRows = APPLICATION_SKELETON_ROWS.map((rowKey) => (
+      <TableRow key={rowKey}>
+        {APPLICATION_SKELETON_CELLS.map((cellKey) => (
+          <TableCell key={`${rowKey}-${cellKey}`}>
+            <Skeleton className="h-4 w-full" />
+          </TableCell>
+        ))}
+      </TableRow>
+    ));
+  } else if (applications.length === 0) {
+    tableRows = (
+      <TableRow>
+        <TableCell colSpan={6} className="text-center py-12 text-muted-foreground">
+          No applications found.
+        </TableCell>
+      </TableRow>
+    );
+  } else {
+    tableRows = applications.map((app) => {
+      const cand = candidateMap[app.candidate_id];
+      const req = requisitionMap[app.requisition_id];
+      return (
+        <TableRow key={app.id} className="hover:bg-muted/40">
+          <TableCell className="font-medium">
+            <Link className="hover:underline" to={`/interview/applications/${app.id}`}>
+              {cand?.name || app.candidate_id}
+            </Link>
+          </TableCell>
+          <TableCell>{req?.title || app.requisition_id}</TableCell>
+          <TableCell>
+            <span
+              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_COLORS[app.status] || 'bg-gray-100 text-gray-600'}`}
+            >
+              {app.status}
+            </span>
+          </TableCell>
+          <TableCell className="text-sm text-muted-foreground">
+            {app.created_at ? new Date(app.created_at).toLocaleDateString() : '—'}
+          </TableCell>
+          <TableCell>{app.precheck_score ?? '—'}</TableCell>
+          <TableCell className="text-right space-x-1">
+            <Button asChild size="sm" variant="ghost">
+              <Link to={`/interview/applications/${app.id}`}>View</Link>
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={actioning === `precheck:${app.id}`}
+              onClick={() => runPrecheck(app.id)}
+            >
+              {actioning === `precheck:${app.id}` && (
+                <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+              )}
+              Precheck
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={actioning === `plan:${app.id}`}
+              onClick={() => generatePlan(app.id)}
+            >
+              {actioning === `plan:${app.id}` && <Loader2 className="mr-1 h-3 w-3 animate-spin" />}
+              Plan
+            </Button>
+            <select
+              className="h-8 rounded-md border border-input bg-transparent px-2 py-0 text-xs"
+              value={app.status}
+              onChange={(e) => updateStatus(app.id, e.target.value)}
+            >
+              {Object.keys(STATUS_COLORS).map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </TableCell>
+        </TableRow>
+      );
+    });
+  }
 
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8 w-full max-w-[1920px] mx-auto">
@@ -273,89 +405,7 @@ function Applications() {
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody>
-            {loading ? (
-              Array.from({ length: 5 }).map((_, i) => (
-                <TableRow key={i}>
-                  {Array.from({ length: 6 }).map((__, j) => (
-                    <TableCell key={j}>
-                      <Skeleton className="h-4 w-full" />
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))
-            ) : applications.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={6} className="text-center py-12 text-muted-foreground">
-                  No applications found.
-                </TableCell>
-              </TableRow>
-            ) : (
-              applications.map((app) => {
-                const cand = candidateMap[app.candidate_id];
-                const req = requisitionMap[app.requisition_id];
-                return (
-                  <TableRow key={app.id} className="hover:bg-muted/40">
-                    <TableCell className="font-medium">
-                      <Link className="hover:underline" to={`/interview/applications/${app.id}`}>
-                        {cand?.name || app.candidate_id}
-                      </Link>
-                    </TableCell>
-                    <TableCell>{req?.title || app.requisition_id}</TableCell>
-                    <TableCell>
-                      <span
-                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_COLORS[app.status] || 'bg-gray-100 text-gray-600'}`}
-                      >
-                        {app.status}
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
-                      {app.created_at ? new Date(app.created_at).toLocaleDateString() : '—'}
-                    </TableCell>
-                    <TableCell>{app.precheck_score ?? '—'}</TableCell>
-                    <TableCell className="text-right space-x-1">
-                      <Button asChild size="sm" variant="ghost">
-                        <Link to={`/interview/applications/${app.id}`}>View</Link>
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={actioning === `precheck:${app.id}`}
-                        onClick={() => runPrecheck(app.id)}
-                      >
-                        {actioning === `precheck:${app.id}` && (
-                          <Loader2 className="mr-1 h-3 w-3 animate-spin" />
-                        )}
-                        Precheck
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={actioning === `plan:${app.id}`}
-                        onClick={() => generatePlan(app.id)}
-                      >
-                        {actioning === `plan:${app.id}` && (
-                          <Loader2 className="mr-1 h-3 w-3 animate-spin" />
-                        )}
-                        Plan
-                      </Button>
-                      <select
-                        className="h-8 rounded-md border border-input bg-transparent px-2 py-0 text-xs"
-                        value={app.status}
-                        onChange={(e) => updateStatus(app.id, e.target.value)}
-                      >
-                        {Object.keys(STATUS_COLORS).map((s) => (
-                          <option key={s} value={s}>
-                            {s}
-                          </option>
-                        ))}
-                      </select>
-                    </TableCell>
-                  </TableRow>
-                );
-              })
-            )}
-          </TableBody>
+          <TableBody>{tableRows}</TableBody>
         </Table>
         <PaginationFooter meta={meta} onPageChange={setPage} label="applications" />
       </div>

@@ -22,6 +22,7 @@ import {
   ShieldCheck,
   Users,
 } from 'lucide-react';
+import PropTypes from 'prop-types';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -63,11 +64,90 @@ const EMPTY_OPS = {
 const number = (value) => Number(value ?? 0);
 const mapValue = (map, key) => number(map?.[key]);
 const isEmptyObject = (value) => !value || Object.keys(value).length === 0;
+const sourceMixPropType = PropTypes.shape({
+  requisitions: PropTypes.object,
+  candidates: PropTypes.object,
+  applications: PropTypes.object,
+});
+const syncResultPropType = PropTypes.shape({
+  dry_run: PropTypes.bool,
+  records_read: PropTypes.number,
+  applications_imported: PropTypes.number,
+  candidates_imported: PropTypes.number,
+  requisitions_imported: PropTypes.number,
+});
+const dashboardPropType = PropTypes.shape({
+  dimensions: PropTypes.shape({
+    mynexthire: PropTypes.shape({
+      configured: PropTypes.bool,
+      blocked_reason: PropTypes.string,
+      current_counts: PropTypes.object,
+      latest_sync: PropTypes.object,
+      connector: PropTypes.shape({
+        auth_type: PropTypes.string,
+        settings: PropTypes.shape({
+          config_source: PropTypes.string,
+        }),
+      }),
+    }),
+  }),
+});
+const recentImportRowPropType = PropTypes.shape({
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  candidate_name: PropTypes.string,
+  candidate_email: PropTypes.string,
+  requisition_title: PropTypes.string,
+  stage: PropTypes.string,
+  status: PropTypes.string,
+  external_id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  updated_at: PropTypes.string,
+});
+const screeningPropType = PropTypes.shape({
+  applicationsTotal: PropTypes.number,
+  precheckPassed: PropTypes.number,
+  interviewsDone: PropTypes.number,
+  finalized: PropTypes.number,
+  pushedToMNH: PropTypes.number,
+});
+const applicationLookupPropType = PropTypes.objectOf(
+  PropTypes.shape({
+    candidate_id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+    requisition_id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  })
+);
+const candidateLookupPropType = PropTypes.objectOf(
+  PropTypes.shape({
+    name: PropTypes.string,
+  })
+);
+const requisitionLookupPropType = PropTypes.objectOf(
+  PropTypes.shape({
+    title: PropTypes.string,
+  })
+);
+const liveSessionPropType = PropTypes.shape({
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  application_id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  session_type: PropTypes.string,
+});
+const reviewQueuePropType = PropTypes.shape({
+  pending: PropTypes.number,
+  reviewed: PropTypes.number,
+  finalized: PropTypes.number,
+  oldestPendingDays: PropTypes.number,
+});
+const attentionItemPropType = PropTypes.shape({
+  title: PropTypes.string,
+  detail: PropTypes.node,
+  tone: PropTypes.string,
+  to: PropTypes.string,
+  linkLabel: PropTypes.node,
+});
 
 function formatLabel(value) {
   if (!value) return 'Unknown';
   return String(value)
-    .replace(/_/g, ' ')
+    .replaceAll('_', ' ')
     .replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
@@ -99,6 +179,10 @@ function StatusPill({ status, tone = 'neutral' }) {
     </span>
   );
 }
+StatusPill.propTypes = {
+  status: PropTypes.node,
+  tone: PropTypes.string,
+};
 
 function MetricCard({ icon: Icon, label, value, detail, to, tone = 'info' }) {
   const toneClass =
@@ -132,6 +216,14 @@ function MetricCard({ icon: Icon, label, value, detail, to, tone = 'info' }) {
 
   return to ? <Link to={to}>{content}</Link> : content;
 }
+MetricCard.propTypes = {
+  icon: PropTypes.elementType,
+  label: PropTypes.node,
+  value: PropTypes.node,
+  detail: PropTypes.node,
+  to: PropTypes.string,
+  tone: PropTypes.string,
+};
 
 function DistributionList({ title, data, emptyText }) {
   const entries = Object.entries(data || {}).sort((a, b) => b[1] - a[1]);
@@ -166,6 +258,11 @@ function DistributionList({ title, data, emptyText }) {
     </section>
   );
 }
+DistributionList.propTypes = {
+  title: PropTypes.node,
+  data: PropTypes.object,
+  emptyText: PropTypes.node,
+};
 
 function SourceMix({ sourceMix }) {
   const requisitions = sourceMix?.requisitions || {};
@@ -217,6 +314,9 @@ function SourceMix({ sourceMix }) {
     </section>
   );
 }
+SourceMix.propTypes = {
+  sourceMix: sourceMixPropType,
+};
 
 function MyNextHirePanel({ dashboard, actioning, syncResult, onSync }) {
   const mnh = dashboard.dimensions?.mynexthire || {};
@@ -339,6 +439,12 @@ function MyNextHirePanel({ dashboard, actioning, syncResult, onSync }) {
     </section>
   );
 }
+MyNextHirePanel.propTypes = {
+  dashboard: dashboardPropType,
+  actioning: PropTypes.string,
+  syncResult: syncResultPropType,
+  onSync: PropTypes.func,
+};
 
 function RecentImports({ rows }) {
   return (
@@ -398,6 +504,9 @@ function RecentImports({ rows }) {
     </section>
   );
 }
+RecentImports.propTypes = {
+  rows: PropTypes.arrayOf(recentImportRowPropType),
+};
 
 function FunnelRow({ label, value, total, note }) {
   const numeric = Number.isFinite(Number(value)) && value !== null ? number(value) : null;
@@ -422,6 +531,12 @@ function FunnelRow({ label, value, total, note }) {
     </div>
   );
 }
+FunnelRow.propTypes = {
+  label: PropTypes.node,
+  value: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+  total: PropTypes.number,
+  note: PropTypes.node,
+};
 
 function ScreeningFunnelCard({ screening }) {
   const { applicationsTotal, precheckPassed, interviewsDone, finalized, pushedToMNH } = screening;
@@ -481,6 +596,9 @@ function ScreeningFunnelCard({ screening }) {
     </section>
   );
 }
+ScreeningFunnelCard.propTypes = {
+  screening: screeningPropType,
+};
 
 function LiveNowStrip({ liveSessions, applicationById, candidateById, requisitionById }) {
   if (liveSessions.length === 0) return null;
@@ -524,6 +642,12 @@ function LiveNowStrip({ liveSessions, applicationById, candidateById, requisitio
     </section>
   );
 }
+LiveNowStrip.propTypes = {
+  liveSessions: PropTypes.arrayOf(liveSessionPropType),
+  applicationById: applicationLookupPropType,
+  candidateById: candidateLookupPropType,
+  requisitionById: requisitionLookupPropType,
+};
 
 function ReviewQueueCard({ reviewQueue }) {
   const { pending, reviewed, finalized, oldestPendingDays } = reviewQueue;
@@ -590,6 +714,9 @@ function ReviewQueueCard({ reviewQueue }) {
     </section>
   );
 }
+ReviewQueueCard.propTypes = {
+  reviewQueue: reviewQueuePropType,
+};
 
 function NeedsAttentionCard({ items }) {
   if (items.length === 0) return null;
@@ -628,6 +755,9 @@ function NeedsAttentionCard({ items }) {
     </section>
   );
 }
+NeedsAttentionCard.propTypes = {
+  items: PropTypes.arrayOf(attentionItemPropType),
+};
 
 function InterviewDashboard() {
   const [dashboard, setDashboard] = useState(null);
@@ -640,7 +770,7 @@ function InterviewDashboard() {
     setLoading(true);
     try {
       const res = await interviewApiClient.get(API_ENDPOINTS.INTERVIEW.DASHBOARD);
-      setDashboard({ ...EMPTY_DASHBOARD, ...(res.data || {}) });
+      setDashboard({ ...EMPTY_DASHBOARD, ...res.data });
     } catch (error) {
       toast.error(apiErrorMessage(error, 'Failed to load dashboard'));
       setDashboard(EMPTY_DASHBOARD);

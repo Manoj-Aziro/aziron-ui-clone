@@ -1,3 +1,4 @@
+import PropTypes from 'prop-types';
 import { NotificationItem } from '@/components/notification/item';
 import { NotificationTabs } from '@/components/notification/tabs';
 import {
@@ -69,6 +70,7 @@ export function NotificationPanel({ isOpen, onClose }) {
           return timeB - timeA; // Descending order (newest first)
         })
       : filteredNotifications;
+  const notificationsToRender = activeTab === 'all' ? sortedNotifications : filteredNotifications;
 
   const handleClose = () => {
     setSelectedId(null);
@@ -91,18 +93,78 @@ export function NotificationPanel({ isOpen, onClose }) {
 
   const hasNotifications = filteredNotifications.length > 0;
 
+  const renderPanelContent = () => {
+    if (loading) {
+      return (
+        <div className="flex h-40 items-center justify-center">
+          <p className="text-sm text-[#94a3b8] dark:text-[#64748b]">
+            {t('notifications:panel.loading')}
+          </p>
+        </div>
+      );
+    }
+
+    if (hasNotifications) {
+      return (
+        <>
+          {error && (
+            <NotificationFetchErrorBanner
+              message={t('notifications:error.banner')}
+              retryLabel={t('notifications:retry')}
+              onRetry={handleRetry}
+            />
+          )}
+          <div className="divide-y divide-[#f1f5f9] dark:divide-[#334155]">
+            {notificationsToRender.map((notification) => (
+              <NotificationItem
+                key={notification.id}
+                notification={notification}
+                selected={selectedId === notification.id}
+                onSelect={setSelectedId}
+              />
+            ))}
+          </div>
+        </>
+      );
+    }
+
+    if (error) {
+      return (
+        <NotificationFetchErrorState
+          title={t('notifications:error.title')}
+          message={t('notifications:error.message')}
+          retryLabel={t('notifications:retry')}
+          onRetry={handleRetry}
+        />
+      );
+    }
+
+    return (
+      <div className="flex h-48 flex-col items-center justify-center gap-3 px-6 text-center">
+        <CheckCircle2 className="size-8 text-[#cbd5e1] dark:text-[#475569]" />
+        <div>
+          <p className="text-sm font-medium text-[#475569] dark:text-[#94a3b8]">
+            {t('notifications:panel.empty.title')}
+          </p>
+          <p className="mt-1 text-xs text-[#94a3b8] dark:text-[#64748b]">
+            {t('notifications:panel.empty.description')}
+          </p>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <>
       <div className="fixed inset-0 z-40" onClick={handleClose} aria-hidden="true" />
 
-      <div
+      <section
         className={cn(
           'fixed right-4 top-[53px] z-50 w-[33vw] min-w-[369px] max-w-[500px] bg-card border border-border rounded-xl',
           'shadow-[0px_1px_2px_-3px_rgba(0,0,0,0.10),0px_5px_10px_-2px_rgba(0,0,0,0.10)] pt-4',
           'animate-in fade-in-0 zoom-in-95 slide-in-from-top-2 duration-200',
           'flex flex-col h-[calc(100vh-61px)]'
         )}
-        role="region"
         aria-label={t('notifications:panel.ariaLabel')}
       >
         <div className="flex items-center justify-between gap-3 px-5 pb-4 pt-5">
@@ -140,63 +202,7 @@ export function NotificationPanel({ isOpen, onClose }) {
 
         <NotificationTabs />
 
-        <div className="flex-1 overflow-y-auto">
-          {loading ? (
-            <div className="flex h-40 items-center justify-center">
-              <p className="text-sm text-[#94a3b8] dark:text-[#64748b]">
-                {t('notifications:panel.loading')}
-              </p>
-            </div>
-          ) : error && !hasNotifications ? (
-            <NotificationFetchErrorState
-              title={t('notifications:error.title')}
-              message={t('notifications:error.message')}
-              retryLabel={t('notifications:retry')}
-              onRetry={handleRetry}
-            />
-          ) : !hasNotifications ? (
-            <div className="flex h-48 flex-col items-center justify-center gap-3 px-6 text-center">
-              <CheckCircle2 className="size-8 text-[#cbd5e1] dark:text-[#475569]" />
-              <div>
-                <p className="text-sm font-medium text-[#475569] dark:text-[#94a3b8]">
-                  {t('notifications:panel.empty.title')}
-                </p>
-                <p className="mt-1 text-xs text-[#94a3b8] dark:text-[#64748b]">
-                  {t('notifications:panel.empty.description')}
-                </p>
-              </div>
-            </div>
-          ) : (
-            <>
-              {error && (
-                <NotificationFetchErrorBanner
-                  message={t('notifications:error.banner')}
-                  retryLabel={t('notifications:retry')}
-                  onRetry={handleRetry}
-                />
-              )}
-              <div className="divide-y divide-[#f1f5f9] dark:divide-[#334155]">
-                {activeTab === 'all'
-                  ? sortedNotifications.map((notification) => (
-                      <NotificationItem
-                        key={notification.id}
-                        notification={notification}
-                        selected={selectedId === notification.id}
-                        onSelect={setSelectedId}
-                      />
-                    ))
-                  : filteredNotifications.map((notification) => (
-                      <NotificationItem
-                        key={notification.id}
-                        notification={notification}
-                        selected={selectedId === notification.id}
-                        onSelect={setSelectedId}
-                      />
-                    ))}
-              </div>
-            </>
-          )}
-        </div>
+        <div className="flex-1 overflow-y-auto">{renderPanelContent()}</div>
 
         <div className="flex items-center justify-between gap-3 border-t border-[#e2e8f0] bg-white px-5 py-3 dark:border-[#334155] dark:bg-[#1e293b]">
           <p className="text-sm text-[#94a3b8] dark:text-[#64748b]">
@@ -215,7 +221,12 @@ export function NotificationPanel({ isOpen, onClose }) {
             <ArrowRight className="size-4" />
           </button>
         </div>
-      </div>
+      </section>
     </>
   );
 }
+
+NotificationPanel.propTypes = {
+  isOpen: PropTypes.bool,
+  onClose: PropTypes.func,
+};

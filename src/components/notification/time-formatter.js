@@ -67,9 +67,10 @@ export const formatNotificationTime = (value, t) => {
   const normalized = raw.toLowerCase();
   if (normalized === 'just now') return getNowLabel(t);
 
-  const match = normalized.match(
-    /^(\d+)\s*(minute|minutes|min|m|hour|hours|h|day|days|d|week|weeks|w|month|months|mo|year|years|y)\s*ago$/
-  );
+  const match =
+    /^(\d+)\s*(minute|minutes|min|m|hour|hours|h|day|days|d|week|weeks|w|month|months|mo|year|years|y)\s*ago$/.exec(
+      normalized
+    );
   if (!match) {
     return raw;
   }

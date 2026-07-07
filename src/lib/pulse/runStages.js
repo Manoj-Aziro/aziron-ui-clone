@@ -118,12 +118,13 @@ export function derivePrReviewStages(events, session, output) {
       {
         key: 'post',
         label: 'Post',
-        doneRe: /^github\.review_(posted|downgraded_comment|deduped|stale|post_failed|closed)$/,
+        doneRe:
+          /^github\.review_(posted|downgraded_comment|deduped|stale|post_failed|closed|post_skipped)$/,
         warnRe: /^github\.review_(post_failed|stale|closed)$/,
         done: (types) =>
           anyMatch(
             types,
-            /^github\.review_(posted|downgraded_comment|deduped|stale|post_failed|closed)$/
+            /^github\.review_(posted|downgraded_comment|deduped|stale|post_failed|closed|post_skipped)$/
           ) || Boolean(output?.posted_at),
       },
     ],

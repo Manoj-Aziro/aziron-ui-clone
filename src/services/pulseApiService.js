@@ -1,12 +1,55 @@
-import { authFetch, getValidAccessToken } from '@/lib/apiClient';
+import apiClient, { getValidAccessToken } from '@/lib/apiClient';
 import { getBackendBaseUrl } from '@/lib/backendUrl';
 
 const pulseBaseUrl = () => getBackendBaseUrl().replace(/\/+$/, '');
 
 const pulseUrl = (path) => `${pulseBaseUrl()}${path.startsWith('/') ? path : `/${path}`}`;
 
+const normalizePayload = (data) => {
+  if (data == null || data === '') {
+    return null;
+  }
+
+  if (typeof data === 'string') {
+    return { error: data };
+  }
+
+  return data;
+};
+
 async function request(path, options = {}) {
-  const response = await authFetch(pulseUrl(path), {
+  const { body, headers, method = 'GET', ...config } = options;
+
+  try {
+    const response = await apiClient({
+      ...config,
+      url: path,
+      method,
+      data: body,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(headers || {}),
+      },
+    });
+
+    return normalizePayload(response?.data);
+  } catch (error) {
+    const status = error?.response?.status;
+    const payload = normalizePayload(error?.response?.data);
+    const message =
+      payload?.error ||
+      payload?.message ||
+      error?.message ||
+      `Pulse request failed${status ? ` (${status})` : ''}`;
+    const requestError = new Error(message);
+    requestError.status = status;
+    requestError.payload = payload;
+    throw requestError;
+  }
+}
+
+async function keepaliveRequest(path, options = {}) {
+  const response = await fetch(pulseUrl(path), {
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -24,13 +67,30 @@ async function request(path, options = {}) {
     }
   }
   if (!response.ok) {
-    throw new Error(payload?.error || `Pulse request failed (${response.status})`);
+    const error = new Error(payload?.error || `Pulse request failed (${response.status})`);
+    error.status = response.status;
+    error.payload = payload;
+    throw error;
   }
   return payload;
 }
 
 export const pulseApi = {
   dashboard: () => request('/api/v1/pulse/dashboard'),
+  // PR Review workspace: server-computed dashboard payload + traceability guardrail console.
+  prReviewOverview: (range = '7d') =>
+    request(`/api/v1/pulse/pr-review/overview?range=${encodeURIComponent(range)}`),
+  prReviewTraceability: () => request('/api/v1/pulse/pr-review/traceability'),
+  updateTraceabilityMode: (mode) =>
+    request('/api/v1/pulse/pr-review/traceability/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ mode }),
+    }),
+  createTraceabilityLink: (data) =>
+    request('/api/v1/pulse/pr-review/traceability/links', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
   inbox: (params = {}) => request(`/api/v1/pulse/inbox?${new URLSearchParams(params)}`),
   createInboxItem: (data) =>
     request('/api/v1/pulse/inbox', { method: 'POST', body: JSON.stringify(data) }),
@@ -40,7 +100,8 @@ export const pulseApi = {
   // EARLIEST steps once an agent run gets chatty — the timeline then appears to "lose"
   // the plan/searches that happened first.
   sessionEvents: (id) => request(`/api/v1/pulse/sessions/${id}/events?limit=2000`),
-  prReview: (id) => request(`/api/v1/pulse/sessions/${id}/pr-review`),
+  prReview: (id) =>
+    request(`/api/v1/pulse/sessions/${id}/pr-review`, { skipUnauthorizedLogout: true }),
   rca: (id) => request(`/api/v1/pulse/sessions/${id}/rca`),
   fix: (id) => request(`/api/v1/pulse/sessions/${id}/fix`),
   sessionContext: (id) => request(`/api/v1/pulse/sessions/${id}/context`),
@@ -102,6 +163,31 @@ export const pulseApi = {
       method: 'POST',
       body: JSON.stringify(data),
     }),
+  // Auto-link the caller's accessible GitHub-App repos (per-user connections); not admin-gated.
+  syncGitConnectionsFromGitHubApp: (repositories) =>
+    request('/api/v1/pulse/git-connections/sync-github-app', {
+      method: 'POST',
+      body: JSON.stringify({ repositories }),
+    }),
+  // Gerrit repo picker — the mirror of the GitHub-App picker. Lists the configured server's projects
+  // and links one (provider=gerrit, bot creds from the saved Gerrit config; no per-repo token).
+  // email (optional) is the Gerrit email the user entered on the integrations page; it overrides the
+  // session email so Gerrit resolves THAT identity's accessible projects via RunAs.
+  gerritProjects: (email) =>
+    request(`/api/v1/pulse/gerrit/projects${email ? `?email=${encodeURIComponent(email)}` : ''}`),
+  createGitConnectionFromGerrit: (data) =>
+    request('/api/v1/pulse/git-connections/from-gerrit', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  // Per-user auto-link of the caller's RunAs-accessible Gerrit projects (computed server-side); the
+  // analog of syncGitConnectionsFromGitHubApp. Not admin-gated. email (optional) overrides the
+  // session email, matching the address used in gerritProjects.
+  syncGerritProjects: (email) =>
+    request('/api/v1/pulse/git-connections/sync-gerrit', {
+      method: 'POST',
+      body: JSON.stringify(email ? { email } : {}),
+    }),
   rotateGitToken: (id, token) =>
     request(`/api/v1/pulse/git-connections/${id}/rotate-token`, {
       method: 'POST',
@@ -111,6 +197,11 @@ export const pulseApi = {
   updateGitConnection: (id, data) =>
     request(`/api/v1/pulse/git-connections/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
   gitConnectionBranches: (id) => request(`/api/v1/pulse/git-connections/${id}/branches`),
+  // Repo agent skills: the repo's discovered .agents/.claude/.codex/copilot skills and the
+  // auto-mapped role→skill assignment (which repo agents power the RCA / UT-QA / PR-review flows).
+  gitConnectionSkills: (id) => request(`/api/v1/pulse/git-connections/${id}/skills`),
+  refreshGitConnectionSkills: (id) =>
+    request(`/api/v1/pulse/git-connections/${id}/skills/refresh`, { method: 'POST' }),
   backfillInbox: (id) =>
     request(`/api/v1/pulse/git-connections/${id}/backfill-inbox`, { method: 'POST' }),
   repoIntelligence: () => request('/api/v1/pulse/repo-intelligence'),
@@ -150,12 +241,38 @@ export const pulseApi = {
   // Pulse-owned test runs. Manual Mode creates these from a connected GitHub PR; Fleet will reuse
   // the same run lifecycle later by setting triggerSource=fleet server-side.
   testRuns: (params = {}) => request(`/api/v1/pulse/test-runs?${new URLSearchParams(params)}`),
-  testRun: (id) => request(`/api/v1/pulse/test-runs/${id}`),
+  testRun: (id, options = {}) => request(`/api/v1/pulse/test-runs/${id}`, options),
   createTestRun: (data) =>
     request('/api/v1/pulse/test-runs', { method: 'POST', body: JSON.stringify(data) }),
   cancelTestRun: (id) => request(`/api/v1/pulse/test-runs/${id}/cancel`, { method: 'POST' }),
+  // Flake Docket T2 write actions + Slice-4 verdict feedback.
+  quarantineTest: (repoFullName, testId, reason) =>
+    request('/api/v1/pulse/test-control/quarantine', {
+      method: 'POST',
+      body: JSON.stringify({ repo_full_name: repoFullName, test_id: testId, reason: reason || '' }),
+    }),
+  releaseQuarantine: (repoFullName, testId) =>
+    request('/api/v1/pulse/test-control/quarantine', {
+      method: 'DELETE',
+      body: JSON.stringify({ repo_full_name: repoFullName, test_id: testId }),
+    }),
+  rejudgeFlake: (repoFullName, testId) =>
+    request('/api/v1/pulse/test-control/flake/rejudge', {
+      method: 'POST',
+      body: JSON.stringify({ repo_full_name: repoFullName, test_id: testId }),
+    }),
+  verdictFeedback: (id, verdictCorrect, reason) =>
+    request(`/api/v1/pulse/test-runs/${id}/verdict-feedback`, {
+      method: 'POST',
+      body: JSON.stringify({ verdict_correct: verdictCorrect, reason: reason || '' }),
+    }),
+  fixFailingTests: (id) =>
+    request(`/api/v1/pulse/test-runs/${id}/fix-failing-tests`, { method: 'POST' }),
+  raiseCoverage: (id) =>
+    request(`/api/v1/pulse/test-runs/${id}/raise-coverage`, { method: 'POST' }),
   // Per-run lens slice (selection | change-graph | signalchain | coverage | flake | risk | code-intel | shadow)
-  runLens: (id, lens) => request(`/api/v1/pulse/test-runs/${id}/lens/${lens}`),
+  runLens: (id, lens, options = {}) =>
+    request(`/api/v1/pulse/test-runs/${id}/lens/${lens}`, options),
   // Estate-wide lens slice (no run selected) — recent-run rollups + durable signal/cross-repo data.
   testControlLens: (lens) => request(`/api/v1/pulse/test-control/${lens}`),
   // Train the faulty-change risk model from accumulated REAL/FLAKE labels (the "Calibrate" action on
@@ -209,11 +326,10 @@ export const pulseApi = {
         message: '__pulse_stop__',
         ...(clientId ? { client_id: clientId } : {}),
       };
-      return fetch(pulseUrl(`/api/v1/pulse/sessions/${sessionId}/steer`), {
+      return keepaliveRequest(`/api/v1/pulse/sessions/${sessionId}/steer`, {
         method: 'POST',
         keepalive: true,
         headers: {
-          'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify(body),
@@ -236,7 +352,7 @@ export const pulseApi = {
   flowRuns: (id) => request(`/api/v1/pulse/flows/${id}/runs`),
   // Newest runs across ALL definitions — dashboard recent activity (one row per flow run).
   recentFlowRuns: (limit = 20) => request(`/api/v1/pulse/flow-runs?limit=${limit}`),
-  // Flow-run detail: { run, stages: [{ node_id, mode, session_id, status, ... }] }.
+  // Flow-run detail: { run, stages: [{ node_id, mode, session_id, status, ... }], repos: [{ repo_full_name, role, pr_url, ... }] }.
   flowRun: (runId) => request(`/api/v1/pulse/flow-runs/${runId}`),
   // Real blast-radius for a flow run, computed by the code-intelligence engine from the run's
   // diff + RCA evidence. Fail-open: 200 with index_status ('ready'|'missing'|'not_configured'|

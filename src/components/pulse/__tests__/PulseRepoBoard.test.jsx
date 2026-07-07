@@ -70,7 +70,8 @@ describe('PulseRepoBoard', () => {
       />
     );
 
-    expect(screen.getByTestId('pulse-repo-board-lanes')).toHaveClass('xl:grid-cols-3');
+    expect(screen.getByTestId('pulse-repo-board-lanes')).toHaveClass('overflow-x-auto');
+    expect(screen.getByTestId('pulse-repo-board-lane-track')).toHaveClass('xl:grid-cols-3');
     expect(screen.getByText('MsysTechnologiesllc/aziron-ui')).toBeInTheDocument();
     expect(screen.getByText('MsysTechnologiesllc/Aziron')).toBeInTheDocument();
     expect(screen.getByText('MsysTechnologiesllc/frr')).toBeInTheDocument();
@@ -91,8 +92,9 @@ describe('PulseRepoBoard', () => {
       />
     );
 
-    expect(screen.getByTestId('pulse-repo-board-lanes')).toHaveClass('flex');
-    expect(screen.getByTestId('pulse-repo-board-lanes')).toHaveClass('w-max');
+    expect(screen.getByTestId('pulse-repo-board-lanes')).toHaveClass('overflow-x-auto');
+    expect(screen.getByTestId('pulse-repo-board-lane-track')).toHaveClass('flex');
+    expect(screen.getByTestId('pulse-repo-board-lane-track')).toHaveClass('w-max');
   });
 
   it('switches large repo sets into an accordion board', () => {
@@ -112,6 +114,11 @@ describe('PulseRepoBoard', () => {
 
     expect(screen.getByTestId('pulse-repo-board-accordion')).toBeInTheDocument();
     expect(screen.queryByTestId('pulse-repo-board-lanes')).not.toBeInTheDocument();
+    expect(screen.getByTestId('pulse-repo-board-toolbar-mask')).toHaveClass('sticky');
+    expect(screen.getByTestId('pulse-repo-board-toolbar-mask')).toHaveClass('-top-3');
+    expect(screen.getByTestId('pulse-repo-board-toolbar-mask')).toHaveClass('bg-card');
+    expect(screen.getByTestId('pulse-repo-board-toolbar')).toHaveClass('bg-card');
+    expect(screen.getByTestId('pulse-repo-board-toolbar')).not.toHaveClass('backdrop-blur');
     expect(screen.getByText('11 repos · accordion view for large inboxes')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /expand visible/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /collapse visible/i })).toBeInTheDocument();

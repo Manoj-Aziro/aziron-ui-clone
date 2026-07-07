@@ -1,4 +1,5 @@
 import * as PopoverPrimitive from '@radix-ui/react-popover';
+import PropTypes from 'prop-types';
 
 import { cn } from '@/lib/utils';
 
@@ -25,5 +26,12 @@ function PopoverContent({ ref, className, align = 'center', sideOffset = 4, ...p
   );
 }
 PopoverContent.displayName = PopoverPrimitive.Content.displayName;
+
+PopoverContent.propTypes = {
+  ref: PropTypes.oneOfType([PropTypes.func, PropTypes.shape({ current: PropTypes.any })]),
+  className: PropTypes.string,
+  align: PropTypes.oneOf(['start', 'center', 'end']),
+  sideOffset: PropTypes.number,
+};
 
 export { Popover, PopoverTrigger, PopoverContent, PopoverAnchor };

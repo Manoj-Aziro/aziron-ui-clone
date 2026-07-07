@@ -7,8 +7,28 @@ import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import { cn } from '@/lib/utils';
 import { Check, ChevronRight, Clock3, ExternalLink, Loader2, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import PropTypes from 'prop-types';
 
 const FLOW_ACTION_TYPES = new Set(['approve_flow', 'reject_flow']);
+
+const notificationActionPropType = PropTypes.shape({
+  action_payload: PropTypes.object,
+  action_type: PropTypes.string,
+  label: PropTypes.string,
+});
+
+const notificationPropType = PropTypes.shape({
+  actions: PropTypes.arrayOf(notificationActionPropType),
+  execution_id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  executionId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  is_read: PropTypes.bool,
+  node_id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  nodeId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  read_at: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  readAt: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  status: PropTypes.string,
+});
 
 const normalizeTargetValue = (value) => String(value || '').trim();
 
@@ -111,19 +131,17 @@ export function NotificationActions({ notification, expanded = false }) {
   const pendingActions = useAppSelector(selectPendingActions);
   const approvalTargets = getNotificationApprovalTargets(notification);
   const matchingFlowApprovalState = useAppSelector((state) => {
-    const agentChats = state.chat?.agentChats || {};
+    const flowExecution = state.flowExecution || {};
+    const awaitingApproval = flowExecution.awaitingApproval || {};
+    const approvalActionPending = flowExecution.approvalActionPending || {};
 
-    return Object.values(agentChats).find((agentState) => {
-      const flowExecution = agentState?.flowExecution || {};
-      const awaitingApproval = flowExecution.awaitingApproval || {};
-      const approvalActionPending = flowExecution.approvalActionPending || {};
+    const hasMatch = approvalTargets.some(
+      (target) =>
+        matchesApprovalTarget(awaitingApproval, target) ||
+        matchesApprovalTarget(approvalActionPending, target)
+    );
 
-      return approvalTargets.some(
-        (target) =>
-          matchesApprovalTarget(awaitingApproval, target) ||
-          matchesApprovalTarget(approvalActionPending, target)
-      );
-    })?.flowExecution;
+    return hasMatch ? flowExecution : null;
   });
 
   const visibleActions = hasUsableActions(notification)
@@ -223,3 +241,8 @@ export function NotificationActions({ notification, expanded = false }) {
     </div>
   );
 }
+
+NotificationActions.propTypes = {
+  expanded: PropTypes.bool,
+  notification: notificationPropType.isRequired,
+};

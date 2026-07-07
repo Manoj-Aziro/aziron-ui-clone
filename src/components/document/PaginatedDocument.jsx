@@ -53,6 +53,16 @@ const applyTagContainerStyles = (allDivs) => {
 
 const isEmptyElement = (element) => !element.textContent?.trim() && !element.querySelector('img');
 
+const createPageKey = (html) => {
+  let hash = 0;
+
+  for (const char of html) {
+    hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  }
+
+  return `page-${hash.toString(36)}-${html.length}`;
+};
+
 const addElementForPagination = (element, allElements, extractElements) => {
   const tagName = element.tagName?.toLowerCase();
   const hasChildren = element.children && element.children.length > 0;
@@ -105,27 +115,22 @@ const ensureListWrapper = (currentListWrapper, listContext, currentPageContent) 
   return nextWrapper;
 };
 
-const removeOverflowingElement = ({
-  listContext,
-  currentListWrapper,
-  currentPageContent,
-  elementToAdd,
-}) => {
+const removeOverflowingElement = ({ listContext, currentListWrapper, elementToAdd }) => {
   if (listContext && currentListWrapper) {
     const lastItem = currentListWrapper.lastChild;
     if (lastItem) {
-      currentListWrapper.removeChild(lastItem);
+      lastItem.remove();
     }
 
     if (currentListWrapper.children.length === 0) {
-      currentPageContent.removeChild(currentListWrapper);
+      currentListWrapper.remove();
       return null;
     }
 
     return currentListWrapper;
   }
 
-  currentPageContent.removeChild(elementToAdd);
+  elementToAdd.remove();
   return currentListWrapper;
 };
 
@@ -190,7 +195,7 @@ export default function PaginatedDocument({
     const allElements = [];
 
     function extractElements(node) {
-      if (!node || !node.children) return;
+      if (!node?.children) return;
 
       for (const child of Array.from(node.children)) {
         addElementForPagination(child, allElements, extractElements);
@@ -235,7 +240,6 @@ export default function PaginatedDocument({
         currentListWrapper = removeOverflowingElement({
           listContext,
           currentListWrapper,
-          currentPageContent,
           elementToAdd,
         });
 
@@ -298,9 +302,10 @@ export default function PaginatedDocument({
 
     // Clean up: Remove measurement container after all measurements complete
     // Single DOM removal instead of multiple appends/removes
-    document.body.removeChild(tempContainer);
+    tempContainer.remove();
 
     // Post-process pages efficiently with minimal DOM queries
+    const pageKeyCounts = new Map();
     const processedPages = allPages.map((page) => {
       const tempDiv = document.createElement('div');
       tempDiv.innerHTML = page.innerHTML;
@@ -318,9 +323,13 @@ export default function PaginatedDocument({
       // Sanitize HTML to prevent XSS attacks when real backend data is used
       // Currently using mock data (safe), but this protects against future user-uploaded content
       const sanitizedHTML = sanitizeHTML(tempDiv.innerHTML);
+      const basePageKey = createPageKey(sanitizedHTML);
+      const pageKeyOccurrence = pageKeyCounts.get(basePageKey) || 0;
+      pageKeyCounts.set(basePageKey, pageKeyOccurrence + 1);
 
       return {
         __html: sanitizedHTML,
+        pageKey: pageKeyOccurrence ? `${basePageKey}-${pageKeyOccurrence}` : basePageKey,
       };
     });
 
@@ -403,7 +412,7 @@ export default function PaginatedDocument({
         {/* Render paginated pages */}
         {pages.map((page, idx) => (
           <div
-            key={idx}
+            key={page.pageKey}
             className={`${styleConfig.page} ${idx < pages.length - 1 ? 'mb-4' : ''}`}
             data-page={idx + 1}
             style={{
@@ -464,7 +473,7 @@ function splitLargeElement(element, availableHeight, availableWidth, styleConfig
       const height = tempContainer.offsetHeight;
 
       if (height > availableHeight) {
-        currentPage.removeChild(itemClone);
+        itemClone.remove();
 
         if (currentPage.children.length > 0) {
           pages.push(currentPage.cloneNode(true));
@@ -496,7 +505,7 @@ function splitLargeElement(element, availableHeight, availableWidth, styleConfig
       const height = tempContainer.offsetHeight;
 
       if (height > availableHeight) {
-        currentTbody.removeChild(rowClone);
+        rowClone.remove();
 
         if (currentTbody.children.length > 0) {
           pages.push(currentTable.cloneNode(true));
@@ -528,7 +537,7 @@ function splitLargeElement(element, availableHeight, availableWidth, styleConfig
       const height = tempContainer.offsetHeight;
 
       if (height > availableHeight) {
-        currentDiv.removeChild(childClone);
+        childClone.remove();
 
         if (currentDiv.children.length > 0) {
           pages.push(currentDiv.cloneNode(true));

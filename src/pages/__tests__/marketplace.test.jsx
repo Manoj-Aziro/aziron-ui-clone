@@ -7,8 +7,13 @@ import Marketplace from '../Marketplace';
 
 const translations = {
   toolbar: {
+    all: 'All',
     flows: 'Flows',
     agents: 'Agents',
+    skills: 'Skills',
+  },
+  skillFilters: {
+    aria: 'Skill categories',
   },
   search: {
     aria: 'Search marketplace',
@@ -51,9 +56,25 @@ const translations = {
     endReached: 'End reached',
     agents: 'agents',
     flows: 'flows',
+    skills: 'skills',
     assets: 'assets',
     noneFound: 'No {{type}} found.',
     summary: 'Showing {{start}}-{{end}} of {{total}} {{type}}.',
+  },
+  skillCard: {
+    skill: 'Skill',
+    source: 'Aziron-owned skill',
+    noDescription: 'No description provided.',
+    noPrompt: 'No system prompt stored.',
+    unknownCategory: 'Uncategorized',
+    popularity: '{{label}}',
+    promptPreview: 'System prompt',
+    copyPrompt: 'Copy system prompt',
+    rank: 'Rank #{{rank}}',
+    directory: 'Skills directory',
+    skillUpdated: 'Updated {{date}}',
+    updatedAt: 'Catalog updated {{date}}.',
+    attribution: 'Aziron Skill Library.',
   },
   precheck: {
     titleFork: 'Precheck before fork',
@@ -100,6 +121,7 @@ const mocks = vi.hoisted(() => ({
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
   toastInfo: vi.fn(),
+  useMarketplaceSkills: vi.fn(),
 }));
 
 vi.mock('react-router-dom', async () => {
@@ -123,10 +145,24 @@ vi.mock('@/services/apiService', () => ({
   precheckMarketplaceFlow: (...args) => mocks.precheckMarketplaceFlow(...args),
   unpublishAgent: (...args) => mocks.unpublishAgent(...args),
   unpublishFlow: (...args) => mocks.unpublishFlow(...args),
+  listSkillCollections: vi.fn(() => Promise.resolve({ data: { collections: [] } })),
 }));
 
 vi.mock('@/components/app-layout/useAgentSidebar', () => ({
   useAgentSidebar: () => mocks.sidebarState,
+}));
+
+vi.mock('@/components/marketplace/hooks/useMarketplaceSkills', () => ({
+  useMarketplaceSkills: (...args) => mocks.useMarketplaceSkills(...args),
+}));
+
+vi.mock('@/components/marketplace/skill-detail-sheet', () => ({
+  SkillDetailSheet: ({ open, skillId }) =>
+    open ? <div data-testid="skill-detail-sheet">Skill:{skillId}</div> : null,
+}));
+
+vi.mock('@/components/marketplace/recommended-bundles', () => ({
+  RecommendedBundles: () => <div data-testid="recommended-bundles" />,
 }));
 
 vi.mock('@/components/agent/AgentChatSidebar', () => ({
@@ -140,7 +176,7 @@ vi.mock('@/components/agent/AgentChatSidebar', () => ({
 
 vi.mock('@/layouts/resize-layout', () => {
   const ResizableLayout = ({ children }) => <div>{children}</div>;
-  const LeftPanel = ({ children }) => <div>{children}</div>;
+  const LeftPanel = ({ children, ...props }) => <div {...props}>{children}</div>;
   const RightPanel = ({ children }) => <div>{children}</div>;
 
   ResizableLayout.LeftPanel = LeftPanel;
@@ -217,6 +253,7 @@ describe('Marketplace page', () => {
     mocks.toastInfo.mockReset();
     mocks.toast.mockReset();
     mocks.toastError.mockReset();
+    mocks.useMarketplaceSkills.mockReturnValue({ skills: [], loading: false, error: null });
 
     mocks.precheckMarketplaceAgent.mockResolvedValue({
       data: {
@@ -288,7 +325,7 @@ describe('Marketplace page', () => {
     });
   });
 
-  it('switches mode and resets offset', async () => {
+  it('adds another mode as an OR filter and resets offset', async () => {
     const user = userEvent.setup();
     renderMarketplace('/marketplace?only=agent&limit=20&offset=40');
 
@@ -303,9 +340,189 @@ describe('Marketplace page', () => {
         search: '',
         limit: 20,
         offset: 0,
-        only: 'flows',
+        only: undefined,
       });
     });
+    expect(screen.getByRole('button', { name: t('toolbar.agents') })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    expect(screen.getByRole('button', { name: t('toolbar.flows') })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    expect(screen.getByRole('button', { name: t('toolbar.all') })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+  });
+
+  it('keeps all concrete modes highlighted when selected one by one', async () => {
+    const user = userEvent.setup();
+    renderMarketplace('/marketplace?only=agent,flows');
+
+    await waitFor(() => {
+      expect(mocks.getMarketplaceAssets).toHaveBeenCalledTimes(1);
+    });
+
+    await user.click(screen.getByRole('button', { name: t('toolbar.skills') }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: t('toolbar.skills') })).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      );
+    });
+    expect(screen.getByRole('button', { name: t('toolbar.agents') })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    expect(screen.getByRole('button', { name: t('toolbar.flows') })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    expect(screen.getByRole('button', { name: t('toolbar.all') })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+  });
+
+  it('clears concrete mode selections when All is selected', async () => {
+    const user = userEvent.setup();
+    renderMarketplace('/marketplace?only=agent,flows,skills');
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: t('toolbar.agents') })).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      );
+    });
+
+    await user.click(screen.getByRole('button', { name: t('toolbar.all') }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: t('toolbar.all') })).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      );
+    });
+    expect(screen.getByRole('button', { name: t('toolbar.agents') })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+    expect(screen.getByRole('button', { name: t('toolbar.flows') })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+    expect(screen.getByRole('button', { name: t('toolbar.skills') })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+  });
+
+  it('loads skills from the API without calling the marketplace assets API', async () => {
+    mocks.useMarketplaceSkills.mockReturnValue({
+      skills: [
+        {
+          id: 's-1',
+          name: 'Agent Runbook Orchestrator',
+          description: 'Orchestrates agent runbooks.',
+        },
+        { id: 's-2', name: 'React Feature Builder', description: 'Builds React features.' },
+      ],
+      loading: false,
+      error: null,
+    });
+
+    renderMarketplace('/marketplace?only=skills');
+
+    expect(await screen.findByText('Agent Runbook Orchestrator')).toBeInTheDocument();
+    expect(screen.getByText('React Feature Builder')).toBeInTheDocument();
+    expect(screen.queryByText(t('skillCard.skill'))).not.toBeInTheDocument();
+    expect(mocks.getMarketplaceAssets).not.toHaveBeenCalled();
+  });
+
+  it('shows agents, flows, and skills when the All filter is selected', async () => {
+    mocks.useMarketplaceSkills.mockReturnValue({
+      skills: [
+        {
+          id: 's-1',
+          name: 'React Feature Builder',
+          description: 'Builds React features.',
+          category: 'Development',
+        },
+      ],
+      total: 1,
+      loading: false,
+      error: null,
+    });
+
+    renderMarketplace('/marketplace');
+
+    expect(await screen.findByText('Agent One')).toBeInTheDocument();
+    expect(screen.getByText('Flow One')).toBeInTheDocument();
+    expect(screen.getByText('React Feature Builder')).toBeInTheDocument();
+    expect(screen.getByText('3 loaded')).toBeInTheDocument();
+    expect(screen.getByTestId('marketplace-scroll-panel').className).toContain('max-h-');
+    expect(screen.getByTestId('marketplace-scroll-panel').className).toContain('overflow-y-auto');
+    expect(screen.getByTestId('marketplace-scroll-container').className).not.toContain(
+      'overflow-y-auto'
+    );
+    expect(mocks.useMarketplaceSkills).toHaveBeenCalledWith(
+      expect.objectContaining({ enabled: true })
+    );
+  });
+
+  it('passes the search query to useMarketplaceSkills when in skills mode', async () => {
+    renderMarketplace('/marketplace?only=skills&search=secret');
+
+    await waitFor(() => {
+      expect(mocks.useMarketplaceSkills).toHaveBeenCalledWith(
+        expect.objectContaining({ q: 'secret', enabled: true })
+      );
+    });
+  });
+
+  it('highlights the search query in skill results', async () => {
+    mocks.useMarketplaceSkills.mockReturnValue({
+      skills: [
+        {
+          id: 's-rag',
+          name: 'RAG Connector Evaluator',
+          description: 'Evaluates RAG connector retrieval quality.',
+        },
+      ],
+      loading: false,
+      error: null,
+    });
+
+    const { container } = renderMarketplace('/marketplace?only=skills&search=rag');
+
+    await screen.findByText((_, node) => node?.textContent === 'RAG Connector Evaluator');
+    expect(container.querySelector('mark')).toHaveTextContent('RAG');
+  });
+
+  it('does not render stored skill system prompt controls in grid cards', async () => {
+    mocks.useMarketplaceSkills.mockReturnValue({
+      skills: [
+        {
+          id: 's-react',
+          name: 'React Feature Builder',
+          description: 'Builds React features.',
+          systemPrompt: 'You are the React Feature Builder. Build React features.',
+        },
+      ],
+      loading: false,
+      error: null,
+    });
+
+    renderMarketplace('/marketplace?only=skills');
+
+    expect(await screen.findByText('React Feature Builder')).toBeInTheDocument();
+    expect(screen.queryByText(t('skillCard.promptPreview'))).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: t('skillCard.copyPrompt') })
+    ).not.toBeInTheDocument();
   });
 
   it('debounces search and resets offset to zero', async () => {
@@ -678,7 +895,7 @@ describe('Marketplace page', () => {
       expect(screen.getByText('Agent Two')).toBeInTheDocument();
     });
 
-    const scrollContainer = screen.getByTestId('marketplace-scroll-container');
+    const scrollContainer = screen.getByTestId('marketplace-scroll-panel');
     Object.defineProperty(scrollContainer, 'scrollHeight', {
       configurable: true,
       value: 1200,
@@ -735,9 +952,7 @@ describe('Marketplace page', () => {
 
   it('renders the empty state when no assets are returned', async () => {
     mocks.getMarketplaceAssets.mockReset();
-    mocks.getMarketplaceAssets.mockResolvedValue(
-      makeListResponse({ agents: [], flows: [] })
-    );
+    mocks.getMarketplaceAssets.mockResolvedValue(makeListResponse({ agents: [], flows: [] }));
 
     renderMarketplace('/marketplace');
 
@@ -749,16 +964,12 @@ describe('Marketplace page', () => {
   it('renders a search-specific empty state and lets the search chip clear', async () => {
     const user = userEvent.setup();
     mocks.getMarketplaceAssets.mockReset();
-    mocks.getMarketplaceAssets.mockResolvedValue(
-      makeListResponse({ agents: [], flows: [] })
-    );
+    mocks.getMarketplaceAssets.mockResolvedValue(makeListResponse({ agents: [], flows: [] }));
 
     renderMarketplace('/marketplace?search=zzz');
 
     await waitFor(() => {
-      expect(
-        screen.getByText(t('empty.noResults', { query: 'zzz' }))
-      ).toBeInTheDocument();
+      expect(screen.getByText(t('empty.noResults', { query: 'zzz' }))).toBeInTheDocument();
     });
 
     // the active search chip is rendered; removing it clears the search
@@ -838,12 +1049,8 @@ describe('Marketplace page', () => {
     });
 
     await user.click(screen.getAllByRole('button', { name: t('card.fork') })[0]);
-    await user.click(
-      await screen.findByRole('button', { name: t('precheck.footer.continue') })
-    );
-    await user.click(
-      await screen.findByRole('button', { name: t('forkModal.forkNow') })
-    );
+    await user.click(await screen.findByRole('button', { name: t('precheck.footer.continue') }));
+    await user.click(await screen.findByRole('button', { name: t('forkModal.forkNow') }));
 
     await waitFor(() => {
       expect(mocks.forkMarketplaceAgent).toHaveBeenCalled();
@@ -867,9 +1074,7 @@ describe('Marketplace page', () => {
 
     // flow fork does not require a precheck gate
     await user.click(screen.getAllByRole('button', { name: t('card.fork') })[0]);
-    await user.click(
-      await screen.findByRole('button', { name: t('forkModal.forkNow') })
-    );
+    await user.click(await screen.findByRole('button', { name: t('forkModal.forkNow') }));
 
     await waitFor(() => {
       expect(mocks.forkMarketplaceFlow).toHaveBeenCalledWith('f-1', {
@@ -893,9 +1098,7 @@ describe('Marketplace page', () => {
     });
 
     await user.click(screen.getAllByRole('button', { name: t('card.fork') })[0]);
-    await user.click(
-      await screen.findByRole('button', { name: t('forkModal.forkNow') })
-    );
+    await user.click(await screen.findByRole('button', { name: t('forkModal.forkNow') }));
 
     await waitFor(() => {
       expect(mocks.forkMarketplaceFlow).toHaveBeenCalled();

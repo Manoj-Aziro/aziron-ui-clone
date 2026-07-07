@@ -169,9 +169,7 @@ describe('ReceivablesOverdueReport', () => {
   it('opens a filter dropdown and toggles options', async () => {
     render(<ReceivablesOverdueReport />);
     await screen.findByText('receivables.title');
-    // Open the billing-book MultiSelectFilter (first combobox)
-    const triggers = screen.getAllByRole('combobox');
-    fireEvent.click(triggers[0]);
+    fireEvent.click(screen.getByRole('button', { name: /receivables\.allBillingBooks/ }));
     // search box appears
     const searchBox = await screen.findByPlaceholderText('receivables.searchBillingBooks');
     fireEvent.change(searchBox, { target: { value: 'BOOK' } });
@@ -288,9 +286,7 @@ describe('ReceivablesOverdueReport', () => {
     mocks.state.customer.allCustomers = [{ id: 'c1', name: 'Acme', billing_book: 'BOOK_A' }];
     render(<ReceivablesOverdueReport />);
     await screen.findByText('receivables.title');
-    // Open the customer multiselect (second combobox) and pick the single customer
-    const combos = screen.getAllByRole('combobox');
-    fireEvent.click(combos[1]);
+    fireEvent.click(screen.getByRole('button', { name: /receivables\.allCustomers/ }));
     const selectAll = await screen.findByLabelText('Select all options');
     // Click Select All first to clear the implicit-all state so a single
     // explicit selection registers (length === 1).
@@ -337,8 +333,7 @@ describe('ReceivablesOverdueReport', () => {
     });
     render(<ReceivablesOverdueReport />);
     await screen.findByText('receivables.emptyTitle');
-    const combos = screen.getAllByRole('combobox');
-    fireEvent.click(combos[1]);
+    fireEvent.click(screen.getByRole('button', { name: /receivables\.allCustomers/ }));
     const checkboxes = await screen.findAllByRole('checkbox');
     fireEvent.click(checkboxes[1]);
     fireEvent.click(screen.getByRole('button', { name: 'common.applyFilter' }));

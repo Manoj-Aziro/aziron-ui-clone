@@ -18,10 +18,8 @@ import StickToBottom from '/src/components/stick-to-bottom.jsx';
 import { cn } from '/src/lib/utils.js';
 import { VITAL_EVENTS_GROUPS } from '/src/constants.js';
 
-import AgentChatSidebar, {
-  extractReasoning,
-  groupImportantEvents,
-} from '/src/components/agent/AgentChatSidebar.jsx';
+import AgentChatSidebar from '/src/components/agent/AgentChatSidebar.jsx';
+import { extractReasoning, groupImportantEvents } from '/src/components/agent/utils-sec.js';
 import { CustomMentionsEditor } from '/src/components/agent/CustomMentionsEditor.jsx';
 import { ChatStatusAccordion } from '/src/components/agent/ChatStatusAccordion.jsx';
 import { AgentActions } from '/src/components/agent/AgentActions.jsx';

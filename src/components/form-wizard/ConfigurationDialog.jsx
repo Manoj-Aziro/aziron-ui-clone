@@ -22,7 +22,7 @@ export function ConfigurationDialog({
             ...tool,
             schema: {
               ...tool?.schema,
-              properties: { ...(tool?.schema?.properties || {}) },
+              properties: { ...tool?.schema?.properties },
             },
           };
           const entries = Object.entries(tool?.schema?.properties || {});

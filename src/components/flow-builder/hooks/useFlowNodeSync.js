@@ -161,11 +161,11 @@ export function useFlowNodeSync({
     }
 
     if (statusSyncTimeoutRef.current) {
-      window.clearTimeout(statusSyncTimeoutRef.current);
+      globalThis.clearTimeout(statusSyncTimeoutRef.current);
     }
 
     // Small buffer makes stream transitions feel fluid instead of jumpy.
-    statusSyncTimeoutRef.current = window.setTimeout(() => {
+    statusSyncTimeoutRef.current = globalThis.setTimeout(() => {
       const syncContext = {
         nodeStatuses,
         flowStatus,
@@ -178,7 +178,7 @@ export function useFlowNodeSync({
 
     return () => {
       if (statusSyncTimeoutRef.current) {
-        window.clearTimeout(statusSyncTimeoutRef.current);
+        globalThis.clearTimeout(statusSyncTimeoutRef.current);
         statusSyncTimeoutRef.current = null;
       }
     };
@@ -218,7 +218,7 @@ export function useFlowNodeSync({
   // Sync isExecuting / currentExecutingNode from flow lifecycle events
   useEffect(() => {
     const flowStatus = normalizeFlowStatusFromExecution(flowExecution?.flowStatus);
-    const timeoutId = window.setTimeout(() => {
+    const timeoutId = globalThis.setTimeout(() => {
       if (!flowExecution?.executionId || !flowStatus || flowStatus === 'idle') {
         setIsExecuting(false);
         setCurrentExecutingNode(null);
@@ -237,7 +237,7 @@ export function useFlowNodeSync({
     }, 0);
 
     return () => {
-      window.clearTimeout(timeoutId);
+      globalThis.clearTimeout(timeoutId);
     };
   }, [flowExecution?.executionId, flowExecution?.flowStatus]);
 

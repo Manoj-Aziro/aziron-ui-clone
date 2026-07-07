@@ -61,6 +61,13 @@ export function isAdminUser(user) {
   return normalizedRole === 'admin' || user?.super_user === true;
 }
 
+// isSuperUser is the strict super-admin check (NOT satisfied by a plain org
+// admin). Used to gate the LLM Providers area, whose backend requires super_user
+// and exposes secret/key management.
+export function isSuperUser(user) {
+  return user?.super_user === true;
+}
+
 export function isArAdmin(user) {
   return getUserGroupAccessKeys(user).has('ar_admin');
 }

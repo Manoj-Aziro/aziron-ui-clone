@@ -86,6 +86,10 @@ const CUSTOMER_DEFAULT_DIVISION = 'Aziro India';
 const CUSTOMER_DEFAULT_BILLING_BOOK =
   BILLING_BOOK_OPTIONS.find((option) => option.value === CUSTOMER_DEFAULT_DIVISION)?.value ||
   BILLING_BOOK_OPTIONS[0].value;
+const CUSTOMER_SKELETON_KEYS = Array.from(
+  { length: 5 },
+  (_, index) => `customer-skeleton-${index}`
+);
 
 const CUSTOMER_DEFAULT_VALUES = {
   name: '',
@@ -196,6 +200,222 @@ const buildCustomerPayload = (formData, { division } = {}) => {
   return payload;
 };
 
+const getExportCustomers = (response) => {
+  if (Array.isArray(response)) return response;
+  if (Array.isArray(response?.data)) return response.data;
+  return [];
+};
+
+const getFilteredCustomerSource = ({ allCustomers, customers, hasCustomerSearch }) => {
+  if (!hasCustomerSearch) return customers || [];
+  if (allCustomers.length > 0) return allCustomers;
+  return customers || [];
+};
+
+const renderCustomerNameCell = (info) => {
+  const customerId = info.row.original.id;
+  const customerName = info.getValue();
+
+  if (!customerId) {
+    return <span className="font-medium">{customerName}</span>;
+  }
+
+  return (
+    <Link
+      to={`/invoice-customers/${encodeURIComponent(String(customerId))}`}
+      className="font-medium text-primary hover:underline"
+    >
+      {customerName}
+    </Link>
+  );
+};
+
+const renderMutedDashCell = (info) => (
+  <span className="text-muted-foreground">{info.getValue() || '-'}</span>
+);
+
+const renderCustomerCurrenciesCell = (info) => {
+  const currencies = getCustomerCurrencies(info.row.original);
+  return (
+    <span className="text-muted-foreground">
+      {currencies.length > 0 ? currencies.join(', ') : '-'}
+    </span>
+  );
+};
+
+const getCustomerStatusClassName = (status) =>
+  status === 'active' ? 'bg-green-500 text-white' : 'bg-gray-500 text-white';
+
+const renderCustomerStatusCell = (info) => {
+  const status = info.getValue();
+  return (
+    <span
+      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${getCustomerStatusClassName(status)}`}
+    >
+      {status === 'active' ? 'Active' : 'Inactive'}
+    </span>
+  );
+};
+
+const renderCustomerActionsCell = (props, onEdit) => (
+  <div className="flex gap-2">
+    <Button variant="ghost" size="sm" onClick={() => onEdit(props.row.original)}>
+      <Edit className="h-4 w-4" />
+    </Button>
+  </div>
+);
+
+const createCustomerColumns = ({ onEdit, userIsArAdmin }) => {
+  const columns = [
+    columnHelper.accessor('name', {
+      header: 'Name',
+      cell: renderCustomerNameCell,
+    }),
+    columnHelper.accessor('billing_book', {
+      header: 'Billing Book',
+      cell: renderMutedDashCell,
+    }),
+    columnHelper.accessor('division', {
+      header: 'Division',
+      cell: renderMutedDashCell,
+    }),
+    columnHelper.accessor('team_category', {
+      header: 'Team Category',
+      cell: renderMutedDashCell,
+    }),
+    columnHelper.accessor('supported_currencies', {
+      header: 'Currencies',
+      cell: renderCustomerCurrenciesCell,
+    }),
+    columnHelper.accessor('primary_contact_email', {
+      header: 'Email',
+      cell: renderMutedDashCell,
+    }),
+    columnHelper.accessor('status', {
+      header: 'Status',
+      cell: renderCustomerStatusCell,
+    }),
+  ];
+
+  if (userIsArAdmin) {
+    columns.push(
+      columnHelper.display({
+        id: 'actions',
+        header: 'Actions',
+        cell: (props) => renderCustomerActionsCell(props, onEdit),
+      })
+    );
+  }
+
+  return columns;
+};
+
+const renderCustomersTable = (table) => (
+  <div className="rounded-md border">
+    <Table>
+      <TableHeader>
+        {table.getHeaderGroups().map((headerGroup) => (
+          <TableRow key={headerGroup.id}>
+            {headerGroup.headers.map((header) => (
+              <TableHead key={header.id}>
+                {header.isPlaceholder
+                  ? null
+                  : flexRender(header.column.columnDef.header, header.getContext())}
+              </TableHead>
+            ))}
+          </TableRow>
+        ))}
+      </TableHeader>
+      <TableBody>
+        {table.getRowModel().rows.map((row) => (
+          <TableRow key={row.id}>
+            {row.getVisibleCells().map((cell) => (
+              <TableCell key={cell.id}>
+                {flexRender(cell.column.columnDef.cell, cell.getContext())}
+              </TableCell>
+            ))}
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+    <DataTablePagination table={table} />
+  </div>
+);
+
+const renderEmptyCustomerAction = ({
+  handleCreate,
+  hasCustomerSearch,
+  setCustomerSearch,
+  t,
+  userIsArAdmin,
+}) => {
+  if (hasCustomerSearch) {
+    return (
+      <Button variant="outline" onClick={() => setCustomerSearch('')}>
+        {t('customers.clearSearch')}
+      </Button>
+    );
+  }
+
+  if (!userIsArAdmin) return null;
+
+  return (
+    <Button data-testid="customer-add-button" onClick={handleCreate}>
+      {t('customers.addButton')}
+    </Button>
+  );
+};
+
+const renderCustomersBody = ({
+  handleCreate,
+  hasCustomerSearch,
+  isLoading,
+  setCustomerSearch,
+  t,
+  table,
+  tableData,
+  userIsArAdmin,
+}) => {
+  if (isLoading) {
+    return (
+      <div className="space-y-3">
+        {CUSTOMER_SKELETON_KEYS.map((key) => (
+          <Skeleton key={key} className="h-12 w-full" />
+        ))}
+      </div>
+    );
+  }
+
+  if (tableData.length === 0) {
+    return (
+      <Empty className="border border-dashed border-border/70 bg-card/50">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <Plus className="h-10 w-10 text-muted-foreground" />
+          </EmptyMedia>
+          <EmptyTitle>{t('customers.empty.title')}</EmptyTitle>
+          <EmptyDescription>
+            {hasCustomerSearch
+              ? t('customers.empty.descriptionWithSearch')
+              : t('customers.empty.description')}
+          </EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          {renderEmptyCustomerAction({
+            handleCreate,
+            hasCustomerSearch,
+            setCustomerSearch,
+            t,
+            userIsArAdmin,
+          })}
+        </EmptyContent>
+      </Empty>
+    );
+  }
+
+  return renderCustomersTable(table);
+};
+
 export default function Customers() {
   const { t } = useTranslation(['invoice-customers', 'invoice-common']);
   const dispatch = useDispatch();
@@ -280,11 +500,7 @@ export default function Customers() {
 
     try {
       const response = await invoiceApi.getCustomers();
-      const exportCustomers = Array.isArray(response)
-        ? response
-        : Array.isArray(response?.data)
-          ? response.data
-          : [];
+      const exportCustomers = getExportCustomers(response);
 
       if (exportCustomers.length === 0) {
         toast.info('No customers found for export.');
@@ -304,11 +520,7 @@ export default function Customers() {
   const hasCustomerSearch = Boolean(debouncedCustomerSearch);
 
   const filteredCustomers = useMemo(() => {
-    const source = hasCustomerSearch
-      ? allCustomers.length > 0
-        ? allCustomers
-        : customers || []
-      : customers || [];
+    const source = getFilteredCustomerSource({ allCustomers, customers, hasCustomerSearch });
 
     if (!hasCustomerSearch) {
       return source;
@@ -411,82 +623,7 @@ export default function Customers() {
     }
   };
 
-  const columns = [
-    columnHelper.accessor('name', {
-      header: 'Name',
-      cell: (info) => {
-        const customerId = info.row.original.id;
-        const customerName = info.getValue();
-
-        if (!customerId) {
-          return <span className="font-medium">{customerName}</span>;
-        }
-
-        return (
-          <Link
-            to={`/invoice-customers/${encodeURIComponent(String(customerId))}`}
-            className="font-medium text-primary hover:underline"
-          >
-            {customerName}
-          </Link>
-        );
-      },
-    }),
-    columnHelper.accessor('billing_book', {
-      header: 'Billing Book',
-      cell: (info) => <span className="text-muted-foreground">{info.getValue() || '-'}</span>,
-    }),
-    columnHelper.accessor('division', {
-      header: 'Division',
-      cell: (info) => <span className="text-muted-foreground">{info.getValue() || '-'}</span>,
-    }),
-    columnHelper.accessor('team_category', {
-      header: 'Team Category',
-      cell: (info) => <span className="text-muted-foreground">{info.getValue() || '-'}</span>,
-    }),
-    columnHelper.accessor('supported_currencies', {
-      header: 'Currencies',
-      cell: (info) => {
-        const currencies = getCustomerCurrencies(info.row.original);
-        return (
-          <span className="text-muted-foreground">
-            {currencies.length > 0 ? currencies.join(', ') : '-'}
-          </span>
-        );
-      },
-    }),
-    columnHelper.accessor('primary_contact_email', {
-      header: 'Email',
-      cell: (info) => <span className="text-muted-foreground">{info.getValue() || '-'}</span>,
-    }),
-    columnHelper.accessor('status', {
-      header: 'Status',
-      cell: (info) => (
-        <span
-          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
-            info.getValue() === 'active' ? 'bg-green-500 text-white' : 'bg-gray-500 text-white'
-          }`}
-        >
-          {info.getValue() === 'active' ? 'Active' : 'Inactive'}
-        </span>
-      ),
-    }),
-    ...(userIsArAdmin
-      ? [
-          columnHelper.display({
-            id: 'actions',
-            header: 'Actions',
-            cell: (props) => (
-              <div className="flex gap-2">
-                <Button variant="ghost" size="sm" onClick={() => handleEdit(props.row.original)}>
-                  <Edit className="h-4 w-4" />
-                </Button>
-              </div>
-            ),
-          }),
-        ]
-      : []),
-  ];
+  const columns = createCustomerColumns({ onEdit: handleEdit, userIsArAdmin });
 
   const tableData = filteredCustomers;
   const isClientPagination = hasCustomerSearch;
@@ -539,6 +676,7 @@ export default function Customers() {
     getSortedRowModel: getSortedRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
   });
+  const isTableLoading = loading || (hasCustomerSearch && allCustomersLoading);
 
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
@@ -598,68 +736,16 @@ export default function Customers() {
         </div>
       )}
 
-      {loading || (hasCustomerSearch && allCustomersLoading) ? (
-        <div className="space-y-3">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <Skeleton key={i} className="h-12 w-full" />
-          ))}
-        </div>
-      ) : tableData.length === 0 ? (
-        <Empty className="border border-dashed border-border/70 bg-card/50">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <Plus className="h-10 w-10 text-muted-foreground" />
-            </EmptyMedia>
-            <EmptyTitle>{t('customers.empty.title')}</EmptyTitle>
-            <EmptyDescription>
-              {hasCustomerSearch
-                ? t('customers.empty.descriptionWithSearch')
-                : t('customers.empty.description')}
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            {hasCustomerSearch ? (
-              <Button variant="outline" onClick={() => setCustomerSearch('')}>
-                {t('customers.clearSearch')}
-              </Button>
-            ) : userIsArAdmin ? (
-              <Button data-testid="customer-add-button" onClick={handleCreate}>
-                {t('customers.addButton')}
-              </Button>
-            ) : null}
-          </EmptyContent>
-        </Empty>
-      ) : (
-        <div className="rounded-md border">
-          <Table>
-            <TableHeader>
-              {table.getHeaderGroups().map((headerGroup) => (
-                <TableRow key={headerGroup.id}>
-                  {headerGroup.headers.map((header) => (
-                    <TableHead key={header.id}>
-                      {header.isPlaceholder
-                        ? null
-                        : flexRender(header.column.columnDef.header, header.getContext())}
-                    </TableHead>
-                  ))}
-                </TableRow>
-              ))}
-            </TableHeader>
-            <TableBody>
-              {table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id}>
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-          <DataTablePagination table={table} />
-        </div>
-      )}
+      {renderCustomersBody({
+        handleCreate,
+        hasCustomerSearch,
+        isLoading: isTableLoading,
+        setCustomerSearch,
+        t,
+        table,
+        tableData,
+        userIsArAdmin,
+      })}
 
       <Dialog
         open={isDialogOpen}
@@ -757,7 +843,6 @@ export default function Customers() {
                             <FormControl>
                               <button
                                 type="button"
-                                role="combobox"
                                 aria-expanded={currencyPopoverOpen}
                                 data-testid="customer-currencies-trigger"
                                 className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"

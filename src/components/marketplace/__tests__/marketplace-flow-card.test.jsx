@@ -69,6 +69,15 @@ describe('MarketplaceFlowCard', () => {
     expect(screen.getByText('public')).toBeInTheDocument();
   });
 
+  it('highlights search matches in name and description', () => {
+    const { container } = render(
+      <MarketplaceFlowCard flow={baseFlow} onFork={vi.fn()} searchTerm="test" />
+    );
+
+    const highlights = [...container.querySelectorAll('mark')].map((node) => node.textContent);
+    expect(highlights).toEqual(['Test', 'test']);
+  });
+
   it('renders step count and version info', () => {
     render(<MarketplaceFlowCard flow={baseFlow} onFork={vi.fn()} />);
 
@@ -89,6 +98,13 @@ describe('MarketplaceFlowCard', () => {
     render(<MarketplaceFlowCard flow={flow} onFork={vi.fn()} />);
 
     expect(screen.getByText('Owned')).toBeInTheDocument();
+  });
+
+  it('hides the flow type badge when requested', () => {
+    render(<MarketplaceFlowCard flow={baseFlow} onFork={vi.fn()} showTypeBadge={false} />);
+
+    expect(screen.queryByText('Flow')).not.toBeInTheDocument();
+    expect(screen.getByText('Test Flow')).toBeInTheDocument();
   });
 
   it('does not show owned badge when flow is not owned', () => {

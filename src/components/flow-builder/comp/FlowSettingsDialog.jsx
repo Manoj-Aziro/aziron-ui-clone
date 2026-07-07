@@ -1,3 +1,5 @@
+import PropTypes from 'prop-types';
+
 export function FlowSettingsDialog({
   open,
   descriptionDraft,
@@ -46,30 +48,42 @@ export function FlowSettingsDialog({
               </p>
             </div>
             <div>
-              <label className="mb-2 block text-sm font-medium text-foreground dark:text-[#f8fafc]">
+              <label
+                htmlFor="flow-settings-timeout"
+                className="mb-2 block text-sm font-medium text-foreground dark:text-[#f8fafc]"
+              >
                 Execution Timeout
               </label>
               <input
+                id="flow-settings-timeout"
                 type="text"
                 defaultValue="30 seconds"
                 className="w-full rounded-[6px] border border-border px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary dark:border-border dark:bg-slate-950 dark:text-[#f8fafc]"
               />
             </div>
             <div>
-              <label className="mb-2 block text-sm font-medium text-foreground dark:text-[#f8fafc]">
+              <label
+                htmlFor="flow-settings-max-retries"
+                className="mb-2 block text-sm font-medium text-foreground dark:text-[#f8fafc]"
+              >
                 Max Retries
               </label>
               <input
+                id="flow-settings-max-retries"
                 type="text"
                 defaultValue="3"
                 className="w-full rounded-[6px] border border-border px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary dark:border-border dark:bg-slate-950 dark:text-[#f8fafc]"
               />
             </div>
             <div>
-              <label className="mb-2 block text-sm font-medium text-foreground dark:text-[#f8fafc]">
+              <label
+                htmlFor="flow-settings-retry-delay"
+                className="mb-2 block text-sm font-medium text-foreground dark:text-[#f8fafc]"
+              >
                 Retry Delay
               </label>
               <input
+                id="flow-settings-retry-delay"
                 type="text"
                 defaultValue="1 second"
                 className="w-full rounded-[6px] border border-border px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary dark:border-border dark:bg-slate-950 dark:text-[#f8fafc]"
@@ -97,3 +111,11 @@ export function FlowSettingsDialog({
     </div>
   );
 }
+
+FlowSettingsDialog.propTypes = {
+  descriptionDraft: PropTypes.string.isRequired,
+  onClose: PropTypes.func.isRequired,
+  onSave: PropTypes.func.isRequired,
+  open: PropTypes.bool,
+  setDescriptionDraft: PropTypes.func.isRequired,
+};

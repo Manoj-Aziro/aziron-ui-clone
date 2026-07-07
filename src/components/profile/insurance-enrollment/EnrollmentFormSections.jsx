@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import PropTypes from 'prop-types';
 
 import {
   Calendar,
@@ -32,6 +33,46 @@ import { SummaryRows } from './common';
 import { calculatePremiumFromApi } from '@/services/insuranceGmiService';
 import { formatCreatedDate } from '@/utils/agent-util.js';
 
+const userDataPropType = PropTypes.shape({
+  employee_number: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  designation: PropTypes.string,
+  role: PropTypes.string,
+  email: PropTypes.string,
+  department: PropTypes.string,
+  location: PropTypes.string,
+  date_of_joining: PropTypes.oneOfType([PropTypes.string, PropTypes.instanceOf(Date)]),
+});
+
+const selfDetailsPropType = PropTypes.shape({
+  name: PropTypes.string,
+  mobile: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  dob: PropTypes.oneOfType([PropTypes.string, PropTypes.instanceOf(Date)]),
+  age: PropTypes.number,
+  premium: PropTypes.number,
+});
+
+const familyMemberPropType = PropTypes.shape({
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  relation: PropTypes.string,
+  dependentType: PropTypes.string,
+  name: PropTypes.string,
+  dob: PropTypes.oneOfType([PropTypes.string, PropTypes.instanceOf(Date)]),
+  age: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  premium: PropTypes.number,
+});
+
+const coverageOptionPropType = PropTypes.shape({
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  name: PropTypes.string,
+  description: PropTypes.string,
+  amount: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+});
+
+const summaryRowPropType = PropTypes.shape({
+  label: PropTypes.string,
+  value: PropTypes.node,
+});
+
 const formatUserDate = (value) => {
   if (!value) {
     return '-';
@@ -51,7 +92,7 @@ export const formatDobDisplay = (value) => {
   }
 
   // If already in yyyy-mm-dd format, convert to dd-mm-yyyy
-  const isoMatch = String(value).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value));
   if (isoMatch) {
     return `${isoMatch[3]}-${isoMatch[2]}-${isoMatch[1]}`;
   }
@@ -115,6 +156,11 @@ export function EnrollmentHeader({ userData, mobile }) {
   );
 }
 
+EnrollmentHeader.propTypes = {
+  userData: userDataPropType,
+  mobile: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+};
+
 export const formatDeadlineDate = (value) => {
   if (!value) {
     return '-';
@@ -162,7 +208,7 @@ export function EnrollmentDeadline({
 
   const formatBatchLabel = (raw) => {
     if (!raw) return 'Batch 1';
-    const cleaned = String(raw).replace(/_/g, ' ').trim();
+    const cleaned = String(raw).replaceAll('_', ' ').trim();
     return cleaned.replace(/\b\w/g, (c) => c.toUpperCase());
   };
 
@@ -174,9 +220,8 @@ export function EnrollmentDeadline({
   };
 
   return (
-    <div
+    <section
       className="flex flex-col gap-3 rounded-2xl border border-border bg-muted/50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-      role="region"
       aria-label="Enrollment deadline"
     >
       <div className="min-w-0 flex items-start gap-2">
@@ -199,9 +244,17 @@ export function EnrollmentDeadline({
       <span className="self-start rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-bold tabular-nums text-foreground sm:self-center">
         {daysLeftLabel}
       </span>
-    </div>
+    </section>
   );
 }
+
+EnrollmentDeadline.propTypes = {
+  enrollmentDeadline: PropTypes.oneOfType([PropTypes.string, PropTypes.instanceOf(Date)]),
+  batchName: PropTypes.string,
+  batchMonth: PropTypes.oneOfType([PropTypes.string, PropTypes.instanceOf(Date)]),
+  policyStartDate: PropTypes.oneOfType([PropTypes.string, PropTypes.instanceOf(Date)]),
+  policyEndDate: PropTypes.oneOfType([PropTypes.string, PropTypes.instanceOf(Date)]),
+};
 
 export function SelfInsuranceSection({ selfDetails }) {
   const [isExpanded, setIsExpanded] = useState(true);
@@ -306,6 +359,10 @@ export function SelfInsuranceSection({ selfDetails }) {
     </section>
   );
 }
+
+SelfInsuranceSection.propTypes = {
+  selfDetails: selfDetailsPropType,
+};
 
 export const normalizeRelation = (r) =>
   String(r || '')
@@ -619,13 +676,40 @@ export function FamilySection({
     return getDisplayRelation(member.relation);
   };
 
+  const renderPremiumPreview = () => {
+    if (isCalculatingMemberPremium) {
+      return <Loader className="size-4 animate-spin text-primary" aria-hidden="true" />;
+    }
+
+    if (memberPremiumError) {
+      return <span className="text-destructive">{memberPremiumError}</span>;
+    }
+
+    if (Number.isFinite(memberPremium)) {
+      return (
+        <>
+          <IndianRupee className="size-3.5 text-foreground" aria-hidden="true" />
+          <span className="font-medium text-foreground">
+            {memberPremium.toLocaleString('en-IN')}
+          </span>
+        </>
+      );
+    }
+
+    return '-';
+  };
+
   const renderFamilyForm = () => (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <div className="space-y-1.5">
-        <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <label
+          htmlFor="family-member-full-name"
+          className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+        >
           Name <span className="text-destructive">*</span>
         </label>
         <input
+          id="family-member-full-name"
           type="text"
           value={familyDraft.fullName}
           onChange={(event) =>
@@ -644,10 +728,14 @@ export function FamilySection({
       </div>
 
       <div className="space-y-1.5">
-        <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <label
+          htmlFor="family-member-dob"
+          className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+        >
           Date of Birth <span className="text-destructive">*</span>
         </label>
         <input
+          id="family-member-dob"
           type="date"
           value={familyDraft.dob}
           disabled={!familyDraft.fullName.trim()}
@@ -667,10 +755,14 @@ export function FamilySection({
       </div>
 
       <div className="space-y-1.5">
-        <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <label
+          htmlFor="family-member-age"
+          className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+        >
           Age (auto-calculated)
         </label>
         <input
+          id="family-member-age"
           type="text"
           readOnly
           value={familyDraft.age || '-'}
@@ -679,28 +771,15 @@ export function FamilySection({
       </div>
 
       <div className="space-y-1.5">
-        <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
           Premium
-        </label>
+        </span>
         <div
           className={`flex h-12 w-full items-center gap-1.5 rounded-xl border bg-muted/50 px-4 text-sm text-muted-foreground outline-none ${
             memberPremiumError ? 'border-destructive/50' : 'border-border'
           }`}
         >
-          {isCalculatingMemberPremium ? (
-            <Loader className="size-4 animate-spin text-primary" aria-hidden="true" />
-          ) : memberPremiumError ? (
-            <span className="text-destructive">{memberPremiumError}</span>
-          ) : Number.isFinite(memberPremium) ? (
-            <>
-              <IndianRupee className="size-3.5 text-foreground" aria-hidden="true" />
-              <span className="font-medium text-foreground">
-                {memberPremium.toLocaleString('en-IN')}
-              </span>
-            </>
-          ) : (
-            '-'
-          )}
+          {renderPremiumPreview()}
         </div>
       </div>
     </div>
@@ -906,6 +985,14 @@ export function FamilySection({
   );
 }
 
+FamilySection.propTypes = {
+  onFamilyMembersChange: PropTypes.func,
+  initialFamilyMembers: PropTypes.arrayOf(familyMemberPropType),
+  selectedCoverage: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  enrollmentId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  onSaveDraft: PropTypes.func,
+};
+
 export function CoverageSection({
   coverageOptions = [],
   isLoading,
@@ -961,9 +1048,9 @@ export function CoverageSection({
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           Coverage amount<span className="ml-0.5 text-destructive">*</span>
-        </label>
+        </span>
         <Select
           value={selectedCoverage}
           onValueChange={onCoverageChange}
@@ -993,6 +1080,14 @@ export function CoverageSection({
     </section>
   );
 }
+
+CoverageSection.propTypes = {
+  coverageOptions: PropTypes.arrayOf(coverageOptionPropType),
+  isLoading: PropTypes.bool,
+  selectedCoverage: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  onCoverageChange: PropTypes.func,
+  policyName: PropTypes.string,
+};
 
 export function ConsentAndActions({ policyName, policyYear, onSubmit }) {
   return (
@@ -1033,6 +1128,12 @@ export function ConsentAndActions({ policyName, policyYear, onSubmit }) {
   );
 }
 
+ConsentAndActions.propTypes = {
+  policyName: PropTypes.string,
+  policyYear: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  onSubmit: PropTypes.func,
+};
+
 export function StickySummary({
   selectedCoverage,
   familyMembers: rawFamilyMembers,
@@ -1040,6 +1141,7 @@ export function StickySummary({
   totalPremium: apiTotalPremium,
   selectedCoverageAmount,
 }) {
+  const hasFamilyMembers = rawFamilyMembers?.length > 0;
   const [openSections, setOpenSections] = useState({
     self: false,
     family: false,
@@ -1214,7 +1316,7 @@ export function StickySummary({
           </div>
 
           {/* Family Members Section */}
-          {rawFamilyMembers && rawFamilyMembers.length > 0 && (
+          {hasFamilyMembers ? (
             <div className="rounded-xl border border-border/80 bg-muted/30 transition-all duration-200">
               <button
                 type="button"
@@ -1294,12 +1396,20 @@ export function StickySummary({
                 </div>
               ) : null}
             </div>
-          )}
+          ) : null}
         </div>
       </div>
     </aside>
   );
 }
+
+StickySummary.propTypes = {
+  selectedCoverage: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  familyMembers: PropTypes.arrayOf(familyMemberPropType),
+  selfSummaryRows: PropTypes.arrayOf(summaryRowPropType),
+  totalPremium: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  selectedCoverageAmount: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+};
 
 export function MobileSummaryButton() {
   return (

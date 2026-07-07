@@ -10,9 +10,13 @@ import apiClient from '@/lib/apiClient';
 import { API_ENDPOINTS } from '@/constants';
 import {
   DASHBOARD_CHAT_STORAGE_KEY,
+  addMessage,
+  ensureConversationExists,
   hydrateFromStorage,
   sendDashboardMessage,
   setActiveConversation,
+  setConversationStatus,
+  setConversationVoiceSummary,
 } from '@/redux/slices/dashboardChatSlice';
 import {
   getDiscoveryModels,
@@ -20,7 +24,13 @@ import {
   getVectorDatabases,
   getVectorDatabaseCollections,
   getAgents,
+  listSkills,
+  getSkill,
 } from '@/services/apiService';
+import {
+  normalizeSkill,
+  normalizeSkillsListResponse,
+} from '@/components/skills/utils/skillNormalizers';
 import {
   createConversationId,
   normalizeModelSections,
@@ -42,7 +52,10 @@ import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
 import { convertToBase64 } from '@/utils';
 
 const DASHBOARD_PERSIST_DEBOUNCE_MS = 400;
+const DASHBOARD_SKILL_PICKER_LIMIT = 100;
 
+// AUTO_MODEL_VALUE is the sentinel for "let the backend auto-router pick the model".
+const AUTO_MODEL_VALUE = 'auto';
 const createDashboardUploadId = () =>
   typeof globalThis !== 'undefined' &&
   globalThis.crypto &&
@@ -92,10 +105,14 @@ const buildDashboardFileAttachments = (files) =>
     }));
 
 function resolveSelectedModel(previous, sections) {
+  // No models for this org → keep empty so the picker shows its "no models" state.
   if (sections.length === 0) return '';
+  // Preserve a valid prior explicit pick, or an explicit Auto selection.
+  if (previous === AUTO_MODEL_VALUE) return AUTO_MODEL_VALUE;
   const selectionExists = sections.some((section) => section.models.includes(previous));
   if (selectionExists && previous) return previous;
-  return sections.find((section) => section.models.length > 0)?.models[0] ?? '';
+  // Default to Auto when there is no valid prior pick.
+  return AUTO_MODEL_VALUE;
 }
 
 function resolveSelectedDatabase(previous, options) {
@@ -142,6 +159,471 @@ const normalizeAgentPickerOptions = (value) => {
     .filter((agent) => agent && agent.isFlow !== true && !String(agent.id).startsWith('mock-'));
 };
 
+const normalizeSkillPickerOption = (skill) => {
+  const id = skill?.id ?? skill?.skill_id ?? skill?.uuid;
+  const slug = skill?.slug ?? skill?.name;
+  const name = skill?.name ?? skill?.title ?? slug;
+
+  if (!id || !name) {
+    return null;
+  }
+
+  return {
+    ...skill,
+    id: String(id),
+    slug: slug ? String(slug) : '',
+    name: String(name),
+    description: skill?.description ?? skill?.summary ?? '',
+    files: Array.isArray(skill?.files) ? skill.files : [],
+  };
+};
+
+const normalizeSkillPickerOptions = (value) => {
+  const normalized = normalizeSkillsListResponse(value, {
+    limit: DASHBOARD_SKILL_PICKER_LIMIT,
+    offset: 0,
+  });
+
+  return normalized.items.map(normalizeSkillPickerOption).filter(Boolean);
+};
+
+const buildSkillFilesPayload = (skills) => {
+  if (!Array.isArray(skills)) {
+    return [];
+  }
+
+  return skills.flatMap((skill) => {
+    if (!skill || !Array.isArray(skill.files)) {
+      return [];
+    }
+
+    return skill.files
+      .map((file) => {
+        const filePath = file?.file_path ?? file?.filePath ?? file?.path ?? file?.name;
+        if (!filePath) {
+          return null;
+        }
+
+        return {
+          file_path: String(filePath),
+          content: String(file?.content ?? file?.body ?? ''),
+        };
+      })
+      .filter(Boolean);
+  });
+};
+
+const buildSkillMetadataPayload = (skills) => {
+  if (!Array.isArray(skills)) {
+    return [];
+  }
+
+  return skills
+    .map((skill) => {
+      const id = skill?.id ?? skill?.skill_id ?? skill?.uuid;
+      const name = skill?.name ?? skill?.title ?? skill?.slug;
+      const slug = skill?.slug;
+
+      if (!id && !name && !slug) {
+        return null;
+      }
+
+      return {
+        ...(id ? { id: String(id) } : {}),
+        ...(name ? { name: String(name) } : {}),
+        ...(slug ? { slug: String(slug) } : {}),
+      };
+    })
+    .filter(Boolean);
+};
+
+const hydrateDashboardSkill = async (skill) => {
+  const skillId = skill?.id ?? skill?.skill_id ?? skill?.uuid;
+  if (!skillId) {
+    return skill;
+  }
+
+  try {
+    const hydrated = normalizeSkill(await getSkill(skillId));
+    return normalizeSkillPickerOption({
+      ...skill,
+      ...hydrated,
+      id: hydrated.id || skillId,
+      name: hydrated.name || skill?.name,
+      slug: hydrated.slug || skill?.slug,
+      files: Array.isArray(hydrated.files) ? hydrated.files : skill?.files,
+    });
+  } catch (error) {
+    console.error('Failed to load selected skill details:', error);
+    return skill;
+  }
+};
+
+const hydrateDashboardSkills = async (skills) => {
+  if (!Array.isArray(skills) || skills.length === 0) {
+    return [];
+  }
+
+  const hydratedSkills = await Promise.all(skills.map(hydrateDashboardSkill));
+  return hydratedSkills.filter(Boolean);
+};
+
+const isInlineSkillFilePayload = (value) =>
+  Boolean(
+    value &&
+    (value.file_path ||
+      value.filePath ||
+      ((value.path || value.name) && (value.content !== undefined || value.body !== undefined)))
+  );
+
+const buildInlineSkillFilesPayload = (skills) => {
+  if (!Array.isArray(skills)) {
+    return [];
+  }
+
+  return skills.filter(isInlineSkillFilePayload).map((file) => {
+    const filePath = file?.file_path ?? file?.filePath ?? file?.path ?? file?.name;
+    return {
+      file_path: String(filePath),
+      content: String(file?.content ?? file?.body ?? ''),
+    };
+  });
+};
+
+const resolveRetrySkillFilesPayload = async (skills) => {
+  if (!Array.isArray(skills) || skills.length === 0) {
+    return [];
+  }
+
+  const inlineFiles = buildInlineSkillFilesPayload(skills);
+  if (inlineFiles.length > 0) {
+    return inlineFiles;
+  }
+
+  return buildSkillFilesPayload(await hydrateDashboardSkills(skills));
+};
+
+const getDashboardProvider = ({ modelSections, selectedModel }) =>
+  modelSections.find((section) => section.models.includes(selectedModel))?.provider ??
+  modelSections[0]?.provider ??
+  '';
+
+const resolveDashboardToolSelection = ({ toolCategories, selectedTool }) => {
+  if (!selectedTool) {
+    return { resolvedToolCategories: [], resolvedAllowedTools: [] };
+  }
+
+  const matchingCategory = toolCategories.find((category) =>
+    category.tools.some((tool) => tool.value === selectedTool)
+  );
+
+  if (!matchingCategory) {
+    return { resolvedToolCategories: [], resolvedAllowedTools: [] };
+  }
+
+  return {
+    resolvedToolCategories: [matchingCategory.category],
+    resolvedAllowedTools: [selectedTool],
+  };
+};
+
+const buildDashboardApiMessage = ({ trimmed, fileContext }) => {
+  if (fileContext && trimmed) {
+    return `${trimmed}\n\n${fileContext}`;
+  }
+
+  if (fileContext) {
+    return `Please review the attached file content.\n\n${fileContext}`;
+  }
+
+  return trimmed;
+};
+
+const shouldBlockDashboardSubmit = ({
+  trimmed,
+  hasReadyFiles,
+  voiceMode,
+  isSending,
+  isUploadingFiles,
+  hasFileErrors,
+}) => {
+  if (!trimmed && !hasReadyFiles) {
+    return true;
+  }
+  if (!voiceMode && isSending) {
+    return true;
+  }
+  if (!voiceMode && isUploadingFiles) {
+    toast.error('Please wait for all files to finish uploading');
+    return true;
+  }
+  if (!voiceMode && hasFileErrors) {
+    toast.error(
+      'Cannot send message: one or more files failed to upload. Please remove failed files and try again.'
+    );
+    return true;
+  }
+
+  return false;
+};
+
+const buildDashboardMessagePayload = ({
+  targetConversationId,
+  apiMessage,
+  provider,
+  selectedModel,
+  selectedDatabase,
+  selectedDatabaseCollections,
+  resolvedToolCategories,
+  resolvedAllowedTools,
+  webSearchEnabled,
+  allVaults,
+  voiceMode,
+  attachedAgent,
+  attachedSkills,
+  fileAttachments,
+  trimmed,
+}) => {
+  const skills = voiceMode ? [] : buildSkillFilesPayload(attachedSkills);
+  const skillNames = voiceMode
+    ? []
+    : attachedSkills
+        .map((skill) => (typeof skill?.name === 'string' ? skill.name.trim() : ''))
+        .filter(Boolean);
+  const skillMetadata = voiceMode ? [] : buildSkillMetadataPayload(attachedSkills);
+  const messagePayload = {
+    conversationId: targetConversationId,
+    message: apiMessage,
+    provider,
+    model: selectedModel,
+    databaseId: selectedDatabase || '',
+    vectordbCollections: selectedDatabaseCollections,
+    toolCategories: resolvedToolCategories,
+    allowedTools: resolvedAllowedTools,
+    webSearchEnabled,
+    vaultKeys: allVaults?.map((v) => v.key) || [],
+    voiceMode,
+    attachedAgent: voiceMode ? null : attachedAgent,
+    skillNames,
+    skillMetadata,
+  };
+
+  if (skills.length > 0) {
+    messagePayload.skills = skills;
+  }
+
+  if (fileAttachments.length > 0) {
+    messagePayload.displayMessage = trimmed;
+    messagePayload.fileAttachments = fileAttachments;
+  }
+
+  return messagePayload;
+};
+
+const normalizeDashboardLabelNames = (values) =>
+  Array.isArray(values)
+    ? values.map((value) => (typeof value === 'string' ? value.trim() : '')).filter(Boolean)
+    : [];
+
+const getAttachedAgentName = (agent) =>
+  typeof agent?.name === 'string'
+    ? agent.name.trim()
+    : typeof agent?.title === 'string'
+      ? agent.title.trim()
+      : typeof agent?.display_name === 'string'
+        ? agent.display_name.trim()
+        : '';
+
+const buildAttachedDisplayMessage = ({ message, attachedName, skillNames = [] }) => {
+  const baseMessage = typeof message === 'string' ? message.trim() : '';
+  if (!baseMessage) {
+    return baseMessage;
+  }
+
+  const labels = [attachedName, ...normalizeDashboardLabelNames(skillNames)]
+    .filter(Boolean)
+    .map((name) => `/${name}`)
+    .filter((label, index, values) => values.indexOf(label) === index);
+
+  if (labels.length === 0) {
+    return baseMessage;
+  }
+
+  const missingLabels = labels.filter((label) => !baseMessage.includes(label));
+  if (missingLabels.length === 0) {
+    return baseMessage;
+  }
+
+  return `${missingLabels.join(' ')} ${baseMessage}`;
+};
+
+const buildOptimisticDashboardUserMessage = ({
+  attachedAgent,
+  attachedSkills,
+  fileAttachments,
+  trimmed,
+  voiceMode,
+}) => {
+  const attachedAgentName = voiceMode ? '' : getAttachedAgentName(attachedAgent);
+  const skillNames = voiceMode
+    ? []
+    : attachedSkills
+        .map((skill) => (typeof skill?.name === 'string' ? skill.name.trim() : ''))
+        .filter(Boolean);
+  const content = buildAttachedDisplayMessage({
+    message: trimmed,
+    attachedName: attachedAgentName,
+    skillNames,
+  });
+  const metadata =
+    attachedAgentName || skillNames.length > 0
+      ? {
+          attachedAgentName,
+          skillNames,
+          originalContent: trimmed,
+        }
+      : undefined;
+
+  return {
+    content,
+    fileAttachments: Array.isArray(fileAttachments) ? fileAttachments : [],
+    metadata,
+  };
+};
+
+const dispatchOptimisticDashboardUserMessage = ({
+  conversationId,
+  dispatch,
+  fileAttachments,
+  metadata,
+  message,
+}) => {
+  dispatch(ensureConversationExists({ conversationId }));
+  dispatch(
+    addMessage({
+      conversationId,
+      message: {
+        role: 'user',
+        content: message,
+        fileAttachments,
+        metadata,
+      },
+    })
+  );
+  dispatch(setActiveConversation(conversationId));
+  dispatch(setConversationVoiceSummary({ conversationId, summary: null }));
+  dispatch(
+    setConversationStatus({
+      conversationId,
+      status: 'loading',
+      error: null,
+    })
+  );
+};
+
+const getRetrySourceMessage = ({ conversation, message }) => {
+  const messageIndex = conversation.messages.findIndex((m) => m.id === message.id);
+  if (messageIndex <= 0) {
+    return null;
+  }
+
+  const previousMessage = conversation.messages[messageIndex - 1];
+  return previousMessage.role === 'user' ? previousMessage : null;
+};
+
+const stripAttachedLabelsFromMessage = (content, metadata = {}) => {
+  let cleanContent = typeof content === 'string' ? content.trim() : '';
+  const labels = [
+    typeof metadata.attachedAgentName === 'string' ? metadata.attachedAgentName.trim() : '',
+    ...(Array.isArray(metadata.skillNames)
+      ? metadata.skillNames.map((name) => (typeof name === 'string' ? name.trim() : ''))
+      : []),
+  ]
+    .filter(Boolean)
+    .map((name) => `/${name}`);
+
+  labels.forEach((label) => {
+    if (cleanContent === label) {
+      cleanContent = '';
+    } else if (cleanContent.startsWith(`${label} `)) {
+      cleanContent = cleanContent.slice(label.length).trimStart();
+    }
+  });
+
+  return cleanContent;
+};
+
+const getRetryMessageContent = (previousMessage) => {
+  const metadata = previousMessage?.metadata || {};
+  const originalContent =
+    typeof metadata.originalContent === 'string' ? metadata.originalContent.trim() : '';
+
+  if (originalContent) {
+    return originalContent;
+  }
+
+  return stripAttachedLabelsFromMessage(
+    previousMessage.content || previousMessage.data || '',
+    metadata
+  );
+};
+
+const buildRetryMessagePayload = async ({
+  previousMessage,
+  message,
+  routeConversationId,
+  allVaults,
+}) => {
+  const content = getRetryMessageContent(previousMessage);
+  const previousFileAttachments = Array.isArray(previousMessage.fileAttachments)
+    ? previousMessage.fileAttachments
+    : [];
+  const fileContext = buildFileContextPrompt(
+    previousFileAttachments.map((file) => ({
+      ...file,
+      status: 'completed',
+    }))
+  );
+  const retryMessage = buildDashboardApiMessage({ trimmed: content, fileContext });
+
+  // Get original configuration from the assistant message metadata
+  const originalMetadata = message.metadata || {};
+  const originalAttachedAgent = originalMetadata.attachedAgentId
+    ? {
+        id: originalMetadata.attachedAgentId,
+        name: originalMetadata.attachedAgentName || 'Agent',
+      }
+    : null;
+  const originalSkills = Array.isArray(originalMetadata.skills) ? originalMetadata.skills : [];
+  const skillNames = originalSkills
+    .map((skill) => (typeof skill?.name === 'string' ? skill.name.trim() : ''))
+    .filter(Boolean);
+  const retrySkillFiles = await resolveRetrySkillFilesPayload(originalSkills);
+
+  const retryPayload = {
+    conversationId: routeConversationId,
+    message: retryMessage,
+    provider: originalMetadata.provider,
+    model: originalMetadata.model,
+    databaseId: originalMetadata.databaseId || '',
+    toolCategories: originalMetadata.toolCategories || [],
+    allowedTools: originalMetadata.allowedTools || [],
+    skills: retrySkillFiles,
+    skillNames,
+    skillMetadata: buildSkillMetadataPayload(originalSkills),
+    webSearchEnabled: originalMetadata.webSearchEnabled || false,
+    vaultKeys: allVaults?.map((v) => v.key) || [],
+    attachedAgent: originalAttachedAgent,
+  };
+
+  if (previousFileAttachments.length > 0) {
+    retryPayload.displayMessage = content;
+    retryPayload.fileAttachments = previousFileAttachments;
+  }
+
+  return retryPayload;
+};
+
 export default function Dashboard() {
   const { t } = useTranslation('dashboard');
   const dispatch = useDispatch();
@@ -153,7 +635,7 @@ export default function Dashboard() {
   const [inputValue, setInputValue] = useState('');
   const [uploadedFiles, setUploadedFiles] = useState([]);
   const [uploadError, setUploadError] = useState(null);
-  const [selectedModel, setSelectedModel] = useState('');
+  const [selectedModel, setSelectedModel] = useState(AUTO_MODEL_VALUE);
   const [selectedTool, setSelectedTool] = useState('');
   const [selectedDatabase, setSelectedDatabase] = useState('');
   const [webSearchEnabled, setWebSearchEnabled] = useState(false);
@@ -170,6 +652,9 @@ export default function Dashboard() {
   const [agentOptions, setAgentOptions] = useState([]);
   const [isAgentLoading, setIsAgentLoading] = useState(true);
   const [attachedAgent, setAttachedAgent] = useState(null);
+  const [skillOptions, setSkillOptions] = useState([]);
+  const [isSkillLoading, setIsSkillLoading] = useState(true);
+  const [attachedSkills, setAttachedSkills] = useState([]);
   const latestPersistStateRef = useRef({
     conversations: {},
     conversationOrder: [],
@@ -346,12 +831,14 @@ export default function Dashboard() {
     let isMounted = true;
 
     const loadDiscoveryData = async () => {
-      const [modelsResult, databasesResult, toolsResult, agentsResult] = await Promise.allSettled([
-        getDiscoveryModels(),
-        getVectorDatabases(),
-        getDiscoveryTools(),
-        getAgents(),
-      ]);
+      const [modelsResult, databasesResult, toolsResult, agentsResult, skillsResult] =
+        await Promise.allSettled([
+          getDiscoveryModels(),
+          getVectorDatabases(),
+          getDiscoveryTools(),
+          getAgents(),
+          listSkills({ limit: DASHBOARD_SKILL_PICKER_LIMIT, offset: 0 }),
+        ]);
 
       if (!isMounted) return;
 
@@ -400,6 +887,14 @@ export default function Dashboard() {
         setAgentOptions([]);
       }
       setIsAgentLoading(false);
+
+      if (skillsResult.status === 'fulfilled') {
+        setSkillOptions(normalizeSkillPickerOptions(skillsResult.value));
+      } else {
+        console.error('Failed to load skills:', skillsResult.reason);
+        setSkillOptions([]);
+      }
+      setIsSkillLoading(false);
     };
 
     loadDiscoveryData();
@@ -681,6 +1176,24 @@ export default function Dashboard() {
 
   const handleAttachAgent = useCallback((agent) => {
     setAttachedAgent(agent || null);
+    if (agent) {
+      setAttachedSkills([]);
+    }
+  }, []);
+
+  const handleAttachSkill = useCallback((skill) => {
+    setAttachedSkills(skill ? [skill] : []);
+    if (skill) {
+      setAttachedAgent(null);
+    }
+  }, []);
+
+  const handleAttachSkills = useCallback((skills) => {
+    const nextSkills = Array.isArray(skills) ? skills : [];
+    setAttachedSkills(nextSkills);
+    if (nextSkills.length > 0) {
+      setAttachedAgent(null);
+    }
   }, []);
 
   const handleStopMessage = useCallback(() => {
@@ -698,20 +1211,16 @@ export default function Dashboard() {
       const fileAttachments = voiceMode ? [] : buildDashboardFileAttachments(uploadedFiles);
       const hasReadyFiles = fileAttachments.length > 0 && fileContext.trim().length > 0;
 
-      if (!trimmed && !hasReadyFiles) {
-        return;
-      }
-      if (!voiceMode && isSending) {
-        return;
-      }
-      if (!voiceMode && isUploadingFiles) {
-        toast.error('Please wait for all files to finish uploading');
-        return;
-      }
-      if (!voiceMode && hasFileErrors) {
-        toast.error(
-          'Cannot send message: one or more files failed to upload. Please remove failed files and try again.'
-        );
+      if (
+        shouldBlockDashboardSubmit({
+          trimmed,
+          hasReadyFiles,
+          voiceMode,
+          isSending,
+          isUploadingFiles,
+          hasFileErrors,
+        })
+      ) {
         return;
       }
 
@@ -721,67 +1230,67 @@ export default function Dashboard() {
 
       const targetConversationId = routeConversationId ?? createConversationId();
 
-      if (!routeConversationId) {
-        navigate(`/dashboard/${targetConversationId}`, { replace: false });
-      }
-
-      const provider =
-        modelSections.find((section) => section.models.includes(selectedModel))?.provider ??
-        modelSections[0]?.provider ??
-        '';
-
-      let resolvedToolCategories = [];
-      let resolvedAllowedTools = [];
-
-      if (selectedTool) {
-        const matchingCategory = toolCategories.find((category) =>
-          category.tools.some((tool) => tool.value === selectedTool)
-        );
-
-        if (matchingCategory) {
-          resolvedToolCategories = [matchingCategory.category];
-          resolvedAllowedTools = [selectedTool];
-        }
-      }
+      const provider = getDashboardProvider({ modelSections, selectedModel });
+      const { resolvedToolCategories, resolvedAllowedTools } = resolveDashboardToolSelection({
+        toolCategories,
+        selectedTool,
+      });
 
       setIsSending(true);
       let request = null;
       try {
-        const apiMessage =
-          fileContext && trimmed
-            ? `${trimmed}\n\n${fileContext}`
-            : fileContext
-              ? `Please review the attached file content.\n\n${fileContext}`
-              : trimmed;
-
-        const messagePayload = {
-          conversationId: targetConversationId,
-          message: apiMessage,
-          provider,
-          model: selectedModel,
-          databaseId: selectedDatabase || '',
-          vectordbCollections: selectedDatabaseCollections,
-          toolCategories: resolvedToolCategories,
-          allowedTools: resolvedAllowedTools,
-          webSearchEnabled,
-          vaultKeys: allVaults?.map((v) => v.key) || [],
+        const apiMessage = buildDashboardApiMessage({ trimmed, fileContext });
+        const optimisticUserMessage = buildOptimisticDashboardUserMessage({
+          attachedAgent,
+          attachedSkills,
+          fileAttachments,
+          trimmed,
           voiceMode,
-          attachedAgent: voiceMode ? null : attachedAgent,
-        };
+        });
 
-        if (fileAttachments.length > 0) {
-          messagePayload.displayMessage = trimmed;
-          messagePayload.fileAttachments = fileAttachments;
+        dispatchOptimisticDashboardUserMessage({
+          conversationId: targetConversationId,
+          dispatch,
+          fileAttachments: optimisticUserMessage.fileAttachments,
+          metadata: optimisticUserMessage.metadata,
+          message: optimisticUserMessage.content,
+        });
+        if (!routeConversationId) {
+          navigate(`/dashboard/${targetConversationId}`, { replace: false });
         }
-
-        request = dispatch(sendDashboardMessage(messagePayload));
-        activeRequestRef.current = request;
         if (!voiceMode && fileAttachments.length > 0) {
           handleClearUploadedFiles({ preserveRegistry: true });
         }
+
+        const resolvedAttachedSkills =
+          voiceMode || attachedSkills.length === 0
+            ? []
+            : await hydrateDashboardSkills(attachedSkills);
+        const messagePayload = buildDashboardMessagePayload({
+          targetConversationId,
+          apiMessage,
+          provider,
+          selectedModel,
+          selectedDatabase,
+          selectedDatabaseCollections,
+          resolvedToolCategories,
+          resolvedAllowedTools,
+          webSearchEnabled,
+          voiceMode,
+          attachedAgent,
+          attachedSkills: resolvedAttachedSkills,
+          allVaults,
+          fileAttachments,
+          trimmed,
+        });
+        messagePayload.skipUserMessage = true;
+
+        request = dispatch(sendDashboardMessage(messagePayload));
+        activeRequestRef.current = request;
         await request;
         if (!voiceMode) {
           setAttachedAgent(null);
+          setAttachedSkills([]);
         }
       } finally {
         if (activeRequestRef.current === request) {
@@ -810,6 +1319,7 @@ export default function Dashboard() {
       allVaults,
       handleClearUploadedFiles,
       attachedAgent,
+      attachedSkills,
     ]
   );
 
@@ -912,73 +1422,28 @@ export default function Dashboard() {
   }, []);
 
   const handleRetryMessage = useCallback(
-    (message) => {
+    async (message) => {
       if (!conversation || !routeConversationId) return;
 
-      const messageIndex = conversation.messages.findIndex((m) => m.id === message.id);
-      if (messageIndex > 0) {
-        const previousMessage = conversation.messages[messageIndex - 1];
-        if (previousMessage.role === 'user') {
-          const content = previousMessage.content || previousMessage.data || '';
-          const previousFileAttachments = Array.isArray(previousMessage.fileAttachments)
-            ? previousMessage.fileAttachments
-            : [];
-          const fileContext = buildFileContextPrompt(
-            previousFileAttachments.map((file) => ({
-              ...file,
-              status: 'completed',
-            }))
-          );
-          const retryMessage =
-            fileContext && content
-              ? `${content}\n\n${fileContext}`
-              : fileContext
-                ? `Please review the attached file content.\n\n${fileContext}`
-                : content;
-
-          // Get original configuration from the assistant message metadata
-          const originalMetadata = message.metadata || {};
-          const originalProvider = originalMetadata.provider;
-          const originalModel = originalMetadata.model;
-          const originalDatabaseId = originalMetadata.databaseId || '';
-          const originalToolCategories = originalMetadata.toolCategories || [];
-          const originalAllowedTools = originalMetadata.allowedTools || [];
-          const originalWebSearchEnabled = originalMetadata.webSearchEnabled || false;
-          const originalVaultKeys = allVaults?.map((v) => v.key) || [];
-          const originalAttachedAgent = originalMetadata.attachedAgentId
-            ? {
-                id: originalMetadata.attachedAgentId,
-                name: originalMetadata.attachedAgentName || 'Agent',
-              }
-            : null;
-
-          // Send the previous user message with original configuration
-          setIsSending(true);
-          const retryPayload = {
-            conversationId: routeConversationId,
-            message: retryMessage,
-            provider: originalProvider,
-            model: originalModel,
-            databaseId: originalDatabaseId,
-            toolCategories: originalToolCategories,
-            allowedTools: originalAllowedTools,
-            webSearchEnabled: originalWebSearchEnabled,
-            vaultKeys: originalVaultKeys,
-            attachedAgent: originalAttachedAgent,
-          };
-
-          if (previousFileAttachments.length > 0) {
-            retryPayload.displayMessage = content;
-            retryPayload.fileAttachments = previousFileAttachments;
-          }
-
-          dispatch(sendDashboardMessage(retryPayload)).finally(() => {
-            setIsSending(false);
-          });
-
-          toast.info(t('retryingMessage'));
-        }
+      const previousMessage = getRetrySourceMessage({ conversation, message });
+      if (!previousMessage) {
+        return;
       }
+
+      // Send the previous user message with original configuration
+      setIsSending(true);
+      const retryPayload = await buildRetryMessagePayload({
+        previousMessage,
+        message,
+        routeConversationId,
+        allVaults,
+      });
+
+      dispatch(sendDashboardMessage(retryPayload)).finally(() => {
+        setIsSending(false);
+      });
+
+      toast.info(t('retryingMessage'));
     },
     [conversation, routeConversationId, dispatch, allVaults, t]
   );
@@ -1032,6 +1497,10 @@ export default function Dashboard() {
         agentOptions={agentOptions}
         isAgentLoading={isAgentLoading}
         onAgentSelect={handleAttachAgent}
+        skillOptions={skillOptions}
+        isSkillLoading={isSkillLoading}
+        onSkillSelect={handleAttachSkill}
+        onSkillsSelect={handleAttachSkills}
         isVoiceActive={voice.isVoiceActive}
         isVoiceConnecting={voice.isVoiceConnecting}
         onVoiceActivate={voice.activateVoice}
@@ -1082,6 +1551,10 @@ export default function Dashboard() {
       agentOptions={agentOptions}
       isAgentLoading={isAgentLoading}
       onAgentSelect={handleAttachAgent}
+      skillOptions={skillOptions}
+      isSkillLoading={isSkillLoading}
+      onSkillSelect={handleAttachSkill}
+      onSkillsSelect={handleAttachSkills}
       onEditMessage={handleEditMessage}
       onRetryMessage={handleRetryMessage}
       onShareMessage={handleShareMessage}

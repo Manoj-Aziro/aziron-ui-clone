@@ -1,3 +1,4 @@
+import PropTypes from 'prop-types';
 import { Calendar as CalendarIcon } from 'lucide-react';
 import { format } from 'date-fns';
 
@@ -40,3 +41,11 @@ export function DatePicker({ value, onChange, placeholder = 'Pick a date', class
     </Popover>
   );
 }
+
+DatePicker.propTypes = {
+  className: PropTypes.string,
+  disabled: PropTypes.oneOfType([PropTypes.bool, PropTypes.func]),
+  onChange: PropTypes.func,
+  placeholder: PropTypes.string,
+  value: PropTypes.instanceOf(Date),
+};

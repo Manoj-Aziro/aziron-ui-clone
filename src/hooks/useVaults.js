@@ -1,43 +1,24 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { getVaults } from '@/services/apiService';
 
+/**
+ * Fetch vault/environment variables using TanStack Query.
+ * Results are cached for 5 minutes (vaults rarely change) so switching between
+ * agents does not re-fetch the same data.
+ */
 export function useVaults() {
-  const [vaults, setVaults] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const isMountedRef = useRef(true);
-
-  const fetchVaults = useCallback(async () => {
-    if (isMountedRef.current) {
-      setIsLoading(true);
-      setError(null);
-    }
-
-    try {
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: ['vaults'],
+    queryFn: async () => {
       const response = await getVaults();
-      const data = response?.data?.data?.env_variables || [];
-      if (isMountedRef.current) {
-        setVaults(Array.isArray(data) ? data : []);
-      }
-    } catch (err) {
-      if (isMountedRef.current) {
-        setError(err?.message || 'Unable to load vaults');
-      }
-    } finally {
-      if (isMountedRef.current) {
-        setIsLoading(false);
-      }
-    }
-  }, []);
+      return response?.data?.data?.env_variables || [];
+    },
+    staleTime: 5 * 60 * 1000,
+    select: (raw) => (Array.isArray(raw) ? raw : []),
+  });
 
-  useEffect(() => {
-    isMountedRef.current = true;
-    fetchVaults();
+  const vaults = useMemo(() => data ?? [], [data]);
 
-    return () => {
-      isMountedRef.current = false;
-    };
-  }, [fetchVaults]);
-
-  return { vaults, isLoading, error, refetch: fetchVaults };
+  return { vaults, isLoading, error, refetch };
 }

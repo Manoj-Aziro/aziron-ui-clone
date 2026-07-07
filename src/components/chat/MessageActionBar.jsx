@@ -159,7 +159,7 @@ export function MessageActionBar({
             if (file) return file;
           }
           // Fall back to reconstructing from base64 data (present after abort)
-          if (fa.data && fa.data.startsWith('data:')) {
+          if (fa.data?.startsWith('data:')) {
             try {
               const res = await fetch(fa.data);
               const blob = await res.blob();
@@ -371,26 +371,6 @@ export function MessageActionBar({
                   </TooltipContent>
                 </Tooltip>
               )}
-
-              {/* Share Button - Agent messages only */}
-              {/* TODO: Temporarily commented. Uncomment when needed */}
-              {/* {isAgentMessage && (typeof onShare === 'function' || navigator?.share) && (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-6 w-6 hover:bg-accent"
-                      onClick={handleShare}
-                    >
-                      <Share2 className="h-3 w-3" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom" className="text-xs">
-                    Share message
-                  </TooltipContent>
-                </Tooltip>
-              )} */}
             </div>
           </TooltipProvider>
         </div>

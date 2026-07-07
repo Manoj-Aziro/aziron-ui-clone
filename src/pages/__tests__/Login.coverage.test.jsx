@@ -8,7 +8,7 @@ import Login from '../Login';
 // The sibling login.test.jsx already covers: authenticated redirect, invalid
 // oauth state, successful web sso flow, form validate+submit success, login
 // rejection -> formError. This file adds: handleSSOLogin (all branches),
-// VS Code OAuth flow (loading + done UI + Open VS Code button), the
+// VS Code OAuth flow (loading + done UI + Open Editor button), the
 // extractRedirectUriFromSearch vscode branch, handleOnBlur, validation errors,
 // and the sso rejection / network error paths.
 
@@ -21,6 +21,8 @@ const mocks = vi.hoisted(() => ({
   loginThunk: vi.fn((payload) => ({ type: 'auth/login', payload })),
   ssoThunk: vi.fn((code) => ({ type: 'auth/ssoLogin', payload: code })),
   extractRedirectUriFromSearch: vi.fn(),
+  getEditorClientFromSearch: vi.fn(),
+  isExplicitEditorAuthRequest: vi.fn(),
   buildVscodeCallbackUrl: vi.fn((uri, token) => `${uri}?token=${token}`),
   LoginForm: vi.fn(),
 }));
@@ -59,7 +61,11 @@ vi.mock('@/redux/slices/authSlice', () => ({
 vi.mock('@/utils/oauth', () => ({
   buildVscodeCallbackUrl: (...args) => mocks.buildVscodeCallbackUrl(...args),
   extractRedirectUriFromSearch: (...args) => mocks.extractRedirectUriFromSearch(...args),
+  getEditorClientFromSearch: (...args) => mocks.getEditorClientFromSearch(...args),
+  getEditorClientLabel: (client) => (client === 'pulse' ? 'Aziron Pulse' : 'FusionX'),
   getVscodeCallbackUri: () => 'vscode://default/callback',
+  inferEditorClientFromRedirect: (uri) => (uri?.includes('aziron-pulse-review') ? 'pulse' : ''),
+  isExplicitEditorAuthRequest: (...args) => mocks.isExplicitEditorAuthRequest(...args),
   isVscodeRedirect: (candidate) => Boolean(candidate?.startsWith('vscode://')),
 }));
 
@@ -131,9 +137,13 @@ beforeEach(() => {
   mocks.LoginForm.mockClear();
   mocks.buildVscodeCallbackUrl.mockClear();
   mocks.extractRedirectUriFromSearch.mockReset();
+  mocks.getEditorClientFromSearch.mockReset();
+  mocks.isExplicitEditorAuthRequest.mockReset();
   mocks.location.search = '';
   mocks.useAuth.mockReturnValue({ isAuthenticated: false, token: 'final-token' });
   mocks.extractRedirectUriFromSearch.mockReturnValue('');
+  mocks.getEditorClientFromSearch.mockReturnValue('');
+  mocks.isExplicitEditorAuthRequest.mockReturnValue(false);
 
   setEnv({
     VITE_MICROSOFT_CLIENT_ID: 'client-id',
@@ -195,6 +205,23 @@ describe('Login handleSSOLogin', () => {
     const decoded = JSON.parse(window.atob(storedState));
     expect(decoded.vscode).toBe(true);
     expect(decoded.redirectUri).toBe('vscode://ext/cb');
+    expect(decoded.editorClient).toBe('fusionx');
+  });
+
+  it('embeds Pulse editor metadata in oauth state for Pulse Connect requests', async () => {
+    const user = userEvent.setup();
+    mocks.extractRedirectUriFromSearch.mockReturnValue('vscode://ext/cb');
+    mocks.getEditorClientFromSearch.mockReturnValue('pulse');
+
+    render(<Login />);
+    await user.click(screen.getByRole('button', { name: 'SSO' }));
+
+    const storedState = window.sessionStorage.getItem('ms_oauth_state');
+    expect(storedState).toBeTruthy();
+    const decoded = JSON.parse(window.atob(storedState));
+    expect(decoded.vscode).toBe(true);
+    expect(decoded.redirectUri).toBe('vscode://ext/cb');
+    expect(decoded.editorClient).toBe('pulse');
   });
 
   it('falls back to the "common" tenant and default scope when env vars are missing', async () => {
@@ -262,7 +289,7 @@ describe('Login VS Code OAuth flow', () => {
     }
   });
 
-  it('Open VS Code button manually triggers the vscode callback redirect', async () => {
+  it('Open Editor button manually triggers the vscode callback redirect', async () => {
     vi.useFakeTimers();
     try {
       mocks.location.search = `?code=vs-code&state=${vscodeState}`;
@@ -274,17 +301,16 @@ describe('Login VS Code OAuth flow', () => {
       render(<Login />);
 
       await vi.waitFor(() => {
-        expect(screen.getByRole('button', { name: 'Open VS Code' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Open Editor' })).toBeInTheDocument();
       });
 
       // Clear the auto-redirect call from the timer-effect so we isolate the click.
       vi.advanceTimersByTime(20);
       mocks.buildVscodeCallbackUrl.mockClear();
 
-      screen.getByRole('button', { name: 'Open VS Code' }).click();
+      screen.getByRole('button', { name: 'Open Editor' }).click();
 
-      // token comes from useAuth() in the button handler.
-      expect(mocks.buildVscodeCallbackUrl).toHaveBeenCalledWith('vscode://ext/cb', 'final-token');
+      expect(mocks.buildVscodeCallbackUrl).toHaveBeenCalledWith('vscode://ext/cb', 'vs-token');
     } finally {
       vi.useRealTimers();
     }
@@ -332,6 +358,28 @@ describe('Login VS Code OAuth flow', () => {
         'vscode://default/callback',
         'vs-token'
       );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('labels Pulse editor callback screens without changing the legacy FusionX default', async () => {
+    vi.useFakeTimers();
+    try {
+      const pulseState = window.btoa(
+        JSON.stringify({ vscode: true, redirectUri: 'vscode://ext/cb', editorClient: 'pulse' })
+      );
+      mocks.location.search = `?code=vs-code&state=${pulseState}`;
+      window.sessionStorage.setItem('ms_oauth_state', pulseState);
+      mocks.dispatch.mockReturnValue({
+        unwrap: () => Promise.resolve({ token: 'pulse-token' }),
+      });
+
+      render(<Login />);
+
+      await vi.waitFor(() => {
+        expect(screen.getByText('Signed in to Aziron Pulse')).toBeInTheDocument();
+      });
     } finally {
       vi.useRealTimers();
     }

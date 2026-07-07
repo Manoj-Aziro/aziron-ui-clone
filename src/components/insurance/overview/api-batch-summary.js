@@ -77,7 +77,7 @@ export function normalizeBatchMonth(batchMonth) {
   if (!batchMonth) return '';
   if (/^\d{4}-\d{2}$/.test(batchMonth)) return batchMonth;
   // Extract YYYY-MM from ISO strings like 2026-06-01T00:00:00Z
-  const match = String(batchMonth).match(/^(\d{4})-(\d{2})/);
+  const match = /^(\d{4})-(\d{2})/.exec(String(batchMonth));
   if (match) return `${match[1]}-${match[2]}`;
   return String(batchMonth).slice(0, 7);
 }

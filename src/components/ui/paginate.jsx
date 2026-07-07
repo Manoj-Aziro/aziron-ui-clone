@@ -1,6 +1,7 @@
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { ChevronLeftIcon, ChevronRightIcon, MoreHorizontalIcon } from 'lucide-react';
+import PropTypes from 'prop-types';
 
 function Pagination({ className, ...props }) {
   return (
@@ -14,6 +15,10 @@ function Pagination({ className, ...props }) {
   );
 }
 
+Pagination.propTypes = {
+  className: PropTypes.string,
+};
+
 function PaginationContent({ className, ...props }) {
   return (
     <ul
@@ -23,6 +28,10 @@ function PaginationContent({ className, ...props }) {
     />
   );
 }
+
+PaginationContent.propTypes = {
+  className: PropTypes.string,
+};
 
 function PaginationItem({ ...props }) {
   return <li data-slot="pagination-item" {...props} />;
@@ -41,6 +50,12 @@ function PaginationLink({ className, isActive, size = 'icon', ...props }) {
   );
 }
 
+PaginationLink.propTypes = {
+  className: PropTypes.string,
+  isActive: PropTypes.bool,
+  size: PropTypes.string,
+};
+
 function PaginationPrevious({ className, text = 'Previous', ...props }) {
   return (
     <PaginationLink
@@ -55,6 +70,11 @@ function PaginationPrevious({ className, text = 'Previous', ...props }) {
   );
 }
 
+PaginationPrevious.propTypes = {
+  className: PropTypes.string,
+  text: PropTypes.string,
+};
+
 function PaginationNext({ className, text = 'Next', ...props }) {
   return (
     <PaginationLink
@@ -68,6 +88,11 @@ function PaginationNext({ className, text = 'Next', ...props }) {
     </PaginationLink>
   );
 }
+
+PaginationNext.propTypes = {
+  className: PropTypes.string,
+  text: PropTypes.string,
+};
 
 function PaginationEllipsis({ className, ...props }) {
   return (
@@ -85,6 +110,10 @@ function PaginationEllipsis({ className, ...props }) {
     </span>
   );
 }
+
+PaginationEllipsis.propTypes = {
+  className: PropTypes.string,
+};
 
 export {
   Pagination,

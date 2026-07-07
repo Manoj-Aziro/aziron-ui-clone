@@ -1,15 +1,21 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 
-const { useAppDispatchMock, useAppSelectorMock, loginAction, logoutAction, logoutSessionAction, queryClientMock } =
-  vi.hoisted(() => ({
-    useAppDispatchMock: vi.fn(),
-    useAppSelectorMock: vi.fn(),
-    loginAction: vi.fn((p) => ({ type: 'auth/login', payload: p })),
-    logoutAction: vi.fn(() => ({ type: 'auth/logout' })),
-    logoutSessionAction: vi.fn((p) => ({ type: 'auth/logoutSession', payload: p })),
-    queryClientMock: { clear: vi.fn() },
-  }));
+const {
+  useAppDispatchMock,
+  useAppSelectorMock,
+  loginAction,
+  logoutAction,
+  logoutSessionAction,
+  queryClientMock,
+} = vi.hoisted(() => ({
+  useAppDispatchMock: vi.fn(),
+  useAppSelectorMock: vi.fn(),
+  loginAction: vi.fn((p) => ({ type: 'auth/login', payload: p })),
+  logoutAction: vi.fn(() => ({ type: 'auth/logout' })),
+  logoutSessionAction: vi.fn((p) => ({ type: 'auth/logoutSession', payload: p })),
+  queryClientMock: { clear: vi.fn() },
+}));
 
 vi.mock('@/hooks/useRedux', () => ({
   useAppDispatch: useAppDispatchMock,
@@ -32,6 +38,7 @@ import {
   selectAuthExpiry,
   selectIsAuthenticated,
   isAdminUser,
+  isSuperUser,
   isArAdmin,
   isInterviewAdminUser,
   isStakeholdersUser,
@@ -72,6 +79,14 @@ describe('use-auth role predicates', () => {
     expect(isAdminUser({ role: 'user' })).toBe(false);
     expect(isAdminUser(null)).toBe(false);
     expect(isAdminUser(undefined)).toBe(false);
+  });
+
+  it('isSuperUser: only super_user (NOT a plain org admin)', () => {
+    expect(isSuperUser({ super_user: true })).toBe(true);
+    expect(isSuperUser({ role: 'admin' })).toBe(false);
+    expect(isSuperUser({ role: 'user' })).toBe(false);
+    expect(isSuperUser(null)).toBe(false);
+    expect(isSuperUser(undefined)).toBe(false);
   });
 
   it('isArAdmin: checks group access keys (string groups)', () => {
@@ -140,7 +155,12 @@ describe('use-auth hooks', () => {
   it('useAuthActions: loginUser dispatches login', () => {
     const dispatch = vi.fn();
     useAppDispatchMock.mockReturnValue(dispatch);
-    useAppSelectorMock.mockReturnValue({ token: 't', refreshToken: 'r', expiresAt: 9, user: { id: 'u' } });
+    useAppSelectorMock.mockReturnValue({
+      token: 't',
+      refreshToken: 'r',
+      expiresAt: 9,
+      user: { id: 'u' },
+    });
 
     const { result } = renderHook(() => useAuthActions());
     act(() => result.current.login({ token: 'new' }));

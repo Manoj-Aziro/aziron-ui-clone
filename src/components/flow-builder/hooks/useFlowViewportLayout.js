@@ -94,33 +94,31 @@ export function useFlowViewportLayout({
         }),
     ];
 
-    if (orderedByFlow.length !== nodes.length) {
-      return;
-    }
-
-    const positionMap = new Map();
-    orderedByFlow.forEach((node, index) => {
-      const row = Math.floor(index / WRAP_AFTER_COLUMNS);
-      const col = index % WRAP_AFTER_COLUMNS;
-      const visualCol = row % 2 === 1 ? WRAP_AFTER_COLUMNS - 1 - col : col;
-      positionMap.set(node.id, {
-        x: FLOW_WRAP_START_X + visualCol * MIN_HORIZONTAL_NODE_GAP,
-        y: FLOW_WRAP_START_Y + row * WRAP_ROW_GAP,
+    if (orderedByFlow.length === nodes.length) {
+      const positionMap = new Map();
+      orderedByFlow.forEach((node, index) => {
+        const row = Math.floor(index / WRAP_AFTER_COLUMNS);
+        const col = index % WRAP_AFTER_COLUMNS;
+        const visualCol = row % 2 === 1 ? WRAP_AFTER_COLUMNS - 1 - col : col;
+        positionMap.set(node.id, {
+          x: FLOW_WRAP_START_X + visualCol * MIN_HORIZONTAL_NODE_GAP,
+          y: FLOW_WRAP_START_Y + row * WRAP_ROW_GAP,
+        });
       });
-    });
 
-    hasAppliedWideFlowWrapRef.current = true;
-    hasAppliedInitialFitRef.current = false;
+      hasAppliedWideFlowWrapRef.current = true;
+      hasAppliedInitialFitRef.current = false;
 
-    setNodes((currentNodes) =>
-      currentNodes.map((node) => {
-        const nextPosition = positionMap.get(node.id);
-        if (!nextPosition) {
-          return node;
-        }
-        return { ...node, position: nextPosition };
-      })
-    );
+      setNodes((currentNodes) =>
+        currentNodes.map((node) => {
+          const nextPosition = positionMap.get(node.id);
+          if (!nextPosition) {
+            return node;
+          }
+          return { ...node, position: nextPosition };
+        })
+      );
+    }
   }, [edges, hasAppliedInitialFitRef, hasAppliedWideFlowWrapRef, nodes, runningNodeId, setNodes]);
 
   useEffect(() => {
@@ -134,17 +132,17 @@ export function useFlowViewportLayout({
 
     hasAppliedInitialFitRef.current = true;
 
-    const initialFitTimeout = window.setTimeout(() => {
+    const initialFitTimeout = globalThis.setTimeout(() => {
       fitAllNodesToViewport(reactFlowInstance, 420);
     }, 80);
 
-    const settleFitTimeout = window.setTimeout(() => {
+    const settleFitTimeout = globalThis.setTimeout(() => {
       fitAllNodesToViewport(reactFlowInstance, 260);
     }, 260);
 
     return () => {
-      window.clearTimeout(initialFitTimeout);
-      window.clearTimeout(settleFitTimeout);
+      globalThis.clearTimeout(initialFitTimeout);
+      globalThis.clearTimeout(settleFitTimeout);
     };
   }, [
     fitAllNodesToViewport,

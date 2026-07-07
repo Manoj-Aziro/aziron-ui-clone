@@ -1,5 +1,7 @@
 import anthropicIcon from '@/assets/svg/claude-vector-icon.svg';
+import azironIcon from '@/assets/svg/aziron.svg';
 import chatGptIcon from '@/assets/svg/chatGpt.svg';
+import githubIcon from '@/assets/svg/github.svg';
 import chatGptIconLight from '@/assets/svg/openai-vector-icon.svg';
 import { useTheme } from 'next-themes';
 
@@ -14,6 +16,19 @@ export function ProviderIcon({ provider, className }) {
     return (
       <img src={!isDark ? chatGptIconLight : chatGptIcon} alt="OpenAI" className={className} />
     );
+  }
+  // Skill-target tokens (claude/codex/copilot/aziron) reuse the same brand marks.
+  if (provider === 'claude') {
+    return <img src={anthropicIcon} alt="Claude" className={className} />;
+  }
+  if (provider === 'codex') {
+    return <img src={!isDark ? chatGptIconLight : chatGptIcon} alt="Codex" className={className} />;
+  }
+  if (provider === 'copilot' || provider === 'github-copilot') {
+    return <img src={githubIcon} alt="GitHub Copilot" className={className} />;
+  }
+  if (provider === 'aziron') {
+    return <img src={azironIcon} alt="Aziron" className={className} />;
   }
   return null;
 }

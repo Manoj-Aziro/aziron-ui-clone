@@ -16,7 +16,7 @@ import { useEffect } from 'react';
 import { useDispatch } from 'react-redux';
 
 import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
-import { rehydrateAgentUploads } from '@/redux/slices/agentChatSlice';
+import { rehydrateAgentUploads } from '@/redux/slices/chatSlice';
 import { getAgentUploads, removeAgentUpload } from '@/lib/agentUploadStorage';
 
 /**
@@ -65,10 +65,10 @@ export function useAgentUploadRehydration(agentId) {
       }
 
       // Clean up completed records from IDB
-      await Promise.all(toDelete.map(removeAgentUpload));
+      await Promise.all(toDelete.map((fileId) => removeAgentUpload(fileId)));
 
       if (!cancelled && toRestore.length > 0) {
-        dispatch(rehydrateAgentUploads({ agentId, files: toRestore }));
+        dispatch(rehydrateAgentUploads({ files: toRestore }));
       }
     })();
 

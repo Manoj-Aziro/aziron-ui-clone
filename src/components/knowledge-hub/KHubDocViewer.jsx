@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { joinBackendUrl } from '@/lib/backendUrl';
 import { clearViewerFile } from '@/redux/slices/kHubSlice';
 import { sendAgentMessage } from '@/redux/thunks/agentMessageThunk';
-import { setCurrentQuery } from '@/redux/slices/agentChatSlice';
+import { setCurrentQuery } from '@/redux/slices/chatSlice';
 import { renderAsync } from 'docx-preview';
 import mammoth from 'mammoth';
 import { ArrowLeft, Copy, Download, FileText, Loader2, Search, Send } from 'lucide-react';
@@ -428,7 +428,7 @@ export default function KHubDocViewer() {
   const handleSendToChat = () => {
     setSelectionPos(null);
     if (!selectedText || !vectorDbId) return;
-    dispatch(setCurrentQuery({ agentId: vectorDbId, query: selectedText }));
+    dispatch(setCurrentQuery(selectedText));
   };
 
   const handleDownload = useCallback(() => {

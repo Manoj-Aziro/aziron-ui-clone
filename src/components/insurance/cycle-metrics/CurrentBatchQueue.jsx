@@ -1,3 +1,5 @@
+import PropTypes from 'prop-types';
+
 const STATUS_STYLES = {
   'Under Clarification': 'border border-[#f5b83d] bg-[#fffbf0] text-[#b45309]',
   Submitted: 'border border-[#93c5fd] bg-[#eff6ff] text-[#1d4ed8]',
@@ -29,6 +31,16 @@ const AVATAR_COLORS = [
   'bg-[#10b981]',
   'bg-[#f43f5e]',
 ];
+
+const employeePropType = PropTypes.shape({
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
+  name: PropTypes.string.isRequired,
+  department: PropTypes.string,
+  plan: PropTypes.string,
+  submitted: PropTypes.string,
+  status: PropTypes.oneOf(Object.keys(STATUS_STYLES)),
+  estCost: PropTypes.string,
+});
 
 export default function CurrentBatchQueue({ employees, processingDate }) {
   return (
@@ -86,3 +98,13 @@ export default function CurrentBatchQueue({ employees, processingDate }) {
     </div>
   );
 }
+
+Avatar.propTypes = {
+  name: PropTypes.string.isRequired,
+  color: PropTypes.string.isRequired,
+};
+
+CurrentBatchQueue.propTypes = {
+  employees: PropTypes.arrayOf(employeePropType).isRequired,
+  processingDate: PropTypes.string,
+};

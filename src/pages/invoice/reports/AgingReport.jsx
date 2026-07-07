@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
+import PropTypes from 'prop-types';
 import { Filter } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -39,6 +40,118 @@ import { InvoicePageHeader } from '@/components/invoice/InvoicePageHeader';
 
 const columnHelper = createColumnHelper();
 const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
+
+const agingBucketPropType = PropTypes.shape({
+  bucket: PropTypes.string,
+  count: PropTypes.number,
+  total_amount: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+});
+
+const agingInvoicePropType = PropTypes.shape({
+  invoice_number: PropTypes.string,
+  customer_name: PropTypes.string,
+  invoice_date: PropTypes.string,
+  due_date: PropTypes.string,
+  total_amount: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  outstanding: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  overdue_days: PropTypes.number,
+  aging_bucket: PropTypes.string,
+});
+
+const agingReportDataPropType = PropTypes.shape({
+  currency: PropTypes.string,
+  total_invoices: PropTypes.number,
+  total_outstanding: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  buckets: PropTypes.arrayOf(agingBucketPropType),
+  invoices: PropTypes.arrayOf(agingInvoicePropType),
+});
+
+const paginationPropType = PropTypes.shape({
+  page: PropTypes.number,
+  limit: PropTypes.number,
+  total: PropTypes.number,
+  totalPages: PropTypes.number,
+});
+
+const renderInvoiceNumberCell = (info) => <span className="font-medium">{info.getValue()}</span>;
+const renderCustomerCell = (info) => info.getValue();
+const renderInvoiceDateCell = (info) => new Date(info.getValue()).toLocaleDateString('en-IN');
+const renderDueDateCell = (info) => new Date(info.getValue()).toLocaleDateString('en-IN');
+
+const getAgingBucketClassName = (bucket) => {
+  if (bucket.includes('90+')) {
+    return 'bg-red-100 text-red-800';
+  }
+
+  if (bucket.includes('61-90')) {
+    return 'bg-orange-100 text-orange-800';
+  }
+
+  if (bucket.includes('31-60')) {
+    return 'bg-yellow-100 text-yellow-800';
+  }
+
+  return 'bg-green-100 text-green-800';
+};
+
+const buildDetailColumns = (t, reportCurrency) => [
+  columnHelper.accessor('invoice_number', {
+    header: t('aging.detail.invoiceNumber'),
+    cell: renderInvoiceNumberCell,
+  }),
+  columnHelper.accessor('customer_name', {
+    header: t('aging.detail.customer'),
+    cell: renderCustomerCell,
+  }),
+  columnHelper.accessor('invoice_date', {
+    header: t('aging.detail.invoiceDate'),
+    cell: renderInvoiceDateCell,
+  }),
+  columnHelper.accessor('due_date', {
+    header: t('aging.detail.dueDate'),
+    cell: renderDueDateCell,
+  }),
+  columnHelper.accessor('total_amount', {
+    header: t('aging.detail.totalAmount', { currency: reportCurrency }),
+    cell: (info) => (
+      <span className="text-right block">
+        {formatCurrency(info.getValue() || 0, reportCurrency)}
+      </span>
+    ),
+  }),
+  columnHelper.accessor('outstanding', {
+    header: t('aging.detail.outstanding', { currency: reportCurrency }),
+    cell: (info) => (
+      <span className="text-right font-semibold block">
+        {formatCurrency(info.getValue() || 0, reportCurrency)}
+      </span>
+    ),
+  }),
+  columnHelper.accessor('overdue_days', {
+    header: t('aging.detail.overdueDays'),
+    cell: (info) => {
+      const days = info.getValue();
+      return (
+        <span className={`text-right block ${days > 0 ? 'text-red-600 font-semibold' : ''}`}>
+          {days}
+        </span>
+      );
+    },
+  }),
+  columnHelper.accessor('aging_bucket', {
+    header: t('aging.detail.agingBucket'),
+    cell: (info) => {
+      const bucket = info.getValue();
+      return (
+        <span
+          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${getAgingBucketClassName(bucket)}`}
+        >
+          {bucket}
+        </span>
+      );
+    },
+  }),
+];
 
 export default function AgingReport() {
   const dispatch = useDispatch();
@@ -378,14 +491,14 @@ function SummaryView({ data, loading, currency = 'USD', t }) {
               </TableHeader>
               <TableBody>
                 {data.buckets && data.buckets.length > 0 ? (
-                  data.buckets.map((bucket, index) => {
+                  data.buckets.map((bucket) => {
                     const percentage =
                       data.total_outstanding > 0
                         ? (((bucket.total_amount || 0) / data.total_outstanding) * 100).toFixed(1)
                         : 0;
 
                     return (
-                      <TableRow key={index}>
+                      <TableRow key={bucket.bucket}>
                         <TableCell className="font-medium">{bucket.bucket}</TableCell>
                         <TableCell>{bucket.count}</TableCell>
                         <TableCell className="text-right">
@@ -424,72 +537,7 @@ function DetailView({
 }) {
   const reportCurrency = data?.currency || currency;
 
-  const columns = [
-    columnHelper.accessor('invoice_number', {
-      header: t('aging.detail.invoiceNumber'),
-      cell: (info) => <span className="font-medium">{info.getValue()}</span>,
-    }),
-    columnHelper.accessor('customer_name', {
-      header: t('aging.detail.customer'),
-      cell: (info) => info.getValue(),
-    }),
-    columnHelper.accessor('invoice_date', {
-      header: t('aging.detail.invoiceDate'),
-      cell: (info) => new Date(info.getValue()).toLocaleDateString('en-IN'),
-    }),
-    columnHelper.accessor('due_date', {
-      header: t('aging.detail.dueDate'),
-      cell: (info) => new Date(info.getValue()).toLocaleDateString('en-IN'),
-    }),
-    columnHelper.accessor('total_amount', {
-      header: t('aging.detail.totalAmount', { currency: reportCurrency }),
-      cell: (info) => (
-        <span className="text-right block">
-          {formatCurrency(info.getValue() || 0, reportCurrency)}
-        </span>
-      ),
-    }),
-    columnHelper.accessor('outstanding', {
-      header: t('aging.detail.outstanding', { currency: reportCurrency }),
-      cell: (info) => (
-        <span className="text-right font-semibold block">
-          {formatCurrency(info.getValue() || 0, reportCurrency)}
-        </span>
-      ),
-    }),
-    columnHelper.accessor('overdue_days', {
-      header: t('aging.detail.overdueDays'),
-      cell: (info) => {
-        const days = info.getValue();
-        return (
-          <span className={`text-right block ${days > 0 ? 'text-red-600 font-semibold' : ''}`}>
-            {days}
-          </span>
-        );
-      },
-    }),
-    columnHelper.accessor('aging_bucket', {
-      header: t('aging.detail.agingBucket'),
-      cell: (info) => {
-        const bucket = info.getValue();
-        return (
-          <span
-            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
-              bucket.includes('90+')
-                ? 'bg-red-100 text-red-800'
-                : bucket.includes('61-90')
-                  ? 'bg-orange-100 text-orange-800'
-                  : bucket.includes('31-60')
-                    ? 'bg-yellow-100 text-yellow-800'
-                    : 'bg-green-100 text-green-800'
-            }`}
-          >
-            {bucket}
-          </span>
-        );
-      },
-    }),
-  ];
+  const columns = useMemo(() => buildDetailColumns(t, reportCurrency), [reportCurrency, t]);
 
   const table = useReactTable({
     data: data?.invoices || [],
@@ -512,7 +560,7 @@ function DetailView({
   });
 
   if (loading) return <Skeleton className="h-96 w-full" />;
-  if (!data || !data.invoices || data.invoices.length === 0) {
+  if (!data?.invoices?.length) {
     return (
       <Card>
         <CardContent className="text-center py-12 text-muted-foreground">
@@ -562,3 +610,26 @@ function DetailView({
     </Card>
   );
 }
+
+SummaryView.propTypes = {
+  data: agingReportDataPropType,
+  loading: PropTypes.bool,
+  currency: PropTypes.string,
+  t: PropTypes.func,
+};
+
+DetailView.propTypes = {
+  data: agingReportDataPropType,
+  loading: PropTypes.bool,
+  currency: PropTypes.string,
+  sorting: PropTypes.arrayOf(
+    PropTypes.shape({
+      id: PropTypes.string,
+      desc: PropTypes.bool,
+    })
+  ),
+  setSorting: PropTypes.func,
+  pagination: paginationPropType,
+  setPagination: PropTypes.func,
+  t: PropTypes.func,
+};

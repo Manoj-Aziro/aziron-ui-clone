@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch } from 'react-redux';
 import { useLocation, useNavigate, Navigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -11,31 +11,145 @@ import { setUserBackendUrl } from '@/lib/backendUrl';
 import {
   buildVscodeCallbackUrl,
   extractRedirectUriFromSearch,
+  getEditorClientFromSearch,
+  getEditorClientLabel,
   getVscodeCallbackUri,
+  inferEditorClientFromRedirect,
+  isExplicitEditorAuthRequest,
   isVscodeRedirect,
 } from '@/utils/oauth';
+import { consumePendingPostAuthTarget, storePendingPostAuthTarget } from '@/utils/postAuthRedirect';
 import azironGroupedLogo from '@/assets/gif/aziron-logo.gif';
 import { MS_OAUTH_STATE_STORAGE_KEY, VS_CODE_REDIRECT_DELAY_MS } from '@/constants';
 
 const isElectron = /electron/i.test(navigator?.userAgent ?? '');
+const EDITOR_AUTH_REQUEST_STORAGE_KEY = 'aziron_editor_auth_request';
+const EDITOR_AUTH_REQUEST_MAX_AGE_MS = 10 * 60 * 1000;
+
+const normalizeEditorClient = (client = '') =>
+  /^[a-z0-9_-]{1,32}$/i.test(client) ? client.toLowerCase() : '';
 
 const createOAuthStateNonce = () =>
   window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+const readStoredEditorAuthRequest = (_cacheKey = '') => {
+  try {
+    const raw = window.sessionStorage.getItem(EDITOR_AUTH_REQUEST_STORAGE_KEY);
+    if (!raw) return null;
+
+    const parsed = JSON.parse(raw);
+    const redirectUri =
+      typeof parsed?.redirectUri === 'string' && isVscodeRedirect(parsed.redirectUri)
+        ? parsed.redirectUri
+        : '';
+    const createdAt = Number(parsed?.createdAt || 0);
+
+    if (
+      !redirectUri ||
+      !createdAt ||
+      Number.isNaN(createdAt) ||
+      Date.now() - createdAt > EDITOR_AUTH_REQUEST_MAX_AGE_MS
+    ) {
+      window.sessionStorage.removeItem(EDITOR_AUTH_REQUEST_STORAGE_KEY);
+      return null;
+    }
+
+    return {
+      redirectUri,
+      editorClient: normalizeEditorClient(parsed?.editorClient),
+    };
+  } catch {
+    window.sessionStorage.removeItem(EDITOR_AUTH_REQUEST_STORAGE_KEY);
+    return null;
+  }
+};
+
+const storeEditorAuthRequest = ({ redirectUri, editorClient }) => {
+  if (!redirectUri || !isVscodeRedirect(redirectUri)) return;
+
+  window.sessionStorage.setItem(
+    EDITOR_AUTH_REQUEST_STORAGE_KEY,
+    JSON.stringify({
+      redirectUri,
+      editorClient: normalizeEditorClient(editorClient),
+      createdAt: Date.now(),
+    })
+  );
+};
+
+const clearStoredEditorAuthRequest = () => {
+  window.sessionStorage.removeItem(EDITOR_AUTH_REQUEST_STORAGE_KEY);
+};
+
+const EDITOR_AUTH_HANDOFF_PREFIX = 'aziron_editor_handoff:';
+
+const getEditorHandoffState = (redirectUri = '') => {
+  try {
+    return new URL(redirectUri).searchParams.get('state') || '';
+  } catch {
+    return '';
+  }
+};
+
+const hasEditorHandoffCompleted = (redirectUri = '') => {
+  const state = getEditorHandoffState(redirectUri);
+  if (!state) {
+    return false;
+  }
+  return window.sessionStorage.getItem(`${EDITOR_AUTH_HANDOFF_PREFIX}${state}`) === 'done';
+};
+
+const markEditorHandoffCompleted = (redirectUri = '') => {
+  const state = getEditorHandoffState(redirectUri);
+  if (state) {
+    window.sessionStorage.setItem(`${EDITOR_AUTH_HANDOFF_PREFIX}${state}`, 'done');
+  }
+};
+
+const getLocationStateTarget = (fromLocation) => {
+  if (!fromLocation) return null;
+  if (typeof fromLocation === 'string') return fromLocation;
+  if (typeof fromLocation !== 'object') return null;
+
+  const pathname = typeof fromLocation.pathname === 'string' ? fromLocation.pathname : '';
+  const search = typeof fromLocation.search === 'string' ? fromLocation.search : '';
+  const hash = typeof fromLocation.hash === 'string' ? fromLocation.hash : '';
+
+  if (!pathname) return null;
+  return `${pathname}${search}${hash}`;
+};
 
 export default function Login() {
   const location = useLocation();
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const { isAuthenticated, token } = useAuth();
+  const locationKey = typeof location.key === 'string' ? location.key : '';
+  const locationPathname = location.pathname || '';
+  const locationHash = location.hash || '';
 
-  const params = useMemo(() => new window.URLSearchParams(location.search), [location.search]);
+  const locationSearch = location.search || '';
+  const locationStateTarget = useMemo(
+    () => getLocationStateTarget(location.state?.from),
+    [locationHash, locationKey, locationPathname, locationSearch]
+  );
+  const params = new window.URLSearchParams(locationSearch);
   const authCode = params.get('code');
   const stateParam = params.get('state');
+  const vscodeCandidate = extractRedirectUriFromSearch(locationSearch);
+  const queryEditorClient = getEditorClientFromSearch(locationSearch);
+  const storedEditorAuthRequest = useMemo(
+    () => readStoredEditorAuthRequest(locationSearch),
+    [locationSearch]
+  );
+  const effectiveEditorRedirectUri = vscodeCandidate || storedEditorAuthRequest?.redirectUri || '';
   // -----------------------------
   // Decode VS Code flow from state
   // -----------------------------
-  const { isVscodeFlow, vscodeRedirectUri } = useMemo(() => {
-    if (!stateParam) return { isVscodeFlow: false, vscodeRedirectUri: null };
+  const { isVscodeFlow, vscodeRedirectUri, stateEditorClient } = useMemo(() => {
+    if (!stateParam) {
+      return { isVscodeFlow: false, vscodeRedirectUri: null, stateEditorClient: '' };
+    }
     try {
       const decoded = JSON.parse(window.atob(stateParam));
       // Only honor a vscode:// redirect target; otherwise fall back to the safe
@@ -45,14 +159,142 @@ export default function Login() {
       return {
         isVscodeFlow: decoded.vscode || false,
         vscodeRedirectUri: isVscodeRedirect(candidate) ? candidate : getVscodeCallbackUri(),
+        stateEditorClient: /^[a-z0-9_-]{1,32}$/i.test(decoded.editorClient || '')
+          ? decoded.editorClient.toLowerCase()
+          : '',
       };
     } catch {
-      return { isVscodeFlow: false, vscodeRedirectUri: null };
+      return { isVscodeFlow: false, vscodeRedirectUri: null, stateEditorClient: '' };
     }
   }, [stateParam]);
+  const editorClient =
+    queryEditorClient ||
+    stateEditorClient ||
+    storedEditorAuthRequest?.editorClient ||
+    inferEditorClientFromRedirect(effectiveEditorRedirectUri) ||
+    '';
+  const editorProductName = getEditorClientLabel(editorClient);
   const hasProcessedRef = useRef(false);
   const vscodeTimerRef = useRef(null);
-  const [vscodeDone, setVscodeDone] = useState(false);
+  const editorRedirectRef = useRef('');
+  const [editorReturn, setEditorReturn] = useState(null);
+
+  const resolvedEditorRedirectUri =
+    effectiveEditorRedirectUri ||
+    editorRedirectRef.current ||
+    readStoredEditorAuthRequest()?.redirectUri ||
+    '';
+  const isEditorConnectRequest =
+    Boolean(resolvedEditorRedirectUri) || isExplicitEditorAuthRequest(locationSearch);
+
+  useEffect(() => {
+    if (effectiveEditorRedirectUri) {
+      editorRedirectRef.current = effectiveEditorRedirectUri;
+    }
+  }, [effectiveEditorRedirectUri]);
+
+  useEffect(() => {
+    if (locationStateTarget) {
+      storePendingPostAuthTarget(locationStateTarget);
+    }
+  }, [locationStateTarget]);
+
+  const authenticatedEditorReturn = useMemo(() => {
+    if (authCode || !isAuthenticated || !token || !resolvedEditorRedirectUri) return null;
+    return {
+      redirectUri: resolvedEditorRedirectUri,
+      token,
+      productName: editorProductName,
+    };
+  }, [authCode, editorProductName, isAuthenticated, resolvedEditorRedirectUri, token]);
+  const activeEditorReturn = editorReturn || authenticatedEditorReturn;
+  const activeEditorReturnRedirectUri = activeEditorReturn?.redirectUri;
+  const activeEditorReturnToken = activeEditorReturn?.token;
+
+  const startEditorReturn = useCallback(
+    (redirectUri, finalToken) => {
+      if (!redirectUri || !finalToken) return;
+      setEditorReturn({
+        redirectUri,
+        token: finalToken,
+        productName: editorProductName,
+      });
+    },
+    [editorProductName]
+  );
+
+  useEffect(() => {
+    if (!vscodeCandidate || hasEditorHandoffCompleted(vscodeCandidate)) return;
+
+    storeEditorAuthRequest({
+      redirectUri: vscodeCandidate,
+      editorClient:
+        queryEditorClient || inferEditorClientFromRedirect(vscodeCandidate) || 'fusionx',
+    });
+  }, [queryEditorClient, vscodeCandidate]);
+
+  useEffect(() => {
+    if (authCode || !isAuthenticated || !token || !resolvedEditorRedirectUri || editorReturn) {
+      return;
+    }
+
+    startEditorReturn(resolvedEditorRedirectUri, token);
+  }, [
+    authCode,
+    editorReturn,
+    isAuthenticated,
+    resolvedEditorRedirectUri,
+    startEditorReturn,
+    token,
+  ]);
+
+  useEffect(() => {
+    if (!editorReturn || authCode) return;
+    if (!locationSearch.includes('redirect_uri=')) return;
+
+    navigate('/login', { replace: true });
+  }, [editorReturn, authCode, locationSearch, navigate]);
+
+  const loginPathWithEditorRedirect = useCallback(() => {
+    const redirectUri =
+      effectiveEditorRedirectUri || readStoredEditorAuthRequest()?.redirectUri || '';
+    if (!redirectUri) {
+      return '/login';
+    }
+    return `/login?redirect_uri=${encodeURIComponent(redirectUri)}`;
+  }, [effectiveEditorRedirectUri]);
+
+  const getPostAuthSuccessTarget = useCallback(
+    () => consumePendingPostAuthTarget() || '/dashboard',
+    []
+  );
+
+  useEffect(() => {
+    if (!activeEditorReturnRedirectUri || !activeEditorReturnToken) return undefined;
+    if (hasEditorHandoffCompleted(activeEditorReturnRedirectUri)) return undefined;
+
+    clearStoredEditorAuthRequest();
+    markEditorHandoffCompleted(activeEditorReturnRedirectUri);
+
+    if (vscodeTimerRef.current) {
+      clearTimeout(vscodeTimerRef.current);
+      vscodeTimerRef.current = null;
+    }
+
+    vscodeTimerRef.current = setTimeout(() => {
+      window.location.href = buildVscodeCallbackUrl(
+        activeEditorReturnRedirectUri,
+        activeEditorReturnToken
+      );
+    }, VS_CODE_REDIRECT_DELAY_MS);
+
+    return () => {
+      if (vscodeTimerRef.current) {
+        clearTimeout(vscodeTimerRef.current);
+        vscodeTimerRef.current = null;
+      }
+    };
+  }, [activeEditorReturnRedirectUri, activeEditorReturnToken]);
 
   // -----------------------------
   // Handle Microsoft / VS Code OAuth callback
@@ -65,7 +307,7 @@ export default function Login() {
     if (!stateParam || !expectedState || stateParam !== expectedState) {
       toast.error('Authentication failed: Invalid OAuth state. Please try signing in again.');
       window.sessionStorage.removeItem(MS_OAUTH_STATE_STORAGE_KEY);
-      navigate('/login', { replace: true });
+      navigate(loginPathWithEditorRedirect(), { replace: true });
       return;
     }
     window.sessionStorage.removeItem(MS_OAUTH_STATE_STORAGE_KEY);
@@ -79,12 +321,10 @@ export default function Login() {
         const finalToken = res?.token;
 
         if (isVscodeFlow && finalToken) {
-          setVscodeDone(true);
-          vscodeTimerRef.current = setTimeout(() => {
-            window.location.href = buildVscodeCallbackUrl(vscodeRedirectUri, finalToken);
-          }, VS_CODE_REDIRECT_DELAY_MS);
+          startEditorReturn(vscodeRedirectUri, finalToken);
+          navigate('/login', { replace: true });
         } else {
-          navigate('/dashboard', { replace: true });
+          navigate(getPostAuthSuccessTarget(), { replace: true });
         }
       })
       .catch((err) => {
@@ -93,7 +333,7 @@ export default function Login() {
           err?.message ||
             'SSO Login failed. Please try again or contact support if the issue persists.'
         );
-        navigate('/login', { replace: true });
+        navigate(loginPathWithEditorRedirect(), { replace: true });
       });
 
     return () => {
@@ -103,7 +343,17 @@ export default function Login() {
         vscodeTimerRef.current = null;
       }
     };
-  }, [authCode, dispatch, isVscodeFlow, stateParam, vscodeRedirectUri, navigate]);
+  }, [
+    authCode,
+    dispatch,
+    isVscodeFlow,
+    loginPathWithEditorRedirect,
+    stateParam,
+    vscodeRedirectUri,
+    getPostAuthSuccessTarget,
+    navigate,
+    startEditorReturn,
+  ]);
 
   // -----------------------------
   // Normal username/password form
@@ -185,7 +435,11 @@ export default function Login() {
 
     const errs = validateAll(values);
     setErrors(errs);
-    setTouched(isElectron ? { serverUrl: true, username: true, password: true } : { username: true, password: true });
+    setTouched(
+      isElectron
+        ? { serverUrl: true, username: true, password: true }
+        : { username: true, password: true }
+    );
 
     if (Object.values(errs).some(Boolean)) return;
 
@@ -200,7 +454,13 @@ export default function Login() {
         login({ username: values.username.trim(), password: values.password })
       );
       if (login.fulfilled.match(result)) {
-        navigate('/dashboard', { replace: true });
+        const finalToken = result.payload?.token;
+        if (effectiveEditorRedirectUri && finalToken) {
+          startEditorReturn(effectiveEditorRedirectUri, finalToken);
+          navigate('/login', { replace: true });
+          return;
+        }
+        navigate(getPostAuthSuccessTarget(), { replace: true });
       } else {
         setFormError(result.payload || 'unable to login');
       }
@@ -236,9 +496,13 @@ export default function Login() {
 
     const redirectUri = `${window.location.origin}/auth/callback`;
 
-    const vscodeCandidate = extractRedirectUriFromSearch(location.search);
-    const stateObj = vscodeCandidate
-      ? { nonce: createOAuthStateNonce(), vscode: true, redirectUri: vscodeCandidate }
+    const stateObj = effectiveEditorRedirectUri
+      ? {
+          nonce: createOAuthStateNonce(),
+          vscode: true,
+          redirectUri: effectiveEditorRedirectUri,
+          editorClient: editorClient || 'fusionx',
+        }
       : { nonce: createOAuthStateNonce(), vscode: false };
 
     const state = window.btoa(JSON.stringify(stateObj));
@@ -260,30 +524,50 @@ export default function Login() {
   // -----------------------------
   // Already logged in → redirect
   // -----------------------------
-  if (!authCode && isAuthenticated) return <Navigate to="/dashboard" replace />;
+  if (!authCode && isAuthenticated && isEditorConnectRequest && !activeEditorReturn) {
+    return (
+      <div className="h-full p-2">
+        <div className="h-full flex items-center justify-center gap-2 rounded-sm p-4">
+          <div className="flex flex-col items-center gap-2 text-foreground">
+            <Spinner variant="circle" />
+            <p>Connecting {editorProductName}...</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!authCode && isAuthenticated && !activeEditorReturn && !isEditorConnectRequest)
+    return <Navigate to="/dashboard" replace />;
 
   // -----------------------------
   // OAuth loading UI
   // -----------------------------
-  if (authCode || vscodeDone) {
+  if (authCode || activeEditorReturn) {
     return (
       <div className="h-full p-2">
         <div className="h-full flex items-center justify-center gap-2 rounded-sm p-4">
-          {isVscodeFlow ? (
-            vscodeDone ? (
+          {isVscodeFlow || activeEditorReturn ? (
+            activeEditorReturn ? (
               <div className="flex flex-col items-center gap-4 text-white">
-                <div className="text-lg font-semibold">Signed in to FusionX</div>
+                <div className="text-lg font-semibold">
+                  Signed in to {activeEditorReturn.productName}
+                </div>
                 <p className="text-sm text-white/70 text-center">
-                  You can return to VS Code. If nothing happens automatically, click the button
-                  below.
+                  Return to Cursor. If it does not reopen automatically, click{' '}
+                  <strong>Open Editor</strong> below — the browser may block automatic redirects.
                 </p>
                 <button
+                  type="button"
                   onClick={() =>
-                    (window.location.href = buildVscodeCallbackUrl(vscodeRedirectUri, token))
+                    (window.location.href = buildVscodeCallbackUrl(
+                      activeEditorReturn.redirectUri,
+                      activeEditorReturn.token
+                    ))
                   }
                   className="px-4 py-2 rounded bg-[#1F3B6F] text-white hover:bg-[#23447f]"
                 >
-                  Open VS Code
+                  Open Editor
                 </button>
               </div>
             ) : (
