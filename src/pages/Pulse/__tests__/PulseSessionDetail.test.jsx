@@ -1,7 +1,8 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { renderWithQueryClient } from '../../../../tests/utils/renderWithQueryClient';
 import PulseSessionDetail from '../PulseSessionDetail';
 import pr686 from './fixtures/pr686Review.json';
 
@@ -88,7 +89,7 @@ describe('PulseSessionDetail', () => {
     mocks.pulseApi.sessionEvidence.mockResolvedValue({ evidence: [] });
     mocks.pulseApi.getChanges.mockResolvedValue({ files: [], diffs: [] });
 
-    render(
+    renderWithQueryClient(
       <MemoryRouter initialEntries={['/pulse/sessions/session-1']}>
         <Routes>
           <Route path="/pulse/sessions/:sessionId" element={<PulseSessionDetail />} />
@@ -144,7 +145,7 @@ describe('PulseSessionDetail', () => {
     mocks.pulseApi.sessionContext.mockResolvedValue({ bundles: [] });
     mocks.pulseApi.sessionEvidence.mockResolvedValue({ evidence: [] });
 
-    render(
+    renderWithQueryClient(
       <MemoryRouter initialEntries={['/pulse/sessions/session-1']}>
         <Routes>
           <Route path="/pulse/sessions/:sessionId" element={<PulseSessionDetail />} />
@@ -231,7 +232,7 @@ describe('PulseSessionDetail', () => {
       flow_run_id: 'flow-run-1',
     });
 
-    render(
+    renderWithQueryClient(
       <MemoryRouter initialEntries={['/pulse/sessions/session-1']}>
         <Routes>
           <Route path="/pulse/sessions/:sessionId" element={<PulseSessionDetail />} />
@@ -285,7 +286,7 @@ describe('PulseSessionDetail', () => {
       run: { id: 'flow-run-1', flow_definition_id: 'flow-def-1' },
     });
 
-    render(
+    renderWithQueryClient(
       <MemoryRouter initialEntries={['/pulse/sessions/stage-session-1']}>
         <Routes>
           <Route path="/pulse/sessions/:sessionId" element={<PulseSessionDetail />} />
@@ -319,7 +320,7 @@ describe('PulseSessionDetail', () => {
     mocks.pulseApi.sessionContext.mockResolvedValue({ bundles: [] });
     mocks.pulseApi.sessionEvidence.mockResolvedValue({ evidence: [] });
 
-    render(
+    renderWithQueryClient(
       <MemoryRouter initialEntries={['/pulse/sessions/945ed590-1dea-45cf-b6f6-3a4bcf599d78']}>
         <Routes>
           <Route path="/pulse/sessions/:sessionId" element={<PulseSessionDetail />} />
@@ -377,7 +378,7 @@ describe('PulseSessionDetail', () => {
     mocks.pulseApi.sessionContext.mockResolvedValue({ bundles: [] });
     mocks.pulseApi.sessionEvidence.mockResolvedValue({ evidence: [] });
 
-    render(
+    renderWithQueryClient(
       <MemoryRouter initialEntries={['/pulse/sessions/session-1']}>
         <Routes>
           <Route path="/pulse/sessions/:sessionId" element={<PulseSessionDetail />} />
@@ -398,7 +399,7 @@ describe('PulseSessionDetail', () => {
   });
 
   const renderDetail = () =>
-    render(
+    renderWithQueryClient(
       <MemoryRouter initialEntries={['/pulse/sessions/session-1']}>
         <Routes>
           <Route path="/pulse/sessions/:sessionId" element={<PulseSessionDetail />} />

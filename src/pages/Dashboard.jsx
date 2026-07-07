@@ -24,7 +24,13 @@ import {
   getVectorDatabases,
   getVectorDatabaseCollections,
   getAgents,
+  listSkills,
+  getSkill,
 } from '@/services/apiService';
+import {
+  normalizeSkill,
+  normalizeSkillsListResponse,
+} from '@/components/skills/utils/skillNormalizers';
 import {
   createConversationId,
   deriveConversationTitle,
@@ -48,6 +54,7 @@ import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
 import { convertToBase64 } from '@/utils';
 
 const DASHBOARD_PERSIST_DEBOUNCE_MS = 400;
+const DASHBOARD_SKILL_PICKER_LIMIT = 100;
 
 // AUTO_MODEL_VALUE is the sentinel for "let the backend auto-router pick the model".
 const AUTO_MODEL_VALUE = 'auto';
@@ -154,6 +161,150 @@ const normalizeAgentPickerOptions = (value) => {
     .filter((agent) => agent && agent.isFlow !== true && !String(agent.id).startsWith('mock-'));
 };
 
+const normalizeSkillPickerOption = (skill) => {
+  const id = skill?.id ?? skill?.skill_id ?? skill?.uuid;
+  const slug = skill?.slug ?? skill?.name;
+  const name = skill?.name ?? skill?.title ?? slug;
+
+  if (!id || !name) {
+    return null;
+  }
+
+  return {
+    ...skill,
+    id: String(id),
+    slug: slug ? String(slug) : '',
+    name: String(name),
+    description: skill?.description ?? skill?.summary ?? '',
+    files: Array.isArray(skill?.files) ? skill.files : [],
+  };
+};
+
+const normalizeSkillPickerOptions = (value) => {
+  const normalized = normalizeSkillsListResponse(value, {
+    limit: DASHBOARD_SKILL_PICKER_LIMIT,
+    offset: 0,
+  });
+
+  return normalized.items.map(normalizeSkillPickerOption).filter(Boolean);
+};
+
+const buildSkillFilesPayload = (skills) => {
+  if (!Array.isArray(skills)) {
+    return [];
+  }
+
+  return skills.flatMap((skill) => {
+    if (!skill || !Array.isArray(skill.files)) {
+      return [];
+    }
+
+    return skill.files
+      .map((file) => {
+        const filePath = file?.file_path ?? file?.filePath ?? file?.path ?? file?.name;
+        if (!filePath) {
+          return null;
+        }
+
+        return {
+          file_path: String(filePath),
+          content: String(file?.content ?? file?.body ?? ''),
+        };
+      })
+      .filter(Boolean);
+  });
+};
+
+const buildSkillMetadataPayload = (skills) => {
+  if (!Array.isArray(skills)) {
+    return [];
+  }
+
+  return skills
+    .map((skill) => {
+      const id = skill?.id ?? skill?.skill_id ?? skill?.uuid;
+      const name = skill?.name ?? skill?.title ?? skill?.slug;
+      const slug = skill?.slug;
+
+      if (!id && !name && !slug) {
+        return null;
+      }
+
+      return {
+        ...(id ? { id: String(id) } : {}),
+        ...(name ? { name: String(name) } : {}),
+        ...(slug ? { slug: String(slug) } : {}),
+      };
+    })
+    .filter(Boolean);
+};
+
+const hydrateDashboardSkill = async (skill) => {
+  const skillId = skill?.id ?? skill?.skill_id ?? skill?.uuid;
+  if (!skillId) {
+    return skill;
+  }
+
+  try {
+    const hydrated = normalizeSkill(await getSkill(skillId));
+    return normalizeSkillPickerOption({
+      ...skill,
+      ...hydrated,
+      id: hydrated.id || skillId,
+      name: hydrated.name || skill?.name,
+      slug: hydrated.slug || skill?.slug,
+      files: Array.isArray(hydrated.files) ? hydrated.files : skill?.files,
+    });
+  } catch (error) {
+    console.error('Failed to load selected skill details:', error);
+    return skill;
+  }
+};
+
+const hydrateDashboardSkills = async (skills) => {
+  if (!Array.isArray(skills) || skills.length === 0) {
+    return [];
+  }
+
+  const hydratedSkills = await Promise.all(skills.map(hydrateDashboardSkill));
+  return hydratedSkills.filter(Boolean);
+};
+
+const isInlineSkillFilePayload = (value) =>
+  Boolean(
+    value &&
+    (value.file_path ||
+      value.filePath ||
+      ((value.path || value.name) && (value.content !== undefined || value.body !== undefined)))
+  );
+
+const buildInlineSkillFilesPayload = (skills) => {
+  if (!Array.isArray(skills)) {
+    return [];
+  }
+
+  return skills.filter(isInlineSkillFilePayload).map((file) => {
+    const filePath = file?.file_path ?? file?.filePath ?? file?.path ?? file?.name;
+    return {
+      file_path: String(filePath),
+      content: String(file?.content ?? file?.body ?? ''),
+    };
+  });
+};
+
+const resolveRetrySkillFilesPayload = async (skills) => {
+  if (!Array.isArray(skills) || skills.length === 0) {
+    return [];
+  }
+
+  const inlineFiles = buildInlineSkillFilesPayload(skills);
+  if (inlineFiles.length > 0) {
+    return inlineFiles;
+  }
+
+  return buildSkillFilesPayload(await hydrateDashboardSkills(skills));
+};
+
 const getDashboardProvider = ({ modelSections, selectedModel }) =>
   modelSections.find((section) => section.models.includes(selectedModel))?.provider ??
   modelSections[0]?.provider ??
@@ -231,9 +382,17 @@ const buildDashboardMessagePayload = ({
   allVaults,
   voiceMode,
   attachedAgent,
+  attachedSkills,
   fileAttachments,
   trimmed,
 }) => {
+  const skills = voiceMode ? [] : buildSkillFilesPayload(attachedSkills);
+  const skillNames = voiceMode
+    ? []
+    : attachedSkills
+        .map((skill) => (typeof skill?.name === 'string' ? skill.name.trim() : ''))
+        .filter(Boolean);
+  const skillMetadata = voiceMode ? [] : buildSkillMetadataPayload(attachedSkills);
   const messagePayload = {
     conversationId: targetConversationId,
     message: apiMessage,
@@ -247,7 +406,13 @@ const buildDashboardMessagePayload = ({
     vaultKeys: allVaults?.map((v) => v.key) || [],
     voiceMode,
     attachedAgent: voiceMode ? null : attachedAgent,
+    skillNames,
+    skillMetadata,
   };
+
+  if (skills.length > 0) {
+    messagePayload.skills = skills;
+  }
 
   if (fileAttachments.length > 0) {
     messagePayload.displayMessage = trimmed;
@@ -267,8 +432,50 @@ const getRetrySourceMessage = ({ conversation, message }) => {
   return previousMessage.role === 'user' ? previousMessage : null;
 };
 
-const buildRetryMessagePayload = ({ previousMessage, message, routeConversationId, allVaults }) => {
-  const content = previousMessage.content || previousMessage.data || '';
+const stripAttachedLabelsFromMessage = (content, metadata = {}) => {
+  let cleanContent = typeof content === 'string' ? content.trim() : '';
+  const labels = [
+    typeof metadata.attachedAgentName === 'string' ? metadata.attachedAgentName.trim() : '',
+    ...(Array.isArray(metadata.skillNames)
+      ? metadata.skillNames.map((name) => (typeof name === 'string' ? name.trim() : ''))
+      : []),
+  ]
+    .filter(Boolean)
+    .map((name) => `/${name}`);
+
+  labels.forEach((label) => {
+    if (cleanContent === label) {
+      cleanContent = '';
+    } else if (cleanContent.startsWith(`${label} `)) {
+      cleanContent = cleanContent.slice(label.length).trimStart();
+    }
+  });
+
+  return cleanContent;
+};
+
+const getRetryMessageContent = (previousMessage) => {
+  const metadata = previousMessage?.metadata || {};
+  const originalContent =
+    typeof metadata.originalContent === 'string' ? metadata.originalContent.trim() : '';
+
+  if (originalContent) {
+    return originalContent;
+  }
+
+  return stripAttachedLabelsFromMessage(
+    previousMessage.content || previousMessage.data || '',
+    metadata
+  );
+};
+
+const buildRetryMessagePayload = async ({
+  previousMessage,
+  message,
+  routeConversationId,
+  allVaults,
+}) => {
+  const content = getRetryMessageContent(previousMessage);
   const previousFileAttachments = Array.isArray(previousMessage.fileAttachments)
     ? previousMessage.fileAttachments
     : [];
@@ -288,6 +495,11 @@ const buildRetryMessagePayload = ({ previousMessage, message, routeConversationI
         name: originalMetadata.attachedAgentName || 'Agent',
       }
     : null;
+  const originalSkills = Array.isArray(originalMetadata.skills) ? originalMetadata.skills : [];
+  const skillNames = originalSkills
+    .map((skill) => (typeof skill?.name === 'string' ? skill.name.trim() : ''))
+    .filter(Boolean);
+  const retrySkillFiles = await resolveRetrySkillFilesPayload(originalSkills);
 
   const retryPayload = {
     conversationId: routeConversationId,
@@ -297,6 +509,9 @@ const buildRetryMessagePayload = ({ previousMessage, message, routeConversationI
     databaseId: originalMetadata.databaseId || '',
     toolCategories: originalMetadata.toolCategories || [],
     allowedTools: originalMetadata.allowedTools || [],
+    skills: retrySkillFiles,
+    skillNames,
+    skillMetadata: buildSkillMetadataPayload(originalSkills),
     webSearchEnabled: originalMetadata.webSearchEnabled || false,
     vaultKeys: allVaults?.map((v) => v.key) || [],
     attachedAgent: originalAttachedAgent,
@@ -339,6 +554,9 @@ export default function Dashboard() {
   const [agentOptions, setAgentOptions] = useState([]);
   const [isAgentLoading, setIsAgentLoading] = useState(true);
   const [attachedAgent, setAttachedAgent] = useState(null);
+  const [skillOptions, setSkillOptions] = useState([]);
+  const [isSkillLoading, setIsSkillLoading] = useState(true);
+  const [attachedSkills, setAttachedSkills] = useState([]);
   const latestPersistStateRef = useRef({
     conversations: {},
     conversationOrder: [],
@@ -516,12 +734,14 @@ export default function Dashboard() {
     let isMounted = true;
 
     const loadDiscoveryData = async () => {
-      const [modelsResult, databasesResult, toolsResult, agentsResult] = await Promise.allSettled([
-        getDiscoveryModels(),
-        getVectorDatabases(),
-        getDiscoveryTools(),
-        getAgents(),
-      ]);
+      const [modelsResult, databasesResult, toolsResult, agentsResult, skillsResult] =
+        await Promise.allSettled([
+          getDiscoveryModels(),
+          getVectorDatabases(),
+          getDiscoveryTools(),
+          getAgents(),
+          listSkills({ limit: DASHBOARD_SKILL_PICKER_LIMIT, offset: 0 }),
+        ]);
 
       if (!isMounted) return;
 
@@ -570,6 +790,14 @@ export default function Dashboard() {
         setAgentOptions([]);
       }
       setIsAgentLoading(false);
+
+      if (skillsResult.status === 'fulfilled') {
+        setSkillOptions(normalizeSkillPickerOptions(skillsResult.value));
+      } else {
+        console.error('Failed to load skills:', skillsResult.reason);
+        setSkillOptions([]);
+      }
+      setIsSkillLoading(false);
     };
 
     loadDiscoveryData();
@@ -866,6 +1094,24 @@ export default function Dashboard() {
 
   const handleAttachAgent = useCallback((agent) => {
     setAttachedAgent(agent || null);
+    if (agent) {
+      setAttachedSkills([]);
+    }
+  }, []);
+
+  const handleAttachSkill = useCallback((skill) => {
+    setAttachedSkills(skill ? [skill] : []);
+    if (skill) {
+      setAttachedAgent(null);
+    }
+  }, []);
+
+  const handleAttachSkills = useCallback((skills) => {
+    const nextSkills = Array.isArray(skills) ? skills : [];
+    setAttachedSkills(nextSkills);
+    if (nextSkills.length > 0) {
+      setAttachedAgent(null);
+    }
   }, []);
 
   const handleStopMessage = useCallback(() => {
@@ -928,6 +1174,10 @@ export default function Dashboard() {
       let request = null;
       try {
         const apiMessage = buildDashboardApiMessage({ trimmed, fileContext });
+        const resolvedAttachedSkills =
+          voiceMode || attachedSkills.length === 0
+            ? []
+            : await hydrateDashboardSkills(attachedSkills);
         const messagePayload = buildDashboardMessagePayload({
           targetConversationId,
           apiMessage,
@@ -940,6 +1190,7 @@ export default function Dashboard() {
           webSearchEnabled,
           voiceMode,
           attachedAgent,
+          attachedSkills: resolvedAttachedSkills,
           allVaults,
           fileAttachments,
           trimmed,
@@ -947,12 +1198,16 @@ export default function Dashboard() {
 
         request = dispatch(sendDashboardMessage(messagePayload));
         activeRequestRef.current = request;
+        if (!routeConversationId) {
+          navigate(`/dashboard/${targetConversationId}`, { replace: false });
+        }
         if (!voiceMode && fileAttachments.length > 0) {
           handleClearUploadedFiles({ preserveRegistry: true });
         }
         await request;
         if (!voiceMode) {
           setAttachedAgent(null);
+          setAttachedSkills([]);
         }
         // Refresh the history sidebar so a newly created conversation (or an
         // updated title / timestamp) shows up without waiting for the poll.
@@ -985,6 +1240,7 @@ export default function Dashboard() {
       allVaults,
       handleClearUploadedFiles,
       attachedAgent,
+      attachedSkills,
     ]
   );
 
@@ -1087,7 +1343,7 @@ export default function Dashboard() {
   }, []);
 
   const handleRetryMessage = useCallback(
-    (message) => {
+    async (message) => {
       if (!conversation || !routeConversationId) return;
 
       const previousMessage = getRetrySourceMessage({ conversation, message });
@@ -1097,7 +1353,7 @@ export default function Dashboard() {
 
       // Send the previous user message with original configuration
       setIsSending(true);
-      const retryPayload = buildRetryMessagePayload({
+      const retryPayload = await buildRetryMessagePayload({
         previousMessage,
         message,
         routeConversationId,
@@ -1177,6 +1433,10 @@ export default function Dashboard() {
         agentOptions={agentOptions}
         isAgentLoading={isAgentLoading}
         onAgentSelect={handleAttachAgent}
+        skillOptions={skillOptions}
+        isSkillLoading={isSkillLoading}
+        onSkillSelect={handleAttachSkill}
+        onSkillsSelect={handleAttachSkills}
         isVoiceActive={voice.isVoiceActive}
         isVoiceConnecting={voice.isVoiceConnecting}
         onVoiceActivate={voice.activateVoice}
@@ -1227,6 +1487,10 @@ export default function Dashboard() {
       agentOptions={agentOptions}
       isAgentLoading={isAgentLoading}
       onAgentSelect={handleAttachAgent}
+      skillOptions={skillOptions}
+      isSkillLoading={isSkillLoading}
+      onSkillSelect={handleAttachSkill}
+      onSkillsSelect={handleAttachSkills}
       onEditMessage={handleEditMessage}
       onRetryMessage={handleRetryMessage}
       onShareMessage={handleShareMessage}

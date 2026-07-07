@@ -1141,6 +1141,16 @@ export default function PulseRunDetail() {
               </a>
             </Button>
           ) : null}
+          {report.fix_flow_run_id && report.fix_flow_definition_id ? (
+            <Button asChild variant="outline" size="sm" data-testid="ut-fix-flow-link">
+              <Link
+                to={`/pulse/flows/${report.fix_flow_definition_id}/runs/${report.fix_flow_run_id}`}
+              >
+                <GitFork className="h-3.5 w-3.5" />
+                UT fix flow
+              </Link>
+            </Button>
+          ) : null}
           <Button
             variant="outline"
             size="sm"

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   Activity,
   ArrowLeft,
@@ -451,6 +451,167 @@ function RiskMetricStrip({ impactData }) {
           <b className="font-mono text-foreground">{m.value}</b> {m.label}
         </span>
       ))}
+    </div>
+  );
+}
+
+// ── UT & Coverage pane (Risk & Tests tab) ──────────────────────────────────────────────────────
+// Shown only when the flow run was dispatched FROM a test run (run.test_run_id): the originating
+// run's verdict, executed/passed/failed counts, and diff-coverage vs the gate floor, plus up to 8
+// per-file coverage rows — so the fix flow's page shows what it is fixing. Every number comes off
+// the existing test-run bundle + coverage lens endpoints; loading/error/empty degrade honestly.
+const UT_VERDICT_TONE = {
+  pass: 'border-emerald-400/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300',
+  fail: 'border-red-400/40 bg-red-500/10 text-red-600 dark:text-red-300',
+  muted: 'border-border bg-muted/40 text-muted-foreground',
+};
+
+function UtCoveragePane({ testRunId, bundle, cov, loading, error }) {
+  if (!testRunId) return null;
+  const tr = bundle?.run || null;
+  const report = tr?.report_summary || {};
+
+  if (loading && !tr) {
+    return (
+      <div
+        data-testid="flow-ut-coverage"
+        className="rounded-xl border bg-card px-3 py-4 text-center text-[12px] text-muted-foreground"
+      >
+        Loading test run…
+      </div>
+    );
+  }
+  if (error && !tr) {
+    return (
+      <div
+        data-testid="flow-ut-coverage"
+        className="rounded-xl border border-red-300/60 bg-red-50 px-3 py-2 text-[12px] text-red-700 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-300"
+      >
+        UT run unavailable: {error}
+      </div>
+    );
+  }
+  if (!tr) {
+    return (
+      <div
+        data-testid="flow-ut-coverage"
+        className="rounded-xl border bg-card px-3 py-4 text-center text-[12px] text-muted-foreground"
+      >
+        No test-run data yet.
+      </div>
+    );
+  }
+
+  const verdictRaw = String(
+    (tr.verdict && tr.verdict !== 'unknown' ? tr.verdict : '') || report.verdict || tr.status || ''
+  ).toLowerCase();
+  const tone = verdictRaw.startsWith('pass')
+    ? 'pass'
+    : verdictRaw.startsWith('fail')
+      ? 'fail'
+      : 'muted';
+  const failed = typeof report.failed === 'number' ? report.failed : null;
+  const passed = typeof report.passed === 'number' ? report.passed : null;
+  const executed = typeof report.executed === 'number' ? report.executed : null;
+  const diff = cov?.diff_coverage ?? report.diff_coverage;
+  const floor = report.coverage_floor ?? cov?.coverage_floor;
+  const pct1 = (n) => (Math.round(Number(n) * 10) / 10).toString();
+
+  // Per-file rows off the coverage lens areas[] — changed files first (the gate's subject), padded
+  // with unchanged measured files, capped at 8 for the rail.
+  const rows = Array.isArray(cov?.areas) ? cov.areas.filter((a) => a?.area) : [];
+  const changedRows = rows.filter((r) => r.changed);
+  const fileRows = [...changedRows, ...rows.filter((r) => !r.changed)].slice(0, 8);
+
+  return (
+    <div data-testid="flow-ut-coverage" className="rounded-xl border bg-card p-3">
+      <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+        <FlaskConical className="h-3.5 w-3.5" /> UT &amp; Coverage
+        <Link
+          to={`/pulse/runs/${testRunId}`}
+          data-testid="flow-ut-run-link"
+          className="ml-auto font-semibold normal-case tracking-normal text-primary hover:underline"
+        >
+          Open test run
+        </Link>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[12px] text-muted-foreground">
+        {verdictRaw ? (
+          <span
+            data-testid="flow-ut-verdict"
+            className={cn(
+              'inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[10px] font-bold uppercase',
+              UT_VERDICT_TONE[tone]
+            )}
+          >
+            {verdictRaw.replace(/_/g, ' ')}
+          </span>
+        ) : null}
+        {failed != null ? (
+          <span>
+            <b className={cn('font-mono', failed > 0 ? 'text-red-500' : 'text-foreground')}>
+              {failed}
+            </b>{' '}
+            failed
+          </span>
+        ) : null}
+        {passed != null ? (
+          <span>
+            <b className="font-mono text-emerald-500">{passed}</b> passed
+          </span>
+        ) : null}
+        {executed != null ? (
+          <span>
+            <b className="font-mono text-foreground">{executed}</b> executed
+          </span>
+        ) : null}
+      </div>
+      {diff != null ? (
+        <div className="mt-2 text-[12px] text-muted-foreground" data-testid="flow-ut-diff-coverage">
+          diff coverage <b className="font-mono text-foreground">{pct1(diff)}%</b>
+          {floor != null ? (
+            <>
+              {' '}
+              vs floor <b className="font-mono text-foreground">{pct1(floor)}%</b>
+              {Number(diff) < Number(floor) ? (
+                <span className="ml-1.5 font-mono text-[10px] font-bold uppercase text-red-500">
+                  below floor
+                </span>
+              ) : null}
+            </>
+          ) : null}
+        </div>
+      ) : null}
+      {fileRows.length ? (
+        <div className="mt-2 flex flex-col">
+          {fileRows.map((r) => (
+            <div
+              key={r.area}
+              className="flex items-center gap-2 border-b py-1 text-[12px] last:border-b-0"
+            >
+              <FileCode2 className="h-3 w-3 shrink-0 text-muted-foreground" />
+              <span
+                className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground"
+                title={r.area}
+              >
+                {r.area}
+              </span>
+              {r.changed ? (
+                <span className="shrink-0 rounded-md border border-violet-400/40 bg-violet-500/10 px-1 py-px font-mono text-[9.5px] font-bold uppercase text-violet-600 dark:text-violet-300">
+                  changed
+                </span>
+              ) : null}
+              <span className="shrink-0 font-mono text-[10.5px] text-foreground">
+                {r.lines_pct != null ? `${pct1(r.lines_pct)}%` : '—'}
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="mt-2 text-[11px] text-muted-foreground/70">
+          No per-file coverage rows reported.
+        </div>
+      )}
     </div>
   );
 }
@@ -1594,6 +1755,7 @@ export default function PulseFlowRunDetail() {
   const [def, setDef] = useState(null);
   const [run, setRun] = useState(null);
   const [stages, setStages] = useState([]);
+  const [flowRepos, setFlowRepos] = useState([]);
   const [memory, setMemory] = useState('');
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState('stages');
@@ -1634,6 +1796,7 @@ export default function PulseFlowRunDetail() {
       if (seq !== loadSeq.current) return null;
       setRun(data?.run || null);
       setStages(data?.stages || []);
+      setFlowRepos(Array.isArray(data?.repos) ? data.repos : []);
       setMemory(data?.memory || '');
       return data?.run?.status;
     } catch (error) {
@@ -1787,6 +1950,57 @@ export default function PulseFlowRunDetail() {
     };
   }, [runId, hasImpactInputs, changedFileCount, stageSig, rcaRefCount]);
 
+  // UT & Coverage pane data — only when this flow run was dispatched from a test run (the backend
+  // stamps run.test_run_id). One fetch per test_run_id: the originating run is terminal by the time
+  // a fix flow exists, so no polling. The coverage lens is best-effort (absent on legacy runs).
+  const testRunId = run?.test_run_id || '';
+  const [utBundle, setUtBundle] = useState(null);
+  const [utCov, setUtCov] = useState(null);
+  const [utLoading, setUtLoading] = useState(false);
+  const [utError, setUtError] = useState('');
+  useEffect(() => {
+    if (!testRunId) return undefined;
+    let cancelled = false;
+    setUtLoading(true);
+    setUtError('');
+    Promise.all([
+      pulseApi.testRun(testRunId),
+      pulseApi.runLens(testRunId, 'coverage').catch(() => null),
+    ])
+      .then(([bundle, covLens]) => {
+        if (cancelled) return;
+        setUtBundle(bundle || null);
+        setUtCov(covLens || null);
+      })
+      .catch((err) => {
+        if (!cancelled) setUtError(err.message || 'Failed to load test run');
+      })
+      .finally(() => {
+        if (!cancelled) setUtLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [testRunId]);
+
+  // Repo agent skills the orchestrator applied to this run's stages (run.skills_applied — absent
+  // on runs without mapped skills). skillsByNode drives the per-stage-card chip; uniqueSkills the
+  // rail Summary "Repo skills" row.
+  const skillsApplied = useMemo(
+    () => (Array.isArray(run?.skills_applied) ? run.skills_applied.filter((s) => s && s.slug) : []),
+    [run?.skills_applied]
+  );
+  const skillsByNode = useMemo(() => {
+    const m = {};
+    for (const s of skillsApplied) if (s.node_id && !m[s.node_id]) m[s.node_id] = s;
+    return m;
+  }, [skillsApplied]);
+  const uniqueSkills = useMemo(() => {
+    const seen = new Map();
+    for (const s of skillsApplied) if (!seen.has(s.slug)) seen.set(s.slug, s);
+    return [...seen.values()];
+  }, [skillsApplied]);
+
   // Model chip — recorded by pulse in the stage session's fix-output workspace metadata.
   useEffect(() => {
     const sid = currentStage?.session_id;
@@ -1828,6 +2042,19 @@ export default function PulseFlowRunDetail() {
 
   const doneCount = flowPipeline.filter((p) => stageByNode[p.mode]?.status === 'completed').length;
   const issueNumber = trailingInt(run?.trigger_url);
+  const repoPRs = useMemo(
+    () =>
+      (flowRepos || [])
+        .filter((repo) => String(repo?.pr_url || '').trim())
+        .map((repo) => ({
+          repo: repo.repo_full_name || repo.full_name || '',
+          role: repo.role || '',
+          prUrl: repo.pr_url,
+          prNumber: trailingInt(repo.pr_url),
+          filesChanged: Number(repo.files_changed || 0),
+        })),
+    [flowRepos]
+  );
 
   // Summary strip: first sentence of the LLM summary as the headline, the rest behind "More".
   const summaryParts = useMemo(() => {
@@ -1838,14 +2065,25 @@ export default function PulseFlowRunDetail() {
     return { head, rest: s.slice(head.length).trim() };
   }, [run?.summary]);
 
-  // Outcome chips, derived from the flow memory (no backend dependency).
+  // Outcome chips, derived from the flow memory (no backend dependency). In a UT fix flow the
+  // coverage_verify section carries the authoritative PASS/FAIL — and the plain '## QA' heading
+  // prefix-matches the UT headings too, so the generic QA chip is suppressed there to avoid a
+  // duplicate chip for the same verdict.
   const outcomeChips = useMemo(() => {
     const chips = [];
-    const qa = sectionVerdict(parsedMemory.qa, 'PASS', 'FAIL');
+    const qa = parsedMemory.coverage_verify
+      ? null
+      : sectionVerdict(parsedMemory.qa, 'PASS', 'FAIL');
     if (qa)
       chips.push({
         tone: qa === 'pos' ? 'ok' : 'warn',
         text: qa === 'pos' ? 'QA · PASS' : 'QA · FAIL',
+      });
+    const ut = sectionVerdict(parsedMemory.coverage_verify, 'PASS', 'FAIL');
+    if (ut)
+      chips.push({
+        tone: ut === 'pos' ? 'ok' : 'warn',
+        text: ut === 'pos' ? 'UT · PASS' : 'UT · FAIL',
       });
     const rev = sectionVerdict(parsedMemory.reviewer, 'APPROVE', 'REQUEST');
     if (rev)
@@ -1859,7 +2097,7 @@ export default function PulseFlowRunDetail() {
         text: `↺ ${run.cycle_count} loopback${run.cycle_count > 1 ? 's' : ''}`,
       });
     return chips;
-  }, [parsedMemory.qa, parsedMemory.reviewer, run?.cycle_count]);
+  }, [parsedMemory.qa, parsedMemory.coverage_verify, parsedMemory.reviewer, run?.cycle_count]);
   const changeTotals = useMemo(() => {
     const files = changes?.files || [];
     return {
@@ -2111,6 +2349,7 @@ export default function PulseFlowRunDetail() {
               openByKey={openByKey}
               onToggle={(key, open) => setOpenByKey((prev) => ({ ...prev, [key]: open }))}
               now={now}
+              skillsByNode={skillsByNode}
             />
           ) : view === 'all' ? (
             <div className="rounded-xl border bg-card p-4">
@@ -2187,6 +2426,28 @@ export default function PulseFlowRunDetail() {
                   ))}
                 </div>
               ) : null}
+              {uniqueSkills.length ? (
+                <div
+                  data-testid="flow-repo-skills"
+                  className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground"
+                >
+                  <span className="inline-flex items-center gap-1 font-semibold text-foreground">
+                    <Sparkles className="h-3 w-3 text-primary" /> Repo skills
+                  </span>
+                  {uniqueSkills.map((s) => (
+                    <span
+                      key={s.slug}
+                      title={`${s.name || s.slug}${s.path ? `\n${s.path}` : ''}${
+                        s.role ? `\nrole: ${s.role}` : ''
+                      }`}
+                      className="inline-flex max-w-full items-center gap-1 rounded-md border bg-card px-1.5 py-0.5 font-mono text-[10px] font-semibold"
+                    >
+                      {s.role ? <span className="text-primary">{s.role}</span> : null}
+                      <span className="truncate text-muted-foreground">{s.slug}</span>
+                    </span>
+                  ))}
+                </div>
+              ) : null}
               {sumOpen && summaryParts?.rest ? (
                 <Streamdown
                   className="prose prose-sm mt-2 max-w-none dark:prose-invert [overflow-wrap:anywhere] text-[12.5px] leading-relaxed text-muted-foreground
@@ -2221,6 +2482,46 @@ export default function PulseFlowRunDetail() {
                 <GitPullRequest className="h-3.5 w-3.5" /> View PR
                 {trailingInt(run.pr_url) ? ` #${trailingInt(run.pr_url)}` : ''}
               </a>
+            ) : null}
+            {repoPRs.length > 1 ? (
+              <div className="mx-3.5 mt-3 rounded-lg border bg-background/60 p-2.5">
+                <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+                  <GitPullRequest className="h-3 w-3" />
+                  Repository PRs
+                </div>
+                <div className="space-y-1.5">
+                  {repoPRs.map((repo) => (
+                    <a
+                      key={`${repo.repo}:${repo.prUrl}`}
+                      href={repo.prUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={`${repo.repo || 'repository'} ${repo.role || ''} PR ${repo.prNumber || ''}${repo.filesChanged > 0 ? ` ${repo.filesChanged} file${repo.filesChanged === 1 ? '' : 's'}` : ''}`.trim()}
+                      className="flex items-center gap-2 rounded-md border border-transparent px-2 py-1.5 text-xs hover:border-primary/30 hover:bg-primary/5"
+                    >
+                      <span
+                        className="min-w-0 flex-1 truncate font-semibold text-foreground"
+                        title={repo.repo}
+                      >
+                        {repoShort(repo.repo)}
+                      </span>
+                      {repo.role ? (
+                        <Badge variant="outline" className="h-5 px-1.5 text-[10px]">
+                          {repo.role}
+                        </Badge>
+                      ) : null}
+                      <span className="font-mono text-[11px] text-primary">
+                        {repo.prNumber ? `#${repo.prNumber}` : 'PR'}
+                      </span>
+                      {repo.filesChanged > 0 ? (
+                        <span className="text-[11px] text-muted-foreground">
+                          {repo.filesChanged} file{repo.filesChanged === 1 ? '' : 's'}
+                        </span>
+                      ) : null}
+                    </a>
+                  ))}
+                </div>
+              </div>
             ) : null}
 
             {/* pipeline stepper (horizontal miniature + loop arcs) */}
@@ -2318,6 +2619,14 @@ export default function PulseFlowRunDetail() {
 
               {railTab === 'risk' ? (
                 <div className="flex flex-col gap-3">
+                  {/* the originating test run's verdict + coverage, when this flow fixes one */}
+                  <UtCoveragePane
+                    testRunId={testRunId}
+                    bundle={utBundle}
+                    cov={utCov}
+                    loading={utLoading}
+                    error={utError}
+                  />
                   {/* real blast-radius counts straight off the impact payload (no risk score) */}
                   <RiskMetricStrip impactData={impactData} />
                   <ImpactPanel

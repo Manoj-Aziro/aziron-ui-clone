@@ -67,6 +67,10 @@ function LandingView({
   agentOptions,
   isAgentLoading,
   onAgentSelect,
+  skillOptions,
+  isSkillLoading,
+  onSkillSelect,
+  onSkillsSelect,
   isVoiceActive,
   isVoiceConnecting,
   onVoiceActivate,
@@ -163,6 +167,10 @@ function LandingView({
                     agentOptions={agentOptions}
                     agentOptionsLoading={isAgentLoading}
                     onAgentSelect={onAgentSelect}
+                    skillOptions={skillOptions}
+                    skillOptionsLoading={isSkillLoading}
+                    onSkillSelect={onSkillSelect}
+                    onSkillsSelect={onSkillsSelect}
                     menuHeader={t('landingVaultVariables')}
                     onVaultCreated={onVaultCreated}
                   />
@@ -377,6 +385,10 @@ LandingView.propTypes = {
   agentOptions: PropTypes.arrayOf(PropTypes.object),
   isAgentLoading: PropTypes.bool,
   onAgentSelect: PropTypes.func,
+  skillOptions: PropTypes.arrayOf(PropTypes.object),
+  isSkillLoading: PropTypes.bool,
+  onSkillSelect: PropTypes.func,
+  onSkillsSelect: PropTypes.func,
   uploadedFiles: PropTypes.arrayOf(PropTypes.object),
   uploadError: PropTypes.string,
   onFileSelect: PropTypes.func,
@@ -393,6 +405,10 @@ LandingView.defaultProps = {
   agentOptions: [],
   isAgentLoading: false,
   onAgentSelect: undefined,
+  skillOptions: [],
+  isSkillLoading: false,
+  onSkillSelect: undefined,
+  onSkillsSelect: undefined,
   webSearchEnabled: false,
   isVoiceActive: false,
   isVoiceConnecting: false,

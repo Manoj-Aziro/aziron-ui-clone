@@ -24,6 +24,7 @@ import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
 import { recoverFromChunkLoadError } from '@/utils/chunkLoadRecovery';
 import { recordPageLoad, recordPageView } from '@/lib/rumClient';
 import { ENV_VALUE, DISABLE_FEATURES, ROOT_PAGES } from '@/constants';
+import { extractRedirectUriFromSearch, isEditorAuthRequest, isVscodeOAuthState } from '@/utils/oauth';
 import InsuranceLayout from './components/insurance/common/InsuranceLayout';
 import { INSURANCE_PAGES } from './components/insurance/common/constants';
 
@@ -265,22 +266,14 @@ function RequireGuest() {
   const { isAuthenticated } = useAuth();
   const location = useLocation();
 
-  // Decode from state like Login page
   const params = new URLSearchParams(location.search);
   const stateParam = params.get('state');
-  let isVscodeFlow = false;
+  const isVscodeFlow = isVscodeOAuthState(stateParam);
+  const isEditorAuthFlow = isEditorAuthRequest(location.search);
 
-  if (stateParam) {
-    try {
-      const decoded = JSON.parse(window.atob(stateParam));
-      isVscodeFlow = decoded.vscode === true;
-    } catch {
-      // Ignore malformed state param
-    }
-  }
-
-  if (isVscodeFlow) {
-    // Always allow showing login page
+  if (isVscodeFlow || isEditorAuthFlow) {
+    // Pulse / VS Code extension sends redirect_uri on /login; keep the page reachable
+    // even when the browser session is already signed in.
     return <Outlet />;
   }
 
@@ -341,6 +334,10 @@ function AuthCallbackRedirect() {
 
   // Normal SSO flow
   if (isAuthenticated) {
+    const params = new URLSearchParams(location.search);
+    if (isVscodeOAuthState(params.get('state'))) {
+      return <Navigate to={`/login${location.search}`} replace />;
+    }
     return <Navigate to="/dashboard" replace />;
   }
 
