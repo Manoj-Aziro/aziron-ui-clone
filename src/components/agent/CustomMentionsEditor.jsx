@@ -39,7 +39,7 @@ import {
   DecoratorNode,
   $nodesOfType,
 } from 'lexical';
-import { Bot, Info, Loader2, Sparkles } from 'lucide-react';
+import { Bot, Info, Loader2, Wand } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 // Local imports
@@ -399,7 +399,7 @@ function AgentMentionChip({ name }) {
   return (
     <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-xs font-medium text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300">
       <Bot className="h-3 w-3" aria-hidden />
-      <span>/{name}</span>
+      <span>{name}</span>
     </span>
   );
 }
@@ -472,8 +472,8 @@ function $createAgentMentionNode(agent) {
 function SkillMentionChip({ name }) {
   return (
     <span className="inline-flex items-center gap-1 rounded-full border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-xs font-medium text-violet-700 dark:border-violet-900 dark:bg-violet-950/30 dark:text-violet-300">
-      <Sparkles className="h-3 w-3" aria-hidden />
-      <span>/{name}</span>
+      <Wand className="h-3 w-3" aria-hidden />
+      <span>{name}</span>
     </span>
   );
 }
@@ -573,6 +573,57 @@ export const getBoundedPickerIndex = (currentIndex, delta, optionCount) => {
   return Math.min(Math.max(nextIndex, 0), optionCount - 1);
 };
 
+const comparePickerOptions = (left, right) =>
+  String(left?.name ?? '').localeCompare(String(right?.name ?? ''), undefined, {
+    sensitivity: 'base',
+    numeric: true,
+  });
+
+export const sortPickerOptions = (options = []) =>
+  [...options].sort((left, right) => comparePickerOptions(left, right));
+
+export const getPickerTriggerMatch = (textUpToCursor) => {
+  if (typeof textUpToCursor !== 'string' || textUpToCursor.length === 0) {
+    return null;
+  }
+
+  const triggerCandidates = ['/', '$']
+    .map((trigger) => ({
+      trigger,
+      triggerIndex: textUpToCursor.lastIndexOf(trigger),
+    }))
+    .filter(({ triggerIndex }) => triggerIndex !== -1)
+    .sort((left, right) => right.triggerIndex - left.triggerIndex);
+
+  for (const candidate of triggerCandidates) {
+    const previousChar =
+      candidate.triggerIndex > 0 ? textUpToCursor[candidate.triggerIndex - 1] : '';
+    if (previousChar && !/\s/.test(previousChar)) {
+      continue;
+    }
+
+    const query = textUpToCursor.slice(candidate.triggerIndex + 1);
+    if (/[\s/{}$]/.test(query)) {
+      continue;
+    }
+
+    return {
+      ...candidate,
+      query,
+    };
+  }
+
+  return null;
+};
+
+export const isPickerInteractionInside = ({ dropdownRoot, editorRoot, target }) => {
+  if (!target) {
+    return false;
+  }
+
+  return Boolean(editorRoot?.contains?.(target) || dropdownRoot?.contains?.(target));
+};
+
 function normalizeAgentPickerOption(agent) {
   const id = agent?.id ?? agent?.agent_id ?? agent?.uuid;
   const name = agent?.name ?? agent?.title ?? agent?.display_name ?? agent?.displayName;
@@ -620,8 +671,10 @@ export function SlashPickerDropdown({
   onSelect,
   isLoading,
   showRestrictionBanner,
+  trigger = '/',
 }) {
   const activeOptionRef = useRef(null);
+  const isSkillOnlyPicker = trigger === '$';
   const optionSections = options.reduce((sections, option, optionIndex) => {
     const currentSection = sections[sections.length - 1];
     if (!currentSection || currentSection.optionType !== option.optionType) {
@@ -641,7 +694,7 @@ export function SlashPickerDropdown({
 
   return (
     <div className="w-80 overflow-hidden rounded-lg border border-border bg-popover shadow-lg">
-      {showRestrictionBanner && (
+      {showRestrictionBanner && !isSkillOnlyPicker && (
         <div className="border-b border-border">
           <div className="flex items-start gap-2 rounded-t-md border border-blue-200 bg-blue-50 px-3 py-2 dark:border-blue-800 dark:bg-blue-950/30">
             <Info className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-blue-500" aria-hidden />
@@ -655,11 +708,13 @@ export function SlashPickerDropdown({
         {isLoading && (
           <div className="flex items-center gap-2 px-3 py-2.5 text-sm text-muted-foreground">
             <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
-            <span>Loading agents and skills...</span>
+            <span>{isSkillOnlyPicker ? 'Loading skills...' : 'Loading agents and skills...'}</span>
           </div>
         )}
         {!isLoading && options.length === 0 && (
-          <div className="px-3 py-2.5 text-sm text-muted-foreground">No agents or skills found</div>
+          <div className="px-3 py-2.5 text-sm text-muted-foreground">
+            {isSkillOnlyPicker ? 'No skills found' : 'No agents or skills found'}
+          </div>
         )}
         {optionSections.map((section, sectionIndex) => {
           const isSkillSection = section.optionType === 'skill';
@@ -695,7 +750,7 @@ export function SlashPickerDropdown({
                       )}
                     >
                       {isSkill ? (
-                        <Sparkles className="h-3.5 w-3.5" aria-hidden />
+                        <Wand className="h-3.5 w-3.5" aria-hidden />
                       ) : (
                         <Bot className="h-3.5 w-3.5" aria-hidden />
                       )}
@@ -743,12 +798,15 @@ SlashPickerDropdown.propTypes = {
   onSelect: PropTypes.func.isRequired,
   isLoading: PropTypes.bool,
   showRestrictionBanner: PropTypes.bool,
+  trigger: PropTypes.oneOf(['/', '$']),
 };
 
 function AgentSlashPickerPlugin({
   agents,
   skills,
   isLoading = false,
+  isAgentLoading,
+  isSkillLoading,
   showRestrictionBanner = false,
   onAgentSelect,
   onSkillSelect,
@@ -765,24 +823,92 @@ function AgentSlashPickerPlugin({
   const selectedSkillOptionKeysRef = useRef('');
   const pickerQueryRef = useRef(null);
 
+  const applyPickerState = useCallback((nextPickerState) => {
+    setPickerState(nextPickerState);
+    const nextPickerQuery = nextPickerState
+      ? `${nextPickerState.trigger}:${nextPickerState.query}`
+      : null;
+    if (pickerQueryRef.current !== nextPickerQuery) {
+      pickerQueryRef.current = nextPickerQuery;
+      if (nextPickerQuery !== null) {
+        setActiveIndex(0);
+      }
+    }
+  }, []);
+
+  const readPickerStateFromSelection = useCallback(() => {
+    const selection = $getSelection();
+    if (!$isRangeSelection(selection) || !selection.isCollapsed()) {
+      return null;
+    }
+
+    const anchor = selection.anchor;
+    if (anchor.type !== 'text') {
+      return null;
+    }
+
+    const node = anchor.getNode();
+    const triggerMatch = getPickerTriggerMatch(node.getTextContent().slice(0, anchor.offset));
+    if (!triggerMatch) {
+      return null;
+    }
+
+    const domSelection = window.getSelection();
+    if (!domSelection || domSelection.rangeCount === 0) {
+      return null;
+    }
+
+    const rect = domSelection.getRangeAt(0).getBoundingClientRect();
+
+    return {
+      query: triggerMatch.query,
+      trigger: triggerMatch.trigger,
+      x: rect.left,
+      y: rect.top,
+      nodeKey: node.getKey(),
+      triggerIndex: triggerMatch.triggerIndex,
+    };
+  }, []);
+
+  const refreshPickerFromEditorState = useCallback(() => {
+    const editorState = editor.getEditorState?.();
+    if (!editorState) {
+      return;
+    }
+
+    let nextPickerState = null;
+    editorState.read(() => {
+      nextPickerState = readPickerStateFromSelection();
+    });
+    applyPickerState(nextPickerState);
+  }, [applyPickerState, editor, readPickerStateFromSelection]);
+
   const agentOptions = useMemo(
     () =>
       Array.isArray(agents)
-        ? agents.map((agent) => normalizeAgentPickerOption(agent)).filter(Boolean)
+        ? sortPickerOptions(
+            agents.map((agent) => normalizeAgentPickerOption(agent)).filter(Boolean)
+          )
         : [],
     [agents]
   );
   const skillOptions = useMemo(
     () =>
       Array.isArray(skills)
-        ? skills.map((skill) => normalizeSkillPickerOption(skill)).filter(Boolean)
+        ? sortPickerOptions(
+            skills.map((skill) => normalizeSkillPickerOption(skill)).filter(Boolean)
+          )
         : [],
     [skills]
   );
   const query = pickerState?.query ?? '';
+  const combinedPickerLoading = Boolean(isLoading || isAgentLoading || isSkillLoading);
+  const pickerLoading =
+    pickerState?.trigger === '$' ? Boolean(isSkillLoading ?? isLoading) : combinedPickerLoading;
   const filteredOptions = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
-    const allOptions = [...agentOptions, ...skillOptions];
+    const allOptions =
+      pickerState?.trigger === '$' ? skillOptions : [...agentOptions, ...skillOptions];
     if (!normalizedQuery) {
       return allOptions;
     }
@@ -792,7 +918,7 @@ function AgentSlashPickerPlugin({
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(normalizedQuery))
     );
-  }, [agentOptions, skillOptions, query]);
+  }, [agentOptions, pickerState?.trigger, skillOptions, query]);
 
   useLayoutEffect(() => {
     filteredOptionsRef.current = filteredOptions;
@@ -833,7 +959,7 @@ function AgentSlashPickerPlugin({
     el.style.top = `${top}px`;
     el.style.left = `${left}px`;
     el.style.visibility = 'visible';
-  }, [pickerState, filteredOptions.length, isLoading]);
+  }, [pickerState, filteredOptions.length, pickerLoading]);
 
   useEffect(() => {
     return editor.registerUpdateListener(({ editorState }) => {
@@ -849,58 +975,10 @@ function AgentSlashPickerPlugin({
             .map((node) => node?.getSkill?.())
             .filter(Boolean)
         );
-
-        const selection = $getSelection();
-        if (!$isRangeSelection(selection) || !selection.isCollapsed()) {
-          return;
-        }
-
-        const anchor = selection.anchor;
-        if (anchor.type !== 'text') {
-          return;
-        }
-
-        const node = anchor.getNode();
-        const textUpToCursor = node.getTextContent().slice(0, anchor.offset);
-        const slashIndex = textUpToCursor.lastIndexOf('/');
-
-        if (slashIndex === -1) {
-          return;
-        }
-
-        const previousChar = slashIndex > 0 ? textUpToCursor[slashIndex - 1] : '';
-        if (previousChar && !/\s/.test(previousChar)) {
-          return;
-        }
-
-        const slashQuery = textUpToCursor.slice(slashIndex + 1);
-        if (/[\s/{]/.test(slashQuery)) {
-          return;
-        }
-
-        const domSelection = window.getSelection();
-        if (!domSelection || domSelection.rangeCount === 0) {
-          return;
-        }
-        const rect = domSelection.getRangeAt(0).getBoundingClientRect();
-
-        nextPickerState = {
-          query: slashQuery,
-          x: rect.left,
-          y: rect.top,
-          nodeKey: node.getKey(),
-          slashIndex,
-        };
+        nextPickerState = readPickerStateFromSelection();
       });
 
-      setPickerState(nextPickerState);
-      const nextPickerQuery = nextPickerState ? nextPickerState.query : null;
-      if (pickerQueryRef.current !== nextPickerQuery) {
-        pickerQueryRef.current = nextPickerQuery;
-        if (nextPickerQuery !== null) {
-          setActiveIndex(0);
-        }
-      }
+      applyPickerState(nextPickerState);
 
       const nextOptionKey = nextAgent ? `agent:${nextAgent.id}` : null;
       if (selectedOptionKeyRef.current !== nextOptionKey) {
@@ -918,7 +996,63 @@ function AgentSlashPickerPlugin({
         }
       }
     });
-  }, [editor, onAgentSelect, onSkillSelect, onSkillsSelect]);
+  }, [
+    applyPickerState,
+    editor,
+    onAgentSelect,
+    onSkillSelect,
+    onSkillsSelect,
+    readPickerStateFromSelection,
+  ]);
+
+  useEffect(() => {
+    const closeIfOutside = (event) => {
+      const editorRoot = editor.getRootElement?.();
+      if (
+        isPickerInteractionInside({
+          dropdownRoot: dropdownRef.current,
+          editorRoot,
+          target: event.target,
+        })
+      ) {
+        return;
+      }
+
+      applyPickerState(null);
+    };
+
+    document.addEventListener('pointerdown', closeIfOutside, true);
+    document.addEventListener('focusin', closeIfOutside, true);
+
+    return () => {
+      document.removeEventListener('pointerdown', closeIfOutside, true);
+      document.removeEventListener('focusin', closeIfOutside, true);
+    };
+  }, [applyPickerState, editor]);
+
+  useEffect(() => {
+    const refreshFromEditorSelection = () => {
+      window.setTimeout(refreshPickerFromEditorState, 0);
+    };
+    let currentRootElement = null;
+
+    const removeRootListener = editor.registerRootListener((rootElement, previousRootElement) => {
+      previousRootElement?.removeEventListener('click', refreshFromEditorSelection);
+      previousRootElement?.removeEventListener('focus', refreshFromEditorSelection);
+      currentRootElement?.removeEventListener('click', refreshFromEditorSelection);
+      currentRootElement?.removeEventListener('focus', refreshFromEditorSelection);
+
+      currentRootElement = rootElement;
+      currentRootElement?.addEventListener('click', refreshFromEditorSelection);
+      currentRootElement?.addEventListener('focus', refreshFromEditorSelection);
+    });
+
+    return () => {
+      currentRootElement?.removeEventListener('click', refreshFromEditorSelection);
+      currentRootElement?.removeEventListener('focus', refreshFromEditorSelection);
+      removeRootListener();
+    };
+  }, [editor, refreshPickerFromEditorState]);
 
   const handleSelect = useCallback(
     (option) => {
@@ -935,7 +1069,7 @@ function AgentSlashPickerPlugin({
         if (node.getKey() !== pickerState.nodeKey) return;
 
         const fullText = node.getTextContent();
-        const before = fullText.slice(0, pickerState.slashIndex);
+        const before = fullText.slice(0, pickerState.triggerIndex);
         const after = fullText.slice(anchor.offset);
         const mentionNode =
           option.optionType === 'skill'
@@ -1074,8 +1208,9 @@ function AgentSlashPickerPlugin({
         options={filteredOptions}
         activeIndex={activeIndex}
         onSelect={handleSelect}
-        isLoading={isLoading}
+        isLoading={pickerLoading}
         showRestrictionBanner={showRestrictionBanner}
+        trigger={pickerState.trigger}
       />
     </div>,
     document.body
@@ -1086,6 +1221,8 @@ AgentSlashPickerPlugin.propTypes = {
   agents: PropTypes.array,
   skills: PropTypes.array,
   isLoading: PropTypes.bool,
+  isAgentLoading: PropTypes.bool,
+  isSkillLoading: PropTypes.bool,
   showRestrictionBanner: PropTypes.bool,
   onAgentSelect: PropTypes.func,
   onSkillSelect: PropTypes.func,
@@ -2099,6 +2236,8 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
               agents={agentOptions}
               skills={skillOptions}
               isLoading={agentOptionsLoading || skillOptionsLoading}
+              isAgentLoading={agentOptionsLoading}
+              isSkillLoading={skillOptionsLoading}
               showRestrictionBanner={!agentOptionsLoading || !skillOptionsLoading}
               onAgentSelect={onAgentSelect}
               onSkillSelect={onSkillSelect}

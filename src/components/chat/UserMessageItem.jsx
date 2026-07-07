@@ -33,19 +33,50 @@ const buildUserMessageBadgeMentions = (message) => {
   }
 
   const mentions = [];
+  const content = resolveContent(message);
   const attachedAgentName =
     typeof metadata.attachedAgentName === 'string' ? metadata.attachedAgentName.trim() : '';
+  const getContentLabel = (name) => {
+    const slashLabel = `/${name}`;
+    const dollarLabel = `$${name}`;
+    return content.includes(dollarLabel) ? dollarLabel : slashLabel;
+  };
+  const pushMention = ({ name, type }) => {
+    const label = typeof name === 'string' ? name.trim() : '';
+    if (!label) {
+      return;
+    }
+
+    const displayLabel = label.replace(/^[/$]/, '');
+    if (
+      mentions.some(
+        (mention) =>
+          mention.type === type && mention.displayLabel.toLowerCase() === displayLabel.toLowerCase()
+      )
+    ) {
+      return;
+    }
+
+    mentions.push({
+      displayLabel,
+      label: getContentLabel(displayLabel),
+      type,
+    });
+  };
 
   if (attachedAgentName) {
-    mentions.push({ label: `/${attachedAgentName}`, type: 'agent' });
+    pushMention({ name: attachedAgentName, type: 'agent' });
   }
 
   if (Array.isArray(metadata.skillNames)) {
     metadata.skillNames.forEach((name) => {
-      const skillName = typeof name === 'string' ? name.trim() : '';
-      if (skillName) {
-        mentions.push({ label: `/${skillName}`, type: 'skill' });
-      }
+      pushMention({ name, type: 'skill' });
+    });
+  }
+
+  if (Array.isArray(metadata.skills)) {
+    metadata.skills.forEach((skill) => {
+      pushMention({ name: skill?.name ?? skill?.title ?? skill?.slug, type: 'skill' });
     });
   }
 
@@ -61,6 +92,7 @@ export const UserMessageItem = memo(function UserMessageItem({
   allMessages,
   agentName,
   showActions = true,
+  onFileAttachmentClick,
 }) {
   const dispatch = useAppDispatch();
   const flowBuilderCtx = useFlowBuilderContext();
@@ -132,6 +164,11 @@ export const UserMessageItem = memo(function UserMessageItem({
 
   const handleFileAttachmentClick = useCallback(
     async (fileAttachment) => {
+      if (onFileAttachmentClick) {
+        await onFileAttachmentClick(fileAttachment);
+        return;
+      }
+
       const result = await handleFilePreview(fileAttachment, import.meta.env.DEV);
 
       if (!result.success) {
@@ -147,7 +184,7 @@ export const UserMessageItem = memo(function UserMessageItem({
         closePan?.();
       }
     },
-    [dispatch, isFullWidth, closePan]
+    [dispatch, isFullWidth, closePan, onFileAttachmentClick]
   );
 
   return (
@@ -260,6 +297,7 @@ UserMessageItem.propTypes = {
   allMessages: PropTypes.array,
   agentName: PropTypes.string,
   showActions: PropTypes.bool,
+  onFileAttachmentClick: PropTypes.func,
 };
 
 export default UserMessageItem;

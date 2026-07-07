@@ -39,9 +39,22 @@ const mocks = vi.hoisted(() => ({
   normalizeModelSections: vi.fn(),
   normalizeDatabaseOptions: vi.fn(),
   normalizeToolCategories: vi.fn(),
+  addMessage: vi.fn((payload) => ({ type: 'dashboardChat/addMessage', payload })),
+  ensureConversationExists: vi.fn((payload) => ({
+    type: 'dashboardChat/ensureConversationExists',
+    payload,
+  })),
   hydrateFromStorage: vi.fn((payload) => ({ type: 'hydrate', payload })),
   sendDashboardMessage: vi.fn((payload) => ({ type: 'send', payload })),
   setActiveConversation: vi.fn((id) => ({ type: 'setActive', payload: id })),
+  setConversationStatus: vi.fn((payload) => ({
+    type: 'dashboardChat/setConversationStatus',
+    payload,
+  })),
+  setConversationVoiceSummary: vi.fn((payload) => ({
+    type: 'dashboardChat/setConversationVoiceSummary',
+    payload,
+  })),
   toastInfo: vi.fn(),
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
@@ -94,9 +107,13 @@ vi.mock('@/components/dashboard/chat-view', () => ({
 
 vi.mock('@/redux/slices/dashboardChatSlice', () => ({
   DASHBOARD_CHAT_STORAGE_KEY: 'dashboard-chat-store',
+  addMessage: (...args) => mocks.addMessage(...args),
+  ensureConversationExists: (...args) => mocks.ensureConversationExists(...args),
   hydrateFromStorage: (...args) => mocks.hydrateFromStorage(...args),
   sendDashboardMessage: (...args) => mocks.sendDashboardMessage(...args),
   setActiveConversation: (...args) => mocks.setActiveConversation(...args),
+  setConversationStatus: (...args) => mocks.setConversationStatus(...args),
+  setConversationVoiceSummary: (...args) => mocks.setConversationVoiceSummary(...args),
 }));
 
 vi.mock('@/services/apiService', () => ({
@@ -246,8 +263,12 @@ describe('Dashboard page', () => {
     mocks.normalizeToolCategories.mockReturnValue([]);
 
     mocks.hydrateFromStorage.mockClear();
+    mocks.addMessage.mockClear();
+    mocks.ensureConversationExists.mockClear();
     mocks.sendDashboardMessage.mockClear();
     mocks.setActiveConversation.mockClear();
+    mocks.setConversationStatus.mockClear();
+    mocks.setConversationVoiceSummary.mockClear();
     mocks.apiPost.mockResolvedValue({ data: { text: 'Extracted text from the file.' } });
     mocks.generateFilePreview.mockResolvedValue('preview text');
     mocks.convertToBase64.mockClear();
@@ -304,10 +325,19 @@ describe('Dashboard page', () => {
     await mocks.landingProps.onSubmit(' hello world ');
 
     expect(mocks.navigate).toHaveBeenCalledWith('/dashboard/generated-conv', { replace: false });
-    expect(mocks.sendDashboardMessage.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(mocks.addMessage.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.navigate.mock.invocationCallOrder.find((_, index) => {
         const [path, options] = mocks.navigate.mock.calls[index] ?? [];
         return path === '/dashboard/generated-conv' && options?.replace === false;
+      })
+    );
+    expect(mocks.addMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        conversationId: 'generated-conv',
+        message: expect.objectContaining({
+          role: 'user',
+          content: 'hello world',
+        }),
       })
     );
     expect(mocks.sendDashboardMessage).toHaveBeenCalledWith(
@@ -315,6 +345,7 @@ describe('Dashboard page', () => {
         conversationId: 'generated-conv',
         message: 'hello world',
         provider: 'openai',
+        skipUserMessage: true,
         webSearchEnabled: false,
       })
     );
@@ -379,6 +410,63 @@ describe('Dashboard page', () => {
     );
   });
 
+  it('renders the sent dashboard message before selected skill hydration finishes', async () => {
+    let resolveSkill;
+    const slowSkillRequest = new Promise((resolve) => {
+      resolveSkill = resolve;
+    });
+    mocks.getSkill.mockReturnValue(slowSkillRequest);
+    mocks.dispatch.mockImplementation((action) => Promise.resolve(action));
+
+    render(<Dashboard />);
+
+    await waitFor(() => {
+      expect(mocks.landingProps?.skillOptions).toHaveLength(2);
+    });
+
+    act(() => {
+      mocks.landingProps.onSkillsSelect([mocks.landingProps.skillOptions[0]]);
+    });
+
+    const submitPromise = mocks.landingProps.onSubmit('use selected skill');
+
+    await waitFor(() => {
+      expect(mocks.addMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          conversationId: 'generated-conv',
+          message: expect.objectContaining({
+            role: 'user',
+            content: '/Skill One use selected skill',
+            metadata: {
+              attachedAgentName: '',
+              skillNames: ['Skill One'],
+              originalContent: 'use selected skill',
+            },
+          }),
+        })
+      );
+    });
+    expect(mocks.sendDashboardMessage).not.toHaveBeenCalled();
+
+    resolveSkill({
+      data: {
+        id: 'skill-1',
+        slug: 'skill-one',
+        name: 'Skill One',
+        files: [{ file_path: 'skills/skill-one/SKILL.md', content: 'Hydrated skill body' }],
+      },
+    });
+
+    await submitPromise;
+
+    expect(mocks.sendDashboardMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        skipUserMessage: true,
+        skills: [{ file_path: 'skills/skill-one/SKILL.md', content: 'Hydrated skill body' }],
+      })
+    );
+  });
+
   it('clears an attached agent when skills are selected', async () => {
     mocks.dispatch.mockImplementation((action) => Promise.resolve(action));
 
@@ -437,6 +525,20 @@ describe('Dashboard page', () => {
     await mocks.landingProps.onSubmit('use agent only');
 
     expect(mocks.getSkill).not.toHaveBeenCalled();
+    expect(mocks.addMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        conversationId: 'generated-conv',
+        message: expect.objectContaining({
+          role: 'user',
+          content: '/Agent One use agent only',
+          metadata: {
+            attachedAgentName: 'Agent One',
+            skillNames: [],
+            originalContent: 'use agent only',
+          },
+        }),
+      })
+    );
     expect(mocks.sendDashboardMessage).toHaveBeenCalledWith(
       expect.objectContaining({
         attachedAgent: { id: 'agent-1', name: 'Agent One' },

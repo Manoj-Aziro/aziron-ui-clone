@@ -620,6 +620,27 @@ describe('sendDashboardMessage thunk', () => {
     });
   });
 
+  it('can skip adding the user message when it was already rendered optimistically', async () => {
+    mocks.sendSearchMessage.mockResolvedValue({
+      content: 'Hello world',
+      model: 'gpt-x',
+      conversation_id: 'conv-x',
+    });
+    const dispatch = vi.fn();
+
+    const action = await sendDashboardMessage({
+      conversationId: 'c1',
+      message: 'Say hi',
+      model: 'gpt-x',
+      provider: 'openai',
+      skipUserMessage: true,
+    })(dispatch, () => baseState, undefined);
+
+    expect(action.type).toBe('dashboardChat/sendMessage/fulfilled');
+    expect(getDispatchedUserMessage(dispatch)).toBeUndefined();
+    expect(mocks.sendSearchMessage).toHaveBeenCalledTimes(1);
+  });
+
   it('uses the selected agent stream API when an agent is attached', async () => {
     mocks.sendAgentStreamMessage.mockImplementation(async (_payload, { onChunk }) => {
       onChunk({ content: 'Agent says hi', model: 'agent-model', conversationId: 'agent-conv-1' });

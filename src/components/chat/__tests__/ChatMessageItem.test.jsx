@@ -612,6 +612,52 @@ describe('ChatMessageItem', () => {
       );
     });
 
+    it('should delegate user attachment preview to the parent handler when provided', () => {
+      const onFileAttachmentClick = vi.fn();
+      const fileAttachment = {
+        id: 'f1',
+        name: 'document.pdf',
+        size: 1024,
+        type: 'application/pdf',
+        data: 'data:application/pdf;base64,JVBERi0x',
+      };
+      const msg = {
+        id: '1',
+        sender: 'user',
+        content: 'Check this file',
+        fileAttachments: [fileAttachment],
+      };
+
+      render(<ChatMessageItem message={msg} onFileAttachmentClick={onFileAttachmentClick} />);
+
+      fireEvent.click(screen.getByRole('button', { name: /open attachment document\.pdf/i }));
+
+      expect(onFileAttachmentClick).toHaveBeenCalledWith(fileAttachment);
+      expect(openDocumentPreview).not.toHaveBeenCalled();
+    });
+
+    it('should preserve agent and skill badges on sent messages with attachments', () => {
+      const msg = {
+        id: '1',
+        sender: 'user',
+        content: '/Agent One $Skill One Check this file',
+        metadata: {
+          attachedAgentName: 'Agent One',
+          skillNames: ['Skill One'],
+          originalContent: 'Check this file',
+        },
+        fileAttachments: [{ id: 'f1', name: 'document.pdf', size: 1024, type: 'application/pdf' }],
+      };
+
+      render(<ChatMessageItem message={msg} />);
+
+      expect(JSON.parse(screen.getByTestId('mention-text').dataset.badgeMentions)).toEqual([
+        { displayLabel: 'Agent One', label: '/Agent One', type: 'agent' },
+        { displayLabel: 'Skill One', label: '$Skill One', type: 'skill' },
+      ]);
+      expect(screen.getByTestId('file-preview-thumbnail')).toBeInTheDocument();
+    });
+
     it('should handle multiple file attachments', () => {
       const msg = {
         id: '1',
@@ -779,6 +825,7 @@ describe('ChatMessageItem', () => {
       render(<ChatMessageItem message={msg} vaultKeys={vaultKeys} />);
 
       expect(screen.getByTestId('mention-text')).toBeInTheDocument();
+      expect(JSON.parse(screen.getByTestId('mention-text').dataset.vaultKeys)).toEqual(vaultKeys);
     });
 
     it('should use empty vaultKeys by default', () => {
@@ -810,9 +857,26 @@ describe('ChatMessageItem', () => {
       render(<ChatMessageItem message={msg} />);
 
       expect(JSON.parse(screen.getByTestId('mention-text').dataset.badgeMentions)).toEqual([
-        { label: '/Policy Agent', type: 'agent' },
-        { label: '/Skill One', type: 'skill' },
-        { label: '/Skill Two', type: 'skill' },
+        { displayLabel: 'Policy Agent', label: '/Policy Agent', type: 'agent' },
+        { displayLabel: 'Skill One', label: '/Skill One', type: 'skill' },
+        { displayLabel: 'Skill Two', label: '/Skill Two', type: 'skill' },
+      ]);
+    });
+
+    it('passes dollar-selected skill metadata to MentionText for user bubbles', () => {
+      const msg = {
+        id: '1',
+        sender: 'user',
+        content: '$Skill One Summarize this',
+        metadata: {
+          skills: [{ id: 'skill-1', name: 'Skill One' }],
+        },
+      };
+
+      render(<ChatMessageItem message={msg} />);
+
+      expect(JSON.parse(screen.getByTestId('mention-text').dataset.badgeMentions)).toEqual([
+        { displayLabel: 'Skill One', label: '$Skill One', type: 'skill' },
       ]);
     });
   });

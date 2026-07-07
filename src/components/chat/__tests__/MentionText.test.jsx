@@ -171,9 +171,26 @@ describe('MentionText', () => {
       const skillBadge = container.querySelector('.bg-violet-50');
 
       expect(agentBadge).toBeInTheDocument();
-      expect(agentBadge).toHaveTextContent('/GitHub Workflow Manager');
+      expect(agentBadge).toHaveTextContent('GitHub Workflow Manager');
+      expect(agentBadge).not.toHaveTextContent('/GitHub Workflow Manager');
       expect(skillBadge).toBeInTheDocument();
-      expect(skillBadge).toHaveTextContent('/Skill One');
+      expect(skillBadge).toHaveTextContent('Skill One');
+      expect(skillBadge).not.toHaveTextContent('/Skill One');
+      expect(screen.getByText(/Tell me what to do/)).toBeInTheDocument();
+    });
+
+    it('renders metadata-backed badges before text when the trigger token is absent', () => {
+      const { container } = render(
+        <MentionText
+          text="Tell me what to do"
+          badgeMentions={[{ label: '/Skill One', displayLabel: 'Skill One', type: 'skill' }]}
+        />
+      );
+
+      const skillBadge = container.querySelector('.bg-violet-50');
+
+      expect(skillBadge).toBeInTheDocument();
+      expect(skillBadge).toHaveTextContent('Skill One');
       expect(screen.getByText(/Tell me what to do/)).toBeInTheDocument();
     });
   });

@@ -955,6 +955,7 @@ export const sendDashboardMessage = createAsyncThunk(
       voiceMode = false,
       fileAttachments = [],
       attachedAgent = null,
+      skipUserMessage = false,
     },
     thunkAPI
   ) => {
@@ -993,13 +994,15 @@ export const sendDashboardMessage = createAsyncThunk(
         : undefined;
 
     const normalizedFileAttachments = Array.isArray(fileAttachments) ? fileAttachments : [];
-    dispatchDashboardUserMessage({
-      dispatch,
-      conversationId: id,
-      content: uiMessage,
-      fileAttachments: normalizedFileAttachments,
-      metadata: userMessageMetadata,
-    });
+    if (!skipUserMessage) {
+      dispatchDashboardUserMessage({
+        dispatch,
+        conversationId: id,
+        content: uiMessage,
+        fileAttachments: normalizedFileAttachments,
+        metadata: userMessageMetadata,
+      });
+    }
 
     if (!attachedAgentId && !model) {
       return rejectWithValue({

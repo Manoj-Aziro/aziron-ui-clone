@@ -45,6 +45,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   showActions = true,
   onImagePreview,
   onGeneratedImagePreview,
+  ...rendererProps
 }) {
   const rendererKey = getRendererKey(message);
   const Renderer = renderers[rendererKey];
@@ -54,6 +55,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   }
 
   return Renderer({
+    ...rendererProps,
     message,
     isStreaming,
     onEdit,
@@ -88,8 +90,12 @@ ChatMessageItem.propTypes = {
   allMessages: PropTypes.array,
   agentName: PropTypes.string,
   showActions: PropTypes.bool,
+  onDocumentDownload: PropTypes.func,
+  onDocumentPreview: PropTypes.func,
+  onFileAttachmentClick: PropTypes.func,
   onImagePreview: PropTypes.func,
   onGeneratedImagePreview: PropTypes.func,
+  vaultKeys: PropTypes.arrayOf(PropTypes.string),
 };
 
 export default ChatMessageItem;
