@@ -212,7 +212,7 @@ export const UserMessageItem = memo(function UserMessageItem({
             </div>
           ) : (
             <div className="rounded-lg bg-primary px-3 py-2 text-primary-foreground">
-              <MentionText text={content} vaultKeys={vaultKeys} />
+              <MentionText text={content} vaultKeys={vaultKeys} badgeMentions={badgeMentions} />
             </div>
           )}
         </div>
