@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   loginThunk: vi.fn((payload) => ({ type: 'auth/login', payload })),
   ssoThunk: vi.fn((code) => ({ type: 'auth/ssoLogin', payload: code })),
   extractRedirectUriFromSearch: vi.fn(),
+  getEditorClientFromSearch: vi.fn(),
+  isExplicitEditorAuthRequest: vi.fn(),
   LoginForm: vi.fn(),
 }));
 
@@ -50,7 +52,10 @@ vi.mock('@/redux/slices/authSlice', () => ({
 vi.mock('@/utils/oauth', () => ({
   buildVscodeCallbackUrl: (uri, token) => `${uri}${uri.includes('?') ? '&' : '?'}token=${token}`,
   extractRedirectUriFromSearch: (...args) => mocks.extractRedirectUriFromSearch(...args),
+  getEditorClientFromSearch: (...args) => mocks.getEditorClientFromSearch(...args),
+  getEditorClientLabel: (client) => (client === 'pulse' ? 'Aziron Pulse' : 'FusionX'),
   getVscodeCallbackUri: () => 'vscode://default/callback',
+  isExplicitEditorAuthRequest: (...args) => mocks.isExplicitEditorAuthRequest(...args),
   isVscodeRedirect: (candidate) => Boolean(candidate?.startsWith('vscode://')),
 }));
 
@@ -95,9 +100,13 @@ describe('Login page', () => {
     mocks.ssoThunk.mockClear();
     mocks.LoginForm.mockClear();
     mocks.extractRedirectUriFromSearch.mockReset();
+    mocks.getEditorClientFromSearch.mockReset();
+    mocks.isExplicitEditorAuthRequest.mockReset();
     mocks.location.search = '';
     mocks.useAuth.mockReturnValue({ isAuthenticated: false, token: 'final-token' });
     mocks.extractRedirectUriFromSearch.mockReturnValue(null);
+    mocks.getEditorClientFromSearch.mockReturnValue('');
+    mocks.isExplicitEditorAuthRequest.mockReturnValue(false);
 
     Object.defineProperty(import.meta, 'env', {
       value: {
@@ -114,6 +123,7 @@ describe('Login page', () => {
     });
 
     window.sessionStorage.clear();
+    window.localStorage.removeItem('aziron-auth');
   });
 
   it('redirects authenticated users to dashboard when no oauth code exists', () => {
@@ -133,10 +143,31 @@ describe('Login page', () => {
 
     render(<Login />);
 
-    expect(screen.getByText('Connecting VS Code...')).toBeInTheDocument();
+    await screen.findByText('Signed in to FusionX');
     await waitFor(() => {
       expect(window.location.href).toBe(
         'vscode://aziron.aziron-pulse-review/auth/callback?state=s1&token=app-token'
+      );
+    });
+  });
+
+  it('returns persisted browser sessions to VS Code before Redux auth hydrates', async () => {
+    mocks.extractRedirectUriFromSearch.mockReturnValue(
+      'vscode://aziron.aziron-pulse-review/auth/callback?state=s4'
+    );
+    mocks.getEditorClientFromSearch.mockReturnValue('pulse');
+    mocks.useAuth.mockReturnValue({ isAuthenticated: false, token: null });
+    window.localStorage.setItem(
+      'aziron-auth',
+      JSON.stringify({ token: 'persisted-app-token', user: { id: 'u1' } })
+    );
+
+    render(<Login />);
+
+    await screen.findByText('Signed in to Aziron Pulse');
+    await waitFor(() => {
+      expect(window.location.href).toBe(
+        'vscode://aziron.aziron-pulse-review/auth/callback?state=s4&token=persisted-app-token'
       );
     });
   });
@@ -207,6 +238,35 @@ describe('Login page', () => {
         'vscode://aziron.aziron-pulse-review/auth/callback?state=s2&token=app-token-2'
       );
       expect(mocks.navigate).not.toHaveBeenCalledWith('/dashboard', { replace: true });
+    });
+  });
+
+  it('returns password sign-ins to VS Code when the login query was dropped', async () => {
+    const user = userEvent.setup();
+    window.sessionStorage.setItem(
+      'aziron_editor_auth_request',
+      JSON.stringify({
+        redirectUri: 'vscode://aziron.aziron-pulse-review/auth/callback?state=s3',
+        editorClient: 'pulse',
+        createdAt: Date.now(),
+      })
+    );
+    mocks.dispatch.mockResolvedValue({
+      type: 'auth/login/fulfilled',
+      payload: { token: 'app-token-3' },
+    });
+
+    render(<Login />);
+
+    await user.click(screen.getByRole('button', { name: 'Username' }));
+    await user.click(screen.getByRole('button', { name: 'Password' }));
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+
+    await waitFor(() => {
+      expect(window.location.href).toBe(
+        'vscode://aziron.aziron-pulse-review/auth/callback?state=s3&token=app-token-3'
+      );
+      expect(window.sessionStorage.getItem('aziron_editor_auth_request')).toBeNull();
     });
   });
 
@@ -295,6 +355,24 @@ describe('Login page', () => {
     const decoded = JSON.parse(window.atob(storedState));
     expect(decoded.vscode).toBe(true);
     expect(decoded.redirectUri).toBe('vscode://app/cb');
+    expect(decoded.editorClient).toBe('fusionx');
+  });
+
+  it('starts Microsoft SSO with Pulse editor auth metadata when requested by Pulse', async () => {
+    const user = userEvent.setup();
+    mocks.extractRedirectUriFromSearch.mockReturnValue('vscode://app/cb');
+    mocks.getEditorClientFromSearch.mockReturnValue('pulse');
+
+    render(<Login />);
+
+    await user.click(screen.getByRole('button', { name: 'SSO' }));
+
+    const storedState = window.sessionStorage.getItem('ms_oauth_state');
+    expect(storedState).toBeTruthy();
+    const decoded = JSON.parse(window.atob(storedState));
+    expect(decoded.vscode).toBe(true);
+    expect(decoded.redirectUri).toBe('vscode://app/cb');
+    expect(decoded.editorClient).toBe('pulse');
   });
 
   it('shows a vscode finishing-sign-in spinner while processing the code', () => {
@@ -324,8 +402,8 @@ describe('Login page', () => {
       expect(screen.getByText('Signed in to FusionX')).toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole('button', { name: 'Open VS Code' }));
-    expect(window.location.href).toBe('vscode://app/cb?token=final-token');
+    await user.click(screen.getByRole('button', { name: 'Open Editor' }));
+    expect(window.location.href).toBe('vscode://app/cb?token=vs-token');
   });
 
   it('handles a vscode oauth rejection with the error message', async () => {

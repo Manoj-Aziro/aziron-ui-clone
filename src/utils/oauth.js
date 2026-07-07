@@ -2,12 +2,35 @@ const DEFAULT_VSCODE_CALLBACK_URI = 'vscode://aziron.aziron-pulse-review/auth/ca
 
 const REDIRECT_QUERY_KEYS = ['redirect_uri', 'redirectUri', 'return_uri', 'state'];
 const EDITOR_REDIRECT_SCHEMES = ['vscode://', 'vscode-insiders://', 'cursor://'];
+const EDITOR_AUTH_QUERY_KEY = 'editor_auth';
+const EDITOR_CLIENT_QUERY_KEY = 'editor_client';
+const EDITOR_CLIENT_LABELS = {
+  pulse: 'Aziron Pulse',
+  fusionx: 'FusionX',
+};
 
 export const isVscodeRedirect = (candidate) =>
   EDITOR_REDIRECT_SCHEMES.some((scheme) => candidate?.startsWith(scheme));
 
 export const getVscodeCallbackUri = () =>
   import.meta.env?.VITE_VSCODE_CALLBACK_URI || DEFAULT_VSCODE_CALLBACK_URI;
+
+export const getEditorClientFromSearch = (search = '') => {
+  if (!search) {
+    return '';
+  }
+
+  const params = new window.URLSearchParams(search);
+  if (params.get(EDITOR_AUTH_QUERY_KEY) !== '1') {
+    return '';
+  }
+
+  const client = params.get(EDITOR_CLIENT_QUERY_KEY) || '';
+  return /^[a-z0-9_-]{1,32}$/i.test(client) ? client.toLowerCase() : '';
+};
+
+export const getEditorClientLabel = (client = '') =>
+  EDITOR_CLIENT_LABELS[String(client || '').toLowerCase()] || 'FusionX';
 
 export const extractRedirectUriFromSearch = (search = '') => {
   if (!search) {
@@ -20,10 +43,6 @@ export const extractRedirectUriFromSearch = (search = '') => {
 
   if (!firstMatch) {
     return '';
-  }
-
-  if (firstMatch.startsWith('http://') || firstMatch.startsWith('https://')) {
-    return firstMatch;
   }
 
   // Only accept editor redirect targets. Returning any other value (e.g. an
@@ -45,10 +64,19 @@ export const extractRedirectUriFromSearch = (search = '') => {
   return '';
 };
 
+export const isExplicitEditorAuthRequest = (search = '') => {
+  if (!search) {
+    return false;
+  }
+
+  const params = new window.URLSearchParams(search);
+  return params.get(EDITOR_AUTH_QUERY_KEY) === '1' && Boolean(extractRedirectUriFromSearch(search));
+};
+
 export const buildVscodeCallbackUrl = (baseUri, token) => {
   // Never append the auth token to a non-editor target. Any other scheme
   // (e.g. https://) would exfiltrate the token to an arbitrary origin.
-  const resolvedBase = baseUri || getVscodeCallbackUri();
+  const resolvedBase = isVscodeRedirect(baseUri) ? baseUri : getVscodeCallbackUri();
   const safeToken = token ?? '';
 
   try {
@@ -83,7 +111,6 @@ export const isAllowedExternalRedirect = (uri) => {
   try {
     const u = new URL(uri);
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
-    if (u.protocol === 'https:') return true;
     return getExternalRedirectAllowlist().includes(u.origin);
   } catch {
     return false;
@@ -98,7 +125,6 @@ export const buildExternalCallbackUrl = (baseUri, token) => {
   try {
     const url = new URL(baseUri);
     if (token) {
-      window.localStorage.setItem('last_sso_token', token);
       url.searchParams.set('token', token);
     }
     return url.toString();

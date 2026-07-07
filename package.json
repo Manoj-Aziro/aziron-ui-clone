@@ -30,8 +30,7 @@
     "dup:invoice": "jscpd --min-lines 5 --min-tokens 50 src/pages/invoice src/components/invoice",
     "watch": "vite build --watch --outDir dist-watch",
     "prepare": "husky",
-    "doctor": "react-doctor --no-telemetry",
-    "pulse:precommit-review": "node scripts/pulse-precommit-review.mjs"
+    "doctor": "react-doctor --no-telemetry"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.2",
@@ -42,7 +41,7 @@
     "@codemirror/search": "^6.7.0",
     "@codemirror/state": "^6.6.0",
     "@codemirror/view": "^6.42.0",
-    "@json-render/core": "^0.19.0",
+    "@json-render/core": "^100.19.0",
     "@json-render/react": "^0.19.0",
     "@jupyter-kit/react": "^3.0.0",
     "@jupyter-kit/theme-default": "^3.0.0",
