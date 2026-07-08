@@ -38,9 +38,7 @@ const createEmptyConversation = (conversationId) => ({
 const mapServerMessageToUi = (msg) => {
   const role = msg?.role === 'user' ? 'user' : 'assistant';
   const content =
-    role === 'user'
-      ? msg?.message || msg?.content || ''
-      : msg?.content || msg?.message || '';
+    role === 'user' ? msg?.message || msg?.content || '' : msg?.content || msg?.message || '';
 
   return {
     id: msg?.id ?? generateId(),
@@ -408,6 +406,7 @@ const createDashboardMessagePayload = ({
     provider: typeof provider === 'string' ? provider.trim() : '',
     model,
     message: apiMessage,
+    source: 'dashboard',
     web_search_enabled: Boolean(webSearchEnabled),
     config: {
       mcp_tools_enabled: toolsEnabled,
@@ -575,6 +574,7 @@ const sendDashboardStreamingRequest = ({
         databaseIds: databaseIdValue ? [databaseIdValue] : [],
         vectordbCollections: payload.vectordb_collections,
         voiceMode,
+        source: 'dashboard',
       },
       {
         token,
@@ -1106,7 +1106,8 @@ export const sendDashboardMessage = createAsyncThunk(
       };
 
       const handleChunk = createDashboardChunkHandler({
-        dispatch,        conversationId: id,
+        dispatch,
+        conversationId: id,
         assistantMessageId,
         payload,
         streamState,

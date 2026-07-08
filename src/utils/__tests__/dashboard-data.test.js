@@ -68,8 +68,9 @@ describe('dashboard-data utils', () => {
     expect(normalizeDatabaseOptions(null)).toEqual([]);
   });
 
-  it('creates stable conversation ids using crypto when available and fallback otherwise', () => {
+  it('creates valid UUID conversation ids (crypto.randomUUID when available, UUID fallback otherwise)', () => {
     const originalCrypto = globalThis.crypto;
+    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
     Object.defineProperty(globalThis, 'crypto', {
       value: { randomUUID: () => 'uuid-1' },
@@ -77,12 +78,14 @@ describe('dashboard-data utils', () => {
     });
     expect(createConversationId()).toBe('uuid-1');
 
+    // Without crypto.randomUUID (e.g. non-secure HTTP host) it must still return a
+    // valid UUID — never the old `conv_…` format the DB's uuid column rejects.
     Object.defineProperty(globalThis, 'crypto', {
       value: undefined,
       configurable: true,
     });
     const fallback = createConversationId();
-    expect(fallback.startsWith('conv_')).toBe(true);
+    expect(fallback).toMatch(UUID_RE);
 
     Object.defineProperty(globalThis, 'crypto', {
       value: originalCrypto,

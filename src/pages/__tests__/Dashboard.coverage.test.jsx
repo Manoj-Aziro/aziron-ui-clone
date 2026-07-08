@@ -41,6 +41,8 @@ const mocks = vi.hoisted(() => ({
   getVectorDatabases: vi.fn(),
   getVectorDatabaseCollections: vi.fn(),
   getAgents: vi.fn(),
+  listSkills: vi.fn(),
+  getSkill: vi.fn(),
   createConversationId: vi.fn(),
   normalizeModelSections: vi.fn(),
   normalizeDatabaseOptions: vi.fn(),
@@ -48,6 +50,11 @@ const mocks = vi.hoisted(() => ({
   hydrateFromStorage: vi.fn((payload) => ({ type: 'hydrate', payload })),
   sendDashboardMessage: vi.fn((payload) => ({ type: 'send', payload })),
   setActiveConversation: vi.fn((id) => ({ type: 'setActive', payload: id })),
+  loadDashboardConversation: vi.fn((id) => ({ type: 'loadConversation', payload: id })),
+  clearConversation: vi.fn((payload) => ({ type: 'clearConversation', payload })),
+  deriveConversationTitle: vi.fn((message) => String(message ?? '')),
+  upsertConversationToTop: vi.fn((list, entry) => [entry, ...(Array.isArray(list) ? list : [])]),
+  queryClient: { setQueryData: vi.fn(), invalidateQueries: vi.fn(), getQueryData: vi.fn() },
   toastInfo: vi.fn(),
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
@@ -69,6 +76,10 @@ vi.mock('react-router-dom', () => ({
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: mocks.t }),
+}));
+
+vi.mock('@tanstack/react-query', () => ({
+  useQueryClient: () => mocks.queryClient,
 }));
 
 vi.mock('sonner', () => ({
@@ -98,6 +109,8 @@ vi.mock('@/redux/slices/dashboardChatSlice', () => ({
   hydrateFromStorage: (...args) => mocks.hydrateFromStorage(...args),
   sendDashboardMessage: (...args) => mocks.sendDashboardMessage(...args),
   setActiveConversation: (...args) => mocks.setActiveConversation(...args),
+  loadDashboardConversation: (...args) => mocks.loadDashboardConversation(...args),
+  clearConversation: (...args) => mocks.clearConversation(...args),
 }));
 
 vi.mock('@/services/apiService', () => ({
@@ -106,6 +119,8 @@ vi.mock('@/services/apiService', () => ({
   getVectorDatabases: (...args) => mocks.getVectorDatabases(...args),
   getVectorDatabaseCollections: (...args) => mocks.getVectorDatabaseCollections(...args),
   getAgents: (...args) => mocks.getAgents(...args),
+  listSkills: (...args) => mocks.listSkills(...args),
+  getSkill: (...args) => mocks.getSkill(...args),
 }));
 
 vi.mock('@/utils/dashboard-data', () => ({
@@ -113,6 +128,8 @@ vi.mock('@/utils/dashboard-data', () => ({
   normalizeModelSections: (...args) => mocks.normalizeModelSections(...args),
   normalizeDatabaseOptions: (...args) => mocks.normalizeDatabaseOptions(...args),
   normalizeToolCategories: (...args) => mocks.normalizeToolCategories(...args),
+  deriveConversationTitle: (...args) => mocks.deriveConversationTitle(...args),
+  upsertConversationToTop: (...args) => mocks.upsertConversationToTop(...args),
 }));
 
 vi.mock('@/hooks/use-auth', () => ({
