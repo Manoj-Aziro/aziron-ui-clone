@@ -2633,9 +2633,33 @@ function CustomValueSyncPlugin({ value, mentionData, mentionTriggers = [] }) {
           // Otherwise fall through and re-parse so plain text becomes mention nodes
         }
 
+        // Preserve agent/skill mention chips across an external text replacement
+        // (e.g. prompt enhancement) — they carry no text, so the naive rebuild below
+        // would drop them. On an explicit clear (empty value, e.g. after sending) they
+        // are intentionally not preserved so the composer fully resets.
+        const preservedAgent =
+          normalizedValue.length > 0
+            ? ($nodesOfType(AgentMentionNode)[0]?.getAgentDetail?.() ?? null)
+            : null;
+        const preservedSkills =
+          normalizedValue.length > 0
+            ? dedupeSkills(
+                $nodesOfType(SkillMentionNode)
+                  .map((node) => node?.getSkill?.())
+                  .filter(Boolean)
+              )
+            : [];
+
         root.clear();
 
         const paragraph = $createParagraphNode();
+
+        if (preservedAgent) {
+          paragraph.append($createAgentMentionNode(preservedAgent));
+        }
+        for (const preservedSkill of preservedSkills) {
+          paragraph.append($createSkillMentionNode(preservedSkill));
+        }
 
         if (normalizedValue.length > 0) {
           // Parse the text for configured vault mentions and create appropriate nodes.

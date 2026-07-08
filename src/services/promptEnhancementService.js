@@ -82,9 +82,17 @@ export async function enhancePrompt({ prompt, metadata = {}, signal } = {}) {
     return '';
   }
 
+  // `enhancement_context` carries the attached agent/skill context so the rewrite is
+  // relevant to how the prompt will be used. It is woven into the instruction message
+  // (not forwarded as a raw backend field). When absent, the message is byte-for-byte
+  // identical to before.
+  const { enhancement_context: enhancementContext, ...restMetadata } = metadata;
+  const context = typeof enhancementContext === 'string' ? enhancementContext.trim() : '';
+  const contextBlock = context ? `\n\n${context}` : '';
+
   const payload = {
-    ...metadata,
-    message: `${ENHANCE_INSTRUCTION}\n\nPrompt to improve:\n"""\n${draft}\n"""`,
+    ...restMetadata,
+    message: `${ENHANCE_INSTRUCTION}${contextBlock}\n\nPrompt to improve:\n"""\n${draft}\n"""`,
     // The chat endpoint streams its response; we collect the final text rather
     // than render it. No conversationId is sent, so the active chat is untouched.
     stream_direct_response: true,

@@ -39,6 +39,7 @@ import {
   normalizeToolCategories,
 } from '@/utils/dashboard-data';
 import {
+  attachmentContextPart,
   composeEnhancePayload,
   databasePart,
   modelPart,
@@ -1389,7 +1390,10 @@ export default function Dashboard() {
       databasePart({
         databaseId: selectedDatabase || '',
         vectordbCollections: selectedDatabaseCollections,
-      })
+      }),
+      // Give the enhancer the attached agent/skill context so the rewrite is
+      // relevant to what the prompt will run against (no-op when none attached).
+      attachmentContextPart({ agent: attachedAgent, skills: attachedSkills })
     );
   }, [
     modelSections,
@@ -1397,6 +1401,8 @@ export default function Dashboard() {
     webSearchEnabled,
     selectedDatabase,
     selectedDatabaseCollections,
+    attachedAgent,
+    attachedSkills,
   ]);
 
   const handleEnhancedPrompt = useCallback((text) => {
