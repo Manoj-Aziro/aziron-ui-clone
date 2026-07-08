@@ -3,8 +3,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   convertVaultMentions: vi.fn((msg) => msg),
   buildVoiceModeRequestMessage: vi.fn((msg) => `voice:${msg}`),
-  extractErrorMessage: vi.fn(() => 'pretty error'),
-  isAbortError: vi.fn(() => false),
+  setActiveAgent: vi.fn((payload) => ({ type: 'chat/setActiveAgent', payload })),
+  addUserMessage: vi.fn((payload) => ({ type: 'chat/addUserMessage', payload })),
+  setActiveStream: vi.fn((payload) => ({ type: 'chat/setActiveStream', payload })),
+  registerStreamController: vi.fn(),
+  prepareAgentStream: vi.fn().mockResolvedValue({
+    endpoint: '/api/v1/agents/a1/stream',
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'test', stream: true }),
+    streamType: 'agent',
+  }),
+  buildUserMessageAttachments: vi.fn().mockReturnValue(undefined),
+  generateId: vi.fn(() => 'gid-1'),
 }));
 
 vi.mock('@/utils/vault-mentions', () => ({
@@ -13,124 +24,193 @@ vi.mock('@/utils/vault-mentions', () => ({
 vi.mock('@/lib/live-voice-config', () => ({
   buildVoiceModeRequestMessage: (...args) => mocks.buildVoiceModeRequestMessage(...args),
 }));
-vi.mock('@/utils/chat-error-utils', () => ({
-  extractErrorMessage: (...args) => mocks.extractErrorMessage(...args),
-  isAbortError: (...args) => mocks.isAbortError(...args),
+vi.mock('@/redux/slices/chatSlice', () => ({
+  setActiveAgent: (...args) => mocks.setActiveAgent(...args),
+  addUserMessage: (...args) => mocks.addUserMessage(...args),
+  setActiveStream: (...args) => mocks.setActiveStream(...args),
 }));
-vi.mock('@/utils/agent-util', () => ({
-  resolveAgentStreamContent: () => '',
-  resolveAgentStreamEventType: () => 'stream_complete',
-  resolveAgentStreamPayload: () => ({}),
+vi.mock('@/lib/activeStreamRegistry', () => ({
+  registerStreamController: (...args) => mocks.registerStreamController(...args),
 }));
-vi.mock('../slices/chat/preview-utils', () => ({
-  buildDocumentPreviewPayload: vi.fn((x) => x),
-  normalizePreviewContent: vi.fn(() => ({ documentData: null })),
+vi.mock('@/utils/agent-stream-request', () => ({
+  prepareAgentStream: (...args) => mocks.prepareAgentStream(...args),
+  buildUserMessageAttachments: (...args) => mocks.buildUserMessageAttachments(...args),
 }));
-vi.mock('@/components/flow-builder/utils', () => ({ generateId: () => 'gid-1' }));
-vi.mock('@/lib/backendUrl', () => ({ joinBackendUrl: (p) => p }));
-vi.mock('@/utils/mergeStreamText', () => ({ default: (a, b) => `${a}${b}` }));
-vi.mock('@/constants/agents-constants', () => ({ EMPTY_RESPONSE_FALLBACK: 'fallback' }));
+vi.mock('@/components/flow-builder/utils', () => ({
+  generateId: (...args) => mocks.generateId(...args),
+}));
 
 import { sendAgentMessage } from '../agentMessageThunk';
+
+const makeState = (overrides = {}) => ({
+  auth: { token: 'tok' },
+  chat: {
+    activeAgentId: 'a1',
+    chat: {
+      conversationId: null,
+      uploadedFiles: [],
+      ...overrides,
+    },
+  },
+});
+
+const run = (arg, { dispatch = vi.fn((a) => a), state } = {}) =>
+  sendAgentMessage(arg)(dispatch, () => state ?? makeState(), undefined);
 
 describe('sendAgentMessage thunk', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-  });
-
-  it('returns rejected payload when fetch throws regular error', async () => {
-    global.fetch = vi.fn().mockRejectedValue(new Error('boom'));
-
-    const action = await sendAgentMessage({ agentId: 'a1', message: 'hello' })(
-      vi.fn(),
-      () => ({ auth: { token: 't' }, agentChat: { chats: { a1: {} } } }),
-      undefined
-    );
-
-    expect(action.type).toBe('chat/sendAgentMessage/rejected');
-    expect(action.payload).toEqual({ agentId: 'a1', error: 'pretty error' });
-    expect(mocks.extractErrorMessage).toHaveBeenCalled();
-  });
-
-  it('returns rejected payload with null error on abort errors', async () => {
-    mocks.isAbortError.mockReturnValue(true);
-    global.fetch = vi.fn().mockRejectedValue(new Error('aborted'));
-
-    const action = await sendAgentMessage({ agentId: 'a2', message: 'hello' })(
-      vi.fn(),
-      () => ({ auth: { token: 't' }, agentChat: { chats: { a2: {} } } }),
-      undefined
-    );
-
-    expect(action.type).toBe('chat/sendAgentMessage/rejected');
-    expect(action.payload).toEqual({ agentId: 'a2', error: null });
-  });
-
-  it('includes web search and vector overrides in the stream payload', async () => {
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      body: {
-        getReader: () => ({
-          read: vi.fn().mockResolvedValueOnce({ done: true }),
-        }),
-      },
+    mocks.prepareAgentStream.mockResolvedValue({
+      endpoint: '/api/v1/agents/a1/stream',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: 'test', stream: true }),
+      streamType: 'agent',
     });
+    mocks.buildUserMessageAttachments.mockReturnValue(undefined);
+  });
 
-    const action = await sendAgentMessage({
-      agentId: 'a3',
-      message: 'search this',
+  it('dispatches setActiveAgent with the agent', async () => {
+    const agent = { id: 'a1', name: 'Test Agent' };
+    await run({ agentId: 'a1', message: 'hi', agent });
+    expect(mocks.setActiveAgent).toHaveBeenCalledWith({ agent });
+  });
+
+  it('dispatches addUserMessage with the message', async () => {
+    await run({ agentId: 'a1', message: 'hello world' });
+    expect(mocks.addUserMessage).toHaveBeenCalledWith({
+      message: 'hello world',
+      fileAttachments: undefined,
+    });
+  });
+
+  it('calls prepareAgentStream with correct parameters', async () => {
+    const agent = { id: 'a1' };
+    await run({
+      agentId: 'a1',
+      message: 'test msg',
+      agent,
+      fileMetadataIds: ['fm1'],
+      voiceMode: false,
       webSearchEnabled: true,
-      databaseIds: ['db-1'],
-      vectordbCollections: ['col-1', 'col-2'],
-    })(vi.fn(), () => ({ auth: { token: 't' }, agentChat: { chats: { a3: {} } } }), undefined);
-
-    expect(action.type).toBe('chat/sendAgentMessage/fulfilled');
-    const body = JSON.parse(global.fetch.mock.calls[0][1].body);
-    expect(body).toMatchObject({
-      message: 'search this',
-      stream: true,
-      web_search_enabled: true,
-      database_ids: ['db-1'],
-      vectordb_collections: ['col-1', 'col-2'],
+      databaseIds: ['db1'],
+      vectordbCollections: ['col1'],
+    });
+    expect(mocks.prepareAgentStream).toHaveBeenCalledWith({
+      agentId: 'a1',
+      agent,
+      message: 'test msg',
+      fileMetadataIds: ['fm1'],
+      voiceMode: false,
+      webSearchEnabled: true,
+      databaseIds: ['db1'],
+      vectordbCollections: ['col1'],
+      conversationId: null,
+      token: 'tok',
+      signal: expect.any(Object),
     });
   });
 
-  it('hydrates vectordb_collections from selected database ids when UI sends none', async () => {
-    global.fetch = vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          data: {
-            collections: [{ id: 'col-a' }, { id: 'col-b' }],
-          },
-        }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        body: {
-          getReader: () => ({
-            read: vi.fn().mockResolvedValueOnce({ done: true }),
-          }),
-        },
-      });
+  it('dispatches setActiveStream with the descriptor', async () => {
+    const descriptor = {
+      endpoint: '/api/v1/agents/a1/stream',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"msg":"hi"}',
+      streamType: 'agent',
+    };
+    mocks.prepareAgentStream.mockResolvedValue(descriptor);
 
-    const action = await sendAgentMessage({
-      agentId: 'a4',
-      message: 'search this too',
-      databaseIds: ['db-1'],
-      vectordbCollections: [],
-    })(vi.fn(), () => ({ auth: { token: 't' }, agentChat: { chats: { a4: {} } } }), undefined);
+    await run({ agentId: 'a1', message: 'hi' });
 
-    expect(action.type).toBe('chat/sendAgentMessage/fulfilled');
-    expect(global.fetch.mock.calls[0][0]).toBe('/api/v1/vectordb/db-1/collections');
-
-    const body = JSON.parse(global.fetch.mock.calls[1][1].body);
-    expect(body).toMatchObject({
-      message: 'search this too',
-      stream: true,
-      database_ids: ['db-1'],
-      vectordb_collections: ['col-a', 'col-b'],
+    expect(mocks.setActiveStream).toHaveBeenCalledWith({
+      requestId: 'gid-1',
+      streamType: 'agent',
+      descriptor,
     });
+  });
+
+  it('registers the stream controller', async () => {
+    await run({ agentId: 'a1', message: 'hi' });
+    expect(mocks.registerStreamController).toHaveBeenCalledWith('gid-1', expect.any(Object));
+  });
+
+  it('returns requestId and conversationId on success', async () => {
+    const action = await run({ agentId: 'a1', message: 'hi' });
+    expect(action.type).toBe('chat/sendAgentMessage/fulfilled');
+    expect(action.payload).toEqual({
+      requestId: 'gid-1',
+      conversationId: null,
+    });
+  });
+
+  it('uses requested conversationId over existing one', async () => {
+    const action = await run(
+      { agentId: 'a1', message: 'hi', conversationId: 'req-conv' },
+      { state: makeState({ conversationId: 'existing-conv' }) }
+    );
+    expect(action.payload.conversationId).toBe('req-conv');
+    expect(mocks.prepareAgentStream).toHaveBeenCalledWith(
+      expect.objectContaining({ conversationId: 'req-conv' })
+    );
+  });
+
+  it('uses existing conversationId when none requested', async () => {
+    const action = await run(
+      { agentId: 'a1', message: 'hi' },
+      { state: makeState({ conversationId: 'existing-conv' }) }
+    );
+    expect(action.payload.conversationId).toBe('existing-conv');
+  });
+
+  it('applies voice mode transform to the message', async () => {
+    await run({ agentId: 'a1', message: 'raw', voiceMode: true });
+    expect(mocks.buildVoiceModeRequestMessage).toHaveBeenCalledWith('raw');
+    expect(mocks.prepareAgentStream).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'voice:raw', voiceMode: true })
+    );
+  });
+
+  it('converts vault mentions in the message', async () => {
+    mocks.convertVaultMentions.mockReturnValue('converted msg');
+    await run({ agentId: 'a1', message: '@vault/file', vaultKeys: ['k1'] });
+    expect(mocks.convertVaultMentions).toHaveBeenCalledWith('@vault/file', ['k1']);
+    expect(mocks.prepareAgentStream).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'converted msg' })
+    );
+  });
+
+  it('passes file attachments from buildUserMessageAttachments', async () => {
+    const fileAttachments = [{ name: 'test.pdf', fileMetadataId: 'fm1' }];
+    mocks.buildUserMessageAttachments.mockReturnValue(fileAttachments);
+
+    await run({ agentId: 'a1', message: 'hi', fileMetadataIds: ['fm1'] });
+    expect(mocks.addUserMessage).toHaveBeenCalledWith({
+      message: 'hi',
+      fileAttachments,
+    });
+  });
+
+  it('does not dispatch addUserMessage when message is empty and no file attachments', async () => {
+    mocks.buildUserMessageAttachments.mockReturnValue(undefined);
+    await run({ agentId: 'a1', message: '' });
+    expect(mocks.addUserMessage).not.toHaveBeenCalled();
+  });
+
+  it('dispatches addUserMessage when message is empty but file attachments exist', async () => {
+    const fileAttachments = [{ name: 'file.pdf' }];
+    mocks.buildUserMessageAttachments.mockReturnValue(fileAttachments);
+    await run({ agentId: 'a1', message: '', fileMetadataIds: ['fm1'] });
+    expect(mocks.addUserMessage).toHaveBeenCalledWith({
+      message: '',
+      fileAttachments,
+    });
+  });
+
+  it('returns rejected payload when prepareAgentStream throws', async () => {
+    mocks.prepareAgentStream.mockRejectedValue(new Error('stream prep failed'));
+
+    const action = await run({ agentId: 'a1', message: 'hi' });
+    expect(action.type).toBe('chat/sendAgentMessage/rejected');
   });
 });

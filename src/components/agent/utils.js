@@ -533,7 +533,8 @@ export function handleFileDrop(droppedFiles, selectedFiles, validateFileFn, vali
 export function getChatSidebarClasses(isExpanded, shouldShowPreviewPanel, cn) {
   return {
     contentContainer: cn(
-      'flex flex-1 flex-col gap-4 mx-auto w-full max-w-3xl px-4',
+      'flex flex-1 flex-col gap-4 w-full px-4',
+      isExpanded ? undefined : 'mx-auto max-w-3xl',
       shouldShowPreviewPanel ? 'lg:mx-0 lg:flex-none lg:w-auto' : undefined
     ),
     contentWrapper: cn(
@@ -550,9 +551,9 @@ export function getChatSidebarClasses(isExpanded, shouldShowPreviewPanel, cn) {
     ),
     quickPromptsOuter: cn('px-4 pt-2 lg:border-sidebar-border', isExpanded ? 'lg:px-8' : undefined),
     quickPromptsInner: cn(
-      'space-y-2 mx-auto w-full max-w-3xl',
-      shouldShowPreviewPanel ? 'lg:mx-0' : undefined,
-      isExpanded && 'px-2'
+      'space-y-2 w-full',
+      isExpanded ? 'px-2' : 'mx-auto max-w-3xl',
+      shouldShowPreviewPanel ? 'lg:mx-0' : undefined
     ),
     footer: cn(
       'border-t border-b border-l border-r p-0 border-border/60 rounded-lg lg:border-sidebar-border m-2'

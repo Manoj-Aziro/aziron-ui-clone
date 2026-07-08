@@ -1,6 +1,6 @@
 const DEFAULT_VSCODE_CALLBACK_URI = 'vscode://aziron.aziron-pulse-review/auth/callback';
 
-const REDIRECT_QUERY_KEYS = ['redirect_uri', 'redirectUri', 'return_uri', 'state'];
+const REDIRECT_QUERY_KEYS = ['redirect_uri', 'redirectUri', 'return_uri'];
 const EDITOR_REDIRECT_SCHEMES = ['vscode://', 'vscode-insiders://', 'cursor://'];
 const EDITOR_AUTH_QUERY_KEY = 'editor_auth';
 const EDITOR_CLIENT_QUERY_KEY = 'editor_client';
@@ -73,6 +73,38 @@ export const isExplicitEditorAuthRequest = (search = '') => {
   return params.get(EDITOR_AUTH_QUERY_KEY) === '1' && Boolean(extractRedirectUriFromSearch(search));
 };
 
+export const isEditorAuthRequest = (search = '') =>
+  Boolean(extractRedirectUriFromSearch(search)) || isExplicitEditorAuthRequest(search);
+
+export const decodeOAuthStateParam = (stateParam = '') => {
+  if (!stateParam) {
+    return null;
+  }
+
+  try {
+    return JSON.parse(window.atob(stateParam));
+  } catch {
+    return null;
+  }
+};
+
+export function isVscodeOAuthState(stateParam = '') {
+  const decoded = decodeOAuthStateParam(stateParam);
+  return Boolean(decoded && decoded.vscode === true);
+}
+
+export const inferEditorClientFromRedirect = (redirectUri = '') => {
+  if (!redirectUri) {
+    return '';
+  }
+
+  if (/aziron-pulse-review/i.test(redirectUri)) {
+    return 'pulse';
+  }
+
+  return '';
+};
+
 export const buildVscodeCallbackUrl = (baseUri, token) => {
   // Never append the auth token to a non-editor target. Any other scheme
   // (e.g. https://) would exfiltrate the token to an arbitrary origin.
@@ -83,12 +115,16 @@ export const buildVscodeCallbackUrl = (baseUri, token) => {
     const url = new URL(resolvedBase);
     if (safeToken) {
       url.searchParams.set('token', safeToken);
+      url.searchParams.set('access_token', safeToken);
     }
     return url.toString();
   } catch {
     const separator = resolvedBase.includes('?') ? '&' : '?';
-    const tokenParam = safeToken ? `token=${encodeURIComponent(safeToken)}` : '';
-    return tokenParam ? `${resolvedBase}${separator}${tokenParam}` : resolvedBase;
+    if (!safeToken) {
+      return resolvedBase;
+    }
+    const encoded = encodeURIComponent(safeToken);
+    return `${resolvedBase}${separator}token=${encoded}&access_token=${encoded}`;
   }
 };
 

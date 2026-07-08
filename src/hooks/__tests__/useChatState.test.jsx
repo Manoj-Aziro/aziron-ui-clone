@@ -1,47 +1,33 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { renderHook } from '@testing-library/react';
 
-const { useDispatchMock, useSelectorMock, agentActions, flowActions } = vi.hoisted(() => {
+const { useDispatchMock, useSelectorMock, chatActions } = vi.hoisted(() => {
   const makeAction = (name) => vi.fn((payload) => ({ type: name, payload }));
   return {
     useDispatchMock: vi.fn(),
     useSelectorMock: vi.fn(),
-    agentActions: {
-      resetChat: makeAction('agent/resetChat'),
-      setCurrentQuery: makeAction('agent/setCurrentQuery'),
-      setUploadingFiles: makeAction('agent/setUploadingFiles'),
-      clearUploadedFiles: makeAction('agent/clearUploadedFiles'),
-      removeUploadedFile: makeAction('agent/removeUploadedFile'),
-      setFileUploadError: makeAction('agent/setFileUploadError'),
-      setActiveContextSource: makeAction('agent/setActiveContextSource'),
-      toggleContextFile: makeAction('agent/toggleContextFile'),
-      removeContextFile: makeAction('agent/removeContextFile'),
-      clearSelectedContextFiles: makeAction('agent/clearSelectedContextFiles'),
-      updateFileUploadProgress: makeAction('agent/updateFileUploadProgress'),
-      setAgentConversationHistory: makeAction('agent/setAgentConversationHistory'),
-      addErrorMessage: makeAction('agent/addErrorMessage'),
-      stopMessage: makeAction('agent/stopMessage'),
-      setAgentConversationId: makeAction('agent/setAgentConversationId'),
-    },
-    flowActions: {
-      resetChat: makeAction('flow/resetChat'),
-      setCurrentQuery: makeAction('flow/setCurrentQuery'),
-      setUploadingFiles: makeAction('flow/setUploadingFiles'),
-      clearUploadedFiles: makeAction('flow/clearUploadedFiles'),
-      removeUploadedFile: makeAction('flow/removeUploadedFile'),
-      setFileUploadError: makeAction('flow/setFileUploadError'),
-      // Context-file actions intentionally absent on the flow slice (mirror the
-      // real module which does not export them) — declared as undefined so the
-      // hook's optional-chaining guard short-circuits.
-      setActiveContextSource: undefined,
-      toggleContextFile: undefined,
-      removeContextFile: undefined,
-      clearSelectedContextFiles: undefined,
-      updateFileUploadProgress: makeAction('flow/updateFileUploadProgress'),
-      setAgentConversationHistory: makeAction('flow/setAgentConversationHistory'),
-      addErrorMessage: makeAction('flow/addErrorMessage'),
-      stopMessage: makeAction('flow/stopMessage'),
-      setAgentConversationId: makeAction('flow/setAgentConversationId'),
+    chatActions: {
+      setActiveAgent: makeAction('chat/setActiveAgent'),
+      setActiveFlowId: makeAction('chat/setActiveFlowId'),
+      setChatWebSearchEnabled: makeAction('chat/setChatWebSearchEnabled'),
+      setSelectedDatabaseIds: makeAction('chat/setSelectedDatabaseIds'),
+      toggleChatDatabase: makeAction('chat/toggleChatDatabase'),
+      resetChat: makeAction('chat/resetChat'),
+      setCurrentQuery: makeAction('chat/setCurrentQuery'),
+      setUploadingFiles: makeAction('chat/setUploadingFiles'),
+      clearUploadedFiles: makeAction('chat/clearUploadedFiles'),
+      removeUploadedFile: makeAction('chat/removeUploadedFile'),
+      setFileUploadError: makeAction('chat/setFileUploadError'),
+      setActiveContextSource: makeAction('chat/setActiveContextSource'),
+      toggleContextFile: makeAction('chat/toggleContextFile'),
+      removeContextFile: makeAction('chat/removeContextFile'),
+      clearSelectedContextFiles: makeAction('chat/clearSelectedContextFiles'),
+      updateFileUploadProgress: makeAction('chat/updateFileUploadProgress'),
+      setAgentConversationHistory: makeAction('chat/setAgentConversationHistory'),
+      addErrorMessage: makeAction('chat/addErrorMessage'),
+      stopMessage: makeAction('chat/stopMessage'),
+      abortStream: makeAction('chat/abortStream'),
+      setAgentConversationId: makeAction('chat/setAgentConversationId'),
     },
   };
 });
@@ -51,8 +37,7 @@ vi.mock('react-redux', () => ({
   useSelector: useSelectorMock,
 }));
 
-vi.mock('@/redux/slices/agentChatSlice', () => agentActions);
-vi.mock('@/redux/slices/flowChatSlice', () => flowActions);
+vi.mock('@/redux/slices/chatSlice', () => chatActions);
 
 import { useChatState } from '../useChatState';
 
@@ -65,96 +50,73 @@ describe('useChatState', () => {
     useDispatchMock.mockReturnValue(dispatch);
   });
 
-  it('selects agent chat state for a non-flow agent', () => {
-    const state = { agentChat: { chats: { a1: { messages: [] } } }, flowChat: { chats: {} } };
+  it('selects the unified chat state', () => {
+    const state = { chat: { activeAgent: { id: 'a1' }, activeAgentId: 'a1', chat: { messages: [] } } };
     useSelectorMock.mockImplementation((sel) => sel(state));
 
-    const { result } = renderHook(() => useChatState({ id: 'a1', isFlow: false }));
+    const { result } = renderHook(() => useChatState());
     expect(result.current.chatState).toEqual({ messages: [] });
+    expect(result.current.activeAgent).toEqual({ id: 'a1' });
     expect(typeof result.current.actions.resetChat).toBe('function');
   });
 
-  it('selects flow chat state for a flow agent', () => {
-    const state = { agentChat: { chats: {} }, flowChat: { chats: { f1: { messages: ['hi'] } } } };
-    useSelectorMock.mockImplementation((sel) => sel(state));
-
-    const { result } = renderHook(() => useChatState({ id: 'f1', isFlow: true }));
-    expect(result.current.chatState).toEqual({ messages: ['hi'] });
+  it('handles a missing chat slice gracefully', () => {
+    useSelectorMock.mockImplementation((sel) => sel({}));
+    const { result } = renderHook(() => useChatState());
+    expect(result.current.chatState).toBeNull();
   });
 
-  it('handles a missing/undefined agent gracefully', () => {
-    useSelectorMock.mockImplementation((sel) => sel({ agentChat: { chats: {} } }));
-    const { result } = renderHook(() => useChatState(undefined));
-    expect(result.current.chatState).toBeUndefined();
-  });
+  it('routes sync actions to the unified chat slice', () => {
+    useSelectorMock.mockReturnValue(null);
+    const { result } = renderHook(() => useChatState());
 
-  it('routes sync actions to the agent slice for a non-flow agent', () => {
-    useSelectorMock.mockReturnValue(undefined);
-    const { result } = renderHook(() => useChatState({ id: 'a1', isFlow: false }));
+    result.current.actions.setCurrentQuery('q');
+    expect(chatActions.setCurrentQuery).toHaveBeenCalledWith('q');
+    expect(dispatch).toHaveBeenCalledWith({ type: 'chat/setCurrentQuery', payload: 'q' });
 
-    result.current.actions.setCurrentQuery({ agentId: 'a1', query: 'q' });
-    expect(agentActions.setCurrentQuery).toHaveBeenCalledWith({ agentId: 'a1', query: 'q' });
-    expect(dispatch).toHaveBeenCalledWith({ type: 'agent/setCurrentQuery', payload: { agentId: 'a1', query: 'q' } });
-
-    result.current.actions.setActiveContextSource({ agentId: 'a1', sourceId: 's' });
-    expect(agentActions.setActiveContextSource).toHaveBeenCalled();
+    result.current.actions.setActiveContextSource('s');
+    expect(chatActions.setActiveContextSource).toHaveBeenCalled();
     expect(dispatch).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'agent/setActiveContextSource' })
+      expect.objectContaining({ type: 'chat/setActiveContextSource' })
     );
 
-    result.current.actions.resetChat({ agentId: 'a1' });
-    result.current.actions.stopMessage({ agentId: 'a1' });
-    result.current.actions.setAgentConversationId({ agentId: 'a1', conversationId: 'c' });
-    expect(agentActions.resetChat).toHaveBeenCalled();
-    expect(agentActions.stopMessage).toHaveBeenCalled();
-    expect(agentActions.setAgentConversationId).toHaveBeenCalled();
+    result.current.actions.resetChat();
+    result.current.actions.stopMessage();
+    result.current.actions.setAgentConversationId({ conversationId: 'c' });
+    expect(chatActions.resetChat).toHaveBeenCalled();
+    expect(chatActions.stopMessage).toHaveBeenCalled();
+    expect(chatActions.setAgentConversationId).toHaveBeenCalled();
   });
 
-  it('routes every non-context sync action through dispatch', () => {
-    useSelectorMock.mockReturnValue(undefined);
-    const { result } = renderHook(() => useChatState({ id: 'a1', isFlow: false }));
+  it('routes every sync action through dispatch', () => {
+    useSelectorMock.mockReturnValue(null);
+    const { result } = renderHook(() => useChatState());
     const { actions } = result.current;
 
-    actions.setUploadingFiles({ agentId: 'a1', files: [] });
-    actions.clearUploadedFiles({ agentId: 'a1' });
-    actions.removeUploadedFile({ agentId: 'a1', fileId: 'f' });
-    actions.setFileUploadError({ agentId: 'a1', error: 'e' });
-    actions.toggleContextFile({ agentId: 'a1', file: { id: 'x' } });
-    actions.removeContextFile({ agentId: 'a1', fileId: 'x' });
-    actions.clearSelectedContextFiles({ agentId: 'a1' });
-    actions.updateFileUploadProgress({ agentId: 'a1', fileAttachments: [] });
-    actions.setAgentConversationHistory({ agentId: 'a1', messages: [] });
-    actions.addErrorMessage({ agentId: 'a1', error: 'boom' });
+    actions.setUploadingFiles({ files: [] });
+    actions.clearUploadedFiles();
+    actions.removeUploadedFile({ fileId: 'f' });
+    actions.setFileUploadError('e');
+    actions.toggleContextFile({ id: 'x' });
+    actions.removeContextFile({ fileId: 'x' });
+    actions.clearSelectedContextFiles();
+    actions.updateFileUploadProgress({ fileAttachments: [] });
+    actions.setAgentConversationHistory({ messages: [] });
+    actions.addErrorMessage({ error: 'boom' });
+    actions.setChatWebSearchEnabled(true);
+    actions.toggleChatDatabase('db-1');
 
-    expect(agentActions.setUploadingFiles).toHaveBeenCalled();
-    expect(agentActions.clearUploadedFiles).toHaveBeenCalled();
-    expect(agentActions.removeUploadedFile).toHaveBeenCalled();
-    expect(agentActions.setFileUploadError).toHaveBeenCalled();
-    expect(agentActions.toggleContextFile).toHaveBeenCalled();
-    expect(agentActions.removeContextFile).toHaveBeenCalled();
-    expect(agentActions.clearSelectedContextFiles).toHaveBeenCalled();
-    expect(agentActions.updateFileUploadProgress).toHaveBeenCalled();
-    expect(agentActions.setAgentConversationHistory).toHaveBeenCalled();
-    expect(agentActions.addErrorMessage).toHaveBeenCalled();
-  });
-
-  it('guards context-file actions when the flow slice lacks them', () => {
-    useSelectorMock.mockReturnValue(undefined);
-    const { result } = renderHook(() => useChatState({ id: 'f1', isFlow: true }));
-
-    const before = dispatch.mock.calls.length;
-    // Flow slice has no setActiveContextSource -> guard short-circuits, no dispatch.
-    result.current.actions.setActiveContextSource({ agentId: 'f1', sourceId: 's' });
-    result.current.actions.toggleContextFile({ agentId: 'f1', file: {} });
-    result.current.actions.removeContextFile({ agentId: 'f1', fileId: 'x' });
-    result.current.actions.clearSelectedContextFiles({ agentId: 'f1' });
-    expect(dispatch.mock.calls.length).toBe(before);
-
-    // Non-context actions still route to the flow slice.
-    result.current.actions.setCurrentQuery({ agentId: 'f1', query: 'q' });
-    expect(flowActions.setCurrentQuery).toHaveBeenCalled();
-    expect(dispatch).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'flow/setCurrentQuery' })
-    );
+    expect(chatActions.setUploadingFiles).toHaveBeenCalled();
+    expect(chatActions.clearUploadedFiles).toHaveBeenCalled();
+    expect(chatActions.removeUploadedFile).toHaveBeenCalled();
+    expect(chatActions.setFileUploadError).toHaveBeenCalled();
+    expect(chatActions.toggleContextFile).toHaveBeenCalled();
+    expect(chatActions.removeContextFile).toHaveBeenCalled();
+    expect(chatActions.clearSelectedContextFiles).toHaveBeenCalled();
+    expect(chatActions.updateFileUploadProgress).toHaveBeenCalled();
+    expect(chatActions.setAgentConversationHistory).toHaveBeenCalled();
+    expect(chatActions.addErrorMessage).toHaveBeenCalled();
+    expect(chatActions.setChatWebSearchEnabled).toHaveBeenCalledWith(true);
+    expect(chatActions.toggleChatDatabase).toHaveBeenCalledWith('db-1');
   });
 });

@@ -1,19 +1,8 @@
-import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
-
-import { authFetch, getValidAccessToken } from '@/lib/apiClient';
-import { joinBackendUrl } from '@/lib/backendUrl';
-import { buildVoiceModeRequestMessage } from '@/lib/live-voice-config';
-import { sanitizeFileName } from '@/utils';
-import { mergeStreamText } from '@/utils/mergeStreamText';
-import { convertVaultMentions } from '@/utils/vault-mentions';
-import {
-  buildFlowCompletionResponse,
-  extractFlowEventState,
-  FLOW_COMPLETION_MESSAGES,
-} from '@/utils/flow-completion';
-import { resolveFlowEventType } from '@/utils/flow-util';
+import { createSlice } from '@reduxjs/toolkit';
 
 import { fileRegistry } from './chat/fileRegistry';
+import { checkFilesStatus, uploadAgentFiles } from '../thunks/fileThunk';
+import { loadChatSession } from '../thunks/chatSessionThunk';
 
 const generateId = () =>
   typeof globalThis !== 'undefined' &&
@@ -22,108 +11,35 @@ const generateId = () =>
     ? globalThis.crypto.randomUUID()
     : `msg_${Date.now()}_${Math.random().toString(36).slice(2)}`;
 
-const PREVIEW_VIEW_TYPE = 'preview';
-const DEFAULT_DOCUMENT_TYPE = 'application/pdf';
-const DEFAULT_DOCUMENT_NAME = 'document.pdf';
-const FLOW_GENERATION_ENDPOINT = '/api/v1/flows/generate-flow-dynamic';
-const FLOW_GENERATION_PAYLOAD_TEMPLATE = {
-  createOnly: true,
-  execution_input: {
-    agent_id: '6aad74db-11fa-4413-ad48-8d5eb89058ac',
-  },
-  variables: {
-    agent_id: '6aad74db-11fa-4413-ad48-8d5eb89058ac',
-  },
-};
+// TODO: move activestream and streamCommand to separate slice
+const createInitialChatState = () => ({
+  messages: [],
+  currentQuery: '',
+  status: 'idle',
+  error: null,
+  conversationId: null,
+  currentUploadMessageId: null,
+  activeStream: null,
+  streamCommand: null,
+  uploadedFiles: [],
+  fileUploadError: null,
+  lastUploadedFilesSnapshot: [],
+  voiceSummary: null,
+  activeContextSourceId: null,
+  selectedContextFiles: [],
+  _historyLoaded: false,
+});
 
-const FLOW_GENERATION_ERROR_MESSAGES = {
-  PROMPT_INJECTION_DETECTED: 'Your prompt was flagged as unsafe. Please rephrase it and try again.',
-  FLOW_CREATION_ESCALATED:
-    'Flow creation could not be completed after multiple internal attempts. Please retry.',
-  FLOW_GENERATION_FAILED:
-    'The workflow draft could not be generated successfully. Please retry or adjust the prompt.',
-};
-
-const getFlowGenerationErrorDetails = (event) => {
-  const errorCode = event?.event?.error?.code || event?.message?.metadata?.error_code || null;
-  const eventType = event?.event?.type || event?.event_type || event?.type || '';
-  const failedStatus = event?.status?.flow_status === 'failed';
-
-  if (eventType !== 'error' && !failedStatus && !errorCode) {
-    return null;
-  }
-
-  return {
-    code: errorCode,
-    retryable: event?.event?.error?.retryable === true,
-    message:
-      FLOW_GENERATION_ERROR_MESSAGES[errorCode] ||
-      event?.message?.content ||
-      event?.event?.error?.message ||
-      'Flow generation failed. Please try again.',
-  };
-};
-
-const extractCreatedFlowFromPayload = (payload) => {
-  if (!payload || typeof payload !== 'object') {
-    return { flowId: null, flowName: null };
-  }
-
-  const rootFlowId =
-    payload.flow_id ?? payload.flowId ?? payload.created_flow_id ?? payload.createdFlowId ?? null;
-  const rootFlowName = payload.name ?? payload.flow_name ?? payload.flowName ?? null;
-
-  const details =
-    payload?.event && typeof payload.event === 'object' ? payload.event.details || {} : {};
-  const eventFlowId = details?.flow_id ?? details?.flowId ?? null;
-  const eventFlowName = details?.name ?? details?.flow_name ?? details?.flowName ?? null;
-
-  const dataBlock = payload?.data && typeof payload.data === 'object' ? payload.data : {};
-  const dataFlowId = dataBlock?.id ?? dataBlock?.flow_id ?? dataBlock?.flowId ?? null;
-  const dataFlowName = dataBlock?.name ?? dataBlock?.flow_name ?? dataBlock?.flowName ?? null;
-
-  return {
-    flowId: eventFlowId ?? rootFlowId ?? dataFlowId ?? null,
-    flowName: eventFlowName ?? rootFlowName ?? dataFlowName ?? null,
-  };
-};
-
-const safeParseJson = (value) => {
-  if (typeof value !== 'string' || !value.trim()) {
-    return null;
-  }
-
-  try {
-    return JSON.parse(value);
-  } catch {
-    return null;
-  }
+const initialState = {
+  activeAgentId: null,
+  activeAgent: null,
+  activeFlowId: null,
+  webSearchEnabled: false,
+  selectedDatabaseIds: [],
+  chat: createInitialChatState(),
 };
 
 const FLOW_APPROVAL_ACTION_TYPES = new Set(['approve_flow', 'reject_flow']);
-const activeExecutionConversationStreams = new Map();
-
-const initialState = {
-  agentChats: {}, // { [agentId]: { messages: [], currentQuery: '', status: 'idle', error: null, conversationId: null } }
-};
-
-const createInitialFlowExecutionState = () => ({
-  executionId: null,
-  flowStatus: 'idle',
-  currentNode: '',
-  progress: null,
-  nodeStatuses: {},
-  nodeDetails: {},
-  events: [],
-  lastEventType: null,
-  updatedAt: null,
-  awaitingApproval: null,
-  flowGenerationEvents: [],
-  approvalActionPending: null,
-  resolvedApproval: null,
-  createdFlowId: null,
-  createdFlowName: null,
-});
 
 const isFlowApprovalActionType = (actionType) => FLOW_APPROVAL_ACTION_TYPES.has(actionType);
 
@@ -177,2233 +93,204 @@ const toIsoTimestamp = (value) => {
   return parsed.toISOString();
 };
 
-const toEpoch = (value) => {
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? 0 : parsed.getTime();
-};
-
-export const findMatchingFlowApprovalAgentId = (agentChats = {}, executionId, nodeId) => {
-  const normalizedExecutionId = String(executionId || '').trim();
-  const normalizedNodeId = String(nodeId || '').trim();
-
-  if (!normalizedExecutionId || !normalizedNodeId) {
-    return null;
-  }
-
-  return (
-    Object.entries(agentChats).find(([, agentState]) => {
-      const awaitingApproval = agentState?.flowExecution?.awaitingApproval;
-      return (
-        String(awaitingApproval?.executionId || '').trim() === normalizedExecutionId &&
-        String(awaitingApproval?.nodeId || '').trim() === normalizedNodeId
-      );
-    })?.[0] || null
-  );
-};
-
-const buildApprovalPendingState = ({
-  executionId,
-  nodeId,
-  actionType,
-  source,
-  notificationId,
-}) => ({
-  executionId: String(executionId || '').trim(),
-  nodeId: String(nodeId || '').trim(),
-  actionType: String(actionType || '').trim(),
-  source: String(source || '').trim() || 'inline',
-  notificationId: notificationId ? String(notificationId) : null,
-  startedAt: new Date().toISOString(),
-});
-
-const buildResolvedApprovalState = ({ executionId, nodeId, actionType, notificationId }) => ({
-  executionId: String(executionId || '').trim(),
-  nodeId: String(nodeId || '').trim(),
-  actionType: String(actionType || '').trim(),
-  notificationId: notificationId ? String(notificationId) : null,
-  resolvedAt: new Date().toISOString(),
-});
-
-const buildAwaitingApprovalStateFromExecutionMessage = (message = {}) => {
-  const metadata =
-    message?.metadata && typeof message.metadata === 'object' ? message.metadata : {};
-
-  return {
-    executionId: message?.execution_id || message?.executionId || '',
-    nodeId: message?.node_id || message?.nodeId || '',
-    nodeType: metadata.node_type || '',
-    nodeName: message?.node_name || message?.nodeName || '',
-    inputRequest: {
-      prompt: message?.message || '',
-      input_type: metadata.input_type || 'text',
-      custom_fields: metadata.custom_fields || null,
-      default_value: metadata.default_value || null,
-      options: Array.isArray(metadata.options) ? metadata.options : [],
-    },
-    capturedAt: Date.now(),
-  };
-};
-
-const shouldIgnoreExecutionConversationMessage = (flowExecution, executionMessage) => {
-  if (!flowExecution || !executionMessage) {
-    return false;
-  }
-
-  const resolvedApproval = flowExecution.resolvedApproval;
-  if (!resolvedApproval) {
-    return false;
-  }
-
-  const messageNodeId = String(executionMessage?.node_id || executionMessage?.nodeId || '').trim();
-  const messageExecutionId = String(
-    executionMessage?.execution_id || executionMessage?.executionId || ''
-  ).trim();
-
-  if (
-    messageNodeId !== String(resolvedApproval.nodeId || '').trim() ||
-    messageExecutionId !== String(resolvedApproval.executionId || '').trim()
-  ) {
-    return false;
-  }
-
-  if (
-    String(executionMessage?.event_type || executionMessage?.eventType || '').trim() !==
-    'input_required'
-  ) {
-    return false;
-  }
-
-  return (
-    toEpoch(executionMessage?.created_at || executionMessage?.createdAt) <=
-    toEpoch(resolvedApproval.resolvedAt)
-  );
-};
-
-const processSseStreamLine = async (line, streamState, onEvent) => {
-  if (!line.trim()) {
-    streamState.currentEventType = '';
-    return;
-  }
-
-  if (line.startsWith('event:')) {
-    streamState.currentEventType = line.slice(6).trim();
-    return;
-  }
-
-  if (!line.startsWith('data:')) {
-    return;
-  }
-
-  const rawData = line.slice(5).trim();
-  if (rawData) {
-    await onEvent({ eventType: streamState.currentEventType, rawData });
-  }
-};
-
-const readSseStream = async (body, onEvent) => {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  const streamState = { buffer: '', currentEventType: '' };
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) {
-      break;
-    }
-
-    streamState.buffer += decoder.decode(value, { stream: true });
-    const lines = streamState.buffer.split('\n');
-    streamState.buffer = lines.pop() || '';
-
-    for (const line of lines) {
-      await processSseStreamLine(line, streamState, onEvent);
-    }
-  }
-};
-
-const buildExecutionConversationNotification = (parsed) => ({
-  id: parsed?.id,
-  event_id: parsed?.id,
-  type: 'notification',
-  message: { content: parsed?.message },
-  event: {
-    type: 'notification',
-    node_id: parsed?.node_id,
-    node_name: parsed?.node_name,
-    message: parsed?.message,
-  },
-  execution_id: parsed?.execution_id,
-  flow_id: parsed?.flow_id,
-  timestamp: parsed?.created_at,
-});
-
-const handleExecutionConversationMessageEvent = ({ dispatch, agentId, parsed }) => {
-  const msgEventType = String(parsed?.event_type || parsed?.eventType || '').trim();
-  if (msgEventType === 'agent_input') {
-    return;
-  }
-
-  if (msgEventType === 'notification') {
-    dispatch(
-      addFlowNotification({
-        agentId,
-        notification: buildExecutionConversationNotification(parsed),
-      })
-    );
-    return;
-  }
-
-  dispatch(addExecutionConversationMessage({ agentId, message: parsed }));
-};
-
-const handleExecutionConversationSseEvent = ({
-  dispatch,
-  agentId,
-  executionId,
-  eventType,
-  rawData,
-}) => {
-  try {
-    const parsed = JSON.parse(rawData);
-
-    if (eventType === 'message') {
-      handleExecutionConversationMessageEvent({ dispatch, agentId, parsed });
-    }
-
-    if (eventType === 'done') {
-      dispatch(
-        completeExecutionConversationStream({
-          agentId,
-          executionId,
-          status: parsed?.status || 'completed',
-        })
-      );
-    }
-  } catch (parseError) {
-    console.error('Failed to parse execution conversation event:', parseError, rawData);
-  }
-};
-
-const readExecutionConversationResponseStream = async ({
-  body,
-  dispatch,
-  agentId,
-  executionId,
-}) => {
-  await readSseStream(body, async ({ eventType, rawData }) => {
-    handleExecutionConversationSseEvent({
-      dispatch,
-      agentId,
-      executionId,
-      eventType,
-      rawData,
-    });
-  });
-};
-
-export const watchExecutionConversationStream = createAsyncThunk(
-  'chat/watchExecutionConversationStream',
-  async ({ agentId, executionId }, { dispatch, rejectWithValue, signal }) => {
-    const normalizedAgentId = String(agentId || '').trim();
-    const normalizedExecutionId = String(executionId || '').trim();
-
-    if (!normalizedAgentId || !normalizedExecutionId) {
-      return rejectWithValue({
-        agentId: normalizedAgentId,
-        executionId: normalizedExecutionId,
-        error: 'Execution stream requires agentId and executionId',
-      });
-    }
-
-    const streamKey = `${normalizedAgentId}:${normalizedExecutionId}`;
-    if (activeExecutionConversationStreams.has(streamKey)) {
-      return { agentId: normalizedAgentId, executionId: normalizedExecutionId, reused: true };
-    }
-
-    const controller = new AbortController();
-    activeExecutionConversationStreams.set(streamKey, controller);
-
-    if (signal) {
-      signal.addEventListener('abort', () => {
-        controller.abort();
-      });
-    }
-
-    try {
-      const streamUrl = joinBackendUrl(`/api/v1/executions/${normalizedExecutionId}/stream`);
-      const response = await authFetch(streamUrl, {
-        method: 'GET',
-        headers: {},
-        signal: controller.signal,
-      });
-
-      if (!response.ok) {
-        throw new Error(`Failed to watch execution: ${response.statusText}`);
-      }
-
-      await readExecutionConversationResponseStream({
-        body: response.body,
-        dispatch,
-        agentId: normalizedAgentId,
-        executionId: normalizedExecutionId,
-      });
-
-      return { agentId: normalizedAgentId, executionId: normalizedExecutionId, reused: false };
-    } catch (error) {
-      if (controller.signal.aborted || error?.name === 'AbortError') {
-        return { agentId: normalizedAgentId, executionId: normalizedExecutionId, aborted: true };
-      }
-
-      console.error('Execution conversation stream error:', error);
-      dispatch(
-        completeExecutionConversationStream({
-          agentId: normalizedAgentId,
-          executionId: normalizedExecutionId,
-          status: 'failed',
-        })
-      );
-      return rejectWithValue({
-        agentId: normalizedAgentId,
-        executionId: normalizedExecutionId,
-        error: error?.message || 'Execution conversation stream failed',
-      });
-    } finally {
-      activeExecutionConversationStreams.delete(streamKey);
-    }
-  }
-);
-
-const buildAwaitingApprovalState = ({
-  parsedEvent,
-  executionId,
-  fallbackNodeId = '',
-  inputRequest = null,
-}) => ({
-  executionId,
-  nodeId: parsedEvent?.node_id || fallbackNodeId,
-  nodeType: parsedEvent?.node_type || '',
-  nodeName: parsedEvent?.node_name || '',
-  inputRequest: inputRequest
-    ? {
-        prompt: inputRequest.prompt,
-        input_type: inputRequest.input_type,
-        custom_fields: inputRequest.custom_fields,
-        default_value: inputRequest.default_value,
-        options: inputRequest.options,
-      }
-    : null,
-  capturedAt: Date.now(),
-});
-
-const ensureAgentState = (state, agentId) => {
-  if (!state.agentChats[agentId]) {
-    state.agentChats[agentId] = {
-      messages: [],
-      currentQuery: '',
-      status: 'idle',
-      error: null,
-      conversationId: null,
-      currentUploadMessageId: null,
-      activeRequestId: null, // Track active request to prevent stale responses
-      flowExecution: createInitialFlowExecutionState(),
-      uploadedFiles: [], // Track uploaded files with metadata IDs
-      fileUploadError: null,
-      lastUploadedFilesSnapshot: [], // Snapshot for abort recovery
-      voiceSummary: null, // Latest voice-mode spoken summary from backend
-    };
-  }
-  if (!state.agentChats[agentId].flowExecution) {
-    state.agentChats[agentId].flowExecution = createInitialFlowExecutionState();
-  }
-  if (!state.agentChats[agentId].uploadedFiles) {
-    state.agentChats[agentId].uploadedFiles = [];
-  }
-  if (!state.agentChats[agentId].lastUploadedFilesSnapshot) {
-    state.agentChats[agentId].lastUploadedFilesSnapshot = [];
-  }
-  return state.agentChats[agentId];
-};
-
-const mapFlowNodeStatusFromEventType = (eventType, existingStatus) => {
-  switch (eventType) {
-    case 'node_started':
-      return 'Executing';
-    case 'node_completed':
-      return 'Completed';
-    case 'node_failed':
-    case 'node_error':
-      return 'Failed';
-    default:
-      return existingStatus || 'Idle';
-  }
-};
-
-const isActiveFlowNodeEvent = (eventType) =>
-  ['node_started', 'input_required', 'execution_resumed'].includes(String(eventType || '').trim());
-
-const resolveCurrentFlowNode = ({ status, eventType, nodeId, existingCurrentNode }) => {
-  const currentNodeFromStatus = status?.current_node || status?.currentNode || '';
-  if (currentNodeFromStatus) {
-    return currentNodeFromStatus;
-  }
-
-  if (nodeId && isActiveFlowNodeEvent(eventType)) {
-    return nodeId;
-  }
-
-  return existingCurrentNode || '';
-};
-
-const getFlowExecutionMessageContent = (rawMessage) => {
-  if (typeof rawMessage === 'string') {
-    return rawMessage;
-  }
-
-  if (rawMessage && typeof rawMessage === 'object' && typeof rawMessage.content === 'string') {
-    return rawMessage.content;
-  }
-
-  return '';
-};
-
-const hasEventOwnProperty = (eventPayload, event, propertyName) =>
-  Object.hasOwn(eventPayload, propertyName) || Object.hasOwn(event, propertyName);
-
-const getFlowExecutionNodeValue = ({ eventPayload, event, propertyName, hasValue }) =>
-  hasValue ? (eventPayload?.[propertyName] ?? event?.[propertyName]) : undefined;
-
-const getFlowExecutionEventDetails = (event, flowExecution) => {
-  const eventPayload = event?.event && typeof event.event === 'object' ? event.event : {};
-  const hasNodeInput = hasEventOwnProperty(eventPayload, event, 'node_input');
-  const hasNodeOutput = hasEventOwnProperty(eventPayload, event, 'node_output');
-
-  const eventType = eventPayload?.type || event?.type || '';
-  const executionId = event?.execution_id || null;
-  const timestamp = event?.timestamp || new Date().toISOString();
-  const status = event?.status || {};
-
-  return {
-    event,
-    eventType,
-    executionId,
-    timestamp,
-    status,
-    flowStatus: status?.flow_status || flowExecution.flowStatus || 'idle',
-    nodeId: eventPayload?.node_id || event?.node_id || '',
-    nodeName: eventPayload?.node_name || event?.node_name || '',
-    nodeType: eventPayload?.node_type || event?.node_type || '',
-    prevNodeId: eventPayload?.prev_node_id || event?.prev_node_id || eventPayload?.prevNodeId || '',
-    priority: eventPayload?.priority || event?.priority || 'low',
-    messageContent: getFlowExecutionMessageContent(event?.message),
-    hasNodeInput,
-    hasNodeOutput,
-    nodeInput: getFlowExecutionNodeValue({
-      eventPayload,
-      event,
-      propertyName: 'node_input',
-      hasValue: hasNodeInput,
-    }),
-    nodeOutput: getFlowExecutionNodeValue({
-      eventPayload,
-      event,
-      propertyName: 'node_output',
-      hasValue: hasNodeOutput,
-    }),
-  };
-};
-
-const resetFlowExecutionForNewExecution = (flowExecution, executionId) => {
-  if (!executionId || !flowExecution.executionId || flowExecution.executionId === executionId) {
-    return;
-  }
-
-  flowExecution.nodeStatuses = {};
-  flowExecution.nodeDetails = {};
-  flowExecution.events = [];
-};
-
-const applyFlowExecutionEventSummary = (flowExecution, eventDetails) => {
-  const { executionId, flowStatus, status, eventType, nodeId, timestamp } = eventDetails;
-
-  flowExecution.executionId = executionId || flowExecution.executionId;
-  flowExecution.flowStatus = flowStatus;
-  flowExecution.currentNode = resolveCurrentFlowNode({
-    status,
-    eventType,
-    nodeId,
-    existingCurrentNode: flowExecution.currentNode,
-  });
-  flowExecution.progress = status?.progress || flowExecution.progress;
-  flowExecution.lastEventType = eventType;
-  flowExecution.updatedAt = timestamp;
-
-  if (nodeId) {
-    flowExecution.nodeStatuses[nodeId] = mapFlowNodeStatusFromEventType(
-      eventType,
-      flowExecution.nodeStatuses[nodeId]
-    );
-  }
-};
-
-const createFlowExecutionEventRecord = ({ eventDetails, eventId, flowExecution }) => ({
-  id: eventId,
-  executionId: eventDetails.executionId || flowExecution.executionId || null,
-  eventType: eventDetails.eventType,
-  prevNodeId: eventDetails.prevNodeId,
-  nodeId: eventDetails.nodeId,
-  nodeName: eventDetails.nodeName,
-  nodeType: eventDetails.nodeType,
-  priority: eventDetails.priority,
-  flowStatus: eventDetails.flowStatus,
-  timestamp: eventDetails.timestamp,
-  message: eventDetails.messageContent,
-  nodeInput: eventDetails.nodeInput,
-  nodeOutput: eventDetails.nodeOutput,
-});
-
-const appendFlowExecutionEventRecord = (flowExecution, eventDetails) => {
-  const eventId =
-    eventDetails.event?.event_id ||
-    eventDetails.event?.id ||
-    `${eventDetails.timestamp}-${eventDetails.eventType}-${eventDetails.nodeId || 'flow'}`;
-
-  flowExecution.events.push(
-    createFlowExecutionEventRecord({ eventDetails, eventId, flowExecution })
-  );
-
-  if (flowExecution.events.length > 150) {
-    flowExecution.events = flowExecution.events.slice(-150);
-  }
-
-  return eventId;
-};
-
-const updateFlowExecutionNodeDetails = ({ flowExecution, eventDetails, eventId }) => {
-  const { nodeId } = eventDetails;
-  if (!nodeId) {
-    return;
-  }
-
-  const existingNodeDetails = flowExecution.nodeDetails?.[nodeId] || {};
-  const nextNodeDetails = {
-    ...existingNodeDetails,
-    eventId,
-    executionId: eventDetails.executionId || flowExecution.executionId || null,
-    eventType: eventDetails.eventType,
-    prevNodeId: eventDetails.prevNodeId,
-    nodeId,
-    nodeName: eventDetails.nodeName || existingNodeDetails.nodeName || '',
-    nodeType: eventDetails.nodeType || existingNodeDetails.nodeType || '',
-    priority: eventDetails.priority,
-    flowStatus: eventDetails.flowStatus,
-    timestamp: eventDetails.timestamp,
-    message: eventDetails.messageContent || existingNodeDetails.message || '',
-  };
-
-  if (eventDetails.hasNodeInput) {
-    nextNodeDetails.nodeInput = eventDetails.nodeInput;
-  }
-
-  if (eventDetails.hasNodeOutput) {
-    nextNodeDetails.nodeOutput = eventDetails.nodeOutput;
-  }
-
-  flowExecution.nodeDetails[nodeId] = nextNodeDetails;
-};
-
-const tryParseJson = (value) => {
+const parseNodeOutputPayload = (value) => {
+  if (!value) return null;
+  if (typeof value === 'object') return value;
   if (typeof value !== 'string') return null;
+
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (!(trimmed.startsWith('{') || trimmed.startsWith('['))) return null;
+
   try {
-    return JSON.parse(value);
+    const parsed = JSON.parse(trimmed);
+    return parsed && typeof parsed === 'object' ? parsed : null;
   } catch {
     return null;
   }
 };
 
-const extractJsonSubstring = (content) => {
-  if (typeof content !== 'string') return null;
-  const start = content.indexOf('{');
-  if (start === -1) return null;
-  let depth = 0;
-  let end = -1;
-  for (let i = start; i < content.length; i += 1) {
-    const char = content[i];
-    if (char === '{') depth += 1;
-    if (char === '}') depth -= 1;
-    if (depth === 0) {
-      end = i;
-      break;
-    }
-  }
-  if (end === -1) return null;
-  return content.slice(start, end + 1);
-};
+const resolveExecutionConversationContent = (message = {}) => {
+  const rawContent =
+    message?.message ??
+    message?.content ??
+    message?.metadata?.content ??
+    message?.metadata?.message ??
+    '';
 
-const addParsedPreviewCandidate = (candidates, value) => {
-  const parsed = tryParseJson(value);
-  if (parsed) {
-    candidates.push(parsed);
-  }
-  return parsed;
-};
-
-const collectPreviewCodeBlockCandidates = (rawContent) => {
-  const candidates = [];
-  const codeBlockRegex = /```json\s*([\s\S]*?)```/gi;
-  let match = codeBlockRegex.exec(rawContent);
-
-  while (match) {
-    addParsedPreviewCandidate(candidates, match[1]?.trim());
-    match = codeBlockRegex.exec(rawContent);
+  if (typeof rawContent === 'string') {
+    return rawContent.trim();
   }
 
-  return candidates;
-};
-
-const recoverPreviewCandidate = (rawContent, containsPreviewFlag) => {
-  if (!containsPreviewFlag) {
-    return null;
-  }
-
-  const stripped = rawContent
-    .replace(/```json\s*/gi, '')
-    .replace(/```\s*$/g, '')
-    .replaceAll('\\"', '"')
-    .replaceAll('\\n', '\n')
-    .trim();
-
-  return tryParseJson(stripped);
-};
-
-const resolveAgentStreamPayload = (event) =>
-  event?.chunk && typeof event.chunk === 'object' ? event.chunk : event;
-
-const resolveAgentStreamEventType = (event, payload = resolveAgentStreamPayload(event)) =>
-  payload?.event_type || payload?.type || event?.event_type || event?.type || '';
-
-const resolveAgentStreamContent = (event, payload = resolveAgentStreamPayload(event)) => {
-  if (typeof payload?.content === 'string') {
-    return payload.content;
-  }
-  if (typeof event?.content === 'string') {
-    return event.content;
-  }
-  if (typeof payload?.message === 'string') {
-    return payload.message;
-  }
-  if (typeof event?.message === 'string') {
-    return event.message;
-  }
-  return '';
-};
-
-const normalizePreviewContent = (rawContent) => {
-  if (!rawContent) return { documentData: null, cleanedContent: '' };
-  const candidates = [];
-  const trimmed = rawContent.trim();
-  const containsPreviewFlag =
-    typeof rawContent === 'string' &&
-    rawContent.includes('"viewType"') &&
-    rawContent.includes('"preview"');
-
-  const parsedFull = addParsedPreviewCandidate(candidates, trimmed);
-
-  candidates.push(...collectPreviewCodeBlockCandidates(rawContent));
-
-  const braceSubstring = extractJsonSubstring(rawContent);
-  const parsedSubstring = addParsedPreviewCandidate(candidates, braceSubstring);
-
-  if (!parsedFull && !parsedSubstring && candidates.length === 0) {
-    const cleaned = trimmed.replace(/^```json\s*/i, '').replace(/\s*```$/, '');
-    addParsedPreviewCandidate(candidates, cleaned);
-  }
-
-  if (!candidates.length) {
-    const recovered = recoverPreviewCandidate(rawContent, containsPreviewFlag);
-    if (recovered) {
-      candidates.push(recovered);
-    }
-  }
-
-  if (!candidates.length) {
-    return { documentData: null, cleanedContent: rawContent };
-  }
-
-  const previewCandidate = candidates.find((c) => c?.metadata?.viewType === 'preview');
-  if (previewCandidate) {
-    return { documentData: previewCandidate, cleanedContent: rawContent };
-  }
-
-  return { documentData: null, cleanedContent: rawContent };
-};
-
-const EMPTY_RESPONSE_FALLBACK =
-  '⚠️ The agent did not return any content. Please try again or adjust your request.';
-
-const getDocumentPreviewSize = (fileSize, documentData, metadata) => {
-  if (Number.isFinite(fileSize) && fileSize > 0) {
-    return fileSize;
-  }
-  if (Number.isFinite(documentData?.size) && documentData.size > 0) {
-    return documentData.size;
-  }
-  if (Number.isFinite(metadata?.size) && metadata.size > 0) {
-    return metadata.size;
-  }
-  return 0;
-};
-
-const buildDocumentPreviewPayload = ({
-  documentData,
-  metadata = {},
-  fileName,
-  fileType,
-  fileSize,
-}) => {
-  const resolvedName = sanitizeFileName(
-    fileName || documentData?.name || metadata?.title || DEFAULT_DOCUMENT_NAME
-  );
-  const resolvedType = fileType || documentData?.type || DEFAULT_DOCUMENT_TYPE;
-  const resolvedSize = getDocumentPreviewSize(fileSize, documentData, metadata);
-
-  const resolvedMetadata = {
-    ...metadata,
-    ...documentData?.metadata,
-    viewType: PREVIEW_VIEW_TYPE,
-    title: metadata?.title || documentData?.metadata?.title || resolvedName,
-    size: metadata?.size || documentData?.metadata?.size || resolvedSize,
-    type: metadata?.type || documentData?.metadata?.type || 'resume',
-  };
-
-  return {
-    ...(documentData && typeof documentData === 'object' ? documentData : undefined),
-    name: resolvedName,
-    type: resolvedType,
-    size: resolvedSize,
-    data: documentData?.data ?? documentData,
-    metadata: resolvedMetadata,
-  };
-};
-
-export const buildFlowExecuteStreamUrl = (flowId, flowVersion) => {
-  const versionValue =
-    flowVersion === null || flowVersion === undefined ? '' : String(flowVersion).trim();
-  const query = versionValue ? `?version=${encodeURIComponent(versionValue)}` : '';
-  return joinBackendUrl(`/api/v1/flows/${flowId}/execute/stream${query}`);
-};
-
-export const buildGenerateFlowDynamicUrl = () => joinBackendUrl(FLOW_GENERATION_ENDPOINT);
-
-// Helper function to convert File to base64
-const fileToBase64 = (file) => {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-};
-
-const convertUploadedFileToBase64 = async (fileMetadata) => {
-  const file = fileRegistry.get(fileMetadata.fileRefId);
-  if (!file) {
-    return {
-      ...fileMetadata,
-      data: null,
-      error: 'File not found in registry',
-    };
+  if (rawContent == null) {
+    return '';
   }
 
   try {
-    const base64Data = await fileToBase64(file);
-    return {
-      name: fileMetadata.name,
-      size: fileMetadata.size,
-      type: fileMetadata.type,
-      fileMetadataId: fileMetadata.fileMetadataId,
-      data: base64Data,
-      uploadStatus: 'completed',
-      uploadProgress: 100,
-      fileRefId: fileMetadata.fileRefId,
-    };
+    return JSON.stringify(rawContent);
   } catch {
-    return {
-      ...fileMetadata,
-      data: null,
-      error: 'Failed to convert file',
-    };
+    return String(rawContent);
   }
 };
-
-// Convert uploaded files to base64 for storage in messages
-export const convertFilesToBase64 = createAsyncThunk(
-  'chat/convertFilesToBase64',
-  async ({ agentId, fileMetadataIds }, { getState }) => {
-    const state = getState();
-    const agentState = state.chat?.agentChats?.[agentId];
-
-    if (!agentState) {
-      return { agentId, convertedFiles: [] };
-    }
-
-    const filesToConvert = agentState.uploadedFiles.filter((f) =>
-      fileMetadataIds.includes(f.fileMetadataId)
-    );
-
-    const convertedFiles = await Promise.all(filesToConvert.map(convertUploadedFileToBase64));
-
-    return { agentId, convertedFiles };
-  }
-);
-
-const buildUploadFileEntries = (files, previews) =>
-  files.map((file, index) => ({
-    name: file.name,
-    size: file.size,
-    type: file.type,
-    index,
-    preview: previews[index],
-  }));
-
-const createUploadProgressCallback =
-  ({ agentId, dispatch, fileEntries }) =>
-  (loaded, total) => {
-    if (!Number.isFinite(total) || total <= 0) {
-      return;
-    }
-
-    const percentage = Math.round((loaded / total) * 100);
-    dispatch(
-      updateFilesUploadProgress({
-        agentId,
-        fileIds: fileEntries.map((f) => f.id),
-        progress: percentage,
-      })
-    );
-  };
-
-const normalizeUploadResults = (response) => {
-  if (response?.files) {
-    return response.files;
-  }
-
-  return Array.isArray(response) ? response : [response];
-};
-
-const buildUploadedFileResult = ({ entry, result }) => {
-  if (!result || !result.file_metadata_id) {
-    return {
-      ...entry,
-      status: 'error',
-      fileMetadataId: null,
-      progress: 100,
-      error: 'Upload failed - no metadata returned',
-    };
-  }
-
-  return {
-    ...entry,
-    status: result?.status === 'uploaded' ? 'uploaded' : 'error',
-    fileMetadataId: result.file_metadata_id,
-    progress: 100,
-    error: result?.status !== 'uploaded' ? 'Upload failed' : null,
-    preview: entry.preview,
-  };
-};
-
-const buildUploadedFiles = ({ fileEntries, uploadResults }) =>
-  fileEntries.map((entry, index) =>
-    buildUploadedFileResult({
-      entry,
-      result: uploadResults[index] || uploadResults.find((r) => r.file_name === entry.name),
-    })
-  );
-
-// File upload thunk - uploads files immediately when selected
-export const uploadAgentFiles = createAsyncThunk(
-  'chat/uploadAgentFiles',
-  async ({ agentId, files, onProgress }, { rejectWithValue, getState, dispatch }) => {
-    try {
-      const state = getState();
-      const agentState = state.chat?.agentChats?.[agentId];
-
-      if (!agentState) {
-        return rejectWithValue({ agentId, error: 'Agent not found' });
-      }
-
-      // Import file upload service and preview generator dynamically
-      const fileUploadService = await import('@/services/fileUploadService');
-      const { generateFilePreview } = await import('@/lib/filePreviewGenerator');
-
-      const previews = await Promise.all(files.map((file) => generateFilePreview(file)));
-      const fileEntries = buildUploadFileEntries(files, previews);
-      const progressCallback = createUploadProgressCallback({ agentId, dispatch, fileEntries });
-
-      const response = await fileUploadService.uploadFiles(
-        agentId,
-        files,
-        onProgress || progressCallback
-      );
-
-      const uploadResults = normalizeUploadResults(response);
-      const uploadedFiles = buildUploadedFiles({ fileEntries, uploadResults });
-
-      return { agentId, files: uploadedFiles };
-    } catch (error) {
-      const errorMessage = error?.response?.data?.message ?? error?.message ?? 'File upload failed';
-      return rejectWithValue({ agentId, error: errorMessage });
-    }
-  }
-);
-
-// Check status of uploaded files
-export const checkFilesStatus = createAsyncThunk(
-  'chat/checkFilesStatus',
-  async ({ agentId, fileMetadataIds }, { rejectWithValue }) => {
-    try {
-      const fileUploadService = await import('@/services/fileUploadService');
-      const statusResults = await fileUploadService.checkMultipleFileStatus(
-        agentId,
-        fileMetadataIds
-      );
-
-      return { agentId, statusResults };
-    } catch (error) {
-      const errorMessage =
-        error?.response?.data?.message ?? error?.message ?? 'Status check failed';
-      return rejectWithValue({ agentId, error: errorMessage });
-    }
-  }
-);
-
-const getResumeStreamLineData = (line) => {
-  if (!line.trim() || !line.startsWith('data:')) {
-    return { shouldSkip: true, isDone: false, data: '' };
-  }
-
-  const data = line.substring(5).trim();
-  if (data === '[DONE]') {
-    return { shouldSkip: true, isDone: true, data };
-  }
-
-  return {
-    shouldSkip: !data || data === '{}',
-    isDone: false,
-    data,
-  };
-};
-
-const dispatchResumeNodeEvent = ({ dispatch, agentId, parsed }) => {
-  if (!parsed.event?.node_id) {
-    return;
-  }
-
-  dispatch(
-    recordFlowExecutionEvent({
-      agentId,
-      event: parsed,
-    })
-  );
-};
-
-const handleResumeInputRequiredEvent = ({
-  dispatch,
-  agentId,
-  parsed,
-  executionId,
-  fallbackNodeId,
-}) => {
-  const inputReq = parsed.event?.input_request;
-  const awaitingApproval = buildAwaitingApprovalState({
-    parsedEvent: parsed.event,
-    executionId: parsed.execution_id || executionId,
-    fallbackNodeId,
-    inputRequest: inputReq,
-  });
-
-  if (inputReq?.prompt) {
-    dispatch(
-      addAgentMessage({
-        agentId,
-        response: { id: generateId(), content: inputReq.prompt, model: 'flow' },
-      })
-    );
-  }
-
-  return awaitingApproval;
-};
-
-const handleResumeEventPayload = ({ dispatch, agentId, parsed, executionId, fallbackNodeId }) => {
-  const awaitingApproval =
-    parsed.event?.type === 'input_required'
-      ? handleResumeInputRequiredEvent({
-          dispatch,
-          agentId,
-          parsed,
-          executionId,
-          fallbackNodeId,
-        })
-      : null;
-
-  dispatchResumeNodeEvent({ dispatch, agentId, parsed });
-  return awaitingApproval;
-};
-
-const shouldShowResumeNotification = (parsed) => {
-  const priority = parsed.event?.priority || '';
-  return (
-    priority === 'high' ||
-    priority === 'medium' ||
-    parsed.message?.show_in_conversation === true ||
-    parsed.event?.show_in_conversation === true
-  );
-};
-
-const handleResumeNotificationPayload = ({ dispatch, agentId, parsed }) => {
-  if (shouldShowResumeNotification(parsed)) {
-    dispatch(addFlowNotification({ agentId, notification: parsed }));
-  }
-
-  dispatchResumeNodeEvent({ dispatch, agentId, parsed });
-};
-
-const handleResumeStreamData = ({ dispatch, agentId, data, executionId, fallbackNodeId }) => {
-  try {
-    const parsed = JSON.parse(data);
-
-    if (parsed.type === 'event') {
-      return handleResumeEventPayload({
-        dispatch,
-        agentId,
-        parsed,
-        executionId,
-        fallbackNodeId,
-      });
-    }
-
-    if (parsed.type === 'notification') {
-      handleResumeNotificationPayload({ dispatch, agentId, parsed });
-    }
-  } catch {
-    // ignore parse errors
-  }
-
-  return null;
-};
-
-const readResumeFlowContinuationStream = async ({
-  streamResp,
-  dispatch,
-  agentId,
-  executionId,
-  nodeId,
-}) => {
-  const reader = streamResp.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-  let awaitingApproval = null;
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split('\n');
-    buffer = lines.pop() || '';
-    let shouldStop = false;
-
-    for (const line of lines) {
-      const { shouldSkip, isDone, data } = getResumeStreamLineData(line);
-      if (isDone) {
-        shouldStop = true;
-        break;
-      }
-      if (shouldSkip) {
-        continue;
-      }
-
-      const nextAwaitingApproval = handleResumeStreamData({
-        dispatch,
-        agentId,
-        data,
-        executionId,
-        fallbackNodeId: nodeId,
-      });
-      awaitingApproval = nextAwaitingApproval || awaitingApproval;
-    }
-
-    if (shouldStop) {
-      break;
-    }
-  }
-
-  return awaitingApproval;
-};
-
-export const resumeFlowExecution = createAsyncThunk(
-  'chat/resumeFlowExecution',
-  async ({ agentId, executionId, nodeId, inputValue }, { dispatch, signal }) => {
-    // Single SSE request: POSTing input + streaming continuation in one connection.
-    // Backend endpoint: POST /api/v1/executions/{executionId}/resume/{nodeId}/stream
-    // Response is an SSE stream in the unified notification format (same as ExecuteFlowStream).
-    // The stream closes when the flow hits the next input_required gate, completes, or fails.
-    const resumeStreamUrl = joinBackendUrl(
-      `/api/v1/executions/${executionId}/resume/${nodeId}/stream`
-    );
-
-    const streamResp = await authFetch(resumeStreamUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ input_value: inputValue }),
-      signal,
-    });
-
-    if (!streamResp.ok) {
-      throw new Error(`Failed to resume execution: ${streamResp.statusText}`);
-    }
-
-    try {
-      const awaitingApproval = await readResumeFlowContinuationStream({
-        streamResp,
-        dispatch,
-        agentId,
-        executionId,
-        nodeId,
-      });
-      return { agentId, awaitingApproval };
-    } catch (streamError) {
-      if (signal.aborted || streamError?.name === 'AbortError') {
-        throw streamError;
-      }
-      console.error('Resume stream error:', streamError);
-    }
-
-    return { agentId, awaitingApproval: null };
-  }
-);
-
-const applyCreatedFlowExtraction = (state, payload) => {
-  const extractedFlow = extractCreatedFlowFromPayload(payload);
-  if (extractedFlow.flowId && !state.createdFlowId) {
-    state.createdFlowId = extractedFlow.flowId;
-  }
-  if (extractedFlow.flowName && !state.createdFlowName) {
-    state.createdFlowName = extractedFlow.flowName;
-  }
-};
-
-const processFlowGenerationLine = ({ dispatch, agentId, line, generationState }) => {
-  if (!line.startsWith('data:')) {
-    return;
-  }
-
-  const raw = line.slice(5).trim();
-  try {
-    const parsed = JSON.parse(raw);
-    dispatch(recordFlowGenerationEvent({ agentId, event: parsed }));
-
-    const parsedError = getFlowGenerationErrorDetails(parsed);
-    if (parsedError && !generationState.flowGenerationError) {
-      generationState.flowGenerationError = parsedError;
-    }
-
-    applyCreatedFlowExtraction(generationState, parsed);
-  } catch {
-    // skip malformed lines
-  }
-};
-
-const readFlowGenerationResponse = async ({ dispatch, agentId, response }) => {
-  const genReader = response.body?.getReader?.();
-  const generationState = {
-    buffer: '',
-    createdFlowId: null,
-    createdFlowName: null,
-    flowGenerationError: null,
-    rawResponse: '',
-  };
-
-  if (!genReader) {
-    return { ...generationState, hasReader: false };
-  }
-
-  const genDecoder = new TextDecoder();
-  while (true) {
-    const { done, value } = await genReader.read();
-    if (done) {
-      break;
-    }
-
-    const decodedChunk = genDecoder.decode(value, { stream: true });
-    generationState.rawResponse += decodedChunk;
-    generationState.buffer += decodedChunk;
-    const lines = generationState.buffer.split('\n');
-    generationState.buffer = lines.pop() || '';
-
-    lines.forEach((line) =>
-      processFlowGenerationLine({
-        dispatch,
-        agentId,
-        line,
-        generationState,
-      })
-    );
-  }
-
-  if (!generationState.createdFlowId || !generationState.createdFlowName) {
-    applyCreatedFlowExtraction(generationState, safeParseJson(generationState.rawResponse));
-  }
-
-  return { ...generationState, hasReader: true };
-};
-
-const getFlowGenerationFallbackMessage = ({ response, rawResponse }) => {
-  const parsedBody = safeParseJson(rawResponse);
-  return (
-    parsedBody?.message || parsedBody?.error?.message || response.statusText || 'Request failed'
-  );
-};
-
-const executeCreateFlowGeneration = async ({
-  agentId,
-  apiMessage,
-  dispatch,
-  existingConversationId,
-  rejectWithValue,
-  signal,
-}) => {
-  const response = await authFetch(buildGenerateFlowDynamicUrl(), {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      ...FLOW_GENERATION_PAYLOAD_TEMPLATE,
-      prompt: apiMessage,
-    }),
-    signal,
-  });
-
-  const generationState = await readFlowGenerationResponse({ dispatch, agentId, response });
-
-  if (!generationState.hasReader) {
-    return rejectWithValue({
-      agentId,
-      error: `Flow generation failed: ${response.statusText || 'Unable to read response'}`,
-    });
-  }
-
-  if (generationState.flowGenerationError) {
-    return rejectWithValue({
-      error: generationState.flowGenerationError.message,
-      code: generationState.flowGenerationError.code,
-      retryable: generationState.flowGenerationError.retryable,
-      isFlowGenerationError: true,
-    });
-  }
-
-  if (!response.ok) {
-    return rejectWithValue({
-      agentId,
-      error: `Flow generation failed: ${getFlowGenerationFallbackMessage({
-        response,
-        rawResponse: generationState.rawResponse,
-      })}`,
-    });
-  }
-
-  return {
-    agentId,
-    response: {
-      content: null,
-      model: 'flow-generation-done',
-      flowId: generationState.createdFlowId,
-      flowName: generationState.createdFlowName,
-    },
-    conversationId: existingConversationId,
-  };
-};
-
-const buildFlowFileExecutionFormData = ({ apiMessage, files }) => {
-  const apiFormData = new FormData();
-  apiFormData.append('embedding_provider', 'openai');
-  apiFormData.append('embedding_model', 'text-embedding-3-large');
-  apiFormData.append('user_request', apiMessage || '');
-  apiFormData.append('inputs', new Blob(['{}'], { type: 'application/json' }), '');
-
-  files.forEach((fileItem) => {
-    apiFormData.append('files', fileItem, sanitizeFileName(fileItem.name));
-  });
-
-  return apiFormData;
-};
-
-const requestFlowFileExecution = async ({ apiMessage, files, flowExecuteStreamUrl, signal }) => {
-  const token = await getValidAccessToken();
-  const apiFormData = buildFlowFileExecutionFormData({ apiMessage, files });
-
-  return await new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    let streamedData = '';
-
-    if (signal) {
-      signal.addEventListener('abort', () => {
-        xhr.abort();
-      });
-    }
-
-    xhr.addEventListener('progress', () => {
-      streamedData = xhr.responseText;
-    });
-
-    xhr.addEventListener('load', () => {
-      if (xhr.status >= 200 && xhr.status < 300) {
-        resolve({ body: streamedData || xhr.responseText, status: xhr.status });
-      } else {
-        reject(new Error(`Upload failed with status ${xhr.status}`));
-      }
-    });
-
-    xhr.addEventListener('error', () => reject(new Error('Network error during upload')));
-    xhr.addEventListener('abort', () => reject(new Error('Upload aborted')));
-
-    xhr.open('POST', flowExecuteStreamUrl);
-    xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-    xhr.send(apiFormData);
-  });
-};
-
-const shouldShowFlowUploadNotification = (parsed) => {
-  const priority = parsed.event?.priority || parsed.priority || '';
-  const showInConversation =
-    parsed.message?.show_in_conversation === true || parsed.event?.show_in_conversation === true;
-  return priority === 'high' || priority === 'medium' || showInConversation;
-};
-
-const extractDocumentDataFromPreviewNotification = (parsed) => {
-  if (!parsed.message?.content) {
-    return null;
-  }
-
-  try {
-    return JSON.parse(parsed.message.content);
-  } catch (contentParseError) {
-    console.error('Failed to parse message content:', contentParseError);
-    return null;
-  }
-};
-
-const processFlowFileUploadPayload = ({ dispatch, agentId, parsed }) => {
-  dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
-
-  if (parsed.event?.type === 'resume_json_preview') {
-    dispatch(addFlowNotification({ agentId, notification: parsed }));
-    return extractDocumentDataFromPreviewNotification(parsed);
-  }
-
-  if (parsed.type === 'notification' && shouldShowFlowUploadNotification(parsed)) {
-    dispatch(addFlowNotification({ agentId, notification: parsed }));
-  }
-
-  return null;
-};
-
-const processFlowFileUploadLine = ({ dispatch, agentId, line }) => {
-  if (!line.trim() || line.startsWith(':') || !line.startsWith('data:')) {
-    return { documentData: null, shouldStop: false };
-  }
-
-  const data = line.substring(5).trim();
-  if (data === '[DONE]') {
-    return { documentData: null, shouldStop: true };
-  }
-
-  try {
-    const parsed = JSON.parse(data);
-    return {
-      documentData: processFlowFileUploadPayload({ dispatch, agentId, parsed }),
-      shouldStop: false,
-    };
-  } catch (parseError) {
-    console.error('Failed to parse SSE data:', parseError, data);
-    return { documentData: null, shouldStop: false };
-  }
-};
-
-const extractFlowFileUploadDocumentData = ({ dispatch, agentId, xhrResponse }) => {
-  let documentData = null;
-
-  if (xhrResponse.status < 200 || xhrResponse.status >= 300) {
-    const errorMessage = `Flow execution failed with status ${xhrResponse.status}`;
-    console.error(errorMessage);
-    return { error: errorMessage, statusCode: xhrResponse.status };
-  }
-
-  const lines = xhrResponse.body.split('\n');
-  for (const line of lines) {
-    const result = processFlowFileUploadLine({ dispatch, agentId, line });
-    documentData = result.documentData || documentData;
-
-    if (result.shouldStop) {
-      break;
-    }
-  }
-
-  if (!documentData) {
-    console.warn('No document data received from API stream');
-  }
-
-  return documentData;
-};
-
-const getDocumentProcessingFailureText = ({ documentData, fileName }) => {
-  const errorDetails = documentData?.error || 'No document data received from API';
-  const isNetworkError = documentData?.isNetworkError || false;
-  console.error('Document processing failed:', errorDetails);
-
-  const docFailureMsg = `Failed to process "${fileName}".`;
-  if (isNetworkError) {
-    return {
-      errorMessage: `${docFailureMsg} Network error occurred while communicating with the server.`,
-      helpText: 'Please check your internet connection and try again.',
-    };
-  }
-
-  if (documentData?.statusCode) {
-    return {
-      errorMessage: `${docFailureMsg} Something went wrong!`,
-      helpText: 'Please try again or contact support if the issue persists.',
-    };
-  }
-
-  return {
-    errorMessage: `${docFailureMsg} The document could not be parsed or no data was returned from the server.`,
-    helpText: 'Please try uploading the document again or contact support if the issue persists.',
-  };
-};
-
-const buildDocumentProcessingFailureResponse = ({
-  agentId,
-  conversationId,
-  documentData,
-  fileName,
-}) => {
-  const { errorMessage, helpText } = getDocumentProcessingFailureText({ documentData, fileName });
-
-  return {
-    agentId,
-    response: {
-      content: `⚠️ Document Processing Failed\n\n${errorMessage}\n${helpText}`,
-      model: 'document-processor-error',
-    },
-    conversationId,
-  };
-};
-
-const buildDocumentProcessingSuccessResponse = ({
-  agentId,
-  conversationId,
-  documentData,
-  fileName,
-  fileSize,
-  fileType,
-}) => {
-  const previewPayload = buildDocumentPreviewPayload({
-    documentData,
-    metadata: documentData?.metadata || {},
-    fileName,
-    fileType,
-    fileSize,
-  });
-
-  return {
-    agentId,
-    response: {
-      content: JSON.stringify(previewPayload),
-      model: 'document-processor',
-    },
-    conversationId,
-  };
-};
-
-const executeFlowFileUploadMessage = async ({
-  agentId,
-  apiMessage,
-  conversationId,
-  files,
-  firstFile,
-  flowExecuteStreamUrl,
-  signal,
-  dispatch,
-}) => {
-  let documentData = null;
-
-  try {
-    const xhrResponse = await requestFlowFileExecution({
-      apiMessage,
-      files,
-      flowExecuteStreamUrl,
-      signal,
-    });
-    documentData = extractFlowFileUploadDocumentData({ dispatch, agentId, xhrResponse });
-  } catch (error) {
-    const errorMessage = `Error calling flow execution API: ${error.message}`;
-    console.error(errorMessage, error);
-    documentData = { error: errorMessage, isNetworkError: true };
-  }
-
-  const fileName = sanitizeFileName(firstFile?.name || DEFAULT_DOCUMENT_NAME);
-  const fileType = firstFile?.type || DEFAULT_DOCUMENT_TYPE;
-  const fileSize = firstFile?.size || 0;
-
-  if (!documentData || documentData.error) {
-    return buildDocumentProcessingFailureResponse({
-      agentId,
-      conversationId,
-      documentData,
-      fileName,
-    });
-  }
-
-  return buildDocumentProcessingSuccessResponse({
-    agentId,
-    conversationId,
-    documentData,
-    fileName,
-    fileSize,
-    fileType,
-  });
-};
-
-const FLOW_FAILURE_EVENT_TYPES = new Set(['flow_failed', 'flow_error']);
-
-const shouldShowFlowNotification = (parsed) => {
-  const priority = parsed.event?.priority || parsed.priority || '';
-  const showInConversation =
-    parsed.message?.show_in_conversation === true || parsed.event?.show_in_conversation === true;
-  return priority === 'high' || priority === 'medium' || showInConversation;
-};
-
-const rememberStartedFlowNodeInput = (streamState, event) => {
-  if (event?.type !== 'node_started') {
-    return;
-  }
-
-  if (event.node_type === 'input') {
-    streamState.pendingInputNodeConfig = {
-      nodeId: event.node_id,
-      config: event.node_input?.node_config,
-    };
-  }
-
-  if (event.node_id && event.node_input) {
-    streamState.pendingNodeInputs[event.node_id] = event.node_input;
-  }
-};
-
-const dispatchFlowNodePanel = ({ dispatch, agentId, parsed }) => {
-  if (parsed.event?.type !== 'node_progress' || !parsed.event?.panel) {
-    return;
-  }
-
-  dispatch(
-    appendNodePanel({
-      agentId,
-      nodeId: parsed.event?.node_id || '',
-      nodeName: parsed.event?.node_name || '',
-      nodeType: parsed.event?.node_type || '',
-      panel: parsed.event.panel,
-      executionId: parsed.execution_id || null,
-    })
-  );
-};
-
-const findAdaptiveCardAttachment = (resolvedNodeInput) => {
-  const inputAttachments = resolvedNodeInput?.node_config?.body?.attachments;
-  if (!Array.isArray(inputAttachments) || inputAttachments.length === 0) {
-    return null;
-  }
-
-  return (
-    inputAttachments.find(
-      (attachment) =>
-        attachment?.content?.type === 'AdaptiveCard' ||
-        attachment?.contentType === 'application/vnd.microsoft.card.adaptive'
-    )?.content ?? null
-  );
-};
-
-const resolveFlowNodeOutput = ({ event, pendingNodeInputs }) => {
-  const nodeOutput = event?.node_output;
-  const effectiveOutput =
-    nodeOutput?.output && typeof nodeOutput.output === 'object' ? nodeOutput.output : nodeOutput;
-  const resolvedNodeInput = pendingNodeInputs[event?.node_id] || event?.node_input || null;
-  const adaptiveCard = findAdaptiveCardAttachment(resolvedNodeInput);
-
-  return adaptiveCard ? { ...effectiveOutput, adaptive_card: adaptiveCard } : effectiveOutput;
-};
-
-const hasRichFlowNodeOutput = (nodeOutput) =>
-  Boolean(
-    nodeOutput &&
-    (nodeOutput.inference_metrics ||
-      nodeOutput.metrics ||
-      nodeOutput.artifact_path ||
-      nodeOutput.training_metrics ||
-      nodeOutput.result ||
-      nodeOutput.adaptive_card ||
-      nodeOutput.uploaded_count ||
-      nodeOutput.upload_summary ||
-      nodeOutput.batch_id ||
-      nodeOutput.image_data_dir ||
-      nodeOutput.image_data_dir_relative ||
-      (Array.isArray(nodeOutput.panels) && nodeOutput.panels.length))
-  );
-
-const dispatchFlowNodeCompletedResult = ({ dispatch, agentId, parsed, streamState }) => {
-  if (parsed.event?.type !== 'node_completed') {
-    return;
-  }
-
-  const enrichedOutput = resolveFlowNodeOutput({
-    event: parsed.event,
-    pendingNodeInputs: streamState.pendingNodeInputs,
-  });
-  if (!hasRichFlowNodeOutput(enrichedOutput)) {
-    return;
-  }
-
-  dispatch(
-    addFlowNodeResult({
-      agentId,
-      nodeId: parsed.event?.node_id || '',
-      nodeName: parsed.event?.node_name || '',
-      nodeType: parsed.event?.node_type || '',
-      nodeOutput: enrichedOutput,
-      executionId: parsed.execution_id || null,
-    })
-  );
-};
-
-const handleFlowNodeLifecycleEvent = ({ dispatch, agentId, parsed, streamState }) => {
-  rememberStartedFlowNodeInput(streamState, parsed.event);
-  dispatchFlowNodePanel({ dispatch, agentId, parsed });
-  dispatchFlowNodeCompletedResult({ dispatch, agentId, parsed, streamState });
-};
-
-const buildFlowStreamResult = ({ agentId, conversationId, response }) => ({
-  agentId,
-  response,
-  conversationId,
-});
-
-const handleFlowInputRequiredEvent = ({ dispatch, agentId, parsed, streamState }) => {
-  const nodeId = parsed.event.node_id;
-  const inputReqFromEvent = parsed.event?.input_request;
-  const nodeConfig =
-    inputReqFromEvent ||
-    (streamState.pendingInputNodeConfig?.nodeId === nodeId
-      ? streamState.pendingInputNodeConfig.config
-      : null);
-
-  streamState.awaitingApprovalState = buildAwaitingApprovalState({
-    parsedEvent: parsed.event,
-    executionId: parsed.execution_id,
-    fallbackNodeId: nodeId,
-    inputRequest: nodeConfig,
-  });
-
-  if (nodeConfig?.prompt) {
-    dispatch(
-      addAgentMessage({
-        agentId,
-        response: {
-          id: generateId(),
-          content: nodeConfig.prompt,
-          model: 'flow',
-        },
-      })
-    );
-  }
-};
-
-const handleFlowStreamNotification = ({ dispatch, agentId, parsed, streamState }) => {
-  if (shouldShowFlowNotification(parsed)) {
-    dispatch(addFlowNotification({ agentId, notification: parsed }));
-  }
-
-  handleFlowNodeLifecycleEvent({ dispatch, agentId, parsed, streamState });
-};
-
-const handleFlowStreamEvent = ({ dispatch, agentId, parsed, streamState }) => {
-  handleFlowNodeLifecycleEvent({ dispatch, agentId, parsed, streamState });
-
-  if (parsed.event?.type === 'input_required') {
-    handleFlowInputRequiredEvent({ dispatch, agentId, parsed, streamState });
-  }
-};
-
-const updateFlowStreamStatus = ({ parsed, flowEventType, streamState }) => {
-  const flowEventState = extractFlowEventState(parsed, flowEventType);
-  if (flowEventState.flowStatus) {
-    streamState.lastFlowStatus = flowEventState.flowStatus;
-  }
-  if (flowEventState.errorMessage) {
-    streamState.lastFlowError = flowEventState.errorMessage;
-  }
-};
-
-const handleFlowStreamPayload = ({ dispatch, agentId, conversationId, parsed, streamState }) => {
-  streamState.hasReceivedData = true;
-  dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
-
-  const flowEventType = resolveFlowEventType(parsed);
-  updateFlowStreamStatus({ parsed, flowEventType, streamState });
-
-  if (FLOW_FAILURE_EVENT_TYPES.has(flowEventType) || parsed.status?.flow_status === 'failed') {
-    return buildFlowStreamResult({
-      agentId,
-      conversationId,
-      response: buildFlowCompletionResponse({
-        flowStatus: 'failed',
-        errorMessage: streamState.lastFlowError,
-        data: parsed,
-      }),
-    });
-  }
-
-  if (parsed.event?.type === 'resume_json_preview') {
-    dispatch(addFlowNotification({ agentId, notification: parsed }));
-  } else if (parsed.type === 'notification') {
-    handleFlowStreamNotification({ dispatch, agentId, parsed, streamState });
-  } else if (parsed.type === 'event') {
-    handleFlowStreamEvent({ dispatch, agentId, parsed, streamState });
-  } else if (parsed.type === 'complete' || parsed.status === 'completed') {
-    return buildFlowStreamResult({
-      agentId,
-      conversationId,
-      response: buildFlowCompletionResponse({
-        flowStatus: streamState.lastFlowStatus || 'completed',
-        data: parsed,
-      }),
-    });
-  } else if (parsed.type === 'error') {
-    throw new Error(parsed.error || 'Flow execution failed');
-  }
-
-  return null;
-};
-
-const buildFlowStreamFinalResult = ({ agentId, conversationId, streamState }) => {
-  if (streamState.awaitingApprovalState) {
-    return buildFlowStreamResult({
-      agentId,
-      conversationId,
-      response: {
-        content: null,
-        awaitingApproval: streamState.awaitingApprovalState,
-        model: 'flow-pending',
-      },
-    });
-  }
-
-  return buildFlowStreamResult({
-    agentId,
-    conversationId,
-    response: buildFlowCompletionResponse({
-      flowStatus: streamState.lastFlowStatus,
-      hasReceivedData: streamState.hasReceivedData,
-      errorMessage: streamState.lastFlowError,
-    }),
-  });
-};
-
-const buildFlowStreamPartialErrorResult = ({ agentId, conversationId }) =>
-  buildFlowStreamResult({
-    agentId,
-    conversationId,
-    response: {
-      ...buildFlowCompletionResponse({ flowStatus: 'error' }),
-      content: FLOW_COMPLETION_MESSAGES.withErrors,
-      metadata: { flowStatus: 'error' },
-    },
-  });
-
-const processFlowStreamDataLine = ({ dispatch, agentId, conversationId, data, streamState }) => {
-  try {
-    const parsed = JSON.parse(data);
-    return handleFlowStreamPayload({
-      dispatch,
-      agentId,
-      conversationId,
-      parsed,
-      streamState,
-    });
-  } catch (parseError) {
-    console.error('Failed to parse SSE data:', parseError, data);
-    return null;
-  }
-};
-
-const executeFlowStreamMessage = async ({
-  agentId,
-  apiMessage,
-  conversationId,
-  flowExecuteStreamUrl,
-  signal,
-  dispatch,
-}) => {
-  const response = await authFetch(flowExecuteStreamUrl, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ variables: { user_prompt: apiMessage } }),
-    signal,
-  });
-
-  if (!response.ok) {
-    throw new Error(`Flow execution failed: ${response.statusText}`);
-  }
-
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  const streamState = {
-    awaitingApprovalState: null,
-    buffer: '',
-    hasReceivedData: false,
-    lastFlowError: null,
-    lastFlowStatus: null,
-    pendingInputNodeConfig: null,
-    pendingNodeInputs: {},
-  };
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) {
-        break;
-      }
-
-      streamState.buffer += decoder.decode(value, { stream: true });
-      const lines = streamState.buffer.split('\n');
-      streamState.buffer = lines.pop() || '';
-
-      for (const line of lines) {
-        if (!line.trim() || line.startsWith(':') || line.startsWith('event:')) {
-          continue;
-        }
-
-        if (line.startsWith('data:')) {
-          const data = line.substring(5).trim();
-          if (data === '[DONE]') {
-            break;
-          }
-
-          const result = processFlowStreamDataLine({
-            dispatch,
-            agentId,
-            conversationId,
-            data,
-            streamState,
-          });
-          if (result) {
-            return result;
-          }
-        }
-      }
-    }
-
-    return buildFlowStreamFinalResult({ agentId, conversationId, streamState });
-  } catch (error) {
-    console.error('Stream processing error:', error);
-    if (!streamState.hasReceivedData) {
-      throw error;
-    }
-
-    return buildFlowStreamPartialErrorResult({ agentId, conversationId });
-  }
-};
-
-const AGENT_STREAM_SIDE_EVENT_TYPES = new Set([
-  'thinking',
-  'agent_thinking',
-  'tool_execution_start',
-  'tool_start',
-  'tool_complete',
-  'tool_execution_complete',
-  'vector_search_start',
-  'vector_search_progress',
-  'vector_search_complete',
-]);
-
-const stripFinalResponseTags = (content) =>
-  content.replace(/<FINAL_RESPONSE>[\s\S]*?<\/FINAL_RESPONSE>/gi, '').trim();
-
-const getAgentStreamLineData = (line) => {
-  if (!line.trim() || line.startsWith(':')) {
-    return { data: '', shouldSkip: true, shouldStop: false };
-  }
-
-  const trimmedLine = line.trim();
-  if (line.startsWith('data:')) {
-    return { data: line.substring(5).trim(), shouldSkip: false, shouldStop: false };
-  }
-
-  if (trimmedLine === '[DONE]') {
-    return { data: '', shouldSkip: true, shouldStop: true };
-  }
-
-  if (!trimmedLine.startsWith('{')) {
-    console.warn('Skipping non-JSON line in agent stream:', trimmedLine);
-    return { data: '', shouldSkip: true, shouldStop: false };
-  }
-
-  return { data: trimmedLine, shouldSkip: false, shouldStop: false };
-};
-
-const updateAgentStreamMetadata = ({ parsed, chunkPayload, streamState }) => {
-  const streamConversationId =
-    chunkPayload?.conversation_id ||
-    parsed?.conversation_id ||
-    parsed?.metadata?.conversation_id ||
-    null;
-
-  if (streamConversationId) {
-    streamState.conversationId = streamConversationId;
-  }
-  if (chunkPayload?.id || parsed?.id) {
-    streamState.lastMessageId = chunkPayload?.id || parsed.id;
-  }
-  if (chunkPayload?.model || parsed?.model) {
-    streamState.lastModel = chunkPayload?.model || parsed.model;
-  }
-  if (chunkPayload?.usage || parsed?.usage) {
-    streamState.usageData = chunkPayload?.usage || parsed.usage;
-  }
-
-  return streamConversationId;
-};
-
-const shouldSkipAgentMetadataEvent = ({ eventType, streamConversationId }) =>
-  Boolean(
-    streamConversationId && (eventType === 'create_conversation' || eventType === 'stream_complete')
-  );
-
-const buildAgentPreviewResponse = ({ agentId, documentData, streamState }) => {
-  const metadata = documentData?.metadata || {};
-  const previewPayload = buildDocumentPreviewPayload({
-    documentData,
-    metadata,
-    fileName: metadata?.title,
-    fileType: metadata?.type,
-    fileSize: metadata?.size,
-  });
-
-  return {
-    agentId,
-    response: {
-      id: streamState.lastMessageId ?? generateId(),
-      content: JSON.stringify(previewPayload),
-      model: streamState.lastModel || 'document-processor',
-      usage: streamState.usageData,
-    },
-    conversationId: streamState.conversationId,
-  };
-};
-
-const buildAgentTextResponse = ({ agentId, content, streamState }) => ({
-  agentId,
-  response: {
-    id: streamState.lastMessageId ?? generateId(),
-    content,
-    model: streamState.lastModel,
-    usage: streamState.usageData,
-  },
-  conversationId: streamState.conversationId,
-});
-
-const buildAgentCompletedResponse = ({
-  agentId,
-  chunkContent = '',
-  chunkPayload = null,
-  parsed = null,
-  streamState,
-}) => {
-  streamState.fullResponse = stripFinalResponseTags(streamState.fullResponse);
-  const { documentData } = normalizePreviewContent(streamState.fullResponse);
-  if (documentData?.metadata?.viewType === PREVIEW_VIEW_TYPE) {
-    return buildAgentPreviewResponse({ agentId, documentData, streamState });
-  }
-
-  const fallbackContent =
-    chunkContent ||
-    (parsed ? resolveAgentStreamContent(parsed, chunkPayload) : '') ||
-    EMPTY_RESPONSE_FALLBACK;
-  return buildAgentTextResponse({
-    agentId,
-    content: streamState.fullResponse || fallbackContent,
-    streamState,
-  });
-};
-
-const dispatchAgentSideStreamEvent = ({
-  dispatch,
-  agentId,
-  activeRequestId,
-  parsed,
-  eventType,
-}) => {
-  dispatch(
-    addAgentStreamEvent({
-      agentId,
-      requestId: activeRequestId,
-      event: {
-        ...parsed,
-        eventType,
-      },
-    })
-  );
-};
-
-const handleAgentStreamPayload = ({ dispatch, agentId, activeRequestId, data, streamState }) => {
-  try {
-    const parsed = JSON.parse(data);
-    const chunkPayload = resolveAgentStreamPayload(parsed);
-    const eventType = resolveAgentStreamEventType(parsed, chunkPayload);
-    const streamConversationId = updateAgentStreamMetadata({ parsed, chunkPayload, streamState });
-
-    if (shouldSkipAgentMetadataEvent({ eventType, streamConversationId })) {
-      return null;
-    }
-
-    const chunkContent = resolveAgentStreamContent(parsed, chunkPayload);
-    if (eventType === 'voice_summary' && chunkContent) {
-      dispatch(setVoiceSummary({ agentId, summary: chunkContent }));
-      return null;
-    }
-
-    if (AGENT_STREAM_SIDE_EVENT_TYPES.has(eventType)) {
-      dispatchAgentSideStreamEvent({ dispatch, agentId, activeRequestId, parsed, eventType });
-      return null;
-    }
-
-    streamState.fullResponse = mergeStreamText(streamState.fullResponse, chunkContent);
-
-    if (
-      eventType === 'agent_response_complete' ||
-      eventType === 'final_response' ||
-      parsed.done === true
-    ) {
-      return buildAgentCompletedResponse({
-        agentId,
-        chunkContent,
-        chunkPayload,
-        parsed,
-        streamState,
-      });
-    }
-
-    if (eventType === 'error' || parsed.error) {
-      throw new Error(parsed.error || chunkContent || 'Agent streaming failed');
-    }
-  } catch (parseError) {
-    console.error('Failed to parse agent stream data:', parseError, data);
-  }
-
-  return null;
-};
-
-const executeAgentStreamMessage = async ({
-  agentId,
-  activeRequestId,
-  apiMessage,
-  existingConversationId,
-  fileMetadataIds,
-  voiceMode,
-  signal,
-  dispatch,
-}) => {
-  const baseStreamPath = `/api/v1/agents/${agentId}/stream`;
-  const streamEndpoint = existingConversationId
-    ? joinBackendUrl(`${baseStreamPath}/${existingConversationId}`)
-    : joinBackendUrl(baseStreamPath);
-  const hasFileMetadata = Boolean(fileMetadataIds && fileMetadataIds.length > 0);
-  const response = await authFetch(streamEndpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      message: apiMessage,
-      ...(hasFileMetadata && { file_metadata_ids: fileMetadataIds }),
-      stream: true,
-      ...(voiceMode && { voice_mode: true }),
-    }),
-    signal,
-  });
-
-  if (!response.ok) {
-    throw new Error(`Agent streaming failed: ${response.statusText}`);
-  }
-
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  const streamState = {
-    buffer: '',
-    conversationId: existingConversationId,
-    fullResponse: '',
-    lastMessageId: null,
-    lastModel: null,
-    usageData: null,
-  };
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) {
-        break;
-      }
-
-      streamState.buffer += decoder.decode(value, { stream: true });
-      const lines = streamState.buffer.split('\n');
-      streamState.buffer = lines.pop() || '';
-
-      for (const line of lines) {
-        const { data, shouldSkip, shouldStop } = getAgentStreamLineData(line);
-        if (shouldStop) {
-          break;
-        }
-        if (shouldSkip) {
-          continue;
-        }
-
-        const result = handleAgentStreamPayload({
-          dispatch,
-          agentId,
-          activeRequestId,
-          data,
-          streamState,
-        });
-        if (result) {
-          return result;
-        }
-      }
-    }
-
-    return buildAgentCompletedResponse({ agentId, streamState });
-  } catch (error) {
-    console.error('Agent stream processing error:', error);
-    throw error;
-  }
-};
-
-export const sendAgentMessage = createAsyncThunk(
-  'chat/sendAgentMessage',
-  async (
-    {
-      agentId,
-      message,
-      agent,
-      files = null,
-      fileAttachments: _fileAttachments = null,
-      fileMetadataIds = null,
-      vaultKeys = null,
-      voiceMode = false,
-    },
-    { rejectWithValue, dispatch, getState, signal }
-  ) => {
-    try {
-      const rawApiMessage = convertVaultMentions(message, vaultKeys);
-      const apiMessage = voiceMode ? buildVoiceModeRequestMessage(rawApiMessage) : rawApiMessage;
-      const state = getState();
-      const existingConversationId = state.chat?.agentChats?.[agentId]?.conversationId ?? null;
-      const activeRequestId = state.chat?.agentChats?.[agentId]?.activeRequestId ?? null;
-      const isFlowAgent = agent?.isFlow === true;
-      const isCreateFlowAgent = isFlowAgent && agent?.flowChatMode === 'create';
-      const flowVersion = agent?.flowVersion ?? null;
-      const flowExecuteStreamUrl = buildFlowExecuteStreamUrl(agentId, flowVersion);
-      const firstFile = files && files.length > 0 ? files[0] : null;
-
-      if (isCreateFlowAgent) {
-        return await executeCreateFlowGeneration({
-          agentId,
-          apiMessage,
-          dispatch,
-          existingConversationId,
-          rejectWithValue,
-          signal,
-        });
-      }
-
-      // Handle file uploads through flow execution API
-      if (isFlowAgent && files && files.length > 0) {
-        return await executeFlowFileUploadMessage({
-          agentId,
-          apiMessage,
-          conversationId: existingConversationId,
-          files,
-          firstFile,
-          flowExecuteStreamUrl,
-          signal,
-          dispatch,
-        });
-      }
-
-      // Flow agent without file upload
-      if (isFlowAgent) {
-        return await executeFlowStreamMessage({
-          agentId,
-          apiMessage,
-          conversationId: existingConversationId,
-          flowExecuteStreamUrl,
-          signal,
-          dispatch,
-        });
-      }
-
-      return await executeAgentStreamMessage({
-        agentId,
-        activeRequestId,
-        apiMessage,
-        existingConversationId,
-        fileMetadataIds,
-        voiceMode,
-        signal,
-        dispatch,
-      });
-    } catch (error) {
-      const messageText =
-        error?.response?.data?.message ??
-        error?.message ??
-        'Unable to send message. Please try again.';
-      return rejectWithValue({ agentId, error: messageText });
-    }
-  }
-);
 
 const chatSlice = createSlice({
   name: 'chat',
   initialState,
   reducers: {
+    // --- agent / conversation lifecycle ---
+    setActiveAgent(state, action) {
+      const { agent, flowId } = action.payload ?? {};
+      const nextAgentId = agent?.id ?? null;
+      // Only reset the conversation when switching to a *different* agent.
+      // Re-activating the already-active agent (which happens on every send via
+      // sendAgentMessage, on session reload, and on component re-renders) must
+      // preserve the existing messages — otherwise continuous chat gets wiped and
+      // each new message would replace the prior conversation.
+      const isSameAgent = nextAgentId !== null && state.activeAgentId === nextAgentId;
+
+      state.activeAgent = agent ?? null;
+      state.activeAgentId = nextAgentId;
+      state.activeFlowId = flowId ?? null;
+
+      if (!isSameAgent) {
+        state.webSearchEnabled = false;
+        state.selectedDatabaseIds = [];
+        state.chat = createInitialChatState();
+      }
+    },
+
+    setActiveFlowId(state, action) {
+      state.activeFlowId = action.payload ?? null;
+    },
+
+    setChatWebSearchEnabled(state, action) {
+      state.webSearchEnabled = action.payload === true;
+    },
+
+    setSelectedDatabaseIds(state, action) {
+      state.selectedDatabaseIds = Array.isArray(action.payload) ? action.payload : [];
+    },
+
+    toggleChatDatabase(state, action) {
+      const databaseId = action.payload;
+      const current = state.selectedDatabaseIds;
+      if (current.includes(databaseId)) {
+        state.selectedDatabaseIds = current.filter((id) => id !== databaseId);
+      } else {
+        state.selectedDatabaseIds = [...current, databaseId];
+      }
+    },
+
+    resetChat(state) {
+      const currentChat = state.chat;
+
+      if (currentChat?.uploadedFiles) {
+        currentChat.uploadedFiles.forEach((file) => {
+          if (file.fileRefId) {
+            fileRegistry.remove(file.fileRefId);
+          }
+        });
+      }
+      if (currentChat?.lastUploadedFilesSnapshot) {
+        currentChat.lastUploadedFilesSnapshot.forEach((file) => {
+          if (file.fileRefId) {
+            fileRegistry.remove(file.fileRefId);
+          }
+        });
+      }
+
+      state.chat = createInitialChatState();
+    },
+
+    setAgentConversationHistory(state, action) {
+      const { messages = [], conversationId = null } = action.payload ?? {};
+      state.chat.messages = Array.isArray(messages) ? messages : [];
+      state.chat.currentQuery = '';
+      state.chat.status = 'idle';
+      state.chat.error = null;
+      state.chat.conversationId = conversationId;
+      state.chat.selectedContextFiles = [];
+      state.chat._historyLoaded = true;
+    },
+
+    restoreChatSnapshot(state, action) {
+      const snapshot = action.payload ?? {};
+
+      state.chat = {
+        ...createInitialChatState(),
+        messages: Array.isArray(snapshot.messages) ? snapshot.messages : [],
+        currentQuery: typeof snapshot.currentQuery === 'string' ? snapshot.currentQuery : '',
+        conversationId: snapshot.conversationId ?? null,
+        uploadedFiles: Array.isArray(snapshot.uploadedFiles) ? snapshot.uploadedFiles : [],
+        voiceSummary: snapshot.voiceSummary ?? null,
+        activeContextSourceId: snapshot.activeContextSourceId ?? null,
+        selectedContextFiles: Array.isArray(snapshot.selectedContextFiles)
+          ? snapshot.selectedContextFiles
+          : [],
+      };
+    },
+
+    // --- input ---
+    setCurrentQuery(state, action) {
+      state.chat.currentQuery = action.payload ?? '';
+    },
+
+    // --- streaming lifecycle ---
+    setActiveStream(state, action) {
+      const activeStream = action.payload ?? null;
+      state.chat.activeStream = activeStream;
+      state.chat.status = 'loading';
+      state.chat.error = null;
+      state.chat.voiceSummary = null;
+    },
+
+    clearActiveStream(state) {
+      state.chat.activeStream = null;
+      state.chat.streamCommand = null;
+    },
+
+    setStreamingStatus(state, action) {
+      state.chat.status = action.payload ?? 'idle';
+    },
+
+    setStreamCommand(state, action) {
+      state.chat.streamCommand = action.payload ?? null;
+    },
+
+    clearStreamCommand(state) {
+      state.chat.streamCommand = null;
+    },
+
     addUserMessage(state, action) {
-      const { agentId, message, fileAttachments } = action.payload;
-      const agentState = ensureAgentState(state, agentId);
-      agentState.messages.push({
-        id: generateId(),
+      const { message, fileAttachments } = action.payload ?? {};
+      const messageId = generateId();
+      state.chat.messages.push({
+        id: messageId,
         sender: 'user',
-        data: message,
+        data: message || '',
         model: null,
         error: false,
         fileAttachments: fileAttachments || [],
       });
+      state.chat.currentUploadMessageId = messageId;
     },
+
+    addStreamBlock(state, action) {
+      const { block } = action.payload ?? {};
+      if (!block) return;
+      state.chat.messages.push({
+        id: block.id ?? generateId(),
+        sender: 'agent',
+        data: block.data ?? '',
+        model: block.model ?? 'stream-event',
+        error: false,
+        metadata: block.metadata ?? undefined,
+      });
+    },
+
     addAgentMessage(state, action) {
-      const { agentId, response } = action.payload;
-      const agentState = ensureAgentState(state, agentId);
-      agentState.messages.push({
+      const { response } = action.payload ?? {};
+      state.chat.messages.push({
         id: response?.id ?? generateId(),
         sender: 'agent',
         data: response?.content ?? '',
@@ -2411,388 +298,228 @@ const chatSlice = createSlice({
         error: false,
         metadata: response?.metadata ?? undefined,
       });
-      agentState.currentQuery = '';
-      agentState.status = 'succeeded';
-      agentState.error = null;
+      state.chat.status = 'succeeded';
+      state.chat.error = null;
 
       const nextConversationId = response?.conversation_id ?? response?.conversationId;
       if (nextConversationId) {
-        agentState.conversationId = nextConversationId;
+        state.chat.conversationId = nextConversationId;
       }
     },
-    addExecutionConversationMessage(state, action) {
-      const { agentId, message } = action.payload ?? {};
-      if (!agentId || !message || typeof message !== 'object') {
-        return;
-      }
 
-      const agentState = ensureAgentState(state, agentId);
-      const flowExecution = agentState.flowExecution || createInitialFlowExecutionState();
-
-      if (shouldIgnoreExecutionConversationMessage(flowExecution, message)) {
-        return;
-      }
-
-      const executionMessageId = String(message?.id || '').trim();
-      const messageContent = String(message?.message || '').trim();
-      const executionMessageTimestamp = toIsoTimestamp(message?.created_at || message?.createdAt);
-      const messageNodeId = String(message?.node_id || message?.nodeId || '').trim();
-      const messageExecutionId = String(message?.execution_id || message?.executionId || '').trim();
-
-      const alreadyExists = agentState.messages.some((existingMessage) => {
-        const metadata = existingMessage?.metadata || {};
-        if (executionMessageId && metadata.executionMessageId === executionMessageId) {
-          return true;
-        }
-
-        return (
-          existingMessage.sender === 'agent' &&
-          String(existingMessage.data || '').trim() === messageContent &&
-          String(metadata.executionId || '').trim() === messageExecutionId &&
-          String(metadata.nodeId || '').trim() === messageNodeId &&
-          toIsoTimestamp(metadata.timestamp) === executionMessageTimestamp
-        );
+    addErrorMessage(state, action) {
+      const { error } = action.payload ?? {};
+      state.chat.messages.push({
+        id: generateId(),
+        sender: 'agent',
+        data: error ?? 'Something went wrong. Please try again.',
+        model: undefined,
+        error: true,
       });
+      state.chat.status = 'failed';
+      state.chat.error = error ?? 'Something went wrong. Please try again.';
+    },
 
-      if (!alreadyExists) {
-        agentState.messages.push({
-          id: executionMessageId || generateId(),
-          sender: 'agent',
-          data: messageContent,
-          model: 'flow',
-          error: false,
-          metadata: {
-            eventType: message?.event_type || message?.eventType || 'message',
-            executionId: messageExecutionId || null,
-            nodeId: messageNodeId || null,
-            nodeName: message?.node_name || message?.nodeName || '',
-            executionMessageId: executionMessageId || null,
-            timestamp: executionMessageTimestamp,
-          },
+    stopMessage(state) {
+      state.chat.status = 'idle';
+      state.chat.voiceSummary = null;
+    },
+
+    abortStream(state, action) {
+      const { restoreQuery = true } = action.payload ?? {};
+      const lastMessage = state.chat.messages[state.chat.messages.length - 1];
+      const wasUser = lastMessage?.sender === 'user';
+
+      state.chat.status = 'idle';
+      state.chat.currentUploadMessageId = null;
+      state.chat.voiceSummary = null;
+
+      if (restoreQuery && wasUser) {
+        state.chat.currentQuery = lastMessage.data || '';
+        lastMessage.aborted = true;
+      }
+
+      if (state.chat.lastUploadedFilesSnapshot?.length > 0) {
+        state.chat.uploadedFiles = state.chat.lastUploadedFilesSnapshot;
+        state.chat.lastUploadedFilesSnapshot = [];
+      }
+    },
+
+    setVoiceSummary(state, action) {
+      state.chat.voiceSummary = action.payload ?? null;
+    },
+
+    // --- uploads ---
+    setUploadingFiles(state, action) {
+      const { files } = action.payload ?? {};
+      state.chat.uploadedFiles = [...state.chat.uploadedFiles, ...(files || [])];
+    },
+
+    clearUploadedFiles(state, action) {
+      const { preserveRegistry = false } = action.payload ?? {};
+
+      if (!preserveRegistry) {
+        state.chat.uploadedFiles.forEach((file) => {
+          if (file.fileRefId) {
+            fileRegistry.remove(file.fileRefId);
+          }
         });
       }
 
-      const executionEventType = String(message?.event_type || message?.eventType || '').trim();
-      const rawNodeOutput = message?.node_output || message?.nodeOutput || null;
-      const effectiveOutput =
-        rawNodeOutput?.output && typeof rawNodeOutput.output === 'object'
-          ? rawNodeOutput.output
-          : rawNodeOutput;
-      const hasRichOutput =
-        effectiveOutput &&
-        (effectiveOutput.inference_metrics ||
-          effectiveOutput.metrics ||
-          effectiveOutput.artifact_path ||
-          effectiveOutput.training_metrics ||
-          effectiveOutput.result ||
-          effectiveOutput.adaptive_card ||
-          effectiveOutput.uploaded_count ||
-          effectiveOutput.upload_summary ||
-          effectiveOutput.batch_id ||
-          effectiveOutput.image_data_dir ||
-          effectiveOutput.image_data_dir_relative ||
-          (Array.isArray(effectiveOutput.panels) && effectiveOutput.panels.length));
+      import('@/lib/agentUploadStorage').then((m) => m.clearAgentUploads(state.activeAgentId));
 
-      if (messageNodeId && executionEventType === 'node_progress' && message?.panel) {
-        const existingIdx = (agentState.messages || []).findIndex(
-          (m) =>
-            m?.model === 'flow-node-result' &&
-            m?.metadata?.nodeId === messageNodeId &&
-            String(m?.metadata?.executionId || '').trim() === messageExecutionId
-        );
-        if (existingIdx === -1) {
-          agentState.messages.push({
-            id: generateId(),
-            sender: 'agent',
-            data: `Node **${message?.node_name || messageNodeId}** running…`,
-            model: 'flow-node-result',
-            error: false,
-            metadata: {
-              eventType: 'node_progress',
-              nodeId: messageNodeId,
-              nodeName: message?.node_name || message?.nodeName || '',
-              nodeType: message?.node_type || message?.nodeType || '',
-              executionId: messageExecutionId || null,
-              timestamp: executionMessageTimestamp,
-              nodeOutput: {
-                status: 'running',
-                panels: [message.panel],
-              },
-            },
-          });
-        } else {
-          const existing = agentState.messages[existingIdx];
-          const prevPanels = Array.isArray(existing?.metadata?.nodeOutput?.panels)
-            ? existing.metadata.nodeOutput.panels
-            : [];
-          agentState.messages[existingIdx] = {
-            ...existing,
-            metadata: {
-              ...existing.metadata,
-              nodeOutput: {
-                ...existing.metadata?.nodeOutput,
-                panels: [...prevPanels, message.panel],
-              },
-            },
-          };
-        }
-      }
-
-      if (messageNodeId && executionEventType === 'node_completed' && hasRichOutput) {
-        const existingIdx = (agentState.messages || []).findIndex(
-          (m) =>
-            m?.model === 'flow-node-result' &&
-            m?.metadata?.nodeId === messageNodeId &&
-            String(m?.metadata?.executionId || '').trim() === messageExecutionId
-        );
-        if (existingIdx !== -1) {
-          const existing = agentState.messages[existingIdx];
-          const livePanels = existing?.metadata?.nodeOutput?.panels;
-          const finalPanels = effectiveOutput?.panels;
-          const mergedPanels =
-            Array.isArray(livePanels) && livePanels.length ? livePanels : finalPanels;
-          agentState.messages[existingIdx] = {
-            ...existing,
-            metadata: {
-              ...existing.metadata,
-              eventType: 'node_completed',
-              nodeName: message?.node_name || message?.nodeName || existing.metadata?.nodeName,
-              nodeType: message?.node_type || message?.nodeType || existing.metadata?.nodeType,
-              nodeOutput: {
-                ...effectiveOutput,
-                ...(mergedPanels ? { panels: mergedPanels } : {}),
-              },
-            },
-          };
-        } else {
-          agentState.messages.push({
-            id: generateId(),
-            sender: 'agent',
-            data: `Node **${message?.node_name || messageNodeId}** completed`,
-            model: 'flow-node-result',
-            error: false,
-            metadata: {
-              eventType: 'node_completed',
-              nodeId: messageNodeId,
-              nodeName: message?.node_name || message?.nodeName || '',
-              nodeType: message?.node_type || message?.nodeType || '',
-              nodeOutput: effectiveOutput || {},
-              executionId: messageExecutionId || null,
-              timestamp: executionMessageTimestamp,
-            },
-          });
-        }
-      }
-
-      if (String(message?.event_type || message?.eventType || '').trim() === 'input_required') {
-        const nextAwaitingApproval = buildAwaitingApprovalStateFromExecutionMessage(message);
-        flowExecution.awaitingApproval = nextAwaitingApproval;
-        flowExecution.currentNode = nextAwaitingApproval.nodeId || flowExecution.currentNode;
-        flowExecution.nodeStatuses[nextAwaitingApproval.nodeId] = 'Executing';
-        flowExecution.nodeDetails[nextAwaitingApproval.nodeId] = {
-          ...flowExecution.nodeDetails[nextAwaitingApproval.nodeId],
-          executionId: nextAwaitingApproval.executionId || flowExecution.executionId,
-          nodeId: nextAwaitingApproval.nodeId,
-          nodeName: nextAwaitingApproval.nodeName,
-          nodeType: nextAwaitingApproval.nodeType,
-          eventType: 'input_required',
-          flowStatus: flowExecution.flowStatus || 'running',
-          timestamp: executionMessageTimestamp,
-          message: messageContent,
-        };
-        flowExecution.lastEventType = 'input_required';
-        flowExecution.updatedAt = executionMessageTimestamp;
-        agentState.status = 'idle';
-      }
-
-      agentState.flowExecution = flowExecution;
+      state.chat.uploadedFiles = [];
+      state.chat.fileUploadError = null;
     },
-    recordFlowExecutionEvent(state, action) {
-      const { agentId, event } = action.payload ?? {};
-      if (!agentId || !event || typeof event !== 'object') {
-        return;
+
+    removeUploadedFile(state, action) {
+      const { fileId } = action.payload ?? {};
+      const fileToRemove = state.chat.uploadedFiles.find((f) => f.id === fileId);
+      if (fileToRemove?.fileRefId) {
+        fileRegistry.remove(fileToRemove.fileRefId);
       }
 
-      const agentState = ensureAgentState(state, agentId);
-      const flowExecution = agentState.flowExecution || createInitialFlowExecutionState();
+      import('@/lib/agentUploadStorage').then((m) => m.removeAgentUpload(fileId));
 
-      const eventDetails = getFlowExecutionEventDetails(event, flowExecution);
-      resetFlowExecutionForNewExecution(flowExecution, eventDetails.executionId);
-      applyFlowExecutionEventSummary(flowExecution, eventDetails);
-      const eventId = appendFlowExecutionEventRecord(flowExecution, eventDetails);
-      updateFlowExecutionNodeDetails({ flowExecution, eventDetails, eventId });
-
-      agentState.flowExecution = flowExecution;
+      state.chat.uploadedFiles = state.chat.uploadedFiles.filter((f) => f.id !== fileId);
     },
-    recordFlowGenerationEvent(state, action) {
-      const { agentId, event } = action.payload ?? {};
-      if (!agentId || !event || typeof event !== 'object') return;
-      const agentState = ensureAgentState(state, agentId);
-      if (!agentState.flowExecution) {
-        agentState.flowExecution = createInitialFlowExecutionState();
-      }
-      if (!Array.isArray(agentState.flowExecution.flowGenerationEvents)) {
-        agentState.flowExecution.flowGenerationEvents = [];
-      }
-      agentState.flowExecution.flowGenerationEvents.push(event);
+
+    setFileUploadError(state, action) {
+      state.chat.fileUploadError = action.payload ?? null;
     },
-    setFlowApprovalActionPending(state, action) {
-      const { agentId, executionId, nodeId, actionType, source, notificationId } =
-        action.payload ?? {};
-      if (!agentId || !executionId || !nodeId || !isFlowApprovalActionType(actionType)) {
-        return;
+
+    updateFileUploadProgress(state, action) {
+      const { fileAttachments } = action.payload ?? {};
+      const currentUploadMessageId = state.chat.currentUploadMessageId;
+      let targetMessage = null;
+
+      if (currentUploadMessageId) {
+        targetMessage =
+          state.chat.messages.find((msg) => msg.id === currentUploadMessageId) || null;
       }
 
-      const agentState = ensureAgentState(state, agentId);
-      const flowExecution = agentState.flowExecution || createInitialFlowExecutionState();
-      flowExecution.approvalActionPending = buildApprovalPendingState({
-        executionId,
-        nodeId,
-        actionType,
-        source,
-        notificationId,
-      });
-      agentState.flowExecution = flowExecution;
+      if (!targetMessage) {
+        targetMessage =
+          [...state.chat.messages]
+            .reverse()
+            .find(
+              (msg) =>
+                msg.sender === 'user' &&
+                Array.isArray(msg.fileAttachments) &&
+                msg.fileAttachments.length > 0
+            ) || null;
+      }
+
+      if (targetMessage && targetMessage.fileAttachments) {
+        targetMessage.fileAttachments = fileAttachments;
+      }
     },
-    clearFlowApprovalActionPending(state, action) {
-      const { agentId, executionId, nodeId } = action.payload ?? {};
-      if (!agentId) {
-        return;
-      }
 
-      const agentState = ensureAgentState(state, agentId);
-      const flowExecution = agentState.flowExecution || createInitialFlowExecutionState();
-      const pendingApproval = flowExecution.approvalActionPending;
-
-      if (!pendingApproval) {
-        return;
-      }
-
-      if (
-        executionId &&
-        String(pendingApproval.executionId || '').trim() !== String(executionId || '').trim()
-      ) {
-        return;
-      }
-
-      if (nodeId && String(pendingApproval.nodeId || '').trim() !== String(nodeId || '').trim()) {
-        return;
-      }
-
-      flowExecution.approvalActionPending = null;
-      agentState.flowExecution = flowExecution;
-    },
-    syncFlowApprovalFromNotification(state, action) {
-      const { agentId, executionId, nodeId, actionType, notificationId } = action.payload ?? {};
-      if (!agentId || !executionId || !nodeId || !isFlowApprovalActionType(actionType)) {
-        return;
-      }
-
-      const agentState = ensureAgentState(state, agentId);
-      const flowExecution = agentState.flowExecution || createInitialFlowExecutionState();
-      const approvalMessage = buildApprovalActionMessage({ actionType });
-      const approvalMessageId = `notification-action:${executionId}:${nodeId}:${actionType}`;
-      const hasApprovalMessage = agentState.messages.some(
-        (message) => message.id === approvalMessageId
+    updateFilesUploadProgress(state, action) {
+      const { fileIds, progress } = action.payload ?? {};
+      state.chat.uploadedFiles = state.chat.uploadedFiles.map((file) =>
+        fileIds?.includes(file.id) ? { ...file, progress } : file
       );
+    },
 
-      if (!hasApprovalMessage) {
-        agentState.messages.push({
-          id: approvalMessageId,
-          sender: 'user',
-          data: approvalMessage,
-          model: null,
-          error: false,
-          metadata: {
-            notificationId: notificationId ? String(notificationId) : null,
-            executionId,
-            nodeId,
-            approvalActionType: actionType,
-            timestamp: new Date().toISOString(),
-          },
+    // --- context (agent only) ---
+    setActiveContextSource(state, action) {
+      state.chat.activeContextSourceId = action.payload ?? null;
+    },
+
+    toggleContextFile(state, action) {
+      const file = action.payload;
+      if (!file?.id) return;
+
+      const exists = state.chat.selectedContextFiles.some((f) => f.id === file.id);
+      if (exists) {
+        state.chat.selectedContextFiles = state.chat.selectedContextFiles.filter(
+          (f) => f.id !== file.id
+        );
+      } else {
+        state.chat.selectedContextFiles.push({
+          id: file.id,
+          name: file.name,
+          type: file.type,
+          extension: file.extension,
+          sourceId: file.sourceId,
         });
       }
-
-      if (
-        String(flowExecution.awaitingApproval?.executionId || '').trim() ===
-          String(executionId).trim() &&
-        String(flowExecution.awaitingApproval?.nodeId || '').trim() === String(nodeId).trim()
-      ) {
-        flowExecution.awaitingApproval = null;
-      }
-
-      flowExecution.executionId = String(executionId).trim() || flowExecution.executionId;
-      flowExecution.currentNode = String(nodeId).trim() || flowExecution.currentNode;
-      flowExecution.nodeStatuses[nodeId] = 'Completed';
-      flowExecution.approvalActionPending = null;
-      flowExecution.resolvedApproval = buildResolvedApprovalState({
-        executionId,
-        nodeId,
-        actionType,
-        notificationId,
-      });
-      flowExecution.lastEventType = actionType;
-      flowExecution.updatedAt = flowExecution.resolvedApproval.resolvedAt;
-      agentState.flowExecution = flowExecution;
-      agentState.status = 'loading';
-      agentState.error = null;
     },
-    completeExecutionConversationStream(state, action) {
-      const { agentId, executionId, status } = action.payload ?? {};
-      if (!agentId) {
-        return;
-      }
 
-      const agentState = ensureAgentState(state, agentId);
-      const flowExecution = agentState.flowExecution || createInitialFlowExecutionState();
-
-      if (
-        executionId &&
-        String(flowExecution.executionId || '').trim() !== String(executionId || '').trim()
-      ) {
-        return;
-      }
-
-      flowExecution.approvalActionPending = null;
-      flowExecution.updatedAt = new Date().toISOString();
-      if (status) {
-        flowExecution.flowStatus = String(status).trim() || flowExecution.flowStatus;
-      }
-      agentState.flowExecution = flowExecution;
-
-      if (status === 'failed' || status === 'cancelled') {
-        agentState.status = 'failed';
-      } else if (!flowExecution.awaitingApproval) {
-        agentState.status = 'succeeded';
-      } else {
-        agentState.status = 'idle';
-      }
+    removeContextFile(state, action) {
+      const { fileId } = action.payload ?? {};
+      state.chat.selectedContextFiles = state.chat.selectedContextFiles.filter(
+        (f) => f.id !== fileId
+      );
     },
+
+    clearSelectedContextFiles(state) {
+      state.chat.selectedContextFiles = [];
+    },
+
+    rehydrateAgentUploads(state, action) {
+      const { files } = action.payload ?? {};
+      if (!Array.isArray(files) || !files.length) return;
+
+      const existingIds = new Set(state.chat.uploadedFiles.map((f) => f.id));
+      const newEntries = files
+        .filter((f) => !existingIds.has(f.fileId))
+        .map((f) => ({
+          id: f.fileId,
+          name: f.name,
+          size: f.size,
+          type: f.type,
+          status: f.status,
+          progress: f.progress ?? 100,
+          fileMetadataId: f.fileMetadataId ?? null,
+          error: f.error ?? null,
+          preview: f.preview ?? null,
+          fileRefId: f.fileRefId ?? null,
+        }));
+
+      state.chat.uploadedFiles = [...state.chat.uploadedFiles, ...newEntries];
+    },
+
+    setAgentConversationId(state, action) {
+      state.chat.conversationId = action.payload ?? null;
+    },
+
     addFlowNotification(state, action) {
-      const { agentId, notification } = action.payload;
-      const agentState = ensureAgentState(state, agentId);
-
-      // Extract event type
+      const { notification } = action.payload ?? {};
       const eventType = notification?.event?.type || notification?.type || 'notification';
 
       if (eventType === 'resume_json_preview' || eventType === 'agent_input') {
         return;
       }
 
-      // Extract message content from notification
       const messageContent =
         notification?.message?.content ||
         notification?.event?.message ||
         'Flow notification received';
       const nodeId = notification?.event?.node_id || notification?.node_id || '';
       const nodeName = notification?.event?.node_name || notification?.node_name || '';
+      const executionId = String(notification?.execution_id || '').trim();
+      const showInConversation =
+        notification?.message?.show_in_conversation === true ||
+        notification?.event?.show_in_conversation === true;
+
+      if (executionId && showInConversation) {
+        const hasProgressMessage = state.chat.messages.some(
+          (message) =>
+            message?.model === 'flow-progress' && message?.metadata?.executionId === executionId
+        );
+        if (hasProgressMessage) {
+          return;
+        }
+      }
 
       const messageId = notification?.event_id || notification?.id;
-      if (messageId && agentState.messages.some((m) => m.id === messageId)) {
+      if (messageId && state.chat.messages.some((m) => m.id === messageId)) {
         return;
       }
 
-      agentState.messages.push({
+      state.chat.messages.push({
         id: messageId || generateId(),
         sender: 'agent',
         data: messageContent,
@@ -2804,27 +531,104 @@ const chatSlice = createSlice({
           nodeName,
           timestamp: notification?.timestamp || new Date().toISOString(),
           flowId: notification?.flow_id,
-          executionId: notification?.execution_id,
+          executionId: executionId || notification?.execution_id,
         },
       });
     },
-    addFlowNodeResult(state, action) {
-      const { agentId, nodeId, nodeName, nodeType, nodeOutput, executionId } = action.payload;
-      const agentState = ensureAgentState(state, agentId);
 
-      const existingIdx = (agentState.messages || []).findIndex(
+    upsertFlowProgressEvent(state, action) {
+      const { displayEvent, executionId, flowStatus, progress } = action.payload ?? {};
+      if (!displayEvent || typeof displayEvent !== 'object') return;
+
+      const resolvedExecutionId =
+        String(executionId || displayEvent?.raw?.executionId || '').trim() || null;
+      const resolvedFlowStatus =
+        String(flowStatus || '').trim() ||
+        (displayEvent.status === 'completed'
+          ? 'completed'
+          : displayEvent.status === 'failed'
+            ? 'failed'
+            : displayEvent.status === 'pending'
+              ? 'pending'
+              : displayEvent.status === 'running'
+                ? 'running'
+                : 'running');
+      const resolvedProgress = progress || displayEvent.progress || null;
+
+      const existingIdx = state.chat.messages.findIndex(
+        (message) =>
+          message?.model === 'flow-progress' &&
+          (resolvedExecutionId
+            ? message?.metadata?.executionId === resolvedExecutionId
+            : !message?.metadata?.executionId)
+      );
+
+      const nextStep = {
+        ...displayEvent,
+        id: String(displayEvent.id || generateId()),
+      };
+
+      if (existingIdx === -1) {
+        state.chat.messages.push({
+          id: `flow-progress-${resolvedExecutionId || nextStep.id}`,
+          sender: 'agent',
+          role: 'assistant',
+          data: '',
+          model: 'flow-progress',
+          error: false,
+          metadata: {
+            eventType: 'flow_progress',
+            executionId: resolvedExecutionId,
+            flowStatus: resolvedFlowStatus,
+            progress: resolvedProgress,
+            steps: [nextStep],
+            timestamp: nextStep.timestamp || new Date().toISOString(),
+          },
+        });
+        return;
+      }
+
+      const existing = state.chat.messages[existingIdx];
+      const existingSteps = Array.isArray(existing?.metadata?.steps) ? existing.metadata.steps : [];
+      const stepIdx = existingSteps.findIndex((step) => step?.id === nextStep.id);
+      const nextSteps =
+        stepIdx === -1
+          ? [...existingSteps, nextStep]
+          : existingSteps.map((step, index) =>
+              index === stepIdx ? { ...step, ...nextStep } : step
+            );
+
+      state.chat.messages[existingIdx] = {
+        ...existing,
+        metadata: {
+          ...(existing.metadata || {}),
+          flowStatus: resolvedFlowStatus,
+          progress: resolvedProgress || existing.metadata?.progress || null,
+          steps: nextSteps.slice(-120),
+          timestamp: nextStep.timestamp || existing.metadata?.timestamp || new Date().toISOString(),
+        },
+      };
+    },
+
+    addFlowNodeResult(state, action) {
+      const { nodeId, nodeName, nodeType, nodeOutput, executionId } = action.payload ?? {};
+      const normalizedNodeOutput = parseNodeOutputPayload(nodeOutput) || nodeOutput || {};
+
+      const existingIdx = state.chat.messages.findIndex(
         (m) =>
           m?.model === 'flow-node-result' &&
           m?.metadata?.nodeId === nodeId &&
           (executionId == null || m?.metadata?.executionId === executionId)
       );
+
       if (existingIdx !== -1) {
-        const existing = agentState.messages[existingIdx];
+        const existing = state.chat.messages[existingIdx];
         const livePanels = existing?.metadata?.nodeOutput?.panels;
-        const finalPanels = nodeOutput?.panels;
+        const finalPanels = normalizedNodeOutput?.panels;
         const mergedPanels =
           Array.isArray(livePanels) && livePanels.length ? livePanels : finalPanels;
-        agentState.messages[existingIdx] = {
+
+        state.chat.messages[existingIdx] = {
           ...existing,
           metadata: {
             ...existing.metadata,
@@ -2832,7 +636,7 @@ const chatSlice = createSlice({
             nodeName: nodeName || existing.metadata?.nodeName || '',
             nodeType: nodeType || existing.metadata?.nodeType || '',
             nodeOutput: {
-              ...nodeOutput,
+              ...normalizedNodeOutput,
               ...(mergedPanels ? { panels: mergedPanels } : {}),
             },
           },
@@ -2840,7 +644,7 @@ const chatSlice = createSlice({
         return;
       }
 
-      agentState.messages.push({
+      state.chat.messages.push({
         id: generateId(),
         sender: 'agent',
         data: `Node **${nodeName || nodeId}** completed`,
@@ -2851,18 +655,18 @@ const chatSlice = createSlice({
           nodeId: nodeId || '',
           nodeName: nodeName || '',
           nodeType: nodeType || '',
-          nodeOutput: nodeOutput || {},
+          nodeOutput: normalizedNodeOutput,
           executionId: executionId || null,
           timestamp: new Date().toISOString(),
         },
       });
     },
-    appendNodePanel(state, action) {
-      const { agentId, nodeId, nodeName, nodeType, panel, executionId } = action.payload || {};
-      if (!agentId || !nodeId || !panel || typeof panel !== 'object') return;
-      const agentState = ensureAgentState(state, agentId);
 
-      const idx = (agentState.messages || []).findIndex(
+    appendNodePanel(state, action) {
+      const { nodeId, nodeName, nodeType, panel, executionId } = action.payload || {};
+      if (!nodeId || !panel || typeof panel !== 'object') return;
+
+      const idx = state.chat.messages.findIndex(
         (m) =>
           m?.model === 'flow-node-result' &&
           m?.metadata?.nodeId === nodeId &&
@@ -2870,7 +674,7 @@ const chatSlice = createSlice({
       );
 
       if (idx === -1) {
-        agentState.messages.push({
+        state.chat.messages.push({
           id: generateId(),
           sender: 'agent',
           data: `Node **${nodeName || nodeId}** running…`,
@@ -2892,11 +696,12 @@ const chatSlice = createSlice({
         return;
       }
 
-      const existing = agentState.messages[idx];
+      const existing = state.chat.messages[idx];
       const prevPanels = Array.isArray(existing?.metadata?.nodeOutput?.panels)
         ? existing.metadata.nodeOutput.panels
         : [];
-      agentState.messages[idx] = {
+
+      state.chat.messages[idx] = {
         ...existing,
         metadata: {
           ...existing.metadata,
@@ -2907,623 +712,200 @@ const chatSlice = createSlice({
         },
       };
     },
-    addAgentStreamEvent(state, action) {
-      const { agentId, requestId, event } = action.payload;
-      const agentState = ensureAgentState(state, agentId);
 
-      // Reject updates from old/cancelled requests (prevents stale responses in new chats)
-      if (requestId && agentState.activeRequestId !== requestId) {
-        return;
-      }
+    addExecutionConversationMessage(state, action) {
+      const { message } = action.payload ?? {};
+      if (!message || typeof message !== 'object') return;
 
-      // Extract event details
-      const eventType = event?.event_type || '';
-      let content = event?.content || '';
-      const visualStatus = event?.visual_status || '';
+      const executionMessageId = String(message?.id || '').trim();
+      const messageContent = resolveExecutionConversationContent(message);
+      const executionMessageTimestamp = toIsoTimestamp(message?.created_at || message?.createdAt);
+      const messageNodeId = String(message?.node_id || message?.nodeId || '').trim();
+      const messageExecutionId = String(message?.execution_id || message?.executionId || '').trim();
+      const sender =
+        message?.sender === 'user' ||
+        message?.role === 'user' ||
+        (message?.event_type || message?.eventType) === 'user_prompt'
+          ? 'user'
+          : 'agent';
+      const role = sender === 'user' ? 'user' : 'assistant';
 
-      // For thinking events, extract only the reasoning text (not tool_calls JSON)
-      if (eventType === 'thinking' || eventType === 'agent_thinking') {
-        if (content) {
-          // Try to parse the JSON block to extract reasoning field
-          const jsonMatch = /```json\n([\s\S]*?)\n```/.exec(content);
-          if (jsonMatch) {
-            try {
-              const thinkingData = JSON.parse(jsonMatch[1]);
-              // If tool_calls and reasoning exist, show only reasoning
-              if (thinkingData.tool_calls && thinkingData.reasoning) {
-                content = thinkingData.reasoning;
-              }
-              // If no tool_calls, keep full content as is
-            } catch {
-              // Failed to parse JSON, keep the full content
-            }
-          }
-          // If no JSON block found, keep entire content as is
-        }
-      }
-
-      // Only add messages for important events
-      const importantEvents = [
-        'thinking',
-        'agent_thinking',
-        'tool_execution_start',
-        'tool_execution_complete',
-        'vector_search_complete',
-      ];
-
-      if (importantEvents.includes(eventType) && content) {
-        // Extract metadata from the event, including tool_name if present
-        const metadata = {
-          eventType,
-          visualStatus,
-          progressPct: event?.progress_pct,
-          eventContext: event?.event_context,
-          timestamp: event?.timestamp || new Date().toISOString(),
-        };
-
-        // For tool execution events, try to extract tool_name from event metadata
-        if (eventType === 'tool_execution_start' || eventType === 'tool_execution_complete') {
-          // First check if tool_name exists in event metadata
-          if (event?.metadata?.tool_name) {
-            metadata.tool_name = event.metadata.tool_name;
-          } else if (event?.tool_name) {
-            metadata.tool_name = event.tool_name;
-          } else {
-            // Try to extract from content if it's JSON
-            try {
-              let contentToParse = content;
-              // If content is wrapped in markdown code blocks, extract the JSON
-              if (typeof contentToParse === 'string' && contentToParse.includes('```')) {
-                const jsonMatch = /```(?:json)?\s*([\s\S]*?)```/.exec(contentToParse);
-                if (jsonMatch && jsonMatch[1]) {
-                  contentToParse = jsonMatch[1].trim();
-                }
-              }
-              const parsed = JSON.parse(contentToParse);
-              metadata.tool_name =
-                parsed.tool_name ||
-                parsed.metadata?.tool_name ||
-                parsed.result?.tool_name ||
-                parsed.result?.metadata?.tool_name;
-            } catch {
-              // If parsing fails, tool_name will remain undefined
-            }
-          }
+      const alreadyExists = state.chat.messages.some((existingMessage) => {
+        const metadata = existingMessage?.metadata || {};
+        if (executionMessageId && metadata.executionMessageId === executionMessageId) {
+          return true;
         }
 
-        agentState.messages.push({
-          id: event?.card_id || event?.id || generateId(),
-          sender: 'agent',
-          data: content,
-          model: 'stream-event',
-          error: false,
-          metadata,
-        });
-      }
-    },
-    updateAgentStreamingMessage(state, action) {
-      const { agentId, requestId, content, id, model } = action.payload;
-      const agentState = ensureAgentState(state, agentId);
+        return (
+          existingMessage.sender === sender &&
+          String(existingMessage.data || '').trim() === messageContent &&
+          String(metadata.executionId || '').trim() === messageExecutionId &&
+          String(metadata.nodeId || '').trim() === messageNodeId &&
+          toIsoTimestamp(metadata.timestamp) === executionMessageTimestamp
+        );
+      });
 
-      // Reject updates from old/cancelled requests (prevents stale responses in new chats)
-      if (requestId && agentState.activeRequestId !== requestId) {
-        return;
-      }
+      if (!alreadyExists) {
+        const incomingMetadata =
+          message?.metadata && typeof message.metadata === 'object' ? message.metadata : {};
+        const nodeOutputRaw =
+          parseNodeOutputPayload(incomingMetadata.node_output ?? incomingMetadata.nodeOutput) ||
+          null;
+        const effectiveNodeOutput =
+          nodeOutputRaw && typeof nodeOutputRaw === 'object'
+            ? nodeOutputRaw.output && typeof nodeOutputRaw.output === 'object'
+              ? parseNodeOutputPayload(nodeOutputRaw.output) || nodeOutputRaw.output
+              : nodeOutputRaw
+            : null;
+        const eventType = String(message?.event_type || message?.eventType || '').trim();
+        const isRichOutput =
+          effectiveNodeOutput &&
+          (effectiveNodeOutput.inference_metrics ||
+            effectiveNodeOutput.metrics ||
+            effectiveNodeOutput.artifact_path ||
+            effectiveNodeOutput.artifact_url ||
+            effectiveNodeOutput.training_metrics ||
+            effectiveNodeOutput.result ||
+            effectiveNodeOutput.adaptive_card ||
+            effectiveNodeOutput.media_type ||
+            (Array.isArray(effectiveNodeOutput.panels) && effectiveNodeOutput.panels.length));
 
-      // Find existing streaming message or create new one
-      const streamingMessage = agentState.messages.find(
-        (msg) => msg.sender === 'agent' && msg.id === id
-      );
-
-      if (streamingMessage) {
-        // Update existing message
-        streamingMessage.data = content;
-        streamingMessage.model = model;
-      } else {
-        // Create new streaming message
-        agentState.messages.push({
-          id: id || generateId(),
-          sender: 'agent',
-          data: content,
-          model: model || 'streaming',
+        state.chat.messages.push({
+          id: executionMessageId || generateId(),
+          sender,
+          role,
+          data: messageContent,
+          model: 'flow',
           error: false,
           metadata: {
-            streaming: true,
+            ...incomingMetadata,
+            eventType: message?.event_type || message?.eventType || 'message',
+            executionId: messageExecutionId || null,
+            nodeId: messageNodeId || null,
+            nodeName: message?.node_name || message?.nodeName || '',
+            executionMessageId: executionMessageId || null,
+            timestamp: executionMessageTimestamp,
+          },
+        });
+
+        if (eventType === 'node_completed' && isRichOutput) {
+          state.chat.messages.push({
+            id: `${executionMessageId || generateId()}-result`,
+            sender: 'agent',
+            role: 'assistant',
+            data: `Node **${message?.node_name || messageNodeId}** completed`,
+            model: 'flow-node-result',
+            error: false,
+            metadata: {
+              eventType: 'node_completed',
+              nodeId: messageNodeId || '',
+              nodeName: message?.node_name || message?.nodeName || '',
+              nodeType: incomingMetadata?.node_type || incomingMetadata?.nodeType || '',
+              nodeOutput: effectiveNodeOutput,
+              executionId: messageExecutionId || null,
+              timestamp: executionMessageTimestamp,
+            },
+          });
+        }
+      }
+
+      // The flowExecution slice handles the input_required execution state via
+      // applyExecutionConversationMessageState; here we only reflect chat status.
+      if (String(message?.event_type || message?.eventType || '').trim() === 'input_required') {
+        state.chat.status = 'idle';
+      }
+    },
+
+    syncFlowApprovalFromNotification(state, action) {
+      const { executionId, nodeId, actionType, notificationId } = action.payload ?? {};
+      if (!executionId || !nodeId || !isFlowApprovalActionType(actionType)) {
+        return;
+      }
+
+      const approvalMessage = buildApprovalActionMessage({ actionType });
+      const approvalMessageId = `notification-action:${executionId}:${nodeId}:${actionType}`;
+
+      if (!state.chat.messages.some((m) => m.id === approvalMessageId)) {
+        state.chat.messages.push({
+          id: approvalMessageId,
+          sender: 'user',
+          data: approvalMessage,
+          model: null,
+          error: false,
+          metadata: {
+            notificationId: notificationId ? String(notificationId) : null,
+            executionId,
+            nodeId,
+            approvalActionType: actionType,
             timestamp: new Date().toISOString(),
           },
         });
       }
-    },
-    updateFileUploadProgress(state, action) {
-      const { agentId, fileAttachments } = action.payload;
-      const agentState = ensureAgentState(state, agentId);
 
-      // Prefer the tracked upload message ID; fallback to latest user message with files.
-      const currentUploadMessageId = agentState.currentUploadMessageId;
-      let targetMessage = null;
-      if (currentUploadMessageId) {
-        targetMessage =
-          agentState.messages.find((msg) => msg.id === currentUploadMessageId) || null;
-      }
+      // The flowExecution slice resolves the approval graph state via
+      // applyExecutionApprovalSync; here we only reflect chat status.
+      state.chat.status = 'loading';
+      state.chat.error = null;
+    },
 
-      if (!targetMessage) {
-        targetMessage =
-          [...agentState.messages]
-            .reverse()
-            .find(
-              (msg) =>
-                msg.sender === 'user' &&
-                Array.isArray(msg.fileAttachments) &&
-                msg.fileAttachments.length > 0
-            ) || null;
-      }
+    completeExecutionConversationStream(state, action) {
+      // Execution graph state is updated by the flowExecution slice's matcher.
+      // The dispatcher enriches the payload with the (pre-dispatch) awaitingApproval
+      // and an executionMatches guard so we can decide chat status without flowExecution.
+      const { status, awaitingApproval = null, executionMatches = true } = action.payload ?? {};
 
-      if (targetMessage && targetMessage.fileAttachments) {
-        targetMessage.fileAttachments = fileAttachments;
-      }
-    },
-    addErrorMessage(state, action) {
-      const { agentId, error } = action.payload;
-      const agentState = ensureAgentState(state, agentId);
-      agentState.messages.push({
-        id: generateId(),
-        sender: 'agent',
-        data: error ?? 'Something went wrong. Please try again.',
-        model: undefined,
-        error: true,
-      });
-      agentState.status = 'failed';
-      agentState.error = error ?? 'Something went wrong. Please try again.';
-    },
-    setCurrentQuery(state, action) {
-      const { agentId, query } = action.payload;
-      const agentState = ensureAgentState(state, agentId);
-
-      agentState.currentQuery = query;
-    },
-    setUploadingFiles(state, action) {
-      const { agentId, files } = action.payload;
-      const agentState = ensureAgentState(state, agentId);
-      // Append new files instead of replacing
-      agentState.uploadedFiles = [...agentState.uploadedFiles, ...files];
-    },
-    updateFilesUploadProgress(state, action) {
-      const { agentId, fileIds, progress } = action.payload;
-      const agentState = ensureAgentState(state, agentId);
-      // Update progress for specific files by ID
-      agentState.uploadedFiles = agentState.uploadedFiles.map((file) =>
-        fileIds.includes(file.id) ? { ...file, progress } : file
-      );
-    },
-    clearUploadedFiles(state, action) {
-      const { agentId, preserveRegistry = false } = action.payload;
-      const agentState = ensureAgentState(state, agentId);
-
-      // Only clean up registry if explicitly requested (not preserving for abort recovery)
-      if (!preserveRegistry) {
-        agentState.uploadedFiles.forEach((file) => {
-          if (file.fileRefId) {
-            fileRegistry.remove(file.fileRefId);
-          }
-        });
-      }
-
-      agentState.uploadedFiles = [];
-      agentState.fileUploadError = null;
-    },
-    removeUploadedFile(state, action) {
-      const { agentId, fileId } = action.payload;
-      const agentState = ensureAgentState(state, agentId);
-
-      // Find the file to get its fileRefId before removing
-      const fileToRemove = agentState.uploadedFiles.find((f) => f.id === fileId);
-      if (fileToRemove?.fileRefId) {
-        // Clean up from file registry (safe to do here - file hasn't been sent in a message yet)
-        fileRegistry.remove(fileToRemove.fileRefId);
-      }
-
-      agentState.uploadedFiles = agentState.uploadedFiles.filter((f) => f.id !== fileId);
-    },
-    setFileUploadError(state, action) {
-      const { agentId, error } = action.payload;
-      const agentState = ensureAgentState(state, agentId);
-      agentState.fileUploadError = error;
-    },
-    setAgentConversationHistory(state, action) {
-      const { agentId, messages = [], conversationId = null } = action.payload ?? {};
-      if (!agentId) {
-        return;
-      }
-      const agentState = ensureAgentState(state, agentId);
-      agentState.messages = Array.isArray(messages) ? messages : [];
-      agentState.currentQuery = '';
-      agentState.status = 'idle';
-      agentState.error = null;
-      agentState.conversationId = conversationId;
-    },
-    setFlowExecutionSnapshot(state, action) {
-      const {
-        agentId,
-        executionId = null,
-        flowStatus = 'idle',
-        currentNode = '',
-        progress = null,
-        nodeStatuses = {},
-        nodeDetails = {},
-        events = [],
-        lastEventType = null,
-        updatedAt = null,
-      } = action.payload ?? {};
-      if (!agentId) {
+      if (executionMatches === false) {
         return;
       }
 
-      const agentState = ensureAgentState(state, agentId);
-      const nowIso = new Date().toISOString();
-      const safeEvents = Array.isArray(events) ? events.slice(-150) : [];
-
-      agentState.flowExecution = {
-        ...createInitialFlowExecutionState(),
-        executionId,
-        flowStatus,
-        currentNode: currentNode ? String(currentNode) : '',
-        progress: progress && typeof progress === 'object' ? progress : null,
-        nodeStatuses: nodeStatuses && typeof nodeStatuses === 'object' ? nodeStatuses : {},
-        nodeDetails: nodeDetails && typeof nodeDetails === 'object' ? nodeDetails : {},
-        events: safeEvents,
-        lastEventType: lastEventType || safeEvents.at(-1)?.eventType || null,
-        updatedAt: updatedAt || nowIso,
-        awaitingApproval: null,
-      };
-    },
-    resetChat(state, action) {
-      const { agentId } = action.payload;
-      const agentState = state.agentChats[agentId];
-
-      // Clean up files from registry (including snapshot)
-      if (agentState?.uploadedFiles) {
-        agentState.uploadedFiles.forEach((file) => {
-          if (file.fileRefId) {
-            fileRegistry.remove(file.fileRefId);
-          }
-        });
+      if (status === 'failed' || status === 'cancelled') {
+        state.chat.status = 'failed';
+      } else if (!awaitingApproval) {
+        state.chat.status = 'succeeded';
+      } else {
+        state.chat.status = 'idle';
       }
-      if (agentState?.lastUploadedFilesSnapshot) {
-        agentState.lastUploadedFilesSnapshot.forEach((file) => {
-          if (file.fileRefId) {
-            fileRegistry.remove(file.fileRefId);
-          }
-        });
-      }
-
-      state.agentChats[agentId] = {
-        messages: [],
-        currentQuery: '',
-        status: 'idle',
-        error: null,
-        conversationId: null,
-        currentUploadMessageId: null,
-        activeRequestId: null, // Clear active request to reject pending responses
-        flowExecution: createInitialFlowExecutionState(),
-        uploadedFiles: [],
-        fileUploadError: null,
-        lastUploadedFilesSnapshot: [],
-      };
-    },
-    stopMessage(state, action) {
-      const { agentId } = action.payload;
-      const agentState = ensureAgentState(state, agentId);
-      agentState.status = 'idle';
-      agentState.voiceSummary = null;
-    },
-    setVoiceSummary(state, action) {
-      const { agentId, summary } = action.payload;
-      const agentState = ensureAgentState(state, agentId);
-      agentState.voiceSummary = summary;
-    },
-    setAgentConversationId(state, action) {
-      const { agentId, conversationId = null } = action.payload;
-      const agentState = ensureAgentState(state, agentId);
-      agentState.conversationId = conversationId;
     },
   },
   extraReducers: (builder) => {
     builder
-      .addCase(sendAgentMessage.pending, (state, action) => {
-        const { agentId, message, fileAttachments, fileMetadataIds, agent } = action.meta.arg;
-        const agentState = ensureAgentState(state, agentId);
-        const isFlowAgent = agent?.isFlow === true;
-        // Set active request ID to track this specific request
-        agentState.activeRequestId = action.meta.requestId;
+      // --- loadChatSession: restore snapshot on fulfilled ---
+      .addCase(loadChatSession.fulfilled, (state, action) => {
+        const snapshot = action.payload;
+        if (!snapshot) return;
 
-        if (isFlowAgent) {
-          agentState.flowExecution = createInitialFlowExecutionState();
-        }
-        const isCreateFlow = agent?.isFlow === true && agent?.flowChatMode === 'create';
-        if (isCreateFlow) {
-          if (!agentState.flowExecution)
-            agentState.flowExecution = createInitialFlowExecutionState();
-          agentState.flowExecution.flowGenerationEvents = [];
-        }
+        // Skip if the active agent changed while the SW read was in flight.
+        // Without this guard, switching agents quickly can restore a stale
+        // snapshot from the previous agent on top of the current one.
+        const requestAgentId = action.meta.arg?.id ?? null;
+        if (requestAgentId !== state.activeAgentId) return;
 
-        // Store a snapshot of uploadedFiles before clearing (for abort recovery)
-        // This preserves fileRefIds so files can still be previewed after abort
-        agentState.lastUploadedFilesSnapshot = [...agentState.uploadedFiles];
-
-        // Create file attachments from uploaded files if using new strategy
-        // If fileAttachments are already provided (with base64 data), use them directly
-        let messageFileAttachments = fileAttachments;
-
-        // Only build from uploadedFiles if fileAttachments not provided (backward compatibility)
-        if (!messageFileAttachments && fileMetadataIds && fileMetadataIds.length > 0) {
-          // Fallback: Get file info from uploadedFiles state
-          messageFileAttachments = agentState.uploadedFiles
-            .filter((f) => fileMetadataIds.includes(f.fileMetadataId))
-            .map((f) => ({
-              name: f.name,
-              size: f.size,
-              type: f.type,
-              fileMetadataId: f.fileMetadataId,
-              uploadStatus: 'completed',
-              uploadProgress: 100,
-              fileRefId: f.fileRefId, // Keep fileRefId for lazy loading
-              preview: f.preview, // Include preview data for sent messages
-            }));
-        }
-
-        if (message?.trim() || messageFileAttachments) {
-          const messageId = generateId();
-          agentState.messages.push({
-            id: messageId,
-            sender: 'user',
-            data: message || '',
-            model: null,
-            error: false,
-            fileAttachments: messageFileAttachments || undefined,
-          });
-          // Track the current message ID for file upload progress updates
-          agentState.currentUploadMessageId = messageId;
-        }
-
-        agentState.status = 'loading';
-        agentState.error = null;
-        agentState.voiceSummary = null;
-      })
-      .addCase(sendAgentMessage.fulfilled, (state, action) => {
-        const { agentId, response, conversationId } = action.payload;
-        const agentState = ensureAgentState(state, agentId);
-        const requestedConversationId = action.meta?.arg?.conversationId ?? null;
-        const targetConversationId = conversationId ?? requestedConversationId ?? null;
-
-        // Clear the upload message ID tracking
-        agentState.currentUploadMessageId = null;
-
-        // Keep files in registry for preview in sent messages
-        // Files will be automatically cleaned up when needed (e.g., on page refresh)
-        // This allows FilePreviewThumbnail to work for sent messages
-        // if (
-        //   agentState.lastUploadedFilesSnapshot &&
-        //   agentState.lastUploadedFilesSnapshot.length > 0
-        // ) {
-        //   agentState.lastUploadedFilesSnapshot.forEach((file) => {
-        //     if (file.fileRefId) {
-        //       fileRegistry.remove(file.fileRefId);
-        //     }
-        //   });
-        // }
-
-        // Clear the snapshot since message was successful
-        agentState.lastUploadedFilesSnapshot = [];
-
-        // Reject response if this request was cancelled/superseded by a new chat
-        if (action.meta.requestId !== agentState.activeRequestId) {
+        // Skip overwriting if messages were already loaded from conversation history.
+        // This prevents a race condition where loadChatSession (async) resolves after
+        // setAgentConversationHistory has already set the correct messages.
+        if (state.chat._historyLoaded) {
+          state.chat._historyLoaded = false;
           return;
         }
 
-        // Clear active request ID
-        agentState.activeRequestId = null;
-
-        const currentConversationId = agentState.conversationId ?? null;
-
-        // Reject response if conversation ID mismatch (prevents race conditions)
-        if (
-          currentConversationId &&
-          targetConversationId &&
-          currentConversationId !== targetConversationId
-        ) {
-          return;
-        }
-
-        if (response?.awaitingApproval) {
-          // Flow is paused awaiting human approval — activate input without pushing a message
-          agentState.flowExecution = agentState.flowExecution || createInitialFlowExecutionState();
-          agentState.flowExecution.awaitingApproval = response.awaitingApproval;
-          agentState.status = 'idle';
-          agentState.error = null;
-        } else if (response?.model === 'flow-generation-done') {
-          // Flow generation stream complete — progress was dispatched per-event, no chat message needed
-          if (!agentState.flowExecution) {
-            agentState.flowExecution = createInitialFlowExecutionState();
-          }
-          agentState.flowExecution.createdFlowId = response?.flowId ?? null;
-          agentState.flowExecution.createdFlowName = response?.flowName ?? null;
-          agentState.status = 'succeeded';
-          agentState.error = null;
-        } else {
-          const resolvedFlowStatus = String(response?.metadata?.flowStatus || '').trim();
-          if (agentState.flowExecution && resolvedFlowStatus) {
-            agentState.flowExecution.flowStatus = resolvedFlowStatus;
-            if (resolvedFlowStatus !== 'running') {
-              agentState.flowExecution.currentNode = '';
-            }
-          }
-          agentState.messages.push({
-            id: response?.id ?? generateId(),
-            sender: 'agent',
-            data: response?.content ?? '',
-            model: response?.model ?? undefined,
-            error: false,
-            metadata: response?.metadata ?? undefined,
-          });
-          agentState.status = resolvedFlowStatus === 'failed' ? 'failed' : 'succeeded';
-          agentState.error = null;
-        }
-
-        // Update conversationId when present to enable successive requests
-        if (targetConversationId !== null) {
-          agentState.conversationId = targetConversationId;
-        }
+        state.chat = {
+          ...createInitialChatState(),
+          messages: Array.isArray(snapshot.messages) ? snapshot.messages : [],
+          currentQuery: typeof snapshot.currentQuery === 'string' ? snapshot.currentQuery : '',
+          conversationId: snapshot.conversationId ?? null,
+          uploadedFiles: Array.isArray(snapshot.uploadedFiles) ? snapshot.uploadedFiles : [],
+          voiceSummary: snapshot.voiceSummary ?? null,
+          activeContextSourceId: snapshot.activeContextSourceId ?? null,
+          selectedContextFiles: Array.isArray(snapshot.selectedContextFiles)
+            ? snapshot.selectedContextFiles
+            : [],
+        };
       })
-      .addCase(sendAgentMessage.rejected, (state, action) => {
-        const {
-          payload,
-          meta: {
-            arg: { agentId, message },
-            aborted,
-            requestId,
-          },
-          error,
-        } = action;
-        const agentState = ensureAgentState(state, agentId);
-
-        // Only process if this is the active request
-        if (requestId !== agentState.activeRequestId) {
-          return;
-        }
-
-        // Clear active request ID
-        agentState.activeRequestId = null;
-
-        // If aborted, restore the message to currentQuery but keep the user message in chat
-        if (aborted) {
-          agentState.status = 'idle';
-          agentState.currentQuery = message || '';
-          agentState.currentUploadMessageId = null; // Clear upload tracking
-          agentState.voiceSummary = null;
-
-          // Mark any in-progress flow execution as cancelled so the
-          // flow canvas stops showing nodes as still running.
-          const flowExecution = agentState.flowExecution;
-          if (flowExecution) {
-            flowExecution.flowStatus = 'cancelled';
-            flowExecution.currentNode = '';
-
-            if (flowExecution.nodeStatuses && typeof flowExecution.nodeStatuses === 'object') {
-              Object.keys(flowExecution.nodeStatuses).forEach((nodeId) => {
-                if (flowExecution.nodeStatuses[nodeId] === 'Executing') {
-                  flowExecution.nodeStatuses[nodeId] = 'Stopped';
-                }
-              });
-            }
-          }
-
-          // Restore uploaded files from snapshot (preserves fileRefIds for preview)
-          if (
-            agentState.lastUploadedFilesSnapshot &&
-            agentState.lastUploadedFilesSnapshot.length > 0
-          ) {
-            agentState.uploadedFiles = agentState.lastUploadedFilesSnapshot;
-            agentState.lastUploadedFilesSnapshot = []; // Clear snapshot after restoration
-          }
-
-          // Mark the last user message as aborted
-          if (agentState.messages.length > 0) {
-            const lastMessage = agentState.messages[agentState.messages.length - 1];
-            if (lastMessage.sender === 'user') {
-              lastMessage.aborted = true;
-            }
-          }
-          return;
-        }
-
-        const errorMessage =
-          payload?.error ?? error?.message ?? 'Something went wrong. Please try again.';
-        const isCreateFlowGenerationError =
-          action.meta?.arg?.agent?.isFlow === true &&
-          action.meta?.arg?.agent?.flowChatMode === 'create' &&
-          payload?.isFlowGenerationError === true;
-
-        agentState.currentUploadMessageId = null; // Clear upload tracking
-        agentState.status = 'failed';
-        agentState.error = errorMessage;
-
-        if (!isCreateFlowGenerationError) {
-          agentState.messages.push({
-            id: generateId(),
-            sender: 'agent',
-            data: errorMessage,
-            model: undefined,
-            error: true,
-          });
-        }
-      })
-      .addCase(resumeFlowExecution.pending, (state, action) => {
-        const { agentId, inputValue } = action.meta.arg;
-        const agentState = ensureAgentState(state, agentId);
-        const flowExecution = agentState.flowExecution || createInitialFlowExecutionState();
-
-        flowExecution.approvalActionPending = buildApprovalPendingState({
-          executionId: action.meta.arg.executionId,
-          nodeId: action.meta.arg.nodeId,
-          actionType: normalizeApprovalActionType({ inputValue }),
-          source: 'inline',
-        });
-        agentState.flowExecution = flowExecution;
-
-        agentState.messages.push({
-          id: generateId(),
-          sender: 'user',
-          data: inputValue || '',
-          model: null,
-          error: false,
-        });
-        agentState.status = 'loading';
-        agentState.error = null;
-      })
-      .addCase(resumeFlowExecution.fulfilled, (state, action) => {
-        const { agentId, awaitingApproval = null } = action.payload;
-        const { nodeId } = action.meta.arg;
-        const agentState = ensureAgentState(state, agentId);
-        if (agentState.flowExecution) {
-          agentState.flowExecution.awaitingApproval = awaitingApproval;
-          agentState.flowExecution.approvalActionPending = null;
-          agentState.flowExecution.resolvedApproval = buildResolvedApprovalState({
-            executionId: action.meta.arg.executionId,
-            nodeId,
-            actionType: normalizeApprovalActionType({ inputValue: action.meta.arg.inputValue }),
-          });
-          if (nodeId && agentState.flowExecution.nodeStatuses?.[nodeId] === 'Executing') {
-            agentState.flowExecution.nodeStatuses[nodeId] = 'Completed';
-          }
-        }
-        agentState.status = awaitingApproval ? 'idle' : 'succeeded';
-      })
-      .addCase(resumeFlowExecution.rejected, (state, action) => {
-        const { agentId } = action.meta.arg;
-        const { aborted } = action.meta;
-        const agentState = ensureAgentState(state, agentId);
-        if (agentState.flowExecution) {
-          agentState.flowExecution.approvalActionPending = null;
-        }
-        if (aborted) {
-          agentState.status = 'idle';
-          return;
-        }
-        agentState.status = 'failed';
-        agentState.messages.push({
-          id: generateId(),
-          sender: 'agent',
-          data: '⚠️ Failed to submit response. Please try again.',
-          model: 'flow',
-          error: true,
-        });
-      })
+      // --- file uploads ---
       .addCase(uploadAgentFiles.pending, (state, action) => {
-        const { agentId, files } = action.meta.arg;
-        const agentState = ensureAgentState(state, agentId);
-        agentState.fileUploadError = null;
+        const { files } = action.meta.arg;
+        state.chat.fileUploadError = null;
 
-        // Add files with uploading status (register files in registry)
         const fileEntries = files.map((file, index) => {
           const fileId = `${action.meta.requestId}-${index}-${file.name}`;
           const fileRefId = fileRegistry.register(file, fileId);
@@ -3536,57 +918,51 @@ const chatSlice = createSlice({
             progress: 0,
             fileMetadataId: null,
             error: null,
-            fileRefId, // Store file registry ID instead of File object
+            fileRefId,
           };
         });
 
-        agentState.uploadedFiles = [...agentState.uploadedFiles, ...fileEntries];
+        state.chat.uploadedFiles = [...state.chat.uploadedFiles, ...fileEntries];
       })
       .addCase(uploadAgentFiles.fulfilled, (state, action) => {
-        const { agentId, files } = action.payload;
-        const agentState = ensureAgentState(state, agentId);
-
-        // Update files that were just uploaded (match by requestId prefix and name)
+        const { files } = action.payload ?? {};
         const requestId = action.meta.requestId;
-        files.forEach((uploadedFile) => {
-          const index = agentState.uploadedFiles.findIndex(
+
+        (files || []).forEach((uploadedFile) => {
+          const index = state.chat.uploadedFiles.findIndex(
             (f) =>
               f.id.startsWith(requestId + '-') &&
               f.status === 'uploading' &&
               f.name === uploadedFile.name
           );
           if (index !== -1) {
-            // Update the existing file entry with upload results (preserve fileRefId)
-            agentState.uploadedFiles[index] = {
-              ...agentState.uploadedFiles[index],
+            state.chat.uploadedFiles[index] = {
+              ...state.chat.uploadedFiles[index],
               status: uploadedFile.status,
               fileMetadataId: uploadedFile.fileMetadataId,
               progress: 100,
               error: uploadedFile.error,
-              preview: uploadedFile.preview, // Store preview data
-              // fileRefId is already set from pending reducer
+              preview: uploadedFile.preview,
             };
           }
         });
-        agentState.fileUploadError = null;
+        state.chat.fileUploadError = null;
       })
       .addCase(uploadAgentFiles.rejected, (state, action) => {
-        const { agentId, error } = action.payload || {};
-        const agentState = ensureAgentState(state, agentId);
-        agentState.fileUploadError = error || 'File upload failed';
-        // Mark all uploading files as error
-        agentState.uploadedFiles = agentState.uploadedFiles.map((f) => ({
+        const { error } = action.payload || {};
+        state.chat.fileUploadError = error || 'File upload failed';
+        state.chat.uploadedFiles = state.chat.uploadedFiles.map((f) => ({
           ...f,
           status: f.status === 'uploading' ? 'error' : f.status,
           error: error || 'Upload failed',
         }));
       })
       .addCase(checkFilesStatus.fulfilled, (state, action) => {
-        const { agentId, statusResults } = action.payload;
-        const agentState = ensureAgentState(state, agentId);
-        // Update file statuses based on API response
-        agentState.uploadedFiles = agentState.uploadedFiles.map((file) => {
-          const statusInfo = statusResults.find((s) => s.file_metadata_id === file.fileMetadataId);
+        const { statusResults } = action.payload ?? {};
+        state.chat.uploadedFiles = state.chat.uploadedFiles.map((file) => {
+          const statusInfo = (statusResults || []).find(
+            (s) => s.file_metadata_id === file.fileMetadataId
+          );
           if (statusInfo) {
             return {
               ...file,
@@ -3596,39 +972,170 @@ const chatSlice = createSlice({
           }
           return file;
         });
+      })
+      .addCase(checkFilesStatus.rejected, (state, action) => {
+        const errorMsg = action.payload?.error || 'Status check failed';
+        state.chat.uploadedFiles = state.chat.uploadedFiles.map((f) =>
+          f.status === 'processing' ? { ...f, status: 'error', error: errorMsg } : f
+        );
       });
+
+    // --- sendAgentMessage lifecycle ---
+    builder
+      .addMatcher(
+        (action) => action.type === 'chat/sendAgentMessage/pending',
+        (state) => {
+          state.chat.lastUploadedFilesSnapshot = [...state.chat.uploadedFiles];
+          state.chat.status = 'loading';
+          state.chat.error = null;
+          state.chat.voiceSummary = null;
+        }
+      )
+      .addMatcher(
+        (action) => action.type === 'chat/sendAgentMessage/rejected',
+        (state, action) => {
+          const { payload, error } = action;
+          const errorMessage =
+            payload?.error || error?.message || 'Something went wrong. Please try again.';
+
+          state.chat.currentUploadMessageId = null;
+          state.chat.status = 'failed';
+          state.chat.error = errorMessage;
+
+          state.chat.messages.push({
+            id: generateId(),
+            sender: 'agent',
+            data: errorMessage,
+            model: undefined,
+            error: true,
+          });
+        }
+      );
+
+    // --- sendFlowMessage lifecycle ---
+    builder
+      .addMatcher(
+        (action) => action.type === 'chat/sendFlowMessage/pending',
+        (state) => {
+          state.chat.lastUploadedFilesSnapshot = [...state.chat.uploadedFiles];
+          state.chat.status = 'loading';
+          state.chat.error = null;
+        }
+      )
+      .addMatcher(
+        (action) => action.type === 'chat/sendFlowMessage/rejected',
+        (state, action) => {
+          const { payload, meta, error } = action;
+          const { agent } = meta.arg;
+          const errorMessage =
+            payload?.error || error?.message || 'Something went wrong. Please try again.';
+          const isCreateFlowGenerationError =
+            agent?.flowChatMode === 'create' && payload?.isFlowGenerationError === true;
+
+          state.chat.currentUploadMessageId = null;
+          state.chat.status = 'failed';
+          state.chat.error = errorMessage;
+
+          if (!isCreateFlowGenerationError) {
+            state.chat.messages.push({
+              id: generateId(),
+              sender: 'agent',
+              data: errorMessage,
+              model: undefined,
+              error: true,
+            });
+          }
+        }
+      );
+
+    // --- resumeFlowExecution lifecycle ---
+    builder
+      .addMatcher(
+        (action) => action.type === 'chat/resumeFlowExecution/pending',
+        (state, action) => {
+          const { inputValue } = action.meta.arg;
+
+          state.chat.messages.push({
+            id: generateId(),
+            sender: 'user',
+            data: inputValue || '',
+            model: null,
+            error: false,
+          });
+          state.chat.status = 'loading';
+          state.chat.error = null;
+        }
+      )
+      .addMatcher(
+        (action) => action.type === 'chat/resumeFlowExecution/fulfilled',
+        (state, action) => {
+          const { awaitingApproval = null } = action.payload ?? {};
+          state.chat.status = awaitingApproval ? 'idle' : 'succeeded';
+        }
+      )
+      .addMatcher(
+        (action) => action.type === 'chat/resumeFlowExecution/rejected',
+        (state, action) => {
+          const { aborted } = action.meta;
+
+          if (aborted) {
+            state.chat.status = 'idle';
+          } else {
+            state.chat.status = 'failed';
+            state.chat.messages.push({
+              id: generateId(),
+              sender: 'agent',
+              data: '⚠️ Failed to submit response. Please try again.',
+              model: 'flow',
+              error: true,
+            });
+          }
+        }
+      );
   },
 });
 
 export const {
-  addUserMessage,
-  addAgentMessage,
-  addExecutionConversationMessage,
-  recordFlowExecutionEvent,
-  recordFlowGenerationEvent,
-  setFlowApprovalActionPending,
-  clearFlowApprovalActionPending,
-  syncFlowApprovalFromNotification,
-  completeExecutionConversationStream,
-  addFlowNotification,
-  addFlowNodeResult,
-  appendNodePanel,
-  addAgentStreamEvent,
-  updateAgentStreamingMessage,
-  updateFileUploadProgress,
-  addErrorMessage,
+  setActiveAgent,
+  setActiveFlowId,
+  setChatWebSearchEnabled,
+  setSelectedDatabaseIds,
+  toggleChatDatabase,
+  resetChat,
+  setAgentConversationHistory,
+  restoreChatSnapshot,
   setCurrentQuery,
+  setActiveStream,
+  clearActiveStream,
+  setStreamingStatus,
+  setStreamCommand,
+  clearStreamCommand,
+  addUserMessage,
+  addStreamBlock,
+  addAgentMessage,
+  addErrorMessage,
+  stopMessage,
+  abortStream,
+  setVoiceSummary,
   setUploadingFiles,
-  updateFilesUploadProgress,
   clearUploadedFiles,
   removeUploadedFile,
   setFileUploadError,
-  setAgentConversationHistory,
-  setFlowExecutionSnapshot,
-  resetChat,
-  stopMessage,
+  updateFileUploadProgress,
+  updateFilesUploadProgress,
+  setActiveContextSource,
+  toggleContextFile,
+  removeContextFile,
+  clearSelectedContextFiles,
+  rehydrateAgentUploads,
   setAgentConversationId,
-  setVoiceSummary,
+  addFlowNotification,
+  upsertFlowProgressEvent,
+  addFlowNodeResult,
+  appendNodePanel,
+  addExecutionConversationMessage,
+  syncFlowApprovalFromNotification,
+  completeExecutionConversationStream,
 } = chatSlice.actions;
 
 export default chatSlice.reducer;

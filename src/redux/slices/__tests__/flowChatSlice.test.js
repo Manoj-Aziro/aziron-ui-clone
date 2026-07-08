@@ -20,8 +20,11 @@ import flowChatReducer, {
   findMatchingFlowApprovalAgentId,
 } from '../flowChatSlice';
 import { fileRegistry } from '../chat/fileRegistry';
-import { sendFlowMessage } from '../../thunks/flowChatThunk';
 import { checkFilesStatus, uploadAgentFiles } from '../../thunks/fileThunk';
+
+const SEND_FLOW_PENDING = 'flowChat/sendFlowMessage/pending';
+const SEND_FLOW_FULFILLED = 'flowChat/sendFlowMessage/fulfilled';
+const SEND_FLOW_REJECTED = 'flowChat/sendFlowMessage/rejected';
 
 describe('flowChatSlice reducers', () => {
   beforeEach(() => {
@@ -31,31 +34,30 @@ describe('flowChatSlice reducers', () => {
   it('handles sendFlowMessage pending and fulfilled lifecycle', () => {
     let state = flowChatReducer(undefined, { type: '@@INIT' });
 
-    state = flowChatReducer(
-      state,
-      sendFlowMessage.pending('req-1', {
-        agentId: 'flow-1',
-        message: 'hello flow',
-        agent: { flowChatMode: 'create' },
-      })
-    );
+    state = flowChatReducer(state, {
+      type: SEND_FLOW_PENDING,
+      meta: {
+        requestId: 'req-1',
+        arg: { agentId: 'flow-1', message: 'hello flow', agent: { flowChatMode: 'create' } },
+      },
+    });
 
     expect(state.chats['flow-1'].status).toBe('loading');
     expect(state.chats['flow-1'].activeRequestId).toBe('req-1');
     expect(state.chats['flow-1'].messages.at(-1)?.sender).toBe('user');
 
-    state = flowChatReducer(
-      state,
-      sendFlowMessage.fulfilled(
-        {
-          agentId: 'flow-1',
-          response: { id: 'r1', content: 'done', model: 'flow' },
-          conversationId: 'conv-1',
-        },
-        'req-1',
-        { agentId: 'flow-1' }
-      )
-    );
+    state = flowChatReducer(state, {
+      type: SEND_FLOW_FULFILLED,
+      payload: {
+        agentId: 'flow-1',
+        response: { id: 'r1', content: 'done', model: 'flow' },
+        conversationId: 'conv-1',
+      },
+      meta: {
+        requestId: 'req-1',
+        arg: { agentId: 'flow-1' },
+      },
+    });
 
     expect(state.chats['flow-1'].activeRequestId).toBeNull();
     expect(state.chats['flow-1'].status).toBe('succeeded');
@@ -78,14 +80,13 @@ describe('flowChatSlice reducers', () => {
       })
     );
 
-    state = flowChatReducer(
-      state,
-      sendFlowMessage.pending('req-2', {
-        agentId: 'flow-2',
-        message: 'run',
-        agent: {},
-      })
-    );
+    state = flowChatReducer(state, {
+      type: SEND_FLOW_PENDING,
+      meta: {
+        requestId: 'req-2',
+        arg: { agentId: 'flow-2', message: 'run', agent: {} },
+      },
+    });
 
     state = flowChatReducer(
       state,
@@ -98,7 +99,7 @@ describe('flowChatSlice reducers', () => {
     );
 
     state = flowChatReducer(state, {
-      type: sendFlowMessage.rejected.type,
+      type: SEND_FLOW_REJECTED,
       payload: null,
       error: { message: 'aborted' },
       meta: {
@@ -333,14 +334,13 @@ describe('flowChatSlice reducers', () => {
   it('captures stream and notification message branches', () => {
     let state = flowChatReducer(undefined, { type: '@@INIT' });
 
-    state = flowChatReducer(
-      state,
-      sendFlowMessage.pending('req-stream', {
-        agentId: 'flow-5',
-        message: 'go',
-        agent: {},
-      })
-    );
+    state = flowChatReducer(state, {
+      type: SEND_FLOW_PENDING,
+      meta: {
+        requestId: 'req-stream',
+        arg: { agentId: 'flow-5', message: 'go', agent: {} },
+      },
+    });
 
     state = flowChatReducer(
       state,
@@ -666,15 +666,18 @@ describe('flowChatSlice reducers', () => {
   it('updates streaming message and upload progress attachment targets', () => {
     let state = flowChatReducer(undefined, { type: '@@INIT' });
 
-    state = flowChatReducer(
-      state,
-      sendFlowMessage.pending('req-u', {
-        agentId: 'flow-6',
-        message: 'upload this',
-        fileAttachments: [{ id: 'f1', progress: 0 }],
-        agent: {},
-      })
-    );
+    state = flowChatReducer(state, {
+      type: SEND_FLOW_PENDING,
+      meta: {
+        requestId: 'req-u',
+        arg: {
+          agentId: 'flow-6',
+          message: 'upload this',
+          fileAttachments: [{ id: 'f1', progress: 0 }],
+          agent: {},
+        },
+      },
+    });
 
     state = flowChatReducer(
       state,

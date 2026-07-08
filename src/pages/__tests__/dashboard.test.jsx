@@ -33,13 +33,28 @@ const mocks = vi.hoisted(() => ({
   getVectorDatabases: vi.fn(),
   getVectorDatabaseCollections: vi.fn(),
   getAgents: vi.fn(),
+  listSkills: vi.fn(),
+  getSkill: vi.fn(),
   createConversationId: vi.fn(),
   normalizeModelSections: vi.fn(),
   normalizeDatabaseOptions: vi.fn(),
   normalizeToolCategories: vi.fn(),
+  addMessage: vi.fn((payload) => ({ type: 'dashboardChat/addMessage', payload })),
+  ensureConversationExists: vi.fn((payload) => ({
+    type: 'dashboardChat/ensureConversationExists',
+    payload,
+  })),
   hydrateFromStorage: vi.fn((payload) => ({ type: 'hydrate', payload })),
   sendDashboardMessage: vi.fn((payload) => ({ type: 'send', payload })),
   setActiveConversation: vi.fn((id) => ({ type: 'setActive', payload: id })),
+  setConversationStatus: vi.fn((payload) => ({
+    type: 'dashboardChat/setConversationStatus',
+    payload,
+  })),
+  setConversationVoiceSummary: vi.fn((payload) => ({
+    type: 'dashboardChat/setConversationVoiceSummary',
+    payload,
+  })),
   toastInfo: vi.fn(),
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
@@ -92,9 +107,13 @@ vi.mock('@/components/dashboard/chat-view', () => ({
 
 vi.mock('@/redux/slices/dashboardChatSlice', () => ({
   DASHBOARD_CHAT_STORAGE_KEY: 'dashboard-chat-store',
+  addMessage: (...args) => mocks.addMessage(...args),
+  ensureConversationExists: (...args) => mocks.ensureConversationExists(...args),
   hydrateFromStorage: (...args) => mocks.hydrateFromStorage(...args),
   sendDashboardMessage: (...args) => mocks.sendDashboardMessage(...args),
   setActiveConversation: (...args) => mocks.setActiveConversation(...args),
+  setConversationStatus: (...args) => mocks.setConversationStatus(...args),
+  setConversationVoiceSummary: (...args) => mocks.setConversationVoiceSummary(...args),
 }));
 
 vi.mock('@/services/apiService', () => ({
@@ -103,6 +122,8 @@ vi.mock('@/services/apiService', () => ({
   getVectorDatabases: (...args) => mocks.getVectorDatabases(...args),
   getVectorDatabaseCollections: (...args) => mocks.getVectorDatabaseCollections(...args),
   getAgents: (...args) => mocks.getAgents(...args),
+  listSkills: (...args) => mocks.listSkills(...args),
+  getSkill: (...args) => mocks.getSkill(...args),
 }));
 
 vi.mock('@/utils/dashboard-data', () => ({
@@ -185,6 +206,53 @@ describe('Dashboard page', () => {
     mocks.getVectorDatabases.mockResolvedValue({ data: { data: [] } });
     mocks.getDiscoveryTools.mockResolvedValue({ data: { data: [] } });
     mocks.getAgents.mockResolvedValue({ data: [] });
+    mocks.getSkill.mockReset();
+    mocks.getSkill.mockImplementation((skillId) =>
+      Promise.resolve({
+        data: {
+          id: skillId,
+          slug: skillId === 'skill-1' ? 'skill-one' : 'skill-two',
+          name: skillId === 'skill-1' ? 'Skill One' : 'Skill Two',
+          files: [
+            {
+              file_path: skillId === 'skill-1' ? 'skills/skill-one/SKILL.md' : 'skill-two/SKILL.md',
+              content: skillId === 'skill-1' ? 'Hydrated skill body' : 'Hydrated second skill body',
+            },
+          ],
+        },
+      })
+    );
+    mocks.listSkills.mockResolvedValue({
+      data: {
+        items: [
+          {
+            id: 'skill-1',
+            slug: 'skill-one',
+            name: 'Skill One',
+            description: 'First skill',
+            files: [
+              {
+                file_path: 'skills/skill-one/SKILL.md',
+                content: 'Skill body',
+              },
+            ],
+          },
+          {
+            id: 'skill-2',
+            slug: 'skill-two',
+            name: 'Skill Two',
+            description: 'Second skill',
+            files: [
+              {
+                file_path: 'skill-two/SKILL.md',
+                content: 'Second skill body',
+              },
+            ],
+          },
+        ],
+        metadata: { total_items: 2, limit: 100, offset: 0, has_more: false },
+      },
+    });
     mocks.getVectorDatabaseCollections.mockResolvedValue({
       data: { collections: [] },
     });
@@ -195,8 +263,12 @@ describe('Dashboard page', () => {
     mocks.normalizeToolCategories.mockReturnValue([]);
 
     mocks.hydrateFromStorage.mockClear();
+    mocks.addMessage.mockClear();
+    mocks.ensureConversationExists.mockClear();
     mocks.sendDashboardMessage.mockClear();
     mocks.setActiveConversation.mockClear();
+    mocks.setConversationStatus.mockClear();
+    mocks.setConversationVoiceSummary.mockClear();
     mocks.apiPost.mockResolvedValue({ data: { text: 'Extracted text from the file.' } });
     mocks.generateFilePreview.mockResolvedValue('preview text');
     mocks.convertToBase64.mockClear();
@@ -253,14 +325,227 @@ describe('Dashboard page', () => {
     await mocks.landingProps.onSubmit(' hello world ');
 
     expect(mocks.navigate).toHaveBeenCalledWith('/dashboard/generated-conv', { replace: false });
+    expect(mocks.addMessage.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.navigate.mock.invocationCallOrder.find((_, index) => {
+        const [path, options] = mocks.navigate.mock.calls[index] ?? [];
+        return path === '/dashboard/generated-conv' && options?.replace === false;
+      })
+    );
+    expect(mocks.addMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        conversationId: 'generated-conv',
+        message: expect.objectContaining({
+          role: 'user',
+          content: 'hello world',
+        }),
+      })
+    );
     expect(mocks.sendDashboardMessage).toHaveBeenCalledWith(
       expect.objectContaining({
         conversationId: 'generated-conv',
         message: 'hello world',
         provider: 'openai',
+        skipUserMessage: true,
         webSearchEnabled: false,
       })
     );
+  });
+
+  it('passes selected skill files for dashboard message context', async () => {
+    mocks.dispatch.mockImplementation((action) => Promise.resolve(action));
+
+    render(<Dashboard />);
+
+    await waitFor(() => {
+      expect(mocks.landingProps).toBeTruthy();
+    });
+
+    expect(mocks.listSkills).toHaveBeenCalledWith({ limit: 100, offset: 0 });
+    await waitFor(() => {
+      expect(mocks.landingProps.skillOptions).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: 'skill-1',
+            name: 'Skill One',
+            files: [
+              expect.objectContaining({
+                path: 'skills/skill-one/SKILL.md',
+                content: 'Skill body',
+              }),
+            ],
+          }),
+        ])
+      );
+    });
+
+    act(() => {
+      mocks.landingProps.onSkillsSelect([
+        mocks.landingProps.skillOptions[0],
+        mocks.landingProps.skillOptions[1],
+      ]);
+    });
+
+    await mocks.landingProps.onSubmit('use selected skill');
+
+    expect(mocks.getSkill).toHaveBeenCalledWith('skill-1');
+    expect(mocks.getSkill).toHaveBeenCalledWith('skill-2');
+    expect(mocks.sendDashboardMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        skills: [
+          {
+            file_path: 'skills/skill-one/SKILL.md',
+            content: 'Hydrated skill body',
+          },
+          {
+            file_path: 'skill-two/SKILL.md',
+            content: 'Hydrated second skill body',
+          },
+        ],
+        skillNames: ['Skill One', 'Skill Two'],
+        skillMetadata: [
+          { id: 'skill-1', name: 'Skill One', slug: 'skill-one' },
+          { id: 'skill-2', name: 'Skill Two', slug: 'skill-two' },
+        ],
+      })
+    );
+  });
+
+  it('renders the sent dashboard message before selected skill hydration finishes', async () => {
+    let resolveSkill;
+    const slowSkillRequest = new Promise((resolve) => {
+      resolveSkill = resolve;
+    });
+    mocks.getSkill.mockReturnValue(slowSkillRequest);
+    mocks.dispatch.mockImplementation((action) => Promise.resolve(action));
+
+    render(<Dashboard />);
+
+    await waitFor(() => {
+      expect(mocks.landingProps?.skillOptions).toHaveLength(2);
+    });
+
+    act(() => {
+      mocks.landingProps.onSkillsSelect([mocks.landingProps.skillOptions[0]]);
+    });
+
+    const submitPromise = mocks.landingProps.onSubmit('use selected skill');
+
+    await waitFor(() => {
+      expect(mocks.addMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          conversationId: 'generated-conv',
+          message: expect.objectContaining({
+            role: 'user',
+            content: '/Skill One use selected skill',
+            metadata: {
+              attachedAgentName: '',
+              skillNames: ['Skill One'],
+              originalContent: 'use selected skill',
+            },
+          }),
+        })
+      );
+    });
+    expect(mocks.sendDashboardMessage).not.toHaveBeenCalled();
+
+    resolveSkill({
+      data: {
+        id: 'skill-1',
+        slug: 'skill-one',
+        name: 'Skill One',
+        files: [{ file_path: 'skills/skill-one/SKILL.md', content: 'Hydrated skill body' }],
+      },
+    });
+
+    await submitPromise;
+
+    expect(mocks.sendDashboardMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        skipUserMessage: true,
+        skills: [{ file_path: 'skills/skill-one/SKILL.md', content: 'Hydrated skill body' }],
+      })
+    );
+  });
+
+  it('clears an attached agent when skills are selected', async () => {
+    mocks.dispatch.mockImplementation((action) => Promise.resolve(action));
+
+    render(<Dashboard />);
+
+    await waitFor(() => {
+      expect(mocks.landingProps).toBeTruthy();
+    });
+    await waitFor(() => {
+      expect(mocks.landingProps.skillOptions).toHaveLength(2);
+    });
+
+    act(() => {
+      mocks.landingProps.onAgentSelect({ id: 'agent-1', name: 'Agent One' });
+    });
+    act(() => {
+      mocks.landingProps.onSkillsSelect([mocks.landingProps.skillOptions[0]]);
+    });
+
+    await mocks.landingProps.onSubmit('use skill only');
+
+    expect(mocks.sendDashboardMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        attachedAgent: null,
+        skills: [
+          {
+            file_path: 'skills/skill-one/SKILL.md',
+            content: 'Hydrated skill body',
+          },
+        ],
+        skillNames: ['Skill One'],
+        skillMetadata: [{ id: 'skill-1', name: 'Skill One', slug: 'skill-one' }],
+      })
+    );
+  });
+
+  it('clears attached skills when an agent is selected', async () => {
+    mocks.dispatch.mockImplementation((action) => Promise.resolve(action));
+
+    render(<Dashboard />);
+
+    await waitFor(() => {
+      expect(mocks.landingProps).toBeTruthy();
+    });
+    await waitFor(() => {
+      expect(mocks.landingProps.skillOptions).toHaveLength(2);
+    });
+
+    act(() => {
+      mocks.landingProps.onSkillsSelect([mocks.landingProps.skillOptions[0]]);
+    });
+    act(() => {
+      mocks.landingProps.onAgentSelect({ id: 'agent-1', name: 'Agent One' });
+    });
+
+    await mocks.landingProps.onSubmit('use agent only');
+
+    expect(mocks.getSkill).not.toHaveBeenCalled();
+    expect(mocks.addMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        conversationId: 'generated-conv',
+        message: expect.objectContaining({
+          role: 'user',
+          content: '/Agent One use agent only',
+          metadata: {
+            attachedAgentName: 'Agent One',
+            skillNames: [],
+            originalContent: 'use agent only',
+          },
+        }),
+      })
+    );
+    expect(mocks.sendDashboardMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        attachedAgent: { id: 'agent-1', name: 'Agent One' },
+        skillNames: [],
+      })
+    );
+    expect(mocks.sendDashboardMessage.mock.calls[0][0]).not.toHaveProperty('skills');
   });
 
   it('sends dashboard file context while keeping the visible user message clean', async () => {
@@ -437,6 +722,74 @@ describe('Dashboard page', () => {
     });
   });
 
+  it('retries skill-backed messages with clean user text and rehydrated skill files', async () => {
+    mocks.routeConversationId = 'c1';
+    mocks.selectorState = {
+      dashboardChat: {
+        conversations: {
+          c1: {
+            status: 'idle',
+            messages: [
+              {
+                id: 'm1',
+                role: 'user',
+                content: '/Skill One use skill only',
+                metadata: {
+                  skillNames: ['Skill One'],
+                  originalContent: 'use skill only',
+                },
+              },
+              {
+                id: 'm2',
+                role: 'assistant',
+                content: 'Answer',
+                metadata: {
+                  provider: 'openai',
+                  model: 'gpt',
+                  skills: [{ id: 'skill-1', name: 'Skill One', slug: 'skill-one' }],
+                },
+              },
+            ],
+          },
+        },
+        conversationOrder: ['c1'],
+        activeConversationId: 'c1',
+      },
+    };
+    mocks.dispatch.mockImplementation((action) => {
+      if (action?.type === 'send') {
+        return { finally: (fn) => fn() };
+      }
+      return action;
+    });
+
+    render(<Dashboard />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('chat-view')).toBeInTheDocument();
+    });
+
+    await mocks.chatProps.onRetryMessage({
+      id: 'm2',
+      metadata: {
+        provider: 'openai',
+        model: 'gpt',
+        skills: [{ id: 'skill-1', name: 'Skill One', slug: 'skill-one' }],
+      },
+    });
+
+    expect(mocks.getSkill).toHaveBeenCalledWith('skill-1');
+    expect(mocks.sendDashboardMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        conversationId: 'c1',
+        message: 'use skill only',
+        skills: [{ file_path: 'skills/skill-one/SKILL.md', content: 'Hydrated skill body' }],
+        skillNames: ['Skill One'],
+        skillMetadata: [{ id: 'skill-1', name: 'Skill One', slug: 'skill-one' }],
+      })
+    );
+  });
+
   it('selects a database, fetches its collections, and includes them in the send payload', async () => {
     mocks.normalizeDatabaseOptions.mockReturnValue([
       { id: 'db-1', name: 'Primary DB', collections: [{ id: 'col-embedded' }] },
@@ -451,6 +804,7 @@ describe('Dashboard page', () => {
     await waitFor(() => {
       expect(mocks.landingProps).toBeTruthy();
     });
+    await waitFor(() => expect(mocks.landingProps.databaseOptions).toHaveLength(1));
 
     // Select a database — triggers embedded seed + async fetch
     await mocks.landingProps.onSelectDatabase('db-1');
@@ -495,6 +849,7 @@ describe('Dashboard page', () => {
     await waitFor(() => {
       expect(mocks.landingProps).toBeTruthy();
     });
+    await waitFor(() => expect(mocks.landingProps.databaseOptions).toHaveLength(2));
 
     // Select db-1 (hangs), then immediately switch to db-2
     mocks.landingProps.onSelectDatabase('db-1');
@@ -670,6 +1025,7 @@ describe('Dashboard page', () => {
     mocks.getVectorDatabases.mockRejectedValue(new Error('db down'));
     mocks.getDiscoveryTools.mockRejectedValue(new Error('tools down'));
     mocks.getAgents.mockRejectedValue(new Error('agents down'));
+    mocks.listSkills.mockRejectedValue(new Error('skills down'));
 
     render(<Dashboard />);
 
@@ -754,6 +1110,7 @@ describe('Dashboard page', () => {
     render(<Dashboard />);
 
     await waitFor(() => expect(mocks.landingProps).toBeTruthy());
+    await waitFor(() => expect(mocks.landingProps.databaseOptions).toHaveLength(1));
 
     // First select a real db so collections are seeded
     await act(async () => {
@@ -781,6 +1138,7 @@ describe('Dashboard page', () => {
     render(<Dashboard />);
 
     await waitFor(() => expect(mocks.landingProps).toBeTruthy());
+    await waitFor(() => expect(mocks.landingProps.databaseOptions).toHaveLength(1));
 
     await act(async () => {
       await mocks.landingProps.onSelectDatabase('db-1');
@@ -804,6 +1162,7 @@ describe('Dashboard page', () => {
     render(<Dashboard />);
 
     await waitFor(() => expect(mocks.landingProps).toBeTruthy());
+    await waitFor(() => expect(mocks.landingProps.databaseOptions).toHaveLength(1));
 
     await act(async () => {
       await mocks.landingProps.onSelectDatabase('db-1');
@@ -827,6 +1186,7 @@ describe('Dashboard page', () => {
     render(<Dashboard />);
 
     await waitFor(() => expect(mocks.landingProps).toBeTruthy());
+    await waitFor(() => expect(mocks.landingProps.databaseOptions).toHaveLength(1));
 
     await act(async () => {
       await mocks.landingProps.onSelectDatabase('db-1');
@@ -1069,7 +1429,7 @@ describe('Dashboard page', () => {
     });
   });
 
-  it('selects the first available model when the prior selection is gone', async () => {
+  it('keeps the auto-router sentinel when provider models are available', async () => {
     mocks.normalizeModelSections.mockReturnValue([
       { provider: 'anthropic', models: [] },
       { provider: 'openai', models: ['claude-3', 'gpt-x'] },
@@ -1078,8 +1438,8 @@ describe('Dashboard page', () => {
     render(<Dashboard />);
 
     await waitFor(() => expect(mocks.landingProps).toBeTruthy());
-    // Skips the empty-models section and selects the first model of the next one
-    await waitFor(() => expect(mocks.landingProps.selectedModel).toBe('claude-3'));
+    // The dashboard now keeps the auto-router sentinel rather than selecting a provider model.
+    await waitFor(() => expect(mocks.landingProps.selectedModel).toBe('auto'));
   });
 
   it('clears the model selection when discovery returns no sections', async () => {

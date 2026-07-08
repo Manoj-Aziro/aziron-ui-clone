@@ -8,6 +8,7 @@ import {
 } from '@/lib/authStorage';
 import rootReducer from './reducer';
 import { DEV_ENV } from '@/constants';
+import { chatSessionMiddleware } from './middleware/chatSessionMiddleware';
 
 const getPreloadedState = () => {
   if (typeof window === 'undefined') {
@@ -36,7 +37,7 @@ const store = configureStore({
     getDefaultMiddleware({
       serializableCheck: {
         // Ignore fileRefId in uploadedFiles - files are temporarily stored in registry
-        ignoredPaths: ['agentChat.chats', 'flowChat.chats'],
+        ignoredPaths: ['chat.chat'],
         // meta.arg.files carries File objects (non-serializable) in upload/send thunks.
         // Ignore the path across all action types rather than enumerating pending/fulfilled/rejected.
         ignoredActionPaths: ['meta.arg.files', 'meta.arg.agent'],
@@ -45,10 +46,11 @@ const store = configureStore({
           'chat/uploadAgentFiles/fulfilled',
           'chat/uploadAgentFiles/rejected',
           'chat/sendAgentMessage/pending',
-          'flowChat/sendFlowMessage/pending',
+          'chat/sendFlowMessage/pending',
+          'chat/resumeFlowExecution/pending',
         ],
       },
-    }),
+    }).concat(chatSessionMiddleware),
 });
 
 if (typeof window !== 'undefined') {

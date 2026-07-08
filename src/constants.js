@@ -633,6 +633,10 @@ export const PWA_STORE_NAME = 'pwa-preferences';
 export const AGENT_UPLOADS_DB_NAME = 'aziron-agent-uploads';
 export const AGENT_UPLOADS_STORE = 'agentUploads';
 
+export const CHAT_SESSIONS_DB_NAME = 'aziron-chat-sessions';
+export const CHAT_SESSIONS_STORE = 'chatSessions';
+export const CHAT_SESSION_TTL_MS = 60 * 60 * 1000; // 1 hour
+
 export const K_HUB_ACTIONS_FILES = 'k-hub-actions-files';
 
 export const ADD_COLLECTIONS = 'add-collections';

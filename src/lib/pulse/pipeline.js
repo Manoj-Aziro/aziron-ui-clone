@@ -1,4 +1,4 @@
-import { Code2, Compass, FlaskConical, Microscope, ShieldCheck } from 'lucide-react';
+import { Code2, Compass, FlaskConical, Gauge, Microscope, ShieldCheck } from 'lucide-react';
 
 // Canonical fallback pipeline order + per-mode glyph. Backend graph nodes override this where a
 // flow definition exposes graph data.
@@ -31,17 +31,36 @@ function titleize(value) {
     .replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
+// UT fix-flow nodes (dispatched from a test run): both run as mode 'qa', so without a node-id
+// entry the stepper/mini-map would render two identical "QA" steps. Keyed by node_id; mirrors
+// UT_NODE in PulseFlowTimeline.
+const NODE_PIPELINE = {
+  qa_automation: {
+    label: 'QA Automation',
+    sub: 'coverage triage',
+    Icon: FlaskConical,
+    tone: 'text-emerald-500',
+  },
+  coverage_verify: {
+    label: 'Coverage Verify',
+    sub: 'rerun · pass/fail',
+    Icon: Gauge,
+    tone: 'text-teal-500',
+  },
+};
+
 export function buildFlowPipeline(graphNodes = []) {
   if (!Array.isArray(graphNodes) || graphNodes.length === 0) return FLOW_PIPELINE;
   return graphNodes.map((node) => {
     const id = node.id || node.mode;
+    const nodeBase = NODE_PIPELINE[id];
     const base = FLOW_PIPELINE.find((p) => p.mode === id || p.mode === node.mode);
     return {
       mode: id,
-      label: node.label || base?.label || titleize(node.mode || id),
-      sub: base?.sub || titleize(node.mode || 'stage').toLowerCase(),
-      Icon: base?.Icon || Code2,
-      tone: base?.tone || 'text-muted-foreground',
+      label: nodeBase?.label || node.label || base?.label || titleize(node.mode || id),
+      sub: nodeBase?.sub || base?.sub || titleize(node.mode || 'stage').toLowerCase(),
+      Icon: nodeBase?.Icon || base?.Icon || Code2,
+      tone: nodeBase?.tone || base?.tone || 'text-muted-foreground',
     };
   });
 }

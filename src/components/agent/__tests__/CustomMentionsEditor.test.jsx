@@ -146,7 +146,14 @@ vi.mock('@/hooks/use-vault-value', () => ({
   useVaultValue: () => ({ value: null, loading: false, error: null }),
 }));
 
-import { CustomMentionsEditor } from '../CustomMentionsEditor';
+import {
+  CustomMentionsEditor,
+  SlashPickerDropdown,
+  getPickerTriggerMatch,
+  getBoundedPickerIndex,
+  isPickerInteractionInside,
+  sortPickerOptions,
+} from '../CustomMentionsEditor';
 
 describe('CustomMentionsEditor', () => {
   beforeEach(() => {
@@ -205,5 +212,144 @@ describe('CustomMentionsEditor', () => {
 
     fireEvent.click(screen.getByTestId('create-vault-dialog'));
     expect(onVaultCreated).toHaveBeenCalledWith({ key: 'NEW_KEY' });
+  });
+
+  it('shows the slash picker restriction banner only after a category has loaded', () => {
+    const options = [{ id: 'agent-1', name: 'Agent One', optionType: 'agent' }];
+    const bannerText = /You can select either an agent or skills but cannot select both/i;
+    const { rerender } = render(
+      <SlashPickerDropdown
+        options={options}
+        activeIndex={0}
+        onSelect={vi.fn()}
+        isLoading
+        showRestrictionBanner={false}
+      />
+    );
+
+    expect(screen.queryByText(bannerText)).not.toBeInTheDocument();
+
+    rerender(
+      <SlashPickerDropdown
+        options={options}
+        activeIndex={0}
+        onSelect={vi.fn()}
+        isLoading
+        showRestrictionBanner
+      />
+    );
+
+    expect(screen.getByText(bannerText)).toBeInTheDocument();
+  });
+
+  it('keeps the dollar picker skills-only without the slash restriction banner', () => {
+    render(
+      <SlashPickerDropdown
+        options={[]}
+        activeIndex={0}
+        onSelect={vi.fn()}
+        isLoading={false}
+        showRestrictionBanner
+        trigger="$"
+      />
+    );
+
+    expect(
+      screen.queryByText(/You can select either an agent or skills but cannot select both/i)
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('No skills found')).toBeInTheDocument();
+  });
+
+  it('scrolls the active slash picker option into view when keyboard navigation changes it', () => {
+    const scrollIntoView = vi.fn();
+    window.HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    const options = [
+      { id: 'agent-1', name: 'Agent One', optionType: 'agent' },
+      { id: 'agent-2', name: 'Agent Two', optionType: 'agent' },
+      { id: 'skill-1', name: 'Skill One', optionType: 'skill' },
+    ];
+
+    const { rerender } = render(
+      <SlashPickerDropdown
+        options={options}
+        activeIndex={0}
+        onSelect={vi.fn()}
+        isLoading={false}
+        showRestrictionBanner
+      />
+    );
+    scrollIntoView.mockClear();
+
+    rerender(
+      <SlashPickerDropdown
+        options={options}
+        activeIndex={2}
+        onSelect={vi.fn()}
+        isLoading={false}
+        showRestrictionBanner
+      />
+    );
+
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+  });
+
+  it('keeps slash picker keyboard navigation inside list boundaries', () => {
+    expect(getBoundedPickerIndex(0, -1, 3)).toBe(0);
+    expect(getBoundedPickerIndex(0, 1, 3)).toBe(1);
+    expect(getBoundedPickerIndex(2, 1, 3)).toBe(2);
+    expect(getBoundedPickerIndex(2, -1, 3)).toBe(1);
+    expect(getBoundedPickerIndex(5, 0, 3)).toBe(2);
+    expect(getBoundedPickerIndex(0, 1, 0)).toBe(0);
+  });
+
+  it('detects slash and dollar picker triggers without changing slash parsing', () => {
+    expect(getPickerTriggerMatch('/git')).toEqual({
+      trigger: '/',
+      triggerIndex: 0,
+      query: 'git',
+    });
+    expect(getPickerTriggerMatch('ask $skill')).toEqual({
+      trigger: '$',
+      triggerIndex: 4,
+      query: 'skill',
+    });
+    expect(getPickerTriggerMatch('ask /agent $skill')).toEqual({
+      trigger: '$',
+      triggerIndex: 11,
+      query: 'skill',
+    });
+    expect(getPickerTriggerMatch('word/agent')).toBeNull();
+    expect(getPickerTriggerMatch('$skill name')).toBeNull();
+  });
+
+  it('sorts picker options by display name inside a category', () => {
+    expect(
+      sortPickerOptions([
+        { id: 'z', name: 'Zulu' },
+        { id: 'a', name: 'alpha' },
+        { id: 'b', name: 'Beta' },
+      ]).map((option) => option.name)
+    ).toEqual(['alpha', 'Beta', 'Zulu']);
+  });
+
+  it('detects picker interactions inside the editor or dropdown surface', () => {
+    const editorRoot = document.createElement('div');
+    const dropdownRoot = document.createElement('div');
+    const editorTarget = document.createElement('button');
+    const dropdownTarget = document.createElement('button');
+    const outsideTarget = document.createElement('button');
+
+    editorRoot.appendChild(editorTarget);
+    dropdownRoot.appendChild(dropdownTarget);
+
+    expect(isPickerInteractionInside({ editorRoot, dropdownRoot, target: editorTarget })).toBe(
+      true
+    );
+    expect(isPickerInteractionInside({ editorRoot, dropdownRoot, target: dropdownTarget })).toBe(
+      true
+    );
+    expect(isPickerInteractionInside({ editorRoot, dropdownRoot, target: outsideTarget })).toBe(
+      false
+    );
   });
 });

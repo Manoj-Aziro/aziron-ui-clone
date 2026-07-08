@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   ChevronDown,
+  Cpu,
   ExternalLink,
   GitBranch,
   Github,
@@ -53,6 +54,152 @@ const STATUS_STYLE = {
   failed: { dot: 'bg-red-500', label: 'failed', text: 'text-red-600 dark:text-red-400' },
   pending: { dot: 'bg-muted-foreground/40', label: 'pending', text: 'text-muted-foreground' },
 };
+
+// Flow families whose LLM model can be pinned per repo or globally (backend
+// models.FlowModelKeys, migration 067). A repo override beats the global default;
+// neither set = Pulse's built-in env/default chain.
+const FLOW_MODEL_KEYS = [
+  { key: 'review', label: 'review', title: 'PR review flow' },
+  { key: 'rca', label: 'rca', title: 'RCA flow' },
+  { key: 'fix', label: 'fix', title: 'Fix flow (all stages)' },
+  { key: 'ut', label: 'ut', title: 'Auto UT fix · coverage fix · flake fix flows' },
+];
+
+// Same catalog the Pipeline tab's SignalChain stage pickers offer, so every model picker
+// in Settings speaks the same list.
+const FLOW_MODEL_OPTIONS = [
+  'claude-opus-4-8',
+  'claude-sonnet-4-6',
+  'claude-haiku-4-5',
+  'gpt-5.5',
+  'gpt-5.4',
+  'gpt-5.4-nano',
+];
+
+// Sentinel select values — never valid model ids.
+const INHERIT_GLOBAL = '__inherit__';
+const PULSE_DEFAULT = '__default__';
+
+// flowModelValue extracts a repo/global llm_models entry, tolerating a missing map.
+function flowModelValue(llmModels, key) {
+  const v = llmModels && typeof llmModels[key] === 'string' ? llmModels[key].trim() : '';
+  return v;
+}
+
+// stringMapFromLLMModels rebuilds a plain {flow: model} object from a connection's stored
+// llm_models blob, so the PATCH always sends the FULL map (the backend replaces it).
+function stringMapFromLLMModels(llmModels) {
+  const out = {};
+  for (const { key } of FLOW_MODEL_KEYS) {
+    const v = flowModelValue(llmModels, key);
+    if (v) out[key] = v;
+  }
+  return out;
+}
+
+// Flow roles a repo agent skill can be auto-mapped to, with the flows each role powers. Mirrors
+// the backend catalog (models.SkillRoles): the mapped skill's guidance is injected into those
+// flows' stage prompts.
+const SKILL_ROLE_META = {
+  rca: { label: 'RCA', flows: 'RCA runs · Fix flow (RCA stage)' },
+  qa: { label: 'QA / UT', flows: 'UT fix flow (triage + coverage verify) · Fix flow (QA stage)' },
+  pr_review: { label: 'PR review', flows: 'PR reviews · flow reviewer stage' },
+};
+
+// RepoSkillsRow shows which repo-defined agent skills (.agents/skills, .claude/skills, .codex,
+// copilot folders) power which Pulse flows for a linked repo, with an on-demand rescan.
+// Exported for unit tests.
+export function RepoSkillsRow({ repo }) {
+  const [catalog, setCatalog] = useState(null);
+  const [scanning, setScanning] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    pulseApi
+      .gitConnectionSkills(repo.id)
+      .then((res) => {
+        if (!cancelled) setCatalog(res);
+      })
+      .catch(() => {
+        if (!cancelled) setCatalog({ skills: [], roles: {}, total: 0 });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [repo.id]);
+
+  const rescan = async () => {
+    setScanning(true);
+    try {
+      const res = await pulseApi.refreshGitConnectionSkills(repo.id);
+      setCatalog(res);
+      toast.success(
+        res?.total
+          ? `Found ${res.total} agent skill${res.total === 1 ? '' : 's'}`
+          : 'No agent skills found'
+      );
+    } catch (error) {
+      toast.error(error.message || 'Skill scan failed');
+    } finally {
+      setScanning(false);
+    }
+  };
+
+  const roles = catalog?.roles || {};
+  const mapped = Object.entries(SKILL_ROLE_META).filter(([role]) => roles[role]);
+  const total = catalog?.total || 0;
+
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-1.5" data-testid="repo-skills-row">
+      <span className="inline-flex items-center gap-1">
+        <Sparkles className="h-3 w-3" />
+        Agent skills
+      </span>
+      {catalog == null ? (
+        <span className="text-muted-foreground/60">loading…</span>
+      ) : mapped.length ? (
+        mapped.map(([role, meta]) => {
+          const skill = roles[role];
+          return (
+            <span
+              key={role}
+              data-testid={`repo-skill-${role}`}
+              title={`${skill.name} — ${skill.description || 'no description'}\nSource: ${skill.path}\nUsed by: ${meta.flows}`}
+              className="inline-flex max-w-full items-center gap-1 rounded-md border bg-background px-1.5 py-0.5 text-[10px] font-medium"
+            >
+              <span className="text-primary">{meta.label}</span>
+              <span className="max-w-[140px] truncate text-muted-foreground">{skill.slug}</span>
+            </span>
+          );
+        })
+      ) : (
+        <span className="text-muted-foreground/60">none detected</span>
+      )}
+      {total > mapped.length ? (
+        <span
+          className="text-[10px] text-muted-foreground/70"
+          title="Skills discovered in the repo's agent folders that are not mapped to a flow role"
+        >
+          +{total - mapped.length} more
+        </span>
+      ) : null}
+      <button
+        type="button"
+        onClick={rescan}
+        disabled={scanning}
+        title="Rescan the repo's .agents/.claude/.codex/copilot skill folders"
+        className="inline-flex items-center rounded-sm p-0.5 text-muted-foreground/60 hover:bg-background hover:text-foreground disabled:opacity-50"
+      >
+        {scanning ? (
+          <Loader2 className="h-3 w-3 animate-spin" />
+        ) : (
+          <RefreshCcw className="h-3 w-3" />
+        )}
+        <span className="sr-only">Rescan agent skills</span>
+      </button>
+    </div>
+  );
+}
 
 // BranchSelect renders a connection's base/default branch as an inline dropdown that auto-saves on
 // change. Branch names are fetched lazily on first open (so the linked list does not fan out a GitHub
@@ -141,6 +288,171 @@ function BranchSelect({ connection, onChange }) {
         )}
       </SelectContent>
     </Select>
+  );
+}
+
+// FlowModelSelect is an inline auto-saving model picker for ONE flow family on ONE repo.
+// "Global" (no override) inherits the tenant-wide default from the Flow models card; picking
+// a model pins this repo's flow to it. PATCHes the git-connection with the FULL llm_models
+// map (the backend replaces the map) and reflects the persisted value back into the hook.
+function FlowModelSelect({ connection, flow, globalModels, onSaved }) {
+  const [saving, setSaving] = useState(false);
+  const current = flowModelValue(connection.llm_models, flow.key);
+  const globalDefault = flowModelValue(globalModels, flow.key);
+  const overridden = current !== '';
+
+  const handleChange = async (value) => {
+    const nextValue = value === INHERIT_GLOBAL ? '' : value;
+    if (nextValue === current) return;
+    const next = stringMapFromLLMModels(connection.llm_models);
+    if (nextValue) next[flow.key] = nextValue;
+    else delete next[flow.key];
+    setSaving(true);
+    try {
+      const res = await pulseApi.updateGitConnection(connection.id, { llm_models: next });
+      onSaved?.(connection.id, { llm_models: res?.llm_models ?? next });
+      toast.success(
+        nextValue
+          ? `${flow.title} pinned to ${nextValue} for ${connection.repo_full_name}`
+          : `${flow.title} back to the global default for ${connection.repo_full_name}`
+      );
+    } catch (error) {
+      toast.error(error.message || `Failed to update ${flow.label} model`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const inheritLabel = globalDefault ? `Global (${globalDefault})` : 'Global (Pulse default)';
+  return (
+    <Select
+      value={overridden ? current : INHERIT_GLOBAL}
+      onValueChange={handleChange}
+      disabled={saving}
+    >
+      <SelectTrigger
+        data-testid={`flow-model-${flow.key}`}
+        title={`${flow.title} — ${overridden ? `pinned to ${current}` : `using ${inheritLabel.toLowerCase()}`}. Auto-saves on change.`}
+        className={cn(
+          'h-6 w-auto justify-start gap-1 rounded border px-1.5 py-0 text-xs font-normal shadow-none',
+          overridden
+            ? 'border-violet-500/40 bg-violet-500/10 text-violet-700 hover:bg-violet-500/15 dark:text-violet-300'
+            : 'border-border/60 bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground'
+        )}
+      >
+        <span className="max-w-[180px] truncate">
+          {flow.label}: {saving ? 'saving…' : overridden ? current : 'global'}
+        </span>
+        {saving ? (
+          <Loader2 className="h-3 w-3 animate-spin" />
+        ) : (
+          <ChevronDown className="h-3 w-3 opacity-50" />
+        )}
+      </SelectTrigger>
+      <SelectContent className="w-64" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <SelectItem value={INHERIT_GLOBAL}>{inheritLabel}</SelectItem>
+        {FLOW_MODEL_OPTIONS.map((model) => (
+          <SelectItem key={model} value={model}>
+            {model}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+// GlobalFlowModelsCard edits the tenant-wide default model per flow family
+// (autonomy_settings.llm_models). Every linked repo without its own override inherits
+// these; "Pulse default" leaves the flow on the built-in env/default chain.
+function GlobalFlowModelsCard({ globalModels, onSaved }) {
+  const [savingKey, setSavingKey] = useState(null);
+
+  const handleChange = async (key, value) => {
+    const nextValue = value === PULSE_DEFAULT ? '' : value;
+    const currentValue = flowModelValue(globalModels, key);
+    if (nextValue === currentValue) return;
+    const next = stringMapFromLLMModels(globalModels);
+    if (nextValue) next[key] = nextValue;
+    else delete next[key];
+    setSavingKey(key);
+    try {
+      const res = await pulseApi.updateAutonomy({ llm_models: next });
+      onSaved?.(res?.llm_models ?? next);
+      toast.success(
+        nextValue
+          ? `All repos default to ${nextValue} for ${key}`
+          : `${key} back to the Pulse default`
+      );
+    } catch (error) {
+      toast.error(error.message || 'Failed to update global flow models');
+    } finally {
+      setSavingKey(null);
+    }
+  };
+
+  return (
+    <div className="rounded-lg border bg-card px-4 py-3" data-testid="global-flow-models">
+      <div className="flex min-w-0 flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-sm font-semibold">
+            <Cpu className="h-4 w-4 text-muted-foreground" />
+            Flow models
+            <span className="rounded-md border bg-muted/40 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+              global defaults
+            </span>
+          </div>
+          <div className="mt-0.5 text-xs text-muted-foreground">
+            Every repo inherits these unless it pins its own model on the card below.
+          </div>
+        </div>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+          {FLOW_MODEL_KEYS.map(({ key, label, title }) => {
+            const value = flowModelValue(globalModels, key);
+            return (
+              <label
+                key={key}
+                className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
+              >
+                <span title={title}>{label}</span>
+                <Select
+                  value={value || PULSE_DEFAULT}
+                  onValueChange={(v) => handleChange(key, v)}
+                  disabled={savingKey === key || globalModels == null}
+                >
+                  <SelectTrigger
+                    data-testid={`global-flow-model-${key}`}
+                    title={`${title} — global default. Auto-saves on change.`}
+                    className={cn(
+                      'h-7 w-auto justify-start gap-1 rounded border px-2 py-0 text-xs font-normal shadow-none',
+                      value
+                        ? 'border-violet-500/40 bg-violet-500/10 text-violet-700 hover:bg-violet-500/15 dark:text-violet-300'
+                        : 'border-border/60 bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground'
+                    )}
+                  >
+                    <span className="max-w-[170px] truncate">
+                      {savingKey === key ? 'saving…' : value || 'Pulse default'}
+                    </span>
+                    {savingKey === key ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <ChevronDown className="h-3 w-3 opacity-50" />
+                    )}
+                  </SelectTrigger>
+                  <SelectContent className="w-56" onOpenAutoFocus={(e) => e.preventDefault()}>
+                    <SelectItem value={PULSE_DEFAULT}>Pulse default</SelectItem>
+                    {FLOW_MODEL_OPTIONS.map((model) => (
+                      <SelectItem key={model} value={model}>
+                        {model}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </label>
+            );
+          })}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -378,7 +690,7 @@ function CapabilityChip({ connection, capKey, label, onToggled }) {
   );
 }
 
-function LinkedRepoRow({ repo, intel, indexEvent, busy, actions, isAdmin }) {
+function LinkedRepoRow({ repo, intel, indexEvent, busy, actions, isAdmin, globalModels }) {
   const status = busy.indexing === repo.id ? 'indexing' : intel?.status || 'pending';
   const style = STATUS_STYLE[status] || STATUS_STYLE.pending;
   const stats = [
@@ -510,35 +822,59 @@ function LinkedRepoRow({ repo, intel, indexEvent, busy, actions, isAdmin }) {
           ))}
         </div>
       </div>
-      <div className="flex min-w-0 flex-wrap items-center gap-2 border-t bg-muted/15 px-4 py-2.5 text-xs text-muted-foreground">
-        <span>Base branch</span>
-        <BranchSelect connection={repo} onChange={actions.updateConnectionBranch} />
-        <span className="inline-flex min-w-0 flex-wrap items-center gap-1">
-          <CapabilityChip
-            connection={repo}
-            capKey="review_enabled"
-            label="review"
-            onToggled={actions.updateConnectionToggle}
-          />
-          <CapabilityChip
-            connection={repo}
-            capKey="rca_enabled"
-            label="rca"
-            onToggled={actions.updateConnectionToggle}
-          />
-          <CapabilityChip
-            connection={repo}
-            capKey="fix_enabled"
-            label="fix"
-            onToggled={actions.updateConnectionToggle}
-          />
-          <CapabilityChip
-            connection={repo}
-            capKey="risk_autocalibrate_enabled"
-            label="auto-cal"
-            onToggled={actions.updateConnectionToggle}
-          />
-        </span>
+      <div className="space-y-2 border-t bg-muted/15 px-4 py-2.5 text-xs text-muted-foreground">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <span>Base branch</span>
+          <BranchSelect connection={repo} onChange={actions.updateConnectionBranch} />
+          <span className="inline-flex min-w-0 flex-wrap items-center gap-1">
+            <CapabilityChip
+              connection={repo}
+              capKey="review_enabled"
+              label="review"
+              onToggled={actions.updateConnectionToggle}
+            />
+            <CapabilityChip
+              connection={repo}
+              capKey="rca_enabled"
+              label="rca"
+              onToggled={actions.updateConnectionToggle}
+            />
+            <CapabilityChip
+              connection={repo}
+              capKey="fix_enabled"
+              label="fix"
+              onToggled={actions.updateConnectionToggle}
+            />
+            <CapabilityChip
+              connection={repo}
+              capKey="risk_autocalibrate_enabled"
+              label="auto-cal"
+              onToggled={actions.updateConnectionToggle}
+            />
+          </span>
+        </div>
+        <div
+          className="flex min-w-0 flex-wrap items-center gap-1.5"
+          data-testid="repo-flow-models-row"
+        >
+          <span
+            className="inline-flex items-center gap-1"
+            title="Which cloud model runs each Pulse flow for this repo — overrides the global default"
+          >
+            <Cpu className="h-3 w-3" />
+            Models
+          </span>
+          {FLOW_MODEL_KEYS.map((flow) => (
+            <FlowModelSelect
+              key={flow.key}
+              connection={repo}
+              flow={flow}
+              globalModels={globalModels}
+              onSaved={actions.updateConnectionToggle}
+            />
+          ))}
+        </div>
+        <RepoSkillsRow repo={repo} />
       </div>
     </div>
   );
@@ -550,6 +886,23 @@ export default function PulseRepositoriesPanel() {
   const [query, setQuery] = useState('');
   const [unlinkTarget, setUnlinkTarget] = useState(null);
   const [connecting, setConnecting] = useState(false);
+  // Tenant-wide flow→model defaults (autonomy_settings.llm_models). null until loaded so
+  // the pickers can disable rather than flash a wrong "Pulse default".
+  const [globalModels, setGlobalModels] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    pulseApi
+      .autonomy()
+      .then((res) => {
+        if (!cancelled) setGlobalModels(res?.llm_models || {});
+      })
+      .catch(() => {
+        if (!cancelled) setGlobalModels({});
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const { actions, busy, counts, githubAccounts, loading, errors } = repos;
   // Only admins link/unlink by hand; everyone else's repos auto-link (per-user sync). Admins also
   // don't use the per-user GitHub OAuth connect — they see every installation repo already.
@@ -657,6 +1010,9 @@ export default function PulseRepositoriesPanel() {
 
       {/* Linked */}
       {tab === 'linked' ? (
+        <GlobalFlowModelsCard globalModels={globalModels} onSaved={setGlobalModels} />
+      ) : null}
+      {tab === 'linked' ? (
         loading ? (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
             {Array.from({ length: 3 }).map((_, index) => (
@@ -686,6 +1042,7 @@ export default function PulseRepositoriesPanel() {
                 busy={busy}
                 actions={{ ...actions, requestUnlink: setUnlinkTarget }}
                 isAdmin={isAdmin}
+                globalModels={globalModels}
               />
             ))}
           </div>

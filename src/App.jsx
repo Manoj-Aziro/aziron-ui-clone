@@ -25,6 +25,7 @@ import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
 import { recoverFromChunkLoadError } from '@/utils/chunkLoadRecovery';
 import { recordPageLoad, recordPageView } from '@/lib/rumClient';
 import { ENV_VALUE, DISABLE_FEATURES, ROOT_PAGES } from '@/constants';
+import { extractRedirectUriFromSearch, isEditorAuthRequest, isVscodeOAuthState } from '@/utils/oauth';
 import InsuranceLayout from './components/insurance/common/InsuranceLayout';
 import { INSURANCE_PAGES } from './components/insurance/common/constants';
 
@@ -64,6 +65,7 @@ const ProfileInsuranceSubmittedPage = lazy(() => import('@/pages/ProfileInsuranc
 const MarketplacePage = lazy(() => import('@/pages/Marketplace'));
 const PulseLayout = lazy(() => import('@/pages/Pulse/PulseLayout'));
 const PulseDashboardPage = lazy(() => import('@/pages/Pulse/PulseDashboard'));
+const PulseOverviewDraftPage = lazy(() => import('@/pages/Pulse/PulseOverviewDraft'));
 const PulsePrReviewOverviewPage = lazy(() => import('@/pages/Pulse/PulsePrReviewOverview'));
 const PulseSessionDetailPage = lazy(() => import('@/pages/Pulse/PulseSessionDetail'));
 const PulseTicketsPage = lazy(() => import('@/pages/Pulse/PulseTickets'));
@@ -291,22 +293,14 @@ function RequireGuest() {
   const { isAuthenticated } = useAuth();
   const location = useLocation();
 
-  // Decode from state like Login page
   const params = new URLSearchParams(location.search);
   const stateParam = params.get('state');
-  let isVscodeFlow = false;
+  const isVscodeFlow = isVscodeOAuthState(stateParam);
+  const isEditorAuthFlow = isEditorAuthRequest(location.search);
 
-  if (stateParam) {
-    try {
-      const decoded = JSON.parse(window.atob(stateParam));
-      isVscodeFlow = decoded.vscode === true;
-    } catch {
-      // Ignore malformed state param
-    }
-  }
-
-  if (isVscodeFlow) {
-    // Always allow showing login page
+  if (isVscodeFlow || isEditorAuthFlow) {
+    // Pulse / VS Code extension sends redirect_uri on /login; keep the page reachable
+    // even when the browser session is already signed in.
     return <Outlet />;
   }
 
@@ -367,6 +361,10 @@ function AuthCallbackRedirect() {
 
   // Normal SSO flow
   if (isAuthenticated) {
+    const params = new URLSearchParams(location.search);
+    if (isVscodeOAuthState(params.get('state'))) {
+      return <Navigate to={`/login${location.search}`} replace />;
+    }
     return <Navigate to="/dashboard" replace />;
   }
 
@@ -436,6 +434,8 @@ function App() {
                 <Route path="marketplace" element={<MarketplacePage />} />
                 <Route path="pulse" element={<PulseLayout />}>
                   <Route index element={<PulseDashboardPage />} />
+                  {/* Draft-first consolidated dashboard — parallel to the live Overview. */}
+                  <Route path="overview-draft" element={<PulseOverviewDraftPage />} />
                   <Route path="pr-review" element={<PulsePrReviewOverviewPage />} />
                   <Route path="tickets" element={<PulseTicketsPage />} />
                   <Route path="tickets/:ticketId" element={<PulseTicketDetailPage />} />

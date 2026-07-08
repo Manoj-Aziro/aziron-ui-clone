@@ -214,6 +214,18 @@ describe('App routing and guards', () => {
     expect(screen.getByText('LoginPage')).toBeInTheDocument();
   });
 
+  it('allows pulse extension login when redirect_uri is present and user is authenticated', async () => {
+    authState.isAuthenticated = true;
+    const redirectUri = encodeURIComponent(
+      'vscode://aziron.aziron-pulse-review/auth/callback?state=test-state'
+    );
+
+    renderAt(`/login?redirect_uri=${redirectUri}`);
+
+    expect(await screen.findByText('LoginLayout')).toBeInTheDocument();
+    expect(screen.getByText('LoginPage')).toBeInTheDocument();
+  });
+
   it('redirects authenticated users away from guest login page', async () => {
     authState.isAuthenticated = true;
 
@@ -231,6 +243,21 @@ describe('App routing and guards', () => {
 
     renderAt('/auth/callback?code=abc');
     expect(await screen.findByText('DashboardPage')).toBeInTheDocument();
+  });
+
+  it('routes authenticated vscode SSO callbacks back through login', async () => {
+    authState.isAuthenticated = true;
+    const state = window.btoa(
+      JSON.stringify({
+        vscode: true,
+        redirectUri: 'vscode://aziron.aziron-pulse-review/auth/callback?state=s1',
+      })
+    );
+
+    renderAt(`/auth/callback?code=abc&state=${encodeURIComponent(state)}`);
+
+    expect(await screen.findByText('LoginLayout')).toBeInTheDocument();
+    expect(screen.getByText('LoginPage')).toBeInTheDocument();
   });
 
   it('redirects unauthenticated protected paths to login', async () => {

@@ -15,6 +15,7 @@ export const normalizeSkillFile = (entry, slug = '') => {
     entry?.path ?? entry?.file_path ?? entry?.filePath ?? entry?.name ?? DEFAULT_SKILL_FILE;
 
   return {
+    file_path: String(rawPath),
     path: stripSkillRoot(rawPath, slug),
     content: String(entry?.content ?? entry?.body ?? ''),
     is_executable: Boolean(entry?.is_executable ?? entry?.isExecutable),

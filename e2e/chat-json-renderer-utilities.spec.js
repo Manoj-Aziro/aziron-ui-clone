@@ -398,7 +398,7 @@ test.describe('Chat — JSON Renderer utilities', () => {
     await expect(page.getByText('Left column cell.')).toBeVisible();
     await expect(page.getByText('Right column cell.')).toBeVisible();
     // TableRenderer header + cell.
-    await expect(page.getByText('Product')).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Product' }).first()).toBeVisible();
     await expect(page.getByText('Widget A')).toBeVisible();
     await agentChatPage.waitForResponse();
   });

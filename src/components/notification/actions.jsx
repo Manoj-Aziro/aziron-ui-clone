@@ -131,19 +131,17 @@ export function NotificationActions({ notification, expanded = false }) {
   const pendingActions = useAppSelector(selectPendingActions);
   const approvalTargets = getNotificationApprovalTargets(notification);
   const matchingFlowApprovalState = useAppSelector((state) => {
-    const agentChats = state.chat?.agentChats || {};
+    const flowExecution = state.flowExecution || {};
+    const awaitingApproval = flowExecution.awaitingApproval || {};
+    const approvalActionPending = flowExecution.approvalActionPending || {};
 
-    return Object.values(agentChats).find((agentState) => {
-      const flowExecution = agentState?.flowExecution || {};
-      const awaitingApproval = flowExecution.awaitingApproval || {};
-      const approvalActionPending = flowExecution.approvalActionPending || {};
+    const hasMatch = approvalTargets.some(
+      (target) =>
+        matchesApprovalTarget(awaitingApproval, target) ||
+        matchesApprovalTarget(approvalActionPending, target)
+    );
 
-      return approvalTargets.some(
-        (target) =>
-          matchesApprovalTarget(awaitingApproval, target) ||
-          matchesApprovalTarget(approvalActionPending, target)
-      );
-    })?.flowExecution;
+    return hasMatch ? flowExecution : null;
   });
 
   const visibleActions = hasUsableActions(notification)

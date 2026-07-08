@@ -167,7 +167,7 @@ test.describe('Flow Chat Tests', () => {
 
     test('send button shows Stop state while flow is executing', async ({ flowChatPage, page }) => {
       await page.route(
-        `**/api/v1/flows/${testFlow.id}/execute/stream`,
+        `**/api/v1/flows/${testFlow.id}/execute/stream**`,
         async (route) => {
           await new Promise((r) => setTimeout(r, 1500));
           await route.continue();
@@ -180,7 +180,10 @@ test.describe('Flow Chat Tests', () => {
         timeout: 5000,
       });
 
-      await flowChatPage.waitForResponse();
+      await flowChatPage.sendButton.click();
+      await expect(flowChatPage.sendButton).toHaveAttribute('aria-label', 'Send message', {
+        timeout: 10000,
+      });
     });
 
     test('input is cleared after sending', async ({ flowChatPage }) => {
@@ -189,9 +192,20 @@ test.describe('Flow Chat Tests', () => {
     });
 
     test('can send a second message in the same session', async ({ flowChatPage, page }) => {
-      // Two sequential LLM streams under coverage instrumentation can exceed the
-      // default 30 s test timeout — waitForResponse alone allows up to 60 s.
       test.setTimeout(150000);
+      let streamCount = 0;
+      await page.route(`**/api/v1/flows/${testFlow.id}/execute/stream**`, async (route) => {
+        streamCount += 1;
+        await route.fulfill({
+          status: 200,
+          headers: { 'content-type': 'text/event-stream' },
+          body: `data: ${JSON.stringify({
+            event_type: 'agent_response_complete',
+            content: `flow response ${streamCount}`,
+          })}\n\n`,
+        });
+      });
+
       await flowChatPage.sendMessage('ping-e2e-flow-first');
       await flowChatPage.waitForResponse();
       const msg2 = 'ping-e2e-flow-second';
@@ -305,7 +319,7 @@ test.describe('Flow Chat Tests', () => {
         },
       ];
 
-      await page.route(`**/api/v1/flows/${testFlow.id}/execute/stream`, async (route) => {
+      await page.route(`**/api/v1/flows/${testFlow.id}/execute/stream**`, async (route) => {
         await route.fulfill({
           status: 200,
           headers: { 'content-type': 'text/event-stream' },
@@ -316,6 +330,10 @@ test.describe('Flow Chat Tests', () => {
       await flowChatPage.sendMessage('show flow progress timeline');
 
       await expect(page.getByText('Flow Progress')).toBeVisible({ timeout: 10000 });
+      const firstStep = page.getByText('Started: Parse User Input (Agent Call)');
+      if (!(await firstStep.isVisible().catch(() => false))) {
+        await page.getByRole('button', { name: /Flow Progress/i }).last().click();
+      }
       await expect(page.getByText('Started: Parse User Input (Agent Call)')).toBeVisible();
       await expect(page.getByText('agent call')).toBeVisible();
       await expect(page.getByText('Tool result: execute_remote_command')).toBeVisible();
