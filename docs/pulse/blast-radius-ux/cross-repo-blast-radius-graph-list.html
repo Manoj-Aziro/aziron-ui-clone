@@ -1,0 +1,104 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box}
+:root{--violet:#8b5cf6;--violet-d:#7c3aed;--emerald:#10b981;--emerald-d:#059669;--sky:#3b82f6;--sky-d:#2563eb;--amber:#f59e0b;--rose:#e11d48;--fg:#0f172a;--muted:#64748b;--muted2:#94a3b8;--border:#e6e8ec;--soft:#f8fafc}
+html,body{margin:0}
+body{font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#eef2f7;padding:40px;color:var(--fg);-webkit-font-smoothing:antialiased}
+.mono{font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace}
+.panel{width:1000px;background:#fff;border:1px solid var(--border);border-radius:16px;box-shadow:0 1px 2px rgba(15,23,42,.06),0 10px 30px -14px rgba(15,23,42,.18);overflow:hidden}
+.head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:15px 20px;border-bottom:1px solid var(--border);background:linear-gradient(to bottom,#faf9ff,#fff)}
+.head-l{display:flex;gap:10px}
+.title-row{display:flex;align-items:center;gap:8px}
+.title{font-size:15px;font-weight:700;letter-spacing:-.01em}
+.pill{font-size:10px;font-weight:700;padding:2px 8px;border-radius:999px;border:1px solid}
+.pill-violet{color:var(--violet-d);background:#f5f3ff;border-color:#ddd6fe}
+.subtitle{font-size:11.5px;color:var(--muted);margin-top:3px;max-width:540px;line-height:1.45}
+.trace{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:600;color:#6d28d9;background:#f5f3ff;border:1px solid #ddd6fe;border-radius:999px;padding:4px 10px;white-space:nowrap}
+.body{display:grid;grid-template-columns:508px 1fr}
+.stage{position:relative;height:498px;border-right:1px solid var(--border);background:radial-gradient(circle at 20% 50%,rgba(139,92,246,.06),transparent 60%)}
+.src{position:absolute;left:20px;top:50%;transform:translateY(-50%);width:150px;border:1.5px solid #6ee7b7;border-radius:12px;background:#fff;padding:11px 12px;box-shadow:0 4px 14px -6px rgba(5,150,105,.4)}
+.src .k{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted2)}
+.src .rn{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:800;margin-top:6px}
+.src .pr{font-size:18px;font-weight:800;font-family:'JetBrains Mono',monospace;margin-top:6px}
+.tnode{position:absolute;right:16px;width:238px;transform:translateY(-50%);border:1.5px solid var(--border);border-radius:11px;background:#fff;padding:9px 11px;display:flex;align-items:center;gap:9px;box-shadow:0 2px 9px -5px rgba(15,23,42,.25)}
+.tnode.active{border-color:var(--violet);box-shadow:0 0 0 3px rgba(139,92,246,.16),0 4px 14px -6px rgba(124,58,237,.5)}
+.dot{width:9px;height:9px;border-radius:9px;flex:none}
+.tn-main{min-width:0;flex:1}
+.tn-repo{font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tn-sub{font-size:10px;color:var(--muted);margin-top:1px;display:flex;align-items:center;gap:6px}
+.via{font-size:8.5px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;padding:1px 5px;border-radius:5px}
+.via-sdk{color:var(--violet-d);background:#f5f3ff}
+.via-api{color:var(--sky-d);background:#eff6ff}
+.via-trace{color:#475569;background:#f1f5f9}
+.legend{position:absolute;left:14px;bottom:12px;display:flex;gap:13px;background:rgba(255,255,255,.9);border:1px solid var(--border);border-radius:9px;padding:7px 11px}
+.leg{display:flex;align-items:center;gap:7px;font-size:10px;color:#475569;font-weight:600}
+.vswatch{width:15px;border-top-width:2.5px;border-top-style:solid}
+/* list rail */
+.rail{display:flex;flex-direction:column}
+.rail-h{display:flex;align-items:center;justify-content:space-between;padding:12px 16px 9px;border-bottom:1px solid var(--border)}
+.rail-h .num{font-size:13px;font-weight:800}
+.rail-h .num b{color:var(--violet-d);font-family:'JetBrains Mono',monospace;font-size:15px}
+.sortby{font-size:10px;color:var(--muted2);display:flex;align-items:center;gap:5px}
+.lrow{display:flex;align-items:center;gap:9px;padding:10px 16px;border-bottom:1px solid var(--border);cursor:pointer}
+.lrow.active{background:#f7f5ff}
+.lrow:hover{background:var(--soft)}
+.lr-main{min-width:0;flex:1}
+.lr-top{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700}
+.lr-pr{font-size:10.5px;color:var(--muted);font-family:'JetBrains Mono',monospace}
+.lr-sub{font-size:10px;color:var(--muted);margin-top:2px;display:flex;align-items:center;gap:6px}
+.st{font-size:10px;font-weight:600}
+.st.ok{color:var(--emerald-d)}.st.run{color:#b45309}.st.fail{color:var(--rose)}
+.lr-open{color:var(--muted2);flex:none}
+.rk{font-size:9px;font-weight:800;text-transform:uppercase;padding:2px 6px;border-radius:5px;flex:none}
+.rk.h{color:var(--rose);background:#fff1f2}.rk.m{color:#b45309;background:#fffbeb}.rk.l{color:var(--emerald-d);background:#ecfdf5}
+svg{display:block}
+</style></head><body>
+<div class="panel">
+  <div class="head">
+    <div class="head-l">
+      <span style="color:var(--violet);margin-top:1px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20.34 17.52a10 10 0 1 0-2.82 2.82"/><circle cx="19" cy="19" r="2"/><path d="m13.41 13.41 4.18 4.18"/><circle cx="12" cy="12" r="2"/></svg></span>
+      <div>
+        <div class="title-row"><span class="title">Cross-repo blast radius</span><span class="pill pill-violet">5 REPO DEPS</span></div>
+        <div class="subtitle">Graph shows the connections; list stays scannable. Hover a row → its repo &amp; edge light up (and vice-versa).</div>
+      </div>
+    </div>
+    <div class="trace"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/></svg> shared trace · <span class="mono">7f3a9c2</span></div>
+  </div>
+  <div class="body">
+    <!-- graph -->
+    <div class="stage">
+      <svg width="508" height="498" viewBox="0 0 508 498" style="position:absolute;inset:0">
+        <!-- fan from source right edge (170,249) to each target left edge (254, y) -->
+        <path d="M170 249 C 220 249, 210 60, 254 60" fill="none" stroke="#64748b" stroke-width="2.5" stroke-dasharray="2 5"/>
+        <path d="M170 249 C 220 249, 214 155, 254 155" fill="none" stroke="#3b82f6" stroke-width="2.5" stroke-dasharray="6 5"/>
+        <path d="M170 249 C 214 249, 220 249, 254 249" fill="none" stroke="#8b5cf6" stroke-width="3.2"/>
+        <path d="M170 249 C 220 249, 214 343, 254 343" fill="none" stroke="#8b5cf6" stroke-width="2.5"/>
+        <path d="M170 249 C 220 249, 210 438, 254 438" fill="none" stroke="#3b82f6" stroke-width="2.5" stroke-dasharray="6 5"/>
+      </svg>
+      <div class="src">
+        <div class="k">current PR · changed</div>
+        <div class="rn"><span class="dot" style="background:var(--emerald)"></span>aziron-ui</div>
+        <div class="pr">#812</div>
+      </div>
+      <div class="tnode" style="top:60px"><span class="dot" style="background:var(--rose)"></span><div class="tn-main"><div class="tn-repo">aziron-pulse <span class="mono" style="color:var(--muted);font-weight:600">#367</span></div><div class="tn-sub"><span class="st fail">● checks failing</span><span class="via via-trace">trace</span></div></div></div>
+      <div class="tnode" style="top:155px"><span class="dot" style="background:var(--emerald)"></span><div class="tn-main"><div class="tn-repo">aziron-mcp <span class="mono" style="color:var(--muted);font-weight:600">#91</span></div><div class="tn-sub"><span class="st ok">✓ passing</span><span class="via via-api">route</span></div></div></div>
+      <div class="tnode active" style="top:249px"><span class="dot" style="background:var(--amber)"></span><div class="tn-main"><div class="tn-repo">aziron-atlas <span class="mono" style="color:var(--muted);font-weight:600">#488</span></div><div class="tn-sub"><span class="st ok">✓ passing</span><span class="via via-sdk">SDK call · impactReport()</span></div></div></div>
+      <div class="tnode" style="top:343px"><span class="dot" style="background:var(--amber)"></span><div class="tn-main"><div class="tn-repo">aziron-canvas <span class="mono" style="color:var(--muted);font-weight:600">#204</span></div><div class="tn-sub"><span class="st run">◐ running</span><span class="via via-sdk">SDK</span></div></div></div>
+      <div class="tnode" style="top:438px"><span class="dot" style="background:var(--emerald)"></span><div class="tn-main"><div class="tn-repo">service-api <span class="mono" style="color:var(--muted);font-weight:600">#123</span></div><div class="tn-sub"><span class="st run">◐ running</span><span class="via via-api">route</span></div></div></div>
+      <div class="legend">
+        <div class="leg"><span class="vswatch" style="border-top-color:#8b5cf6"></span> SDK call</div>
+        <div class="leg"><span class="vswatch" style="border-top-color:#3b82f6;border-top-style:dashed"></span> API route</div>
+        <div class="leg"><span class="vswatch" style="border-top-color:#64748b;border-top-style:dotted"></span> shared trace</div>
+      </div>
+    </div>
+    <!-- synced list -->
+    <div class="rail">
+      <div class="rail-h"><div class="num"><b>5</b> connected repos</div><div class="sortby"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="M11 4h10"/><path d="M11 8h7"/><path d="M11 12h4"/></svg> risk</div></div>
+      <div class="lrow"><div class="lr-main"><div class="lr-top"><span class="dot" style="background:var(--rose)"></span>aziron-pulse <span class="lr-pr">#367</span></div><div class="lr-sub"><span class="st fail">failing</span>· via <b style="color:#475569">shared trace</b></div></div><span class="rk h">high</span><span class="lr-open"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></span></div>
+      <div class="lrow"><div class="lr-main"><div class="lr-top"><span class="dot" style="background:var(--amber)"></span>aziron-atlas <span class="lr-pr">#488</span></div><div class="lr-sub"><span class="st ok">passing</span>· via <b style="color:var(--violet-d)">SDK call</b></div></div><span class="rk m">med</span><span class="lr-open"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></span></div>
+      <div class="lrow active"><div class="lr-main"><div class="lr-top"><span class="dot" style="background:var(--amber)"></span>aziron-canvas <span class="lr-pr">#204</span></div><div class="lr-sub"><span class="st run">running</span>· via <b style="color:var(--violet-d)">SDK call</b></div></div><span class="rk m">med</span><span class="lr-open"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></span></div>
+      <div class="lrow"><div class="lr-main"><div class="lr-top"><span class="dot" style="background:var(--emerald)"></span>aziron-mcp <span class="lr-pr">#91</span></div><div class="lr-sub"><span class="st ok">passing</span>· via <b style="color:var(--sky-d)">API route</b></div></div><span class="rk l">low</span><span class="lr-open"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></span></div>
+      <div class="lrow"><div class="lr-main"><div class="lr-top"><span class="dot" style="background:var(--emerald)"></span>service-api <span class="lr-pr">#123</span></div><div class="lr-sub"><span class="st run">running</span>· via <b style="color:var(--sky-d)">API route</b></div></div><span class="rk l">low</span><span class="lr-open"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></span></div>
+    </div>
+  </div>
+</div>
+</body></html>
