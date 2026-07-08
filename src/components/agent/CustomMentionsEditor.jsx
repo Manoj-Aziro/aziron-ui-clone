@@ -1,6 +1,8 @@
 import {
+  createContext,
   forwardRef,
   useCallback,
+  useContext,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -24,6 +26,14 @@ import {
 } from 'lexical-beautiful-mentions';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Badge } from '@/components/ui/badge';
+import {
   $getRoot,
   $createTextNode,
   $getSelection,
@@ -39,7 +49,27 @@ import {
   DecoratorNode,
   $nodesOfType,
 } from 'lexical';
-import { Bot, Info, Loader2, Wand } from 'lucide-react';
+import {
+  Bot,
+  Calendar,
+  Check,
+  Clock,
+  Copy,
+  Cpu,
+  Database,
+  FileText,
+  Hash,
+  Info,
+  Loader2,
+  Repeat,
+  Search,
+  Tag,
+  Thermometer,
+  Timer,
+  User,
+  Wand,
+  Wrench,
+} from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 // Local imports
@@ -50,6 +80,382 @@ import UserPickerDropdown from '@/components/agent/UserPickerDropdown';
 import { searchUsers } from '@/services/userService';
 import { useUserSearch } from '@/hooks/useUserSearch';
 import VaultMentionConvertPlugin from './VaultMentionConvertPlugin';
+
+// ---------------------------------------------------------------------------
+// Mention detail modal — clicking a selected agent/skill chip opens a dialog
+// with the full details of that item.
+// ---------------------------------------------------------------------------
+const MentionDetailContext = createContext(null);
+
+const formatDetailDate = (value) => {
+  if (!value) return '';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return '';
+  return parsed.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+};
+
+function CopyButton({ value }) {
+  const [copied, setCopied] = useState(false);
+  const handleCopy = useCallback(() => {
+    const text = String(value ?? '');
+    if (!text || !navigator?.clipboard?.writeText) return;
+    navigator.clipboard.writeText(text).then(
+      () => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
+      },
+      () => {}
+    );
+  }, [value]);
+
+  return (
+    <button
+      type="button"
+      onClick={handleCopy}
+      className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border/60 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+    >
+      {copied ? <Check className="h-3 w-3" aria-hidden /> : <Copy className="h-3 w-3" aria-hidden />}
+      {copied ? 'Copied' : 'Copy'}
+    </button>
+  );
+}
+
+CopyButton.propTypes = {
+  value: PropTypes.string,
+};
+
+function CapabilityPill({ icon: Icon, label, active }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium',
+        active
+          ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300'
+          : 'border-border/60 bg-muted/40 text-muted-foreground'
+      )}
+    >
+      <Icon className="h-3 w-3" aria-hidden />
+      {label}
+    </span>
+  );
+}
+
+CapabilityPill.propTypes = {
+  icon: PropTypes.elementType.isRequired,
+  label: PropTypes.node.isRequired,
+  active: PropTypes.bool,
+};
+
+function DetailStat({ icon: Icon, label, children }) {
+  return (
+    <div className="flex items-start gap-2 rounded-lg border border-border/60 bg-muted/30 p-2.5">
+      {Icon && <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />}
+      <div className="min-w-0">
+        <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+          {label}
+        </div>
+        <div
+          className="truncate text-sm font-medium text-foreground"
+          title={typeof children === 'string' ? children : undefined}
+        >
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+DetailStat.propTypes = {
+  icon: PropTypes.elementType,
+  label: PropTypes.node.isRequired,
+  children: PropTypes.node,
+};
+
+function DetailSection({ title, action, children }) {
+  return (
+    <section className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <h4 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          {title}
+        </h4>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+DetailSection.propTypes = {
+  title: PropTypes.node.isRequired,
+  action: PropTypes.node,
+  children: PropTypes.node,
+};
+
+function AgentDetailBody({ agent }) {
+  const collections = Array.isArray(agent.vectordb_collections) ? agent.vectordb_collections : [];
+  const hasRag = collections.length > 0;
+  const hasTools = Boolean(agent.config?.mcp_tools_enabled ?? agent.mcp_tools_enabled);
+  const systemPrompt = agent.config?.system_prompt || agent.system_prompt || '';
+  const temperature = agent.config?.temperature ?? agent.temperature;
+  const hasTemperature = temperature !== undefined && temperature !== null && temperature !== '';
+  const created = formatDetailDate(agent.created_at ?? agent.createdAt);
+  const updated = formatDetailDate(agent.updated_at ?? agent.updatedAt);
+
+  return (
+    <div className="flex flex-col gap-4">
+      {agent.description && (
+        <p className="text-sm leading-relaxed text-muted-foreground">{agent.description}</p>
+      )}
+
+      <div className="flex flex-wrap gap-1.5">
+        <CapabilityPill
+          icon={Database}
+          active={hasRag}
+          label={hasRag ? `RAG · ${collections.length} source${collections.length === 1 ? '' : 's'}` : 'No RAG'}
+        />
+        <CapabilityPill icon={Wrench} active={hasTools} label={hasTools ? 'Tools enabled' : 'No tools'} />
+      </div>
+
+      <DetailSection title="Configuration">
+        <div className="grid grid-cols-2 gap-2">
+          {agent.model && (
+            <DetailStat icon={Cpu} label="Model">
+              {agent.model}
+            </DetailStat>
+          )}
+          {agent.provider && <DetailStat label="Provider">{agent.provider}</DetailStat>}
+          {hasTemperature && (
+            <DetailStat icon={Thermometer} label="Temperature">
+              {String(temperature)}
+            </DetailStat>
+          )}
+          {agent.max_iterations != null && (
+            <DetailStat icon={Repeat} label="Max iterations">
+              {String(agent.max_iterations)}
+            </DetailStat>
+          )}
+          {agent.timeout != null && (
+            <DetailStat icon={Timer} label="Timeout">
+              {`${agent.timeout}s`}
+            </DetailStat>
+          )}
+        </div>
+      </DetailSection>
+
+      {systemPrompt && (
+        <DetailSection title="System prompt" action={<CopyButton value={systemPrompt} />}>
+          <p className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-md border border-border bg-muted/40 p-2.5 font-mono text-xs leading-relaxed text-muted-foreground">
+            {systemPrompt}
+          </p>
+        </DetailSection>
+      )}
+
+      {(created || updated) && (
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          {created && (
+            <span className="inline-flex items-center gap-1">
+              <Calendar className="h-3 w-3" aria-hidden /> Created {created}
+            </span>
+          )}
+          {updated && (
+            <span className="inline-flex items-center gap-1">
+              <Clock className="h-3 w-3" aria-hidden /> Updated {updated}
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+AgentDetailBody.propTypes = {
+  agent: PropTypes.object.isRequired,
+};
+
+function SkillDetailBody({ skill }) {
+  const files = Array.isArray(skill.files) ? skill.files : [];
+  const tags = Array.isArray(skill.tags) ? skill.tags : [];
+  const category = skill.category || '';
+  const version = skill.latest_version || skill.version || '';
+  const author = skill.author_name || skill.author || '';
+  const updated = formatDetailDate(skill.updated_at ?? skill.updatedAt);
+
+  return (
+    <div className="flex flex-col gap-4">
+      {skill.description && (
+        <p className="text-sm leading-relaxed text-muted-foreground">{skill.description}</p>
+      )}
+
+      {(category || version || tags.length > 0) && (
+        <div className="flex flex-wrap gap-1.5">
+          {category && (
+            <Badge variant="secondary" className="gap-1">
+              <Hash className="h-3 w-3" aria-hidden />
+              {category}
+            </Badge>
+          )}
+          {version && (
+            <Badge variant="outline" className="gap-1">
+              v{String(version).replace(/^v/i, '')}
+            </Badge>
+          )}
+          {tags.map((tag) => (
+            <Badge key={tag} variant="outline" className="gap-1">
+              <Tag className="h-3 w-3" aria-hidden />
+              {tag}
+            </Badge>
+          ))}
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 gap-2">
+        {skill.slug && (
+          <DetailStat icon={Hash} label="Slug">
+            {skill.slug}
+          </DetailStat>
+        )}
+        <DetailStat icon={FileText} label="Files">
+          {files.length}
+        </DetailStat>
+        {author && (
+          <DetailStat icon={User} label="Author">
+            {author}
+          </DetailStat>
+        )}
+        {updated && (
+          <DetailStat icon={Clock} label="Updated">
+            {updated}
+          </DetailStat>
+        )}
+      </div>
+
+      {files.length > 0 && (
+        <DetailSection title={`Skill files (${files.length})`}>
+          <div className="flex flex-col gap-2">
+            {files.map((file, index) => {
+              const filePath =
+                file?.file_path ?? file?.filePath ?? file?.path ?? file?.name ?? `File ${index + 1}`;
+              const content = String(file?.content ?? file?.body ?? '');
+              return (
+                <div
+                  key={`${filePath}-${index}`}
+                  className="overflow-hidden rounded-md border border-border"
+                >
+                  <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/50 px-2.5 py-1.5">
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <FileText className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden />
+                      <span className="truncate font-mono text-xs font-medium text-foreground">
+                        {filePath}
+                      </span>
+                    </span>
+                    {content && <CopyButton value={content} />}
+                  </div>
+                  {content && (
+                    <pre className="max-h-40 overflow-auto whitespace-pre-wrap px-2.5 py-2 font-mono text-[11px] leading-snug text-muted-foreground">
+                      {content}
+                    </pre>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </DetailSection>
+      )}
+    </div>
+  );
+}
+
+SkillDetailBody.propTypes = {
+  skill: PropTypes.object.isRequired,
+};
+
+function MentionDetailDialog({ detail, onClose }) {
+  const open = Boolean(detail);
+  const isSkill = detail?.type === 'skill';
+  const data = detail?.data ?? {};
+  const status = String(data.status || data.visibility || '').trim();
+  const subtitle = data.slug || data.id || '';
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="max-w-lg p-0" bodyClassName="flex min-h-0 flex-col">
+        <DialogHeader className="shrink-0 space-y-0 border-b border-border p-5 pr-10">
+          <div className="flex items-start gap-3">
+            <span
+              className={cn(
+                'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl',
+                isSkill
+                  ? 'bg-violet-500/10 text-violet-600 dark:text-violet-300'
+                  : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-300'
+              )}
+            >
+              {isSkill ? (
+                <Wand className="h-5 w-5" aria-hidden />
+              ) : (
+                <Bot className="h-5 w-5" aria-hidden />
+              )}
+            </span>
+            <div className="min-w-0 flex-1">
+              <DialogTitle className="truncate text-base">{data.name}</DialogTitle>
+              <DialogDescription className="mt-0.5 truncate text-xs">
+                {isSkill ? 'Skill' : 'Agent'} details{subtitle ? ` · ${subtitle}` : ''}
+              </DialogDescription>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <Badge variant={isSkill ? 'secondary' : 'default'} className="gap-1">
+                  {isSkill ? (
+                    <Wand className="h-3 w-3" aria-hidden />
+                  ) : (
+                    <Bot className="h-3 w-3" aria-hidden />
+                  )}
+                  {isSkill ? 'Skill' : 'Agent'}
+                </Badge>
+                {status && (
+                  <Badge variant="outline" className="capitalize">
+                    {status}
+                  </Badge>
+                )}
+              </div>
+            </div>
+          </div>
+        </DialogHeader>
+        <div className="min-h-0 flex-1 overflow-y-auto p-5">
+          {detail &&
+            (isSkill ? <SkillDetailBody skill={data} /> : <AgentDetailBody agent={data} />)}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+MentionDetailDialog.propTypes = {
+  detail: PropTypes.shape({
+    type: PropTypes.oneOf(['agent', 'skill']),
+    data: PropTypes.object,
+  }),
+  onClose: PropTypes.func.isRequired,
+};
+
+function MentionDetailProvider({ children }) {
+  const [detail, setDetail] = useState(null);
+  const openDetail = useCallback((next) => {
+    if (next?.data) {
+      setDetail(next);
+    }
+  }, []);
+  const closeDetail = useCallback(() => setDetail(null), []);
+  const contextValue = useMemo(() => ({ openDetail }), [openDetail]);
+
+  return (
+    <MentionDetailContext.Provider value={contextValue}>
+      {children}
+      <MentionDetailDialog detail={detail} onClose={closeDetail} />
+    </MentionDetailContext.Provider>
+  );
+}
+
+MentionDetailProvider.propTypes = {
+  children: PropTypes.node,
+};
 
 /**
  * Custom Mention Component with hover tooltip showing vault value
@@ -395,17 +801,29 @@ function $createUserMentionNode(name, email) {
   return new UserMentionNode(name, email);
 }
 
-function AgentMentionChip({ name }) {
+function AgentMentionChip({ name, agent }) {
+  const detail = useContext(MentionDetailContext);
   return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-xs font-medium text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300">
+    <button
+      type="button"
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        detail?.openDetail({ type: 'agent', data: agent });
+      }}
+      title={`View ${name} details`}
+      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-xs font-medium text-emerald-700 transition-colors hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300 dark:hover:bg-emerald-900/40"
+    >
       <Bot className="h-3 w-3" aria-hidden />
       <span>{name}</span>
-    </span>
+    </button>
   );
 }
 
 AgentMentionChip.propTypes = {
   name: PropTypes.string.isRequired,
+  agent: PropTypes.object,
 };
 
 class AgentMentionNode extends DecoratorNode {
@@ -414,17 +832,18 @@ class AgentMentionNode extends DecoratorNode {
   }
 
   static clone(node) {
-    return new AgentMentionNode(node.__id, node.__name, node.__key);
+    return new AgentMentionNode(node.__id, node.__name, node.__agent, node.__key);
   }
 
   static isInline() {
     return true;
   }
 
-  constructor(id, name, key) {
+  constructor(id, name, agent = {}, key) {
     super(key);
     this.__id = id;
     this.__name = name;
+    this.__agent = agent;
   }
 
   createDOM() {
@@ -446,8 +865,16 @@ class AgentMentionNode extends DecoratorNode {
     };
   }
 
+  getAgentDetail() {
+    return {
+      ...(this.__agent || {}),
+      id: this.__id,
+      name: this.__name,
+    };
+  }
+
   static importJSON(serializedNode) {
-    return new AgentMentionNode(serializedNode.id, serializedNode.name);
+    return new AgentMentionNode(serializedNode.id, serializedNode.name, serializedNode.agent || {});
   }
 
   exportJSON() {
@@ -457,29 +884,42 @@ class AgentMentionNode extends DecoratorNode {
       version: 1,
       id: this.__id,
       name: this.__name,
+      agent: this.__agent,
     };
   }
 
   decorate() {
-    return <AgentMentionChip name={this.__name} />;
+    return <AgentMentionChip name={this.__name} agent={this.getAgentDetail()} />;
   }
 }
 
 function $createAgentMentionNode(agent) {
-  return new AgentMentionNode(agent.id, agent.name);
+  return new AgentMentionNode(agent.id, agent.name, agent);
 }
 
-function SkillMentionChip({ name }) {
+function SkillMentionChip({ name, skill }) {
+  const detail = useContext(MentionDetailContext);
   return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-xs font-medium text-violet-700 dark:border-violet-900 dark:bg-violet-950/30 dark:text-violet-300">
+    <button
+      type="button"
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        detail?.openDetail({ type: 'skill', data: skill });
+      }}
+      title={`View ${name} details`}
+      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-xs font-medium text-violet-700 transition-colors hover:bg-violet-100 dark:border-violet-900 dark:bg-violet-950/30 dark:text-violet-300 dark:hover:bg-violet-900/40"
+    >
       <Wand className="h-3 w-3" aria-hidden />
       <span>{name}</span>
-    </span>
+    </button>
   );
 }
 
 SkillMentionChip.propTypes = {
   name: PropTypes.string.isRequired,
+  skill: PropTypes.object,
 };
 
 class SkillMentionNode extends DecoratorNode {
@@ -538,7 +978,7 @@ class SkillMentionNode extends DecoratorNode {
   }
 
   decorate() {
-    return <SkillMentionChip name={this.__name} />;
+    return <SkillMentionChip name={this.__name} skill={this.getSkill()} />;
   }
 }
 
@@ -665,6 +1105,241 @@ function normalizeSkillPickerOption(skill) {
   };
 }
 
+// Number of characters of surrounding context kept on each side of a keyword hit
+// when building a snippet from a long body of text.
+const SNIPPET_CONTEXT_RADIUS = 48;
+
+// Case-insensitive count of how many times `query` occurs in `text`.
+export const countKeywordOccurrences = (text, query) => {
+  const haystack = String(text ?? '').toLowerCase();
+  const needle = String(query ?? '').toLowerCase();
+  if (!haystack || !needle) {
+    return 0;
+  }
+
+  let count = 0;
+  let index = haystack.indexOf(needle);
+  while (index !== -1) {
+    count += 1;
+    index = haystack.indexOf(needle, index + needle.length);
+  }
+  return count;
+};
+
+const getSkillFileEntries = (option) => (Array.isArray(option?.files) ? option.files : []);
+const getSkillFileText = (file) => String(file?.content ?? file?.body ?? '');
+const getSkillFilePath = (file) =>
+  String(file?.file_path ?? file?.filePath ?? file?.path ?? file?.name ?? '');
+
+// All strings a picker option can be matched against. For skills this includes
+// the text and path of every attached skill file so a keyword that only lives
+// inside a file still surfaces the skill.
+export const getPickerOptionSearchValues = (option) => {
+  const values = [
+    option?.name,
+    option?.id,
+    option?.slug,
+    option?.description,
+    option?.provider,
+    option?.model,
+  ];
+
+  if (option?.optionType === 'skill') {
+    for (const file of getSkillFileEntries(option)) {
+      values.push(getSkillFilePath(file));
+      values.push(getSkillFileText(file));
+    }
+  }
+
+  return values.filter(Boolean).map((value) => String(value));
+};
+
+export const getPickerOptionMatchCount = (option, query) => {
+  if (!query) {
+    return 0;
+  }
+  return getPickerOptionSearchValues(option).reduce(
+    (total, value) => total + countKeywordOccurrences(value, query),
+    0
+  );
+};
+
+// Build highlight segments for a window of `text` centered on the first match of
+// `query`. Returns `leadingEllipsis` / `trailingEllipsis` flags so the caller can
+// render `…` when the window is clipped from a longer body of text.
+export const buildKeywordSnippet = (text, query, radius = SNIPPET_CONTEXT_RADIUS) => {
+  const source = String(text ?? '');
+  const needle = String(query ?? '').toLowerCase();
+  const plainResult = {
+    segments: source ? [{ text: source, match: false }] : [],
+    leadingEllipsis: false,
+    trailingEllipsis: false,
+  };
+
+  if (!needle) {
+    return plainResult;
+  }
+
+  const lower = source.toLowerCase();
+  const firstMatch = lower.indexOf(needle);
+  if (firstMatch === -1) {
+    return plainResult;
+  }
+
+  const windowStart = Math.max(0, firstMatch - radius);
+  const windowEnd = Math.min(source.length, firstMatch + needle.length + radius);
+
+  const segments = [];
+  let cursor = windowStart;
+  let matchIndex = lower.indexOf(needle, windowStart);
+  while (matchIndex !== -1 && matchIndex < windowEnd) {
+    if (matchIndex > cursor) {
+      segments.push({ text: source.slice(cursor, matchIndex), match: false });
+    }
+    const matchEnd = Math.min(matchIndex + needle.length, windowEnd);
+    segments.push({ text: source.slice(matchIndex, matchEnd), match: true });
+    cursor = matchEnd;
+    matchIndex = lower.indexOf(needle, cursor);
+  }
+  if (cursor < windowEnd) {
+    segments.push({ text: source.slice(cursor, windowEnd), match: false });
+  }
+
+  return {
+    segments,
+    leadingEllipsis: windowStart > 0,
+    trailingEllipsis: windowEnd < source.length,
+  };
+};
+
+// Highlight every occurrence of `query` across the whole string (no windowing) —
+// used for short fields like the option name.
+const highlightWholeText = (text, query) =>
+  buildKeywordSnippet(text, query, Number.POSITIVE_INFINITY);
+
+// Choose the most relevant supporting text for a skill row: the description when
+// it contains the keyword, otherwise the first skill-file text/path that matches,
+// falling back to the plain description.
+export const getSkillPickerSnippet = (skill, query) => {
+  const description = String(skill?.description ?? '');
+  const needle = String(query ?? '').toLowerCase();
+
+  if (!needle || description.toLowerCase().includes(needle)) {
+    return { source: 'description', filePath: '', ...buildKeywordSnippet(description, query) };
+  }
+
+  for (const file of getSkillFileEntries(skill)) {
+    const content = getSkillFileText(file);
+    if (content.toLowerCase().includes(needle)) {
+      return { source: 'file', filePath: getSkillFilePath(file), ...buildKeywordSnippet(content, query) };
+    }
+    const filePath = getSkillFilePath(file);
+    if (filePath.toLowerCase().includes(needle)) {
+      return { source: 'file', filePath, ...buildKeywordSnippet(filePath, query) };
+    }
+  }
+
+  return { source: 'description', filePath: '', ...buildKeywordSnippet(description, '') };
+};
+
+const getSnippetBasename = (filePath) => String(filePath ?? '').split('/').pop() ?? '';
+
+// Inline renderer for the highlight segments produced by buildKeywordSnippet.
+function KeywordSnippet({ snippet }) {
+  if (!snippet || !Array.isArray(snippet.segments) || snippet.segments.length === 0) {
+    return null;
+  }
+
+  return (
+    <>
+      {snippet.leadingEllipsis && '…'}
+      {snippet.segments.map((segment, index) =>
+        segment.match ? (
+          <mark
+            key={index}
+            className="rounded-[3px] bg-amber-200/80 px-0.5 text-inherit dark:bg-amber-400/30"
+          >
+            {segment.text}
+          </mark>
+        ) : (
+          <span key={index}>{segment.text}</span>
+        )
+      )}
+      {snippet.trailingEllipsis && '…'}
+    </>
+  );
+}
+
+KeywordSnippet.propTypes = {
+  snippet: PropTypes.shape({
+    segments: PropTypes.array,
+    leadingEllipsis: PropTypes.bool,
+    trailingEllipsis: PropTypes.bool,
+  }),
+};
+
+function PickerMetaChip({ icon: Icon, children }) {
+  return (
+    <span className="inline-flex max-w-[150px] items-center gap-1 rounded-md border border-border/60 bg-muted/40 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+      {Icon && <Icon className="h-2.5 w-2.5 shrink-0" aria-hidden />}
+      <span className="truncate">{children}</span>
+    </span>
+  );
+}
+
+PickerMetaChip.propTypes = {
+  icon: PropTypes.elementType,
+  children: PropTypes.node,
+};
+
+// Capability meta chips for an agent (model / provider / RAG / tools). Skills
+// intentionally render no meta chips — only the name + matched snippet.
+function PickerOptionMeta({ option }) {
+  if (option.optionType === 'skill') {
+    return null;
+  }
+
+  const chips = [];
+
+  if (option.model) {
+    chips.push(
+      <PickerMetaChip key="model" icon={Cpu}>
+        {option.model}
+      </PickerMetaChip>
+    );
+  }
+  if (option.provider) {
+    chips.push(<PickerMetaChip key="provider">{option.provider}</PickerMetaChip>);
+  }
+  const hasRag =
+    Array.isArray(option.vectordb_collections) && option.vectordb_collections.length > 0;
+  if (hasRag) {
+    chips.push(
+      <PickerMetaChip key="rag" icon={Database}>
+        RAG
+      </PickerMetaChip>
+    );
+  }
+  const hasTools = Boolean(option.config?.mcp_tools_enabled ?? option.mcp_tools_enabled);
+  if (hasTools) {
+    chips.push(
+      <PickerMetaChip key="tools" icon={Wrench}>
+        Tools
+      </PickerMetaChip>
+    );
+  }
+
+  if (chips.length === 0) {
+    return null;
+  }
+
+  return <span className="mt-1.5 flex flex-wrap items-center gap-1">{chips}</span>;
+}
+
+PickerOptionMeta.propTypes = {
+  option: PropTypes.object.isRequired,
+};
+
 export function SlashPickerDropdown({
   options,
   activeIndex,
@@ -672,9 +1347,11 @@ export function SlashPickerDropdown({
   isLoading,
   showRestrictionBanner,
   trigger = '/',
+  query = '',
 }) {
   const activeOptionRef = useRef(null);
   const isSkillOnlyPicker = trigger === '$';
+  const hasQuery = Boolean(String(query).trim());
   const optionSections = options.reduce((sections, option, optionIndex) => {
     const currentSection = sections[sections.length - 1];
     if (!currentSection || currentSection.optionType !== option.optionType) {
@@ -693,7 +1370,7 @@ export function SlashPickerDropdown({
   }, [activeIndex]);
 
   return (
-    <div className="w-80 overflow-hidden rounded-lg border border-border bg-popover shadow-lg">
+    <div className="w-full overflow-hidden rounded-lg border border-border bg-popover shadow-lg">
       {showRestrictionBanner && !isSkillOnlyPicker && (
         <div className="border-b border-border">
           <div className="flex items-start gap-2 rounded-t-md border border-blue-200 bg-blue-50 px-3 py-2 dark:border-blue-800 dark:bg-blue-950/30">
@@ -704,7 +1381,7 @@ export function SlashPickerDropdown({
           </div>
         </div>
       )}
-      <div className="max-h-[220px] overflow-y-auto pb-1">
+      <div className="max-h-[340px] overflow-y-auto p-1">
         {isLoading && (
           <div className="flex items-center gap-2 px-3 py-2.5 text-sm text-muted-foreground">
             <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
@@ -720,20 +1397,32 @@ export function SlashPickerDropdown({
           const isSkillSection = section.optionType === 'skill';
           return (
             <div key={`${section.optionType}-${sectionIndex}`}>
-              <div className="sticky top-0 z-10 border-b border-border/60 bg-popover px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <div className="sticky top-0 z-10 flex items-center gap-1.5 bg-popover px-2 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                {isSkillSection ? (
+                  <Wand className="h-3 w-3" aria-hidden />
+                ) : (
+                  <Bot className="h-3 w-3" aria-hidden />
+                )}
                 {isSkillSection ? 'Skills' : 'Agents'}
               </div>
               {section.items.map(({ option, optionIndex }) => {
                 const isActive = optionIndex === activeIndex;
                 const status = String(option.status || option.visibility || '').toLowerCase();
                 const isSkill = option.optionType === 'skill';
+                const matchCount = hasQuery ? getPickerOptionMatchCount(option, query) : 0;
+                const nameSnippet = highlightWholeText(option.name, hasQuery ? query : '');
+                const snippet = isSkill
+                  ? getSkillPickerSnippet(option, hasQuery ? query : '')
+                  : { source: 'description', filePath: '', ...buildKeywordSnippet(option.description, hasQuery ? query : '') };
+                const hasSnippetText =
+                  Array.isArray(snippet.segments) && snippet.segments.length > 0;
                 return (
                   <button
                     key={option.optionKey || `${option.optionType}:${option.id}`}
                     ref={isActive ? activeOptionRef : null}
                     type="button"
                     className={cn(
-                      'flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors',
+                      'flex w-full items-start gap-3 rounded-lg px-2.5 py-2 text-left transition-colors',
                       'hover:bg-accent hover:text-accent-foreground',
                       'focus:bg-accent focus:text-accent-foreground focus:outline-none',
                       isActive && 'bg-accent text-accent-foreground'
@@ -745,31 +1434,59 @@ export function SlashPickerDropdown({
                   >
                     <span
                       className={cn(
-                        'flex h-7 w-7 shrink-0 items-center justify-center rounded-full',
-                        isSkill ? 'bg-violet-500/10 text-violet-600' : 'bg-primary/10 text-primary'
+                        'mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg',
+                        isSkill
+                          ? 'bg-violet-500/10 text-violet-600 dark:text-violet-300'
+                          : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-300'
                       )}
                     >
                       {isSkill ? (
-                        <Wand className="h-3.5 w-3.5" aria-hidden />
+                        <Wand className="h-4 w-4" aria-hidden />
                       ) : (
-                        <Bot className="h-3.5 w-3.5" aria-hidden />
+                        <Bot className="h-4 w-4" aria-hidden />
                       )}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">{option.name}</span>
-                      <span className="block truncate text-xs text-muted-foreground">
-                        {option.description ||
-                          option.model ||
-                          option.provider ||
-                          option.slug ||
-                          option.id}
+                      <span className="flex items-center gap-1.5">
+                        <span
+                          className={cn(
+                            'min-w-0 flex-1 truncate text-sm font-medium',
+                            isSkill && 'font-mono text-[13px]'
+                          )}
+                        >
+                          <KeywordSnippet snippet={nameSnippet} />
+                        </span>
+                        {!isSkill && status && (
+                          <span
+                            className={cn(
+                              'h-1.5 w-1.5 shrink-0 rounded-full',
+                              status === 'active' ? 'bg-emerald-500' : 'bg-muted-foreground/40'
+                            )}
+                            title={status}
+                          />
+                        )}
+                        {hasQuery && matchCount > 0 && (
+                          <span
+                            className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary"
+                            title={`${matchCount} ${matchCount === 1 ? 'occurrence' : 'occurrences'} of “${query}”`}
+                          >
+                            <Search className="h-2.5 w-2.5" aria-hidden />
+                            {matchCount}
+                          </span>
+                        )}
                       </span>
+                      {hasSnippetText && (
+                        <span className="mt-0.5 block overflow-hidden text-xs leading-snug text-muted-foreground line-clamp-2">
+                          {isSkill && snippet.source === 'file' && snippet.filePath && (
+                            <span className="mr-1 font-mono text-[10px] text-muted-foreground/80">
+                              {getSnippetBasename(snippet.filePath)}:
+                            </span>
+                          )}
+                          <KeywordSnippet snippet={snippet} />
+                        </span>
+                      )}
+                      <PickerOptionMeta option={option} />
                     </span>
-                    {status && (
-                      <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase text-muted-foreground">
-                        {status}
-                      </span>
-                    )}
                   </button>
                 );
               })}
@@ -799,6 +1516,7 @@ SlashPickerDropdown.propTypes = {
   isLoading: PropTypes.bool,
   showRestrictionBanner: PropTypes.bool,
   trigger: PropTypes.oneOf(['/', '$']),
+  query: PropTypes.string,
 };
 
 function AgentSlashPickerPlugin({
@@ -914,9 +1632,9 @@ function AgentSlashPickerPlugin({
     }
 
     return allOptions.filter((option) =>
-      [option.name, option.id, option.slug, option.description, option.provider, option.model]
-        .filter(Boolean)
-        .some((value) => String(value).toLowerCase().includes(normalizedQuery))
+      getPickerOptionSearchValues(option).some((value) =>
+        value.toLowerCase().includes(normalizedQuery)
+      )
     );
   }, [agentOptions, pickerState?.trigger, skillOptions, query]);
 
@@ -944,12 +1662,30 @@ function AgentSlashPickerPlugin({
     const el = dropdownRef.current;
     if (!el || !pickerState) return;
 
-    const { x, y } = pickerState;
-    const vpWidth = window.innerWidth;
-    const elH = el.offsetHeight;
-    const elW = el.offsetWidth;
     const gap = 6;
     const lineHeight = 22;
+
+    // Preferred layout: match the width and horizontal position of the chat input
+    // (the editor root) and float the dropdown just above it.
+    const editorRoot = editor.getRootElement?.();
+    const rootRect = editorRoot?.getBoundingClientRect();
+    if (rootRect && rootRect.width > 0) {
+      el.style.width = `${rootRect.width}px`;
+      el.style.left = `${rootRect.left}px`;
+      const elH = el.offsetHeight;
+      const top =
+        rootRect.top - elH - gap >= 0 ? rootRect.top - elH - gap : rootRect.bottom + gap;
+      el.style.top = `${top}px`;
+      el.style.visibility = 'visible';
+      return;
+    }
+
+    // Fallback: anchor at the caret position with a sensible fixed width.
+    const { x, y } = pickerState;
+    const vpWidth = window.innerWidth;
+    el.style.width = `${Math.min(400, vpWidth - 16)}px`;
+    const elH = el.offsetHeight;
+    const elW = el.offsetWidth;
     const top = y - elH - gap >= 0 ? y - elH - gap : y + lineHeight + gap;
     let left = x;
 
@@ -959,7 +1695,7 @@ function AgentSlashPickerPlugin({
     el.style.top = `${top}px`;
     el.style.left = `${left}px`;
     el.style.visibility = 'visible';
-  }, [pickerState, filteredOptions.length, pickerLoading]);
+  }, [editor, pickerState, filteredOptions.length, pickerLoading]);
 
   useEffect(() => {
     return editor.registerUpdateListener(({ editorState }) => {
@@ -1211,6 +1947,7 @@ function AgentSlashPickerPlugin({
         isLoading={pickerLoading}
         showRestrictionBanner={showRestrictionBanner}
         trigger={pickerState.trigger}
+        query={query}
       />
     </div>,
     document.body
@@ -2187,6 +2924,7 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
   return (
     <TooltipProvider delayDuration={300}>
       <LexicalComposer initialConfig={initialConfig}>
+        <MentionDetailProvider>
         <div className="relative h-full max-h-full overflow-hidden">
           <PlainTextPlugin
             contentEditable={
@@ -2256,6 +2994,7 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
             showMentionsOnDelete={false}
           />
         </div>
+        </MentionDetailProvider>
 
         {/* Vault Creation Dialog */}
         <CreateVaultDialog
