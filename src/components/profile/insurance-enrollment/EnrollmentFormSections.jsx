@@ -1049,7 +1049,7 @@ export function CoverageSection({
 
       <div className="flex flex-col gap-1.5">
         <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Coverage amount<span className="ml-0.5 text-destructive">*</span>
+          Select Coverage Amount<span className="ml-0.5 text-destructive">*</span>
         </span>
         <Select
           value={selectedCoverage}
@@ -1202,8 +1202,8 @@ export function StickySummary({
   };
 
   return (
-    <aside className="hidden lg:sticky lg:top-4 lg:block lg:min-h-0 lg:self-start overflow-y-hidden lg:pr-1 [scrollbar-gutter:stable] max-h-[100cqh]">
-      <div className="flex flex-col gap-3 rounded-2xl border border-border/90 bg-gradient-to-b from-card to-muted/50 p-4 shadow-xl shadow-border/25">
+    <aside className="hidden lg:sticky lg:top-4 lg:flex lg:flex-col lg:min-h-0 lg:self-start overflow-hidden max-h-[calc(100dvh-2rem)]">
+      <div className="flex h-full min-h-0 flex-col gap-3 rounded-2xl border border-border/90 bg-gradient-to-b from-card to-muted/50 p-4 shadow-xl shadow-border/25">
         {/* Premium Summary */}
         <div
           className="rounded-xl border border-primary/20 px-4 py-3"
@@ -1282,7 +1282,7 @@ export function StickySummary({
           ) : null}
         </div>
 
-        <div className="overflow-auto max-h-[70cqh] flex flex-col gap-3">
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1 [scrollbar-gutter:stable]">
           <div className="rounded-xl border border-border/80 bg-muted/30 transition-all duration-200">
             <button
               type="button"
