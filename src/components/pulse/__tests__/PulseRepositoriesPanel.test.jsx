@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
     updateGitConnection: vi.fn(),
     gitConnectionSkills: vi.fn(),
     refreshGitConnectionSkills: vi.fn(),
+    autonomy: vi.fn(),
+    updateAutonomy: vi.fn(),
   },
 }));
 
@@ -76,6 +78,8 @@ const makeReposState = (overrides = {}) => ({
 describe('PulseRepositoriesPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // The Linked tab always loads the tenant-wide flow-model defaults for the global card.
+    mocks.pulseApi.autonomy.mockResolvedValue({ llm_models: {} });
   });
 
   it('keeps Add repos search enabled for GitHub App repositories without OAuth accounts', () => {
@@ -333,5 +337,92 @@ describe('PulseRepositoriesPanel', () => {
     expect(updateConnectionToggle).toHaveBeenCalledWith('conn-1', {
       risk_autocalibrate_enabled: true,
     });
+  });
+
+  it('pins a per-repo flow model and PATCHes the full llm_models map', async () => {
+    mocks.pulseApi.gitConnectionSkills.mockResolvedValue({ skills: [], roles: {}, total: 0 });
+    mocks.pulseApi.autonomy.mockResolvedValue({ llm_models: { review: 'gpt-5.5' } });
+    mocks.pulseApi.updateGitConnection.mockResolvedValue({
+      llm_models: { review: 'claude-opus-4-8', fix: 'claude-sonnet-4-6' },
+    });
+    const updateConnectionToggle = vi.fn();
+    mocks.usePulseRepos.mockReturnValue(
+      makeReposState({
+        connections: [
+          {
+            id: 'conn-1',
+            provider: 'github',
+            repo_full_name: 'org/app',
+            repo_url: 'https://github.com/org/app',
+            default_branch: 'develop',
+            review_enabled: true,
+            rca_enabled: true,
+            fix_enabled: false,
+            risk_autocalibrate_enabled: false,
+            llm_models: { fix: 'claude-sonnet-4-6' },
+          },
+        ],
+        counts: { linked: 1, indexed: 0, available: 0, pending: 0 },
+        actions: {
+          ...makeReposState().actions,
+          updateConnectionToggle,
+        },
+      })
+    );
+
+    render(<PulseRepositoriesPanel />);
+
+    // The repo's fix override renders pinned; review inherits the global default.
+    const reviewTrigger = screen.getByTestId('flow-model-review');
+    expect(reviewTrigger).toHaveTextContent('review: global');
+    expect(screen.getByTestId('flow-model-fix')).toHaveTextContent('fix: claude-sonnet-4-6');
+
+    // The inherit option names the global default so the choice is informed.
+    fireEvent.click(reviewTrigger);
+    await waitFor(() => expect(screen.getByText('Global (gpt-5.5)')).toBeInTheDocument());
+
+    // Picking a model PATCHes the FULL map (existing fix override preserved).
+    fireEvent.click(screen.getByRole('button', { name: 'claude-opus-4-8' }));
+    await waitFor(() =>
+      expect(mocks.pulseApi.updateGitConnection).toHaveBeenCalledWith('conn-1', {
+        llm_models: { review: 'claude-opus-4-8', fix: 'claude-sonnet-4-6' },
+      })
+    );
+    // The persisted map from the response is reflected back into panel state.
+    expect(updateConnectionToggle).toHaveBeenCalledWith('conn-1', {
+      llm_models: { review: 'claude-opus-4-8', fix: 'claude-sonnet-4-6' },
+    });
+  });
+
+  it('saves a global flow-model default from the Flow models card', async () => {
+    mocks.pulseApi.autonomy.mockResolvedValue({ llm_models: { fix: 'claude-sonnet-4-6' } });
+    mocks.pulseApi.updateAutonomy.mockResolvedValue({
+      llm_models: { fix: 'claude-sonnet-4-6', review: 'gpt-5.4' },
+    });
+    mocks.usePulseRepos.mockReturnValue(makeReposState());
+
+    render(<PulseRepositoriesPanel />);
+
+    // The card loads the persisted defaults (fix pinned, review on the Pulse default).
+    await waitFor(() =>
+      expect(screen.getByTestId('global-flow-model-fix')).toHaveTextContent('claude-sonnet-4-6')
+    );
+    const reviewTrigger = screen.getByTestId('global-flow-model-review');
+    expect(reviewTrigger).toHaveTextContent('Pulse default');
+
+    // Saving one flow PUTs the FULL map so the other defaults survive.
+    fireEvent.click(reviewTrigger);
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'gpt-5.4' })).toBeInTheDocument()
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'gpt-5.4' }));
+    await waitFor(() =>
+      expect(mocks.pulseApi.updateAutonomy).toHaveBeenCalledWith({
+        llm_models: { fix: 'claude-sonnet-4-6', review: 'gpt-5.4' },
+      })
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('global-flow-model-review')).toHaveTextContent('gpt-5.4')
+    );
   });
 });
