@@ -81,7 +81,18 @@ export default function PulseImpactView({ output = null }) {
   const [showAllContext, setShowAllContext] = useState(false);
 
   const evidence = output?.evidence_refs || {};
-  const rcaMode = output?.session_type === 'rca' || evidence.runner === 'native_pulse';
+  // PR-review payloads also run on the native_pulse runner — a PR reference means this is
+  // a review, not RCA citation evidence. Like the repo metadata below, PR markers may live
+  // on the output itself or only under evidence_refs.
+  const isPrReview = Boolean(
+    output?.pr_number ||
+    output?.pr_url ||
+    output?.review_status ||
+    evidence.pr_number ||
+    evidence.pr_url
+  );
+  const rcaMode =
+    output?.session_type === 'rca' || (!isPrReview && evidence.runner === 'native_pulse');
   const repoFullName =
     output?.repo_full_name || evidence.repo_full_name || evidence.head_repo || '';
   const [org, repoName] = repoFullName.includes('/') ? repoFullName.split('/') : ['', repoFullName];
