@@ -1,0 +1,77 @@
+{
+  "name": "aziron-pulse-review",
+  "displayName": "Aziron Pulse Review",
+  "description": "Render Pulse PR review comments as VS Code and Cursor diagnostics, inline comments, and fix actions.",
+  "version": "0.1.5",
+  "publisher": "aziron",
+  "private": true,
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MsysTechnologiesllc/aziron-ui.git",
+    "directory": "extensions/aziron-pulse-review"
+  },
+  "files": [
+    "LICENSE",
+    "README.md",
+    "src/extension.js"
+  ],
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onCommand:azironPulse.connect",
+    "onCommand:azironPulse.exportCliToken",
+    "onCommand:azironPulse.loadReviewComments",
+    "onCommand:azironPulse.selectSession",
+    "onCommand:azironPulse.clearComments",
+    "onCommand:azironPulse.setReviewComments",
+    "onUri"
+  ],
+  "main": "./src/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "azironPulse.connect",
+        "title": "Pulse: Connect"
+      },
+      {
+        "command": "azironPulse.exportCliToken",
+        "title": "Pulse: Export CLI Token"
+      },
+      {
+        "command": "azironPulse.loadReviewComments",
+        "title": "Pulse: Load Review Comments"
+      },
+      {
+        "command": "azironPulse.openFinding",
+        "title": "Pulse: Open Finding in Pulse"
+      },
+      {
+        "command": "azironPulse.generateFix",
+        "title": "Pulse: Generate Fix"
+      },
+      {
+        "command": "azironPulse.clearComments",
+        "title": "Pulse: Clear Comments"
+      },
+      {
+        "command": "azironPulse.selectSession",
+        "title": "Pulse: Select Session"
+      }
+    ],
+    "configuration": {
+      "title": "Aziron Pulse Review",
+      "properties": {
+        "azironPulse.baseUrl": {
+          "type": "string",
+          "default": "https://stg01.aziro.com",
+          "description": "Base URL for the Aziron Pulse backend/UI."
+        }
+      }
+    }
+  }
+}
