@@ -137,14 +137,12 @@ export default function Login() {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const { isAuthenticated, token } = useAuth();
-  const locationKey = typeof location.key === 'string' ? location.key : '';
-  const locationPathname = location.pathname || '';
-  const locationHash = location.hash || '';
 
   const locationSearch = location.search || '';
+  const locationStateFrom = location.state?.from;
   const locationStateTarget = useMemo(
-    () => getLocationStateTarget(location.state?.from),
-    [locationHash, locationKey, locationPathname, locationSearch]
+    () => getLocationStateTarget(locationStateFrom),
+    [locationStateFrom]
   );
   const params = new window.URLSearchParams(locationSearch);
   const authCode = params.get('code');
@@ -258,13 +256,7 @@ export default function Login() {
     }
 
     startEditorReturn(resolvedEditorRedirectUri, editorAuthToken);
-  }, [
-    authCode,
-    editorAuthToken,
-    editorReturn,
-    resolvedEditorRedirectUri,
-    startEditorReturn,
-  ]);
+  }, [authCode, editorAuthToken, editorReturn, resolvedEditorRedirectUri, startEditorReturn]);
 
   useEffect(() => {
     if (!editorReturn || authCode) return;
