@@ -1180,7 +1180,11 @@ export default function PulseOverviewDraft() {
             <Tile
               metric="llm_latency_p95_ms"
               label="Model latency p95"
-              value={op.llm_latency_p95_ms != null ? `${(op.llm_latency_p95_ms / 1000).toFixed(1)}s` : null}
+              value={
+                op.llm_latency_p95_ms != null
+                  ? `${(op.llm_latency_p95_ms / 1000).toFixed(1)}s`
+                  : null
+              }
               hint="llm.started → llm.completed"
             />
             <Tile
