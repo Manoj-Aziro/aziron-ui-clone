@@ -1039,7 +1039,7 @@ export function CoverageSection({
           Insurance coverage selection
         </h2>
         <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-          Choose the floater sum insured for{' '}
+          Choose the coverage amount for{' '}
           <strong className="font-medium text-muted-foreground">{policyName}</strong>. The same
           limit covers{' '}
           <strong className="font-medium text-muted-foreground">you and every dependent</strong> you
@@ -1135,7 +1135,6 @@ ConsentAndActions.propTypes = {
 };
 
 export function StickySummary({
-  selectedCoverage,
   familyMembers: rawFamilyMembers,
   selfSummaryRows = SELF_SUMMARY_ROWS,
   totalPremium: apiTotalPremium,
@@ -1145,7 +1144,6 @@ export function StickySummary({
   const [openSections, setOpenSections] = useState({
     self: false,
     family: false,
-    coverage: true,
   });
 
   const toggleSection = (key) => {
@@ -1224,62 +1222,17 @@ export function StickySummary({
             </div>
           </div>
 
-          <div className="mt-2.5 border-t border-primary/10 pt-2.5">
-            <p className="mt-1 text-[10px] text-primary/50">
+          <div className="mt-2.5 flex items-center justify-between border-t border-primary/10 pt-2.5 text-primary/90">
+            <p className="text-[10px]">
               {rawFamilyMembers?.length || 0} member{rawFamilyMembers?.length !== 1 ? 's' : ''}
             </p>
+            <p className="text-[10px] font-extrabold">
+              Sum Insured:{' '}
+              {Number.isFinite(Number(selectedCoverageAmount))
+                ? `₹${(Number(selectedCoverageAmount) / 100000).toFixed(1)}L`
+                : '-'}
+            </p>
           </div>
-        </div>
-
-        <div className="rounded-xl border border-primary/25 bg-primary/5 shadow-sm transition-all duration-200">
-          <button
-            type="button"
-            onClick={() => toggleSection('coverage')}
-            aria-expanded={openSections.coverage}
-            className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left"
-          >
-            <div className="flex min-w-0 items-center gap-2">
-              <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground">
-                <Shield className="size-[15px]" aria-hidden="true" />
-              </div>
-              <span className="truncate text-xs font-bold uppercase tracking-wide text-foreground/80">
-                Coverage
-              </span>
-            </div>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <CircleCheck className="size-[14px] text-success" aria-hidden="true" />
-              <ChevronDown
-                className={`size-[14px] text-muted-foreground transition-transform ${
-                  openSections.coverage ? 'rotate-180' : ''
-                }`}
-                aria-hidden="true"
-              />
-            </div>
-          </button>
-          {openSections.coverage ? (
-            <div className="border-t border-border/60 px-3 pb-3 pt-1">
-              {selectedCoverage ? (
-                <div className="space-y-1.5 text-[11px]">
-                  <div className="flex items-center justify-between rounded bg-muted/50 px-2 py-1.5">
-                    <span className="text-muted-foreground">Sum Insured</span>
-                    <span className="font-semibold text-foreground">
-                      {Number.isFinite(Number(selectedCoverageAmount))
-                        ? `₹${(Number(selectedCoverageAmount) / 100000).toFixed(1)}L`
-                        : '-'}
-                    </span>
-                  </div>
-                  <div className="hidden flex items-center justify-between rounded bg-muted/50 px-2 py-1.5">
-                    <span className="text-muted-foreground">Coverage Type</span>
-                    <span className="font-semibold text-foreground">Floater</span>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex items-center justify-center px-2 py-2 text-[11px] text-muted-foreground">
-                  Select a coverage to view details
-                </div>
-              )}
-            </div>
-          ) : null}
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1 [scrollbar-gutter:stable]">
@@ -1404,7 +1357,6 @@ export function StickySummary({
 }
 
 StickySummary.propTypes = {
-  selectedCoverage: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   familyMembers: PropTypes.arrayOf(familyMemberPropType),
   selfSummaryRows: PropTypes.arrayOf(summaryRowPropType),
   totalPremium: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
