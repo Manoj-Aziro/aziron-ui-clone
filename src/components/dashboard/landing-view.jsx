@@ -15,6 +15,7 @@ import { MAX_FILES_PER_UPLOAD } from '@/components/agent/utils';
 import { isDashboardToolSelectorEnabled } from '@/config/featureFlags';
 
 import { getAgentDatabaseIds } from './agent-config-utils';
+import { ComposerTriggerLegend } from './composer-trigger-legend';
 import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
 import { databaseOptionPropType, toolCategoryPropType } from './prop-types';
@@ -334,6 +335,7 @@ function LandingView({
             </div>
           )}
         </div>
+        {!isVoiceActive && <ComposerTriggerLegend className="justify-center" />}
       </div>
 
       <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-0 flex w-full justify-center overflow-hidden">

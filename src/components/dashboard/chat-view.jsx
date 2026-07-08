@@ -20,6 +20,7 @@ import { isDashboardToolSelectorEnabled } from '@/config/featureFlags';
 
 import ChatMessage from './chat-message';
 import { getAgentDatabaseIds } from './agent-config-utils';
+import { ComposerTriggerLegend } from './composer-trigger-legend';
 import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
 import { conversationPropType, databaseOptionPropType, toolCategoryPropType } from './prop-types';
@@ -746,6 +747,9 @@ function ChatView({
               />
             )}
           </div>
+          {!isVoiceActive && (
+            <ComposerTriggerLegend className="mx-auto max-w-5xl justify-center" />
+          )}
         </div>
       </div>
     </div>
