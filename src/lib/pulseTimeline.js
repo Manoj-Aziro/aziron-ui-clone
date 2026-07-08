@@ -691,6 +691,63 @@ export function coalesceSteps(steps) {
   return out;
 }
 
+// Kinds coalesceSteps already groups (plus the folded Plan node) — their repeats are handled
+// there; groupRepeatedSteps must not touch them.
+const REPEAT_EXEMPT_KINDS = new Set([...COALESCE_KINDS, 'plan']);
+
+// A step is repeat-groupable when coalesceSteps passed it through untouched (milestone, warn,
+// completion, generic tool) and it has a title to key on.
+function repeatKeyOf(s) {
+  if (!s || REPEAT_EXEMPT_KINDS.has(s.kind) || !s.title) return '';
+  // kind is part of the key so e.g. a warn (status=error) never folds into a milestone that
+  // happens to share the same event type + title.
+  return `${s.kind}|${s.eventType || ''}|${s.title}`;
+}
+
+// Generic flood guard for the pass-through steps: collapse CONSECUTIVE steps with the same
+// event type + title into ONE step carrying repeatCount (drives the ×N badge) and
+// occurrences[{time,text,status}] (the expandable per-occurrence rows). The server dedupes
+// emitters it knows about (e.g. feedback-hub suppression → one event per recall pass), but the
+// timeline must stay readable when ANY event type bursts. Runs AFTER coalesceSteps so the two
+// groupings stay independent; the Raw view still shows every event verbatim.
+export function groupRepeatedSteps(steps = []) {
+  const out = [];
+  let cur = null; // open repeat group (a clone — never mutate caller-owned steps)
+  let curKey = '';
+  for (const s of steps) {
+    const key = repeatKeyOf(s);
+    if (cur && key && key === curKey) {
+      cur.repeatCount += 1;
+      cur.occurrences.push({ time: s.time || '', text: s.detail || '', status: s.status });
+      // The collapsed row reflects the LATEST occurrence, matching the tool-run groups.
+      cur.time = s.time || cur.time;
+      if (s.status != null) cur.status = s.status;
+      continue;
+    }
+    if (key) {
+      cur = {
+        ...s,
+        repeatCount: 1,
+        occurrences: [{ time: s.time || '', text: s.detail || '', status: s.status }],
+      };
+      curKey = key;
+      out.push(cur);
+    } else {
+      cur = null;
+      curKey = '';
+      out.push(s);
+    }
+  }
+  // Singles stay plain steps — only real groups carry the repeat fields.
+  for (const o of out) {
+    if (o.repeatCount === 1) {
+      delete o.repeatCount;
+      delete o.occurrences;
+    }
+  }
+  return out;
+}
+
 // Build the pipeline (filtered, summarized, coalesced) + derived panels (context files, commands).
 // Panels are computed from the FLAT steps (accurate counts); the timeline uses the coalesced steps.
 export function buildPipeline(events = []) {
@@ -701,14 +758,17 @@ export function buildPipeline(events = []) {
   for (const e of events) {
     const s = summarizeEvent(e);
     if (!s) continue;
-    flat.push({ ...s, id: e.id, status: e.status });
+    // eventType rides along so groupRepeatedSteps can key repeats on the RAW event type +
+    // rendered title (summarizeLifecycle may rewrite titles, and distinct event types must
+    // never fold together just because their titles collide).
+    flat.push({ ...s, id: e.id, status: e.status, eventType: e.event_type });
     if (s.files && s.kind === 'read') s.files.forEach((f) => filesRead.add(f));
     if (s.files && s.kind === 'edit') s.files.forEach((f) => filesEdited.add(f));
     if (s.kind === 'command' && (s.command || s.detail))
       commands.push({ command: s.command || s.detail, time: s.time });
   }
   return {
-    steps: coalesceSteps(flat),
+    steps: groupRepeatedSteps(coalesceSteps(flat)),
     filesRead: [...filesRead],
     filesEdited: [...filesEdited],
     commands,
