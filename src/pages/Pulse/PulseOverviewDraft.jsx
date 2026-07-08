@@ -500,8 +500,8 @@ export default function PulseOverviewDraft() {
               <Tile
                 metric="cost_per_review_usd"
                 label="Cost / review"
-                value={fmt(s.cost_per_review_usd)}
-                hint="pending: llm.call cost"
+                value={s.cost_per_review_usd != null ? `$${s.cost_per_review_usd}` : null}
+                hint="avg over priced reviews"
               />
               <Tile
                 metric="gate_blocks"
@@ -1046,14 +1046,14 @@ export default function PulseOverviewDraft() {
             <Tile
               metric="total_spend_usd"
               label="Total spend"
-              value={fmt(co.total_spend_usd)}
-              hint="pending: llm.call cost ingest"
+              value={co.total_spend_usd != null ? `$${co.total_spend_usd}` : null}
+              hint="LLM spend this period"
             />
             <Tile
               metric="cost_per_review_usd"
               label="Cost / review"
-              value={fmt(co.cost_per_review_usd)}
-              hint="pending: llm.call cost ingest"
+              value={co.cost_per_review_usd != null ? `$${co.cost_per_review_usd}` : null}
+              hint="total spend ÷ priced reviews"
             />
           </TileGrid>
           <p className="mt-3 text-xs text-muted-foreground/70">
@@ -1216,7 +1216,7 @@ export default function PulseOverviewDraft() {
                   ['Review success', 'sessions (completed ÷ attempts)', 'live'],
                   ['Runs today / standing red', 'sessions · test_runs', 'live'],
                   ['Quality Index', 'test_run.completed', 'pending'],
-                  ['Cost per review', 'llm.call.cost_usd', 'pending'],
+                  ['Cost per review', 'sessions.llm_usage.cost_usd', 'live'],
                   ['Exemption ledger', 'gate.exemption_granted', 'pending'],
                 ].map(([name, src, status]) => (
                   <tr key={name} className="border-b">
