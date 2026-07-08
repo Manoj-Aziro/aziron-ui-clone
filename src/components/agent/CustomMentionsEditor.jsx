@@ -11,6 +11,7 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { useQuery } from '@tanstack/react-query';
 import PropTypes from 'prop-types';
 import { LexicalComposer } from '@lexical/react/LexicalComposer';
 import { ContentEditable } from '@lexical/react/LexicalContentEditable';
@@ -64,10 +65,8 @@ import {
   Loader2,
   Repeat,
   Search,
-  Tag,
   Thermometer,
   Timer,
-  User,
   Wand,
   Wrench,
 } from 'lucide-react';
@@ -79,7 +78,10 @@ import { useVaultValue } from '@/hooks/use-vault-value';
 import { debounce } from './utils';
 import UserPickerDropdown from '@/components/agent/UserPickerDropdown';
 import { searchUsers } from '@/services/userService';
+import { getSkill } from '@/services/apiService';
 import { useUserSearch } from '@/hooks/useUserSearch';
+import { normalizeSkill } from '@/components/skills/utils/skillNormalizers';
+import { SkillFilesPreview } from '@/components/skills/SkillFilesPreview';
 import VaultMentionConvertPlugin from './VaultMentionConvertPlugin';
 
 // ---------------------------------------------------------------------------
@@ -274,94 +276,65 @@ AgentDetailBody.propTypes = {
 };
 
 function SkillDetailBody({ skill }) {
-  const files = Array.isArray(skill.files) ? skill.files : [];
-  const tags = Array.isArray(skill.tags) ? skill.tags : [];
-  const category = skill.category || '';
-  const version = skill.latest_version || skill.version || '';
-  const author = skill.author_name || skill.author || '';
-  const updated = formatDetailDate(skill.updated_at ?? skill.updatedAt);
+  const skillId = skill?.id ?? skill?.skill_id ?? skill?.uuid ?? skill?.slug;
+
+  // The attached skill from the picker is lightweight; fetch the full detail so the
+  // file tree is populated (mirrors the marketplace skill detail sheet).
+  const { data: hydrated, isLoading } = useQuery({
+    queryKey: ['mention-skill-detail', skillId],
+    queryFn: () => getSkill(skillId),
+    enabled: Boolean(skillId),
+    select: (res) => normalizeSkill(res),
+    staleTime: 30_000,
+  });
+
+  const files = Array.isArray(hydrated?.files)
+    ? hydrated.files
+    : Array.isArray(skill.files)
+      ? skill.files
+      : [];
+  const description = hydrated?.description || skill.description || '';
+  const category = hydrated?.category || skill.category || '';
+  const version =
+    hydrated?.latest_version || hydrated?.version || skill.latest_version || skill.version || '';
+  const rootName = skill.slug || skill.name || 'skill';
+  const loadingFiles = isLoading && files.length === 0;
 
   return (
-    <div className="flex flex-col gap-4">
-      {skill.description && (
-        <p className="text-sm leading-relaxed text-muted-foreground">{skill.description}</p>
+    <div className="flex h-full min-h-0 flex-col gap-3">
+      {description && (
+        <p className="line-clamp-2 shrink-0 text-sm leading-relaxed text-muted-foreground">
+          {description}
+        </p>
       )}
 
-      {(category || version || tags.length > 0) && (
-        <div className="flex flex-wrap gap-1.5">
-          {category && (
-            <Badge variant="secondary" className="gap-1">
-              <Hash className="h-3 w-3" aria-hidden />
-              {category}
-            </Badge>
-          )}
-          {version && (
-            <Badge variant="outline" className="gap-1">
-              v{String(version).replace(/^v/i, '')}
-            </Badge>
-          )}
-          {tags.map((tag) => (
-            <Badge key={tag} variant="outline" className="gap-1">
-              <Tag className="h-3 w-3" aria-hidden />
-              {tag}
-            </Badge>
-          ))}
-        </div>
-      )}
-
-      <div className="grid grid-cols-2 gap-2">
-        {skill.slug && (
-          <DetailStat icon={Hash} label="Slug">
-            {skill.slug}
-          </DetailStat>
+      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+        {category && (
+          <Badge variant="secondary" className="gap-1">
+            <Hash className="h-3 w-3" aria-hidden />
+            {category}
+          </Badge>
         )}
-        <DetailStat icon={FileText} label="Files">
-          {files.length}
-        </DetailStat>
-        {author && (
-          <DetailStat icon={User} label="Author">
-            {author}
-          </DetailStat>
+        {version && (
+          <Badge variant="outline" className="gap-1">
+            v{String(version).replace(/^v/i, '')}
+          </Badge>
         )}
-        {updated && (
-          <DetailStat icon={Clock} label="Updated">
-            {updated}
-          </DetailStat>
-        )}
+        <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+          <FileText className="h-3 w-3" aria-hidden />
+          {files.length} {files.length === 1 ? 'file' : 'files'}
+        </span>
       </div>
 
-      {files.length > 0 && (
-        <DetailSection title={`Skill files (${files.length})`}>
-          <div className="flex flex-col gap-2">
-            {files.map((file, index) => {
-              const filePath =
-                file?.file_path ?? file?.filePath ?? file?.path ?? file?.name ?? `File ${index + 1}`;
-              const content = String(file?.content ?? file?.body ?? '');
-              return (
-                <div
-                  key={`${filePath}-${index}`}
-                  className="overflow-hidden rounded-md border border-border"
-                >
-                  <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/50 px-2.5 py-1.5">
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <FileText className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden />
-                      <span className="truncate font-mono text-xs font-medium text-foreground">
-                        {filePath}
-                      </span>
-                    </span>
-                    {content && <CopyButton value={content} />}
-                  </div>
-                  {content && (
-                    <pre className="max-h-40 overflow-auto whitespace-pre-wrap px-2.5 py-2 font-mono text-[11px] leading-snug text-muted-foreground">
-                      {content}
-                    </pre>
-                  )}
-                </div>
-              );
-            })}
+      <div className="min-h-0 flex-1">
+        {loadingFiles ? (
+          <div className="flex h-full items-center justify-center gap-2 rounded-lg border border-border text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Loading files…
           </div>
-        </DetailSection>
-      )}
+        ) : (
+          <SkillFilesPreview files={files} rootName={rootName} />
+        )}
+      </div>
     </div>
   );
 }
@@ -379,7 +352,10 @@ function MentionDetailDialog({ detail, onClose }) {
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="max-w-lg p-0" bodyClassName="flex min-h-0 flex-col">
+      <DialogContent
+        className={cn('p-0', isSkill ? 'h-[80vh] max-w-4xl' : 'max-w-lg')}
+        bodyClassName="flex min-h-0 flex-col"
+      >
         <DialogHeader className="shrink-0 space-y-0 border-b border-border p-5 pr-10">
           <div className="flex items-start gap-3">
             <span
@@ -419,7 +395,12 @@ function MentionDetailDialog({ detail, onClose }) {
             </div>
           </div>
         </DialogHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto p-5">
+        <div
+          className={cn(
+            'min-h-0 flex-1 p-5',
+            isSkill ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'
+          )}
+        >
           {detail &&
             (isSkill ? <SkillDetailBody skill={data} /> : <AgentDetailBody agent={data} />)}
         </div>
