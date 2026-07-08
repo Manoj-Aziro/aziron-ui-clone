@@ -212,8 +212,8 @@ export default function ReviewConfirmModal({
             />
             <label htmlFor="confirm-checkbox" className="text-sm text-muted-foreground">
               I confirm that all information above is accurate and I consent to enrollment in the{' '}
-              <strong className="text-foreground">{resolvedPolicyName}</strong> under Aziron&apos;s
-              corporate benefits program.
+              <strong className="text-foreground">{resolvedPolicyName}</strong> under Aziro
+              insurance benefits program.
             </label>
           </div>
 

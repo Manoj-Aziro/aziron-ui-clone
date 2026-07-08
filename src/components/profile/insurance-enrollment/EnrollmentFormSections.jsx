@@ -1099,7 +1099,7 @@ export function ConsentAndActions({ policyName, policyYear, onSubmit }) {
           <strong>
             {policyName} {policyYear}
           </strong>{' '}
-          under Aziron&apos;s corporate benefits program.
+          under Aziro insurance benefits program.
         </p>
       </div>
 
