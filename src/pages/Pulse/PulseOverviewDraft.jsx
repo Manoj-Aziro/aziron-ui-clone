@@ -1174,14 +1174,14 @@ export default function PulseOverviewDraft() {
             <Tile
               metric="queue_wait_p50_minutes"
               label="Queue wait p50"
-              value={fmt(op.queue_wait_p50_minutes)}
-              hint="pending: queued_ms"
+              value={op.queue_wait_p50_minutes != null ? `${op.queue_wait_p50_minutes}m` : null}
+              hint="created → first work-event"
             />
             <Tile
               metric="llm_latency_p95_ms"
               label="Model latency p95"
-              value={fmt(op.llm_latency_p95_ms)}
-              hint="pending: llm.call latency"
+              value={op.llm_latency_p95_ms != null ? `${(op.llm_latency_p95_ms / 1000).toFixed(1)}s` : null}
+              hint="llm.started → llm.completed"
             />
             <Tile
               metric="webhook_delivery_pct"
