@@ -22,9 +22,13 @@ import {
 import { LoadingScreen } from '@/components/LoadingScreen';
 import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
 import { recoverFromChunkLoadError } from '@/utils/chunkLoadRecovery';
-import { extractRedirectUriFromSearch } from '@/utils/oauth';
 import { recordPageLoad, recordPageView } from '@/lib/rumClient';
 import { ENV_VALUE, DISABLE_FEATURES, ROOT_PAGES } from '@/constants';
+import {
+  extractRedirectUriFromSearch,
+  isEditorAuthRequest,
+  isVscodeOAuthState,
+} from '@/utils/oauth';
 import InsuranceLayout from './components/insurance/common/InsuranceLayout';
 import { INSURANCE_PAGES } from './components/insurance/common/constants';
 
@@ -42,6 +46,8 @@ const EditAgentPage = lazy(() => import('@/components/agent/EditAgent'));
 const FlowsPage = lazy(() => import('@/pages/Flows'));
 const FlowCreatePage = lazy(() => import('@/pages/FlowCreate'));
 const FlowEditPage = lazy(() => import('@/pages/FlowEdit'));
+const SkillsPage = lazy(() => import('@/pages/Skills'));
+const SkillEditorPage = lazy(() => import('@/pages/SkillEditor'));
 const LogsPage = lazy(() => import('@/pages/Logs'));
 const VaultsPage = lazy(() => import('@/pages/Vaults'));
 const ConnectorsPage = lazy(() => import('@/pages/Connectors'));
@@ -62,6 +68,7 @@ const ProfileInsuranceSubmittedPage = lazy(() => import('@/pages/ProfileInsuranc
 const MarketplacePage = lazy(() => import('@/pages/Marketplace'));
 const PulseLayout = lazy(() => import('@/pages/Pulse/PulseLayout'));
 const PulseDashboardPage = lazy(() => import('@/pages/Pulse/PulseDashboard'));
+const PulseOverviewDraftPage = lazy(() => import('@/pages/Pulse/PulseOverviewDraft'));
 const PulsePrReviewOverviewPage = lazy(() => import('@/pages/Pulse/PulsePrReviewOverview'));
 const PulseSessionDetailPage = lazy(() => import('@/pages/Pulse/PulseSessionDetail'));
 const PulseTicketsPage = lazy(() => import('@/pages/Pulse/PulseTickets'));
@@ -265,10 +272,10 @@ function RequireGuest() {
   const location = useLocation();
   const hasEditorRedirect = Boolean(extractRedirectUriFromSearch(location.search));
 
-  // Decode from state like Login page
   const params = new URLSearchParams(location.search);
   const stateParam = params.get('state');
-  let isVscodeFlow = false;
+  const isVscodeFlow = isVscodeOAuthState(stateParam);
+  const isEditorAuthFlow = isEditorAuthRequest(location.search);
 
   if (stateParam) {
     try {
@@ -315,7 +322,7 @@ function AuthCallbackRedirect() {
       try {
         const parts = state.split('.');
         if (parts.length === 2) {
-          const b64 = parts[0].replace(/-/g, '+').replace(/_/g, '/');
+          const b64 = parts[0].replaceAll('-', '+').replaceAll('_', '/');
           const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
           const payload = JSON.parse(window.atob(padded));
           if (payload?.p) {
@@ -341,6 +348,10 @@ function AuthCallbackRedirect() {
 
   // Normal SSO flow
   if (isAuthenticated) {
+    const params = new URLSearchParams(location.search);
+    if (isVscodeOAuthState(params.get('state'))) {
+      return <Navigate to={`/login${location.search}`} replace />;
+    }
     return <Navigate to="/dashboard" replace />;
   }
 
@@ -394,6 +405,9 @@ function App() {
                 <Route path="flows" element={<FlowsPage />} />
                 <Route path="create-flow" element={<FlowCreatePage />} />
                 <Route path="flows/:flowId" element={<FlowEditPage />} />
+                <Route path="skills" element={<SkillsPage />} />
+                <Route path="skills/new" element={<SkillEditorPage />} />
+                <Route path="skills/:skillId/edit" element={<SkillEditorPage />} />
                 <Route element={<RequireFeature featureKey="logs" />}>
                   <Route path="logs" element={<LogsPage />} />
                 </Route>
@@ -407,6 +421,8 @@ function App() {
                 <Route path="marketplace" element={<MarketplacePage />} />
                 <Route path="pulse" element={<PulseLayout />}>
                   <Route index element={<PulseDashboardPage />} />
+                  {/* Draft-first consolidated dashboard — parallel to the live Overview. */}
+                  <Route path="overview-draft" element={<PulseOverviewDraftPage />} />
                   <Route path="pr-review" element={<PulsePrReviewOverviewPage />} />
                   <Route path="tickets" element={<PulseTicketsPage />} />
                   <Route path="tickets/:ticketId" element={<PulseTicketDetailPage />} />

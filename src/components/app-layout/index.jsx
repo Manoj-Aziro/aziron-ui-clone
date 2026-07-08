@@ -37,6 +37,26 @@ import { Button } from '../ui/button';
 const HeaderActionsContext = createContext(null);
 const LEFT_SIDEBAR_OPEN_STORAGE_KEY = 'aziron:left-sidebar-open';
 
+function renderBreadcrumbContent({ overrideNode, isLast, href, title }) {
+  if (overrideNode) {
+    return overrideNode;
+  }
+
+  if (isLast) {
+    return <BreadcrumbPage>{title}</BreadcrumbPage>;
+  }
+
+  if (href) {
+    return (
+      <Link to={href} className="text-muted-foreground hover:underline">
+        {title}
+      </Link>
+    );
+  }
+
+  return <span className="text-muted-foreground">{title}</span>;
+}
+
 export function useHeaderActions() {
   const context = useContext(HeaderActionsContext);
 
@@ -83,7 +103,6 @@ export function useAgentSidebar() {
 export function AppLayout({ children }) {
   const location = useLocation();
   const pathname = location.pathname;
-  // const breadcrumbItems = getBreadcrumbItems(pathname);
   const breadcrumbItems = useBreadcrumbs();
 
   const navigate = useNavigate();
@@ -91,11 +110,11 @@ export function AppLayout({ children }) {
   const [isAgentSidebarOpen, setIsAgentSidebarOpen] = useState(false);
   const rightSidebarContainerRef = useRef(null);
   const [leftSidebarOpen, setLeftSidebarOpen] = useState(() => {
-    if (typeof window === 'undefined') {
+    if (typeof globalThis.window === 'undefined') {
       return false;
     }
 
-    const saved = window.localStorage.getItem(LEFT_SIDEBAR_OPEN_STORAGE_KEY);
+    const saved = globalThis.localStorage.getItem(LEFT_SIDEBAR_OPEN_STORAGE_KEY);
     return saved === 'true';
   });
   const [headerRightContent, setHeaderRightContent] = useState(null);
@@ -131,7 +150,6 @@ export function AppLayout({ children }) {
   const effectiveSelectedAgent = canKeepSidebarOpen ? selectedAgent : null;
   const effectiveIsAgentSidebarOpen = canKeepSidebarOpen ? isAgentSidebarOpen : false;
 
-  // Close left sidebar automatically when navigating to settings routes
   useEffect(() => {
     if (pathname?.startsWith('/settings')) {
       const closeSidebar = setTimeout(() => setLeftSidebarOpen(false), 0);
@@ -140,11 +158,11 @@ export function AppLayout({ children }) {
   }, [pathname]);
 
   useEffect(() => {
-    if (typeof window === 'undefined') {
+    if (typeof globalThis.window === 'undefined') {
       return;
     }
     try {
-      window.localStorage.setItem(LEFT_SIDEBAR_OPEN_STORAGE_KEY, String(leftSidebarOpen));
+      globalThis.localStorage.setItem(LEFT_SIDEBAR_OPEN_STORAGE_KEY, String(leftSidebarOpen));
     } catch {
       // Ignore storage failures (for example quota exceeded or denied access)
     }
@@ -190,19 +208,21 @@ export function AppLayout({ children }) {
     : 'hidden';
 
   const showLanguageSelector = import.meta.env.VITE_ENV !== ENV_VALUE;
+  const headerActionsContextValue = useMemo(
+    () => ({
+      headerRightContent,
+      setHeaderRightContent,
+      breadcrumbOverride,
+      setBreadcrumbOverride,
+      hideAppHeader,
+      setHideAppHeader,
+    }),
+    [breadcrumbOverride, headerRightContent, hideAppHeader]
+  );
 
   return (
     <AgentSidebarContext.Provider value={agentSidebarContextValue}>
-      <HeaderActionsContext.Provider
-        value={{
-          headerRightContent,
-          setHeaderRightContent,
-          breadcrumbOverride,
-          setBreadcrumbOverride,
-          hideAppHeader,
-          setHideAppHeader,
-        }}
-      >
+      <HeaderActionsContext.Provider value={headerActionsContextValue}>
         <SidebarProvider
           className="h-svh overflow-hidden"
           open={leftSidebarOpen}
@@ -246,31 +266,20 @@ export function AppLayout({ children }) {
                               const key = `${item.title}-${index}`;
                               const isLast = index === breadcrumbItems.length - 1;
                               const overrideNode = isLast ? breadcrumbOverride?.node : null;
-                              const effectiveTitle =
-                                isLast && breadcrumbOverride?.title
-                                  ? breadcrumbOverride.title
-                                  : item.title;
+                              let effectiveTitle = item.title;
+                              if (isLast && breadcrumbOverride?.title) {
+                                effectiveTitle = breadcrumbOverride.title;
+                              }
+                              const breadcrumbContent = renderBreadcrumbContent({
+                                overrideNode,
+                                isLast,
+                                href: item.href,
+                                title: effectiveTitle,
+                              });
 
                               return (
                                 <Fragment key={key}>
-                                  <BreadcrumbItem>
-                                    {overrideNode ? (
-                                      overrideNode
-                                    ) : isLast ? (
-                                      <BreadcrumbPage>{effectiveTitle}</BreadcrumbPage>
-                                    ) : item.href ? (
-                                      <Link
-                                        to={item.href}
-                                        className="text-muted-foreground hover:underline"
-                                      >
-                                        {effectiveTitle}
-                                      </Link>
-                                    ) : (
-                                      <span className="text-muted-foreground">
-                                        {effectiveTitle}
-                                      </span>
-                                    )}
-                                  </BreadcrumbItem>
+                                  <BreadcrumbItem>{breadcrumbContent}</BreadcrumbItem>
 
                                   {!isLast && <BreadcrumbSeparator />}
                                 </Fragment>

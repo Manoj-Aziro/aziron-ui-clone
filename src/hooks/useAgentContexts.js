@@ -4,7 +4,7 @@ import { getAgentContexts } from '@/services/apiService';
 import { AGENT_CONTEXTS } from '@/constants';
 
 const getExtension = (name = '', type = '') => {
-  const fromName = name?.match(/\.([a-z0-9]+)(?:\?.*)?$/i)?.[1];
+  const fromName = /\.([a-z0-9]+)(?:\?.*)?$/i.exec(name)?.[1];
   if (fromName) return fromName.toLowerCase();
   // Fall back to a sensible extension derived from the mime type / file_type label.
   const t = (type || '').toLowerCase();
@@ -68,7 +68,7 @@ function buildSources(payload) {
 
 export function useAgentContexts(agentId, conversationId = null) {
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: [AGENT_CONTEXTS, agentId, conversationId ?? null],
+    queryKey: [AGENT_CONTEXTS, agentId, conversationId],
     queryFn: async ({ signal }) => {
       const response = await getAgentContexts(agentId, conversationId, signal);
       return response?.data?.data ?? response?.data ?? {};

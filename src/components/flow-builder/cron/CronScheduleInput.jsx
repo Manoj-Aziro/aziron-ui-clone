@@ -89,9 +89,11 @@ export function CronScheduleInput({
       ? [...new Set([...currentDays, cronDay])]
       : currentDays.filter((day) => day !== cronDay);
 
+    const sortedDays = [...nextDays].sort((a, b) => a - b);
+
     updateSchedule({
       frequency: CRON_FREQUENCIES.WEEKLY,
-      daysOfWeek: nextDays.sort((a, b) => a - b),
+      daysOfWeek: sortedDays,
     });
   };
 

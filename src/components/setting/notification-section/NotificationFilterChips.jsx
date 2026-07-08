@@ -1,4 +1,5 @@
 import { X } from 'lucide-react';
+import PropTypes from 'prop-types';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -9,6 +10,19 @@ import {
 
 import { FILTER_STATUS_OPTIONS } from './constants';
 import { countActiveFilters } from './utils';
+
+const filtersPropType = PropTypes.shape({
+  types: PropTypes.arrayOf(PropTypes.string),
+  statuses: PropTypes.arrayOf(PropTypes.string),
+  tags: PropTypes.arrayOf(PropTypes.string),
+});
+
+const notificationPropType = PropTypes.shape({
+  type: PropTypes.string,
+  visualType: PropTypes.string,
+  category: PropTypes.string,
+  tags: PropTypes.arrayOf(PropTypes.string),
+});
 
 export function NotificationFilterChips({ filters, notifications, onRemove, onClear }) {
   const { t } = useTranslation('notifications');
@@ -83,3 +97,10 @@ export function NotificationFilterChips({ filters, notifications, onRemove, onCl
     </div>
   );
 }
+
+NotificationFilterChips.propTypes = {
+  filters: filtersPropType,
+  notifications: PropTypes.arrayOf(notificationPropType),
+  onRemove: PropTypes.func,
+  onClear: PropTypes.func,
+};

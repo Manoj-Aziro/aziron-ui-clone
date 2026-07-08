@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
+import PropTypes from 'prop-types';
 import { useDispatch } from 'react-redux';
 import { MessageSquare, SendHorizontal } from 'lucide-react';
 
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
-import { groupImportantEvents } from '@/components/agent/AgentChatSidebar';
+import { groupImportantEvents } from '@/components/agent/utils-sec';
 import ChatMessageItem from '@/components/chat/ChatMessageItem';
 import LoadingMessage from '@/components/LoadingMessage';
 import StickToBottom from '@/components/stick-to-bottom';
@@ -32,7 +33,7 @@ export default function PolicyAssistantChat({ agent }) {
     const trimmed = query.replace(/[\r\n\t]+/g, ' ').trim();
     if (!trimmed || isSending) return;
 
-    actions.setCurrentQuery({ agentId: agent.id, query: '' });
+    actions.setCurrentQuery('');
     setQuery('');
 
     dispatch(
@@ -85,7 +86,7 @@ export default function PolicyAssistantChat({ agent }) {
           </div>
         ) : (
           groupedMessages.map((item, index) => {
-            if (item.type && item.type.endsWith('-group')) {
+            if (item.type?.endsWith('-group')) {
               return (
                 <div
                   key={item.id}
@@ -171,3 +172,10 @@ export default function PolicyAssistantChat({ agent }) {
     </StickToBottom>
   );
 }
+
+PolicyAssistantChat.propTypes = {
+  agent: PropTypes.shape({
+    id: PropTypes.string.isRequired,
+    name: PropTypes.string,
+  }).isRequired,
+};

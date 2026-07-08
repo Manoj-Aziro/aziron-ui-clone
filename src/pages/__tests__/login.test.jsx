@@ -1,13 +1,13 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import Login from '../Login';
 
 const mocks = vi.hoisted(() => ({
   dispatch: vi.fn(),
   navigate: vi.fn(),
-  location: { search: '' },
+  location: { pathname: '/login', search: '', hash: '', state: null },
   toastError: vi.fn(),
   useAuth: vi.fn(),
   loginThunk: vi.fn((payload) => ({ type: 'auth/login', payload })),
@@ -91,6 +91,22 @@ vi.mock('@/constants', () => ({
 
 vi.mock('@/assets/gif/aziron-logo.gif', () => ({ default: 'logo.gif' }));
 
+const MICROSOFT_ENV_KEYS = [
+  'VITE_MICROSOFT_CLIENT_ID',
+  'VITE_MICROSOFT_TENANT_ID',
+  'VITE_MICROSOFT_SCOPE',
+];
+
+const setEnv = (env) => {
+  vi.unstubAllEnvs();
+  for (const key of MICROSOFT_ENV_KEYS) {
+    vi.stubEnv(key, '');
+  }
+  for (const [key, value] of Object.entries(env)) {
+    vi.stubEnv(key, value);
+  }
+};
+
 describe('Login page', () => {
   beforeEach(() => {
     mocks.dispatch.mockReset();
@@ -103,18 +119,17 @@ describe('Login page', () => {
     mocks.getEditorClientFromSearch.mockReset();
     mocks.isExplicitEditorAuthRequest.mockReset();
     mocks.location.search = '';
+    mocks.location.hash = '';
+    mocks.location.state = null;
     mocks.useAuth.mockReturnValue({ isAuthenticated: false, token: 'final-token' });
     mocks.extractRedirectUriFromSearch.mockReturnValue(null);
     mocks.getEditorClientFromSearch.mockReturnValue('');
     mocks.isExplicitEditorAuthRequest.mockReturnValue(false);
 
-    Object.defineProperty(import.meta, 'env', {
-      value: {
-        VITE_MICROSOFT_CLIENT_ID: 'client-id',
-        VITE_MICROSOFT_TENANT_ID: 'tenant-1',
-        VITE_MICROSOFT_SCOPE: 'openid profile',
-      },
-      configurable: true,
+    setEnv({
+      VITE_MICROSOFT_CLIENT_ID: 'client-id',
+      VITE_MICROSOFT_TENANT_ID: 'tenant-1',
+      VITE_MICROSOFT_SCOPE: 'openid profile',
     });
 
     Object.defineProperty(window, 'location', {
@@ -124,6 +139,10 @@ describe('Login page', () => {
 
     window.sessionStorage.clear();
     window.localStorage.removeItem('aziron-auth');
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it('redirects authenticated users to dashboard when no oauth code exists', () => {
@@ -199,6 +218,51 @@ describe('Login page', () => {
       expect(mocks.ssoThunk).toHaveBeenCalledWith('code-1');
       expect(mocks.navigate).toHaveBeenCalledWith('/dashboard', { replace: true });
     });
+  });
+
+  it('stores the protected-route target from location state and returns to it after password login', async () => {
+    const user = userEvent.setup();
+    mocks.location.state = {
+      from: {
+        pathname: '/insurance/overview',
+        search: '?tab=claims',
+        hash: '#summary',
+      },
+    };
+    mocks.dispatch.mockResolvedValue({ type: 'auth/login/fulfilled' });
+
+    render(<Login />);
+
+    expect(window.sessionStorage.getItem('aziron_post_auth_redirect')).toBe(
+      '/insurance/overview?tab=claims#summary'
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Username' }));
+    await user.click(screen.getByRole('button', { name: 'Password' }));
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+
+    await waitFor(() => {
+      expect(mocks.navigate).toHaveBeenCalledWith('/insurance/overview?tab=claims#summary', {
+        replace: true,
+      });
+    });
+    expect(window.sessionStorage.getItem('aziron_post_auth_redirect')).toBeNull();
+  });
+
+  it('returns Microsoft SSO logins to the stored protected route', async () => {
+    mocks.location.search = '?code=code-1&state=state-ok';
+    window.sessionStorage.setItem('ms_oauth_state', 'state-ok');
+    window.sessionStorage.setItem('aziron_post_auth_redirect', '/insurance/overview');
+    mocks.dispatch.mockReturnValue({
+      unwrap: () => Promise.resolve({ token: 'token-result' }),
+    });
+
+    render(<Login />);
+
+    await waitFor(() => {
+      expect(mocks.navigate).toHaveBeenCalledWith('/insurance/overview', { replace: true });
+    });
+    expect(window.sessionStorage.getItem('aziron_post_auth_redirect')).toBeNull();
   });
 
   it('validates form and dispatches login thunk', async () => {
@@ -434,5 +498,22 @@ describe('Login page', () => {
     await waitFor(() => {
       expect(mocks.navigate).toHaveBeenCalledWith('/dashboard', { replace: true });
     });
+  });
+
+  it('falls back to dashboard when the stored target is unsafe', async () => {
+    const user = userEvent.setup();
+    window.sessionStorage.setItem('aziron_post_auth_redirect', 'https://evil.example');
+    mocks.dispatch.mockResolvedValue({ type: 'auth/login/fulfilled' });
+
+    render(<Login />);
+
+    await user.click(screen.getByRole('button', { name: 'Username' }));
+    await user.click(screen.getByRole('button', { name: 'Password' }));
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+
+    await waitFor(() => {
+      expect(mocks.navigate).toHaveBeenCalledWith('/dashboard', { replace: true });
+    });
+    expect(window.sessionStorage.getItem('aziron_post_auth_redirect')).toBeNull();
   });
 });

@@ -9,8 +9,44 @@ import {
 import { ResizableLayoutContext } from '@/hooks/use-resizable-layout';
 import { cn } from '@/lib/utils';
 import PropTypes from 'prop-types';
-import { useCallback, useContext, useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Group, Panel, usePanelCallbackRef } from 'react-resizable-panels';
+
+const getGroupDockClass = (panelDock) => {
+  if (panelDock === 'left') {
+    return '!flex-row-reverse';
+  }
+
+  if (panelDock === 'top') {
+    return '!flex-col-reverse';
+  }
+
+  return '';
+};
+
+const getLeftPanelMinSize = ({ isFullWidth, isVertical }) => {
+  if (isVertical) {
+    return '20%';
+  }
+
+  if (isFullWidth) {
+    return '0%';
+  }
+
+  return '30%';
+};
+
+const getRightPanelSizeLimit = ({ isFullWidth, isVertical, type }) => {
+  if (isVertical) {
+    return type === 'max' ? '80%' : '60%';
+  }
+
+  if (isFullWidth) {
+    return '100%';
+  }
+
+  return type === 'max' ? '50%' : '30%';
+};
 
 function ResizableLayout({ children, className, panelDock = 'right', ...props }) {
   const { clearAgentSelection } = useAgentSidebar();
@@ -22,7 +58,7 @@ function ResizableLayout({ children, className, panelDock = 'right', ...props })
   useEffect(() => {
     function applyChatPanelBehaviour() {
       try {
-        const sp = new URLSearchParams(window.location.search);
+        const sp = new URLSearchParams(globalThis.location.search);
         const cb = sp.get(AGNT_CHAT_PAN_STAT);
         if (cb === ZERO) {
           clearAgentSelection();
@@ -33,52 +69,53 @@ function ResizableLayout({ children, className, panelDock = 'right', ...props })
     }
 
     // react to back/forward navigation
-    window.addEventListener('popstate', applyChatPanelBehaviour);
+    globalThis.addEventListener('popstate', applyChatPanelBehaviour);
 
     // intercept history API changes (pushState/replaceState)
-    const origPush = window.history.pushState;
-    const origReplace = window.history.replaceState;
-    window.history.pushState = function (...args) {
+    const origPush = globalThis.history.pushState;
+    const origReplace = globalThis.history.replaceState;
+    globalThis.history.pushState = function (...args) {
       const ret = origPush.apply(this, args);
-      window.dispatchEvent(new Event('locationchange'));
+      globalThis.dispatchEvent(new globalThis.Event('locationchange'));
       return ret;
     };
-    window.history.replaceState = function (...args) {
+    globalThis.history.replaceState = function (...args) {
       const ret = origReplace.apply(this, args);
-      window.dispatchEvent(new Event('locationchange'));
+      globalThis.dispatchEvent(new globalThis.Event('locationchange'));
       return ret;
     };
 
-    window.addEventListener('locationchange', applyChatPanelBehaviour);
+    globalThis.addEventListener('locationchange', applyChatPanelBehaviour);
 
     return () => {
-      window.removeEventListener('popstate', applyChatPanelBehaviour);
-      window.removeEventListener('locationchange', applyChatPanelBehaviour);
-      window.history.pushState = origPush;
-      window.history.replaceState = origReplace;
+      globalThis.removeEventListener('popstate', applyChatPanelBehaviour);
+      globalThis.removeEventListener('locationchange', applyChatPanelBehaviour);
+      globalThis.history.pushState = origPush;
+      globalThis.history.replaceState = origReplace;
     };
   }, [clearAgentSelection]);
 
   const onToggle = useCallback(() => {
-    if (rightRef.getSize().asPercentage !== 100) {
-      setIsFullWidth(true);
-
-      setTimeout(() => {
-        const url = new URL(window.location.href);
-        url.searchParams.set(AGNT_CHAT_PAN_STAT, EXP);
-        window.history.replaceState(null, '', url.toString());
-
-        rightRef.resize(EXP);
-        leftRef.resize(ZERO);
-      }, 0);
-    } else {
+    if (rightRef.getSize().asPercentage === 100) {
       setIsFullWidth(false);
 
       setTimeout(() => {
         rightRef.resize(DEF_RIGHT);
         leftRef.resize(DEF_LEFT);
       }, 0);
+      return;
     }
+
+    setIsFullWidth(true);
+
+    setTimeout(() => {
+      const url = new URL(globalThis.location.href);
+      url.searchParams.set(AGNT_CHAT_PAN_STAT, EXP);
+      globalThis.history.replaceState(null, '', url.toString());
+
+      rightRef.resize(EXP);
+      leftRef.resize(ZERO);
+    }, 0);
   }, [leftRef, rightRef]);
 
   const closePan = useCallback(() => {
@@ -97,29 +134,38 @@ function ResizableLayout({ children, className, panelDock = 'right', ...props })
     }, 1);
   }, [leftRef, rightRef]);
 
+  const layoutContextValue = useMemo(
+    () => ({
+      leftRef,
+      setLeftRef,
+      rightRef,
+      setRightRef,
+      onToggle,
+      setPreview,
+      closePan,
+      isFullWidth,
+      panelDock,
+    }),
+    [
+      closePan,
+      isFullWidth,
+      leftRef,
+      onToggle,
+      panelDock,
+      rightRef,
+      setLeftRef,
+      setPreview,
+      setRightRef,
+    ]
+  );
+
   return (
-    <ResizableLayoutContext.Provider
-      value={{
-        leftRef,
-        setLeftRef,
-        rightRef,
-        setRightRef,
-        onToggle,
-        setPreview,
-        closePan,
-        isFullWidth,
-        panelDock,
-      }}
-    >
+    <ResizableLayoutContext.Provider value={layoutContextValue}>
       <Group
         orientation={orientation}
         className={cn(
           '[container-type:size] [container-style:height] h-full',
-          panelDock === 'left'
-            ? '!flex-row-reverse'
-            : panelDock === 'top'
-              ? '!flex-col-reverse'
-              : '',
+          getGroupDockClass(panelDock),
           className
         )}
         {...props}
@@ -142,7 +188,7 @@ function LeftPnl({ children, className, ...props }) {
         'h-[100cqh] overflow-auto transition-[flex-basis] duration-200 ease-out motion-reduce:transition-none',
         className
       )}
-      minSize={isVertical ? '20%' : isFullWidth ? '0%' : '30%'}
+      minSize={getLeftPanelMinSize({ isFullWidth, isVertical })}
       {...props}
     >
       {children}
@@ -172,8 +218,8 @@ function RightPnl({ children, isSelectedAgent, className, ...props }) {
         'h-[100cqh] transition-[flex-basis] duration-200 ease-out motion-reduce:transition-none',
         className
       )}
-      minSize={isVertical ? '60%' : isFullWidth ? '100%' : '30%'}
-      maxSize={isVertical ? '80%' : isFullWidth ? '100%' : '50%'}
+      minSize={getRightPanelSizeLimit({ isFullWidth, isVertical, type: 'min' })}
+      maxSize={getRightPanelSizeLimit({ isFullWidth, isVertical, type: 'max' })}
       {...props}
     >
       {children}

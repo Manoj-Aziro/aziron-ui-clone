@@ -1,4 +1,5 @@
 import { CheckCircle2, Circle, Play } from 'lucide-react';
+import PropTypes from 'prop-types';
 
 const STATUS_STYLES = {
   complete: {
@@ -23,10 +24,27 @@ const STATUS_STYLES = {
   },
 };
 
+const getTimelineNodeAlignment = (position) => {
+  if (position === 'first') return 'text-left';
+  if (position === 'last') return 'text-right';
+  return 'text-center';
+};
+
+const getDotAlignment = (isFirst, isLast) => {
+  if (isFirst) return 'justify-start';
+  if (isLast) return 'justify-end';
+  return 'justify-center';
+};
+
+const getTimelinePosition = (index, stepCount) => {
+  if (index === 0) return 'first';
+  if (index === stepCount - 1) return 'last';
+  return 'middle';
+};
+
 function TimelineNode({ step, position }) {
   const style = STATUS_STYLES[step.status] ?? STATUS_STYLES.upcoming;
-  const textAlign =
-    position === 'first' ? 'text-left' : position === 'last' ? 'text-right' : 'text-center';
+  const textAlign = getTimelineNodeAlignment(position);
 
   return (
     <div className={textAlign}>
@@ -37,6 +55,20 @@ function TimelineNode({ step, position }) {
     </div>
   );
 }
+
+const timelineStepShape = PropTypes.shape({
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
+  status: PropTypes.string,
+  date: PropTypes.string,
+  title: PropTypes.string,
+  primarySub: PropTypes.string,
+  secondarySub: PropTypes.string,
+});
+
+TimelineNode.propTypes = {
+  step: timelineStepShape.isRequired,
+  position: PropTypes.oneOf(['first', 'middle', 'last']).isRequired,
+};
 
 export default function CycleTimeline({ monthLabel, steps }) {
   const timelineMinWidth = Math.max(steps.length * 160, 960);
@@ -61,11 +93,7 @@ export default function CycleTimeline({ monthLabel, steps }) {
               const DotIcon = style.dot;
               const isFirst = index === 0;
               const isLast = index === steps.length - 1;
-              const dotAlign = isFirst
-                ? 'justify-start'
-                : isLast
-                  ? 'justify-end'
-                  : 'justify-center';
+              const dotAlign = getDotAlignment(isFirst, isLast);
 
               return (
                 <div key={`${step.id}-dot`} className={`flex ${dotAlign}`}>
@@ -84,7 +112,7 @@ export default function CycleTimeline({ monthLabel, steps }) {
               <TimelineNode
                 key={step.id}
                 step={step}
-                position={index === 0 ? 'first' : index === steps.length - 1 ? 'last' : 'middle'}
+                position={getTimelinePosition(index, steps.length)}
               />
             ))}
           </div>
@@ -93,3 +121,8 @@ export default function CycleTimeline({ monthLabel, steps }) {
     </section>
   );
 }
+
+CycleTimeline.propTypes = {
+  monthLabel: PropTypes.string.isRequired,
+  steps: PropTypes.arrayOf(timelineStepShape).isRequired,
+};

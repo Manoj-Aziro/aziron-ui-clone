@@ -7,6 +7,7 @@ import {
   getEditorClientFromSearch,
   getEditorClientLabel,
   buildVscodeCallbackUrl,
+  decodeOAuthStateParam,
   getExternalRedirectAllowlist,
   isExplicitEditorAuthRequest,
   isAllowedExternalRedirect,
@@ -157,11 +158,11 @@ describe('oauth — buildVscodeCallbackUrl', () => {
     });
     // base is vscode:// (passes isVscodeRedirect, string-based) → resolvedBase used in catch.
     const withToken = buildVscodeCallbackUrl('vscode://abc/cb', 'tokX');
-    expect(withToken).toBe('vscode://abc/cb?token=tokX');
+    expect(withToken).toBe('vscode://abc/cb?token=tokX&access_token=tokX');
 
     // existing query string → uses '&' separator.
     const withQuery = buildVscodeCallbackUrl('vscode://abc/cb?x=1', 'tokY');
-    expect(withQuery).toBe('vscode://abc/cb?x=1&token=tokY');
+    expect(withQuery).toBe('vscode://abc/cb?x=1&token=tokY&access_token=tokY');
 
     // no token → returns the base unchanged.
     const noToken = buildVscodeCallbackUrl('vscode://abc/cb', '');

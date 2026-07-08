@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import PropTypes from 'prop-types';
 import { FileText, DollarSign, AlertCircle, TrendingUp, Receipt } from 'lucide-react';
 import { useCurrencyPreference } from '@/hooks/useCurrencyPreference';
 import { CurrencySelector } from '@/components/invoice/CurrencySelector';
@@ -38,13 +39,34 @@ import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { DateDisplay } from '@/components/invoice/DateDisplay';
 import { resolveInvoiceId } from './shared/invoiceIdentity';
 
+const DASHBOARD_STAT_SKELETON_KEYS = [
+  'stat-total-invoices',
+  'stat-total-value',
+  'stat-outstanding',
+  'stat-reimbursement',
+  'stat-collection-rate',
+];
+
+const CHART_SKELETON_KEYS = ['chart-revenue', 'chart-aging'];
+
+const tooltipPayloadPropType = PropTypes.shape({
+  color: PropTypes.string,
+  dataKey: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  name: PropTypes.string,
+  value: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+});
+
 function DashboardTooltip({ active, payload, label, currencySymbol }) {
-  if (active && payload && payload.length) {
+  if (active && payload?.length) {
     return (
       <div className="rounded-lg border bg-card p-3 shadow-md">
         <p className="font-medium mb-1">{label}</p>
-        {payload.map((entry, index) => (
-          <p key={index} className="text-sm" style={{ color: entry.color }}>
+        {payload.map((entry) => (
+          <p
+            key={`${entry.dataKey ?? entry.name}-${entry.name}`}
+            className="text-sm"
+            style={{ color: entry.color }}
+          >
             {entry.name}: {currencySymbol}
             {(entry.value || 0).toLocaleString()}
           </p>
@@ -54,6 +76,13 @@ function DashboardTooltip({ active, payload, label, currencySymbol }) {
   }
   return null;
 }
+
+DashboardTooltip.propTypes = {
+  active: PropTypes.bool,
+  payload: PropTypes.arrayOf(tooltipPayloadPropType),
+  label: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  currencySymbol: PropTypes.string,
+};
 
 const toNumber = (value) => {
   const parsed = Number(value);
@@ -121,8 +150,8 @@ export default function Dashboard() {
           <p className="text-muted-foreground">{t('dashboard.subtitle')}</p>
         </header>
         <div className="grid items-stretch gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-5">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="rounded-lg border bg-muted/30 p-6 space-y-4">
+          {DASHBOARD_STAT_SKELETON_KEYS.map((skeletonKey) => (
+            <div key={skeletonKey} className="rounded-lg border bg-muted/30 p-6 space-y-4">
               <div className="flex items-center justify-between">
                 <Skeleton className="h-4 w-24 bg-secondary" />
               </div>
@@ -133,8 +162,8 @@ export default function Dashboard() {
           ))}
         </div>
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          {Array.from({ length: 2 }).map((_, i) => (
-            <div key={i} className="rounded-lg border bg-muted/30 p-6 space-y-4">
+          {CHART_SKELETON_KEYS.map((skeletonKey) => (
+            <div key={skeletonKey} className="rounded-lg border bg-muted/30 p-6 space-y-4">
               <div className="space-y-2">
                 <Skeleton className="h-5 w-40 bg-secondary" />
                 <Skeleton className="h-4 w-32 bg-secondary" />

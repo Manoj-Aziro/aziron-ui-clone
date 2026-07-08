@@ -12,13 +12,13 @@ const parseMemberAge = (value) => {
   }
 
   if (typeof value === 'string') {
-    const match = value.match(/\d+/);
+    const match = /\d+/.exec(value);
     if (match) {
       return Number.parseInt(match[0], 10);
     }
   }
 
-  return NaN;
+  return Number.NaN;
 };
 
 /**

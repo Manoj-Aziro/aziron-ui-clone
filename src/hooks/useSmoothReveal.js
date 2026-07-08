@@ -35,8 +35,8 @@ export function useSmoothReveal(text, isStreaming = false, options = {}) {
 
   useEffect(() => {
     const cancelFrame = () => {
-      if (frameRef.current && typeof window !== 'undefined') {
-        window.cancelAnimationFrame(frameRef.current);
+      if (frameRef.current && typeof globalThis.window !== 'undefined') {
+        globalThis.window.cancelAnimationFrame(frameRef.current);
       }
       frameRef.current = null;
     };
@@ -85,10 +85,10 @@ export function useSmoothReveal(text, isStreaming = false, options = {}) {
       if (
         initialDelayMs > 0 &&
         timestamp - revealStartedAtRef.current < initialDelayMs &&
-        typeof window !== 'undefined' &&
-        typeof window.requestAnimationFrame === 'function'
+        typeof globalThis.window !== 'undefined' &&
+        typeof globalThis.window.requestAnimationFrame === 'function'
       ) {
-        frameRef.current = window.requestAnimationFrame(updateText);
+        frameRef.current = globalThis.window.requestAnimationFrame(updateText);
         return;
       }
 
@@ -101,14 +101,17 @@ export function useSmoothReveal(text, isStreaming = false, options = {}) {
       lastFrameAtRef.current = timestamp;
 
       if (charBudgetRef.current < 1) {
-        if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+        if (
+          typeof globalThis.window === 'undefined' ||
+          typeof globalThis.window.requestAnimationFrame !== 'function'
+        ) {
           displayedRef.current = normalizedText;
           setDisplayedText(normalizedText);
           frameRef.current = null;
           return;
         }
 
-        frameRef.current = window.requestAnimationFrame(updateText);
+        frameRef.current = globalThis.window.requestAnimationFrame(updateText);
         return;
       }
 
@@ -118,22 +121,28 @@ export function useSmoothReveal(text, isStreaming = false, options = {}) {
       displayedRef.current = normalizedText.slice(0, current.length + charsToAdd);
       setDisplayedText(displayedRef.current);
 
-      if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+      if (
+        typeof globalThis.window === 'undefined' ||
+        typeof globalThis.window.requestAnimationFrame !== 'function'
+      ) {
         displayedRef.current = normalizedText;
         setDisplayedText(normalizedText);
         frameRef.current = null;
         return;
       }
 
-      frameRef.current = window.requestAnimationFrame(updateText);
+      frameRef.current = globalThis.window.requestAnimationFrame(updateText);
     };
 
-    if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+    if (
+      typeof globalThis.window === 'undefined' ||
+      typeof globalThis.window.requestAnimationFrame !== 'function'
+    ) {
       displayedRef.current = normalizedText;
       return;
     }
 
-    frameRef.current = window.requestAnimationFrame(updateText);
+    frameRef.current = globalThis.window.requestAnimationFrame(updateText);
     return cancelFrame;
   }, [initialDelayMs, isStreaming, normalizedText]);
 

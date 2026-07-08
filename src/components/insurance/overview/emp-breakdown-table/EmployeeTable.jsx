@@ -1,3 +1,4 @@
+import PropTypes from 'prop-types';
 import {
   Table,
   TableBody,
@@ -38,13 +39,7 @@ export function EmployeeTable({ table, hasData, emptyMessage }) {
       </TableHeader>
 
       <TableBody>
-        {!hasData ? (
-          <TableRow>
-            <TableCell colSpan={8} className="py-8 text-center text-sm text-muted-foreground">
-              {emptyMessage}
-            </TableCell>
-          </TableRow>
-        ) : (
+        {hasData ? (
           table.getRowModel().rows.map((row) => (
             <TableRow key={row.id}>
               {row.getVisibleCells().map((cell) => (
@@ -54,8 +49,23 @@ export function EmployeeTable({ table, hasData, emptyMessage }) {
               ))}
             </TableRow>
           ))
+        ) : (
+          <TableRow>
+            <TableCell colSpan={8} className="py-8 text-center text-sm text-muted-foreground">
+              {emptyMessage}
+            </TableCell>
+          </TableRow>
         )}
       </TableBody>
     </Table>
   );
 }
+
+EmployeeTable.propTypes = {
+  emptyMessage: PropTypes.string,
+  hasData: PropTypes.bool,
+  table: PropTypes.shape({
+    getHeaderGroups: PropTypes.func,
+    getRowModel: PropTypes.func,
+  }),
+};

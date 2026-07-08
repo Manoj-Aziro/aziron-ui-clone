@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { ChevronDown, Download, Loader2, Paperclip, Send, Square, X } from 'lucide-react';
-// import { Loader2, Send, Square } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
@@ -17,6 +16,7 @@ import FileUploadPreview from '@/components/file-upload-preview';
 import { VITAL_EVENTS_GROUPS } from '@/constants';
 import { cn } from '@/lib/utils';
 import { handleFilePreview, MAX_FILES_PER_UPLOAD } from '@/components/agent/utils';
+import { isDashboardToolSelectorEnabled } from '@/config/featureFlags';
 
 import ChatMessage from './chat-message';
 import DatabaseSelector from './database-selector';
@@ -64,111 +64,183 @@ function processMessagesForRender(messages) {
   return result;
 }
 
-// Groups dashboard stream events into REASONING and TOOL_CALL accordion items,
-// mirroring the groupImportantEvents logic used in AgentChatSidebar.
-function groupStreamEvents(streamEvents) {
-  if (!streamEvents || streamEvents.length === 0) {
-    return [];
-  }
+const createThinkingEventsGroup = (thinkingEvents) => ({
+  type: `${VITAL_EVENTS_GROUPS.REASONING}-group`,
+  eventType: VITAL_EVENTS_GROUPS.REASONING,
+  id: `${VITAL_EVENTS_GROUPS.REASONING}-group-${thinkingEvents[0].id}`,
+  eventGroupSteps: thinkingEvents.map((event) => ({
+    id: event.id,
+    content: event.content,
+    timestamp: event.timestamp,
+  })),
+});
 
-  const result = [];
-
-  // Thinking events → single REASONING accordion
-  const thinkingEvents = streamEvents.filter((e) => e.eventType === 'thinking');
-  if (thinkingEvents.length > 0) {
-    result.push({
-      type: `${VITAL_EVENTS_GROUPS.REASONING}-group`,
-      eventType: VITAL_EVENTS_GROUPS.REASONING,
-      id: `${VITAL_EVENTS_GROUPS.REASONING}-group-${thinkingEvents[0].id}`,
-      eventGroupSteps: thinkingEvents.map((e) => ({
-        id: e.id,
-        content: e.content,
-        timestamp: e.timestamp,
-      })),
-    });
-  }
-
-  // tool_execution_complete events → one TOOL_CALL accordion per consecutive run of the same tool_name,
-  // preserving stream order (A→B→A produces three groups, not two).
-  const consecutiveToolGroups = [];
-  let currentGroup = null;
-
-  streamEvents.forEach((e) => {
-    if (e.eventType === 'tool_execution_complete') {
-      const toolName = e.tool_name || 'tool';
-      if (currentGroup && currentGroup.toolName === toolName) {
-        currentGroup.steps.push(e);
-      } else {
-        if (currentGroup) {
-          consecutiveToolGroups.push(currentGroup);
-        }
-        currentGroup = { toolName, steps: [e] };
-      }
-      return;
-    }
-
-    if (currentGroup) {
-      consecutiveToolGroups.push(currentGroup);
-      currentGroup = null;
-    }
-  });
+const flushCurrentToolGroup = (consecutiveToolGroups, currentGroup) => {
   if (currentGroup) {
     consecutiveToolGroups.push(currentGroup);
   }
+};
 
-  consecutiveToolGroups.forEach((group, groupIndex) => {
-    const toolName = group.toolName;
-    const steps = group.steps;
-    const combinedData = [];
-    let hasNonJsonContent = false;
-    const allContents = [];
+const collectConsecutiveToolGroups = (streamEvents) => {
+  const consecutiveToolGroups = [];
+  let currentGroup = null;
 
-    steps.forEach((step) => {
-      allContents.push(
-        typeof step.content === 'string' ? step.content : JSON.stringify(step.content ?? '')
-      );
-      try {
-        let contentToParse = step.content;
-        if (typeof contentToParse === 'string' && contentToParse.includes('```')) {
-          const match = contentToParse.match(/```(?:json)?\s*([\s\S]*?)```/);
-          if (match) {
-            contentToParse = match[1].trim();
-          }
-        }
-        combinedData.push(JSON.parse(contentToParse));
-      } catch {
-        hasNonJsonContent = true;
-      }
-    });
-
-    let content;
-    if (hasNonJsonContent) {
-      content = allContents.join('\n\n---\n\n');
-    } else {
-      const formattedJson = JSON.stringify(
-        combinedData.length === 1 ? combinedData[0] : combinedData,
-        null,
-        2
-      );
-      content = `\`\`\`json\n${formattedJson}\n\`\`\``;
+  streamEvents.forEach((event) => {
+    if (event.eventType !== 'tool_execution_complete') {
+      flushCurrentToolGroup(consecutiveToolGroups, currentGroup);
+      currentGroup = null;
+      return;
     }
 
-    result.push({
-      type: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group`,
-      eventType: VITAL_EVENTS_GROUPS.TOOL_CALL,
-      id: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group-${groupIndex}-${steps[0].id}`,
-      eventGroupSteps: [
-        {
-          id: steps[0].id,
-          title: `${toolName} executed`,
-          content,
-          timestamp: steps[0].timestamp,
-        },
-      ],
-    });
+    const toolName = event.tool_name || 'tool';
+    if (currentGroup?.toolName === toolName) {
+      currentGroup.steps.push(event);
+      return;
+    }
+
+    flushCurrentToolGroup(consecutiveToolGroups, currentGroup);
+    currentGroup = { toolName, steps: [event] };
   });
 
-  return result;
+  flushCurrentToolGroup(consecutiveToolGroups, currentGroup);
+  return consecutiveToolGroups;
+};
+
+const stringifyToolStepContent = (content) =>
+  typeof content === 'string' ? content : JSON.stringify(content ?? '');
+
+const FENCED_JSON_BLOCK_PATTERN = /```(?:json)?\s*([\s\S]*?)```/;
+
+const unwrapFencedJsonContent = (content) => {
+  if (typeof content !== 'string') {
+    return content;
+  }
+
+  const match = FENCED_JSON_BLOCK_PATTERN.exec(content);
+  return match ? match[1].trim() : content;
+};
+
+const collectToolGroupContent = (steps) => {
+  const combinedData = [];
+  let hasNonJsonContent = false;
+  const allContents = [];
+
+  steps.forEach((step) => {
+    allContents.push(stringifyToolStepContent(step.content));
+    try {
+      combinedData.push(JSON.parse(unwrapFencedJsonContent(step.content)));
+    } catch {
+      hasNonJsonContent = true;
+    }
+  });
+
+  return {
+    allContents,
+    combinedData,
+    hasNonJsonContent,
+  };
+};
+
+const formatToolGroupContent = ({ allContents, combinedData, hasNonJsonContent }) => {
+  if (hasNonJsonContent) {
+    return allContents.join('\n\n---\n\n');
+  }
+
+  const formattedJson = JSON.stringify(
+    combinedData.length === 1 ? combinedData[0] : combinedData,
+    null,
+    2
+  );
+  return `\`\`\`json\n${formattedJson}\n\`\`\``;
+};
+
+const createToolCallGroup = (group, groupIndex) => {
+  const content = formatToolGroupContent(collectToolGroupContent(group.steps));
+  const firstStep = group.steps[0];
+
+  return {
+    type: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group`,
+    eventType: VITAL_EVENTS_GROUPS.TOOL_CALL,
+    id: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group-${groupIndex}-${firstStep.id}`,
+    eventGroupSteps: [
+      {
+        id: firstStep.id,
+        title: `${group.toolName} executed`,
+        content,
+        timestamp: firstStep.timestamp,
+      },
+    ],
+  };
+};
+
+const getThinkingEventGroups = (streamEvents) => {
+  const thinkingEvents = streamEvents.filter((event) => event.eventType === 'thinking');
+  return thinkingEvents.length > 0 ? [createThinkingEventsGroup(thinkingEvents)] : [];
+};
+
+// Groups dashboard stream events into REASONING and TOOL_CALL accordion items,
+// mirroring the groupImportantEvents logic used in AgentChatSidebar.
+function groupStreamEvents(streamEvents = []) {
+  return getThinkingEventGroups(streamEvents).concat(
+    collectConsecutiveToolGroups(streamEvents).map(createToolCallGroup)
+  );
+}
+
+function getPreviewTitle(isPreviewLoading, previewData) {
+  if (isPreviewLoading) {
+    return 'Loading preview';
+  }
+
+  return previewData?.showOriginal ? 'Original Document' : 'Converted Document';
+}
+
+function PreviewPanelBody({ isPreviewLoading, previewData }) {
+  if (isPreviewLoading) {
+    return (
+      <div
+        className="flex h-full min-h-[280px] flex-col items-center justify-center gap-3 px-6 text-center text-muted-foreground"
+        role="status"
+        aria-live="polite"
+      >
+        <Loader2 className="h-7 w-7 animate-spin text-primary" />
+        <div className="space-y-1">
+          <p className="text-sm font-semibold text-foreground">Opening your document...</p>
+          <p className="text-xs text-muted-foreground">Preparing a crisp preview for you.</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <DocumentViewer
+      file={previewData?.originalFile}
+      convertedData={previewData?.convertedData}
+      showOriginal={previewData?.showOriginal}
+      documentType={previewData?.documentType}
+      documentTemplate={previewData?.documentTemplate}
+    />
+  );
+}
+
+PreviewPanelBody.propTypes = {
+  isPreviewLoading: PropTypes.bool.isRequired,
+  previewData: PropTypes.shape({
+    convertedData: PropTypes.oneOfType([PropTypes.string, PropTypes.object]),
+    documentTemplate: PropTypes.oneOfType([PropTypes.string, PropTypes.object]),
+    documentType: PropTypes.string,
+    originalFile: PropTypes.object,
+    showOriginal: PropTypes.bool,
+  }),
+};
+
+function hasActiveStreamingEventGroup(renderMessages, conversationStatus) {
+  if (conversationStatus !== 'loading') {
+    return false;
+  }
+
+  return renderMessages.some(
+    (item, index) => item.type?.endsWith('-group') && index >= renderMessages.length - 2
+  );
 }
 
 function ChatView({
@@ -199,6 +271,10 @@ function ChatView({
   agentOptions,
   isAgentLoading,
   onAgentSelect,
+  skillOptions,
+  isSkillLoading,
+  onSkillSelect,
+  onSkillsSelect,
   onEditMessage,
   onRetryMessage,
   onShareMessage,
@@ -235,11 +311,12 @@ function ChatView({
   const [previewData, setPreviewData] = useState(null);
   const [isPreviewLoading, setIsPreviewLoading] = useState(false);
 
-  const mentionData = (vaultVariables || []).map((vault) => ({
-    id: vault.key,
-    value: vault.key,
-    display: vault.key,
-  }));
+  const mentionData =
+    vaultVariables?.map((vault) => ({
+      id: vault.key,
+      value: vault.key,
+      display: vault.key,
+    })) ?? [];
 
   const lastMessage = conversation.messages[conversation.messages.length - 1];
   const lastMessageContentLength =
@@ -250,6 +327,11 @@ function ChatView({
   const isVoiceFocusMode = isVoiceActive;
   const hasReadyFiles = uploadedFiles.some((file) => file.status === 'completed');
   const hasUploadingFiles = uploadedFiles.some((file) => file.status === 'uploading');
+  const downloadConversationIcon = isDownloadingConversation ? (
+    <Loader2 className="h-4 w-4 animate-spin" />
+  ) : (
+    <Download className="h-4 w-4" />
+  );
 
   useEffect(() => {
     if (conversation.status === 'loading') {
@@ -321,14 +403,7 @@ function ChatView({
   }, []);
 
   const renderMessages = processMessagesForRender(conversation.messages);
-  const hasActiveEventGroup =
-    renderMessages.length > 0 &&
-    renderMessages.some(
-      (item, index) =>
-        item.type?.endsWith('-group') &&
-        conversation.status === 'loading' &&
-        index >= renderMessages.length - 2
-    );
+  const hasActiveEventGroup = hasActiveStreamingEventGroup(renderMessages, conversation.status);
 
   return (
     <div className="relative flex h-full min-h-[calc(100vh-4rem)] overflow-hidden bg-background">
@@ -340,11 +415,7 @@ function ChatView({
           <div className="flex h-14 items-center justify-between border-b border-border/60 px-4">
             <div className="min-w-0">
               <h2 className="truncate text-base font-semibold">
-                {isPreviewLoading
-                  ? 'Loading preview'
-                  : previewData?.showOriginal
-                    ? 'Original Document'
-                    : 'Converted Document'}
+                {getPreviewTitle(isPreviewLoading, previewData)}
               </h2>
               <p className="truncate text-xs text-muted-foreground">
                 {previewData?.originalFile?.name || 'Preparing document preview'}
@@ -362,29 +433,7 @@ function ChatView({
             </Button>
           </div>
           <div className="min-h-0 flex-1 overflow-hidden">
-            {isPreviewLoading ? (
-              <div
-                className="flex h-full min-h-[280px] flex-col items-center justify-center gap-3 px-6 text-center text-muted-foreground"
-                role="status"
-                aria-live="polite"
-              >
-                <Loader2 className="h-7 w-7 animate-spin text-primary" />
-                <div className="space-y-1">
-                  <p className="text-sm font-semibold text-foreground">Opening your document...</p>
-                  <p className="text-xs text-muted-foreground">
-                    Preparing a crisp preview for you.
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <DocumentViewer
-                file={previewData?.originalFile}
-                convertedData={previewData?.convertedData}
-                showOriginal={previewData?.showOriginal}
-                documentType={previewData?.documentType}
-                documentTemplate={previewData?.documentTemplate}
-              />
-            )}
+            <PreviewPanelBody isPreviewLoading={isPreviewLoading} previewData={previewData} />
           </div>
         </aside>
       )}
@@ -406,7 +455,7 @@ function ChatView({
             {renderMessages.map((item, index, arr) => {
               const isLastItem = index === arr.length - 1;
               const isActivelyStreaming = conversation.status === 'loading' && isLastItem;
-              if (item.type && item.type.endsWith('-group')) {
+              if (item.type?.endsWith('-group')) {
                 return (
                   <div
                     key={item.id}
@@ -451,14 +500,6 @@ function ChatView({
           </div>
         </div>
 
-        {/* <VoiceOverlay */}
-        {/*   isOpen={isVoiceActive} */}
-        {/*   isListening={isVoiceListening} */}
-        {/*   isSpeaking={isVoiceSpeaking} */}
-        {/*   transcript={voiceTranscript} */}
-        {/*   interimTranscript={voiceInterimTranscript} */}
-        {/* /> */}
-
         <div className="sticky bottom-0 px-4 py-4 backdrop-blur supports-[backdrop-filter]:bg-background/60">
           <div
             className={cn(
@@ -495,6 +536,10 @@ function ChatView({
                       agentOptions={agentOptions}
                       agentOptionsLoading={isAgentLoading}
                       onAgentSelect={onAgentSelect}
+                      skillOptions={skillOptions}
+                      skillOptionsLoading={isSkillLoading}
+                      onSkillSelect={onSkillSelect}
+                      onSkillsSelect={onSkillsSelect}
                       menuHeader={t('chatVaultVariables')}
                       onVaultCreated={onVaultCreated}
                     />
@@ -516,12 +561,14 @@ function ChatView({
                         isLoading={isDatabaseLoading}
                       />
 
-                      <ToolSelector
-                        selectedTool={selectedTool}
-                        onSelectTool={onSelectTool}
-                        categories={toolCategories}
-                        isLoading={isToolLoading}
-                      />
+                      {isDashboardToolSelectorEnabled ? (
+                        <ToolSelector
+                          selectedTool={selectedTool}
+                          onSelectTool={onSelectTool}
+                          categories={toolCategories}
+                          isLoading={isToolLoading}
+                        />
+                      ) : null}
                     </div>
 
                     <div className="flex flex-shrink-0 items-center gap-2">
@@ -603,11 +650,7 @@ function ChatView({
                                 className="h-10 w-10 rounded-full flex-shrink-0"
                                 aria-label="Download conversation"
                               >
-                                {isDownloadingConversation ? (
-                                  <Loader2 className="h-4 w-4 animate-spin" />
-                                ) : (
-                                  <Download className="h-4 w-4" />
-                                )}
+                                {downloadConversationIcon}
                               </Button>
                             </TooltipTrigger>
                             <TooltipContent side="top" className="text-xs">
@@ -731,6 +774,10 @@ ChatView.propTypes = {
   agentOptions: PropTypes.arrayOf(PropTypes.object),
   isAgentLoading: PropTypes.bool,
   onAgentSelect: PropTypes.func,
+  skillOptions: PropTypes.arrayOf(PropTypes.object),
+  isSkillLoading: PropTypes.bool,
+  onSkillSelect: PropTypes.func,
+  onSkillsSelect: PropTypes.func,
   onEditMessage: PropTypes.func,
   onRetryMessage: PropTypes.func,
   onShareMessage: PropTypes.func,
@@ -769,6 +816,10 @@ ChatView.defaultProps = {
   agentOptions: [],
   isAgentLoading: false,
   onAgentSelect: undefined,
+  skillOptions: [],
+  isSkillLoading: false,
+  onSkillSelect: undefined,
+  onSkillsSelect: undefined,
   uploadedFiles: [],
   uploadError: null,
   onFileSelect: undefined,

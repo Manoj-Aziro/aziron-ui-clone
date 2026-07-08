@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { CircleCheck, Shield, X } from 'lucide-react';
+import PropTypes from 'prop-types';
 
 import { formatCurrency } from './constants';
 import { getDisplayRelation, formatDobDisplay } from './EnrollmentFormSections';
@@ -139,8 +140,7 @@ export default function ReviewConfirmModal({
                           {selfDetails?.name || 'Employee'}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          {formatDobDisplay(selfDetails?.dob)} {'·'}{' '}
-                          {/* {selfDetails?.gender || '-'} */}
+                          {formatDobDisplay(selfDetails?.dob)}
                         </p>
                       </div>
                     </td>
@@ -243,3 +243,31 @@ export default function ReviewConfirmModal({
     </div>
   );
 }
+
+const memberShape = PropTypes.shape({
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  name: PropTypes.string,
+  dob: PropTypes.string,
+  relation: PropTypes.string,
+  age: PropTypes.number,
+  premium: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+});
+
+ReviewConfirmModal.propTypes = {
+  isOpen: PropTypes.bool.isRequired,
+  onClose: PropTypes.func.isRequired,
+  familyMembers: PropTypes.arrayOf(memberShape).isRequired,
+  selectedCoverageAmount: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  policyName: PropTypes.string,
+  policyStartDate: PropTypes.string,
+  policyEndDate: PropTypes.string,
+  selfDetails: PropTypes.shape({
+    name: PropTypes.string,
+    dob: PropTypes.string,
+    age: PropTypes.number,
+    premium: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  }).isRequired,
+  isSubmitting: PropTypes.bool,
+  submitError: PropTypes.string,
+  onConfirm: PropTypes.func.isRequired,
+};

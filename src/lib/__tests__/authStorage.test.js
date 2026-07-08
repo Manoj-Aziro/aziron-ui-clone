@@ -40,6 +40,26 @@ describe('authStorage', () => {
     });
   });
 
+  it('loads persisted auth state stored with API field names', () => {
+    window.localStorage.setItem(
+      'aziron-auth',
+      JSON.stringify({
+        access_token: 'token-2',
+        refresh_token: 'refresh-2',
+        expires_at: '2027-01-01T00:00:00Z',
+        user: { id: '2' },
+      })
+    );
+
+    expect(loadAuthState()).toMatchObject({
+      token: 'token-2',
+      refreshToken: 'refresh-2',
+      expiresAt: '2027-01-01T00:00:00Z',
+      user: { id: '2' },
+      isAuthenticated: true,
+    });
+  });
+
   it('clears auth state when token is missing', () => {
     persistAuthState({ token: null });
     expect(loadAuthState()).toBeUndefined();

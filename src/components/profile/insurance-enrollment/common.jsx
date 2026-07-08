@@ -1,3 +1,4 @@
+import PropTypes from 'prop-types';
 import { ChevronRight, CircleCheck } from 'lucide-react';
 
 import { getInitials } from './constants';
@@ -65,3 +66,14 @@ export function MemberCoverageCard({ member, isExpanded, setIsExpanded }) {
     </button>
   );
 }
+
+MemberCoverageCard.propTypes = {
+  member: PropTypes.shape({
+    dob: PropTypes.string,
+    gender: PropTypes.string,
+    name: PropTypes.string,
+    relation: PropTypes.string,
+  }).isRequired,
+  isExpanded: PropTypes.bool,
+  setIsExpanded: PropTypes.func.isRequired,
+};

@@ -7,6 +7,11 @@ import { cn } from '@/lib/utils';
 
 const Form = FormProvider;
 
+const refPropType = PropTypes.oneOfType([
+  PropTypes.func,
+  PropTypes.shape({ current: PropTypes.any }),
+]);
+
 const FormFieldContext = React.createContext({
   name: '',
 });
@@ -33,23 +38,28 @@ function useFormField() {
   };
 }
 
-const FormField = ({ control, name, render, rules, shouldUnregister }) => (
-  <FormFieldContext.Provider value={{ name }}>
-    <Controller
-      name={name}
-      control={control}
-      render={render}
-      rules={rules}
-      shouldUnregister={shouldUnregister}
-    />
-  </FormFieldContext.Provider>
-);
+const FormField = ({ control, name, render, rules, shouldUnregister }) => {
+  const fieldContextValue = React.useMemo(() => ({ name }), [name]);
+
+  return (
+    <FormFieldContext.Provider value={fieldContextValue}>
+      <Controller
+        name={name}
+        control={control}
+        render={render}
+        rules={rules}
+        shouldUnregister={shouldUnregister}
+      />
+    </FormFieldContext.Provider>
+  );
+};
 
 function FormItem({ ref, className, ...props }) {
   const id = React.useId();
+  const itemContextValue = React.useMemo(() => ({ id }), [id]);
 
   return (
-    <FormItemContext.Provider value={{ id }}>
+    <FormItemContext.Provider value={itemContextValue}>
       <div ref={ref} className={cn('space-y-2', className)} {...props} />
     </FormItemContext.Provider>
   );
@@ -132,26 +142,31 @@ FormField.propTypes = {
 };
 
 FormItem.propTypes = {
+  ref: refPropType,
   className: PropTypes.string,
   children: PropTypes.node,
 };
 
 FormLabel.propTypes = {
+  ref: refPropType,
   className: PropTypes.string,
   children: PropTypes.node,
 };
 
 FormControl.propTypes = {
+  ref: refPropType,
   children: PropTypes.node.isRequired,
   'aria-invalid': PropTypes.oneOfType([PropTypes.string, PropTypes.bool]),
 };
 
 FormDescription.propTypes = {
+  ref: refPropType,
   className: PropTypes.string,
   children: PropTypes.node,
 };
 
 FormMessage.propTypes = {
+  ref: refPropType,
   className: PropTypes.string,
   children: PropTypes.node,
 };

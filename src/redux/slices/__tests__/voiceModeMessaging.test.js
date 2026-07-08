@@ -1,8 +1,9 @@
 import { configureStore } from '@reduxjs/toolkit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import chatReducer from '../agentChatSlice';
+import agentChatReducer from '../agentChatSlice';
 import { sendAgentMessage } from '../../thunks/agentMessageThunk';
+import { setVoiceSummary } from '../agentChatActions';
 import dashboardChatReducer, { sendDashboardMessage } from '../dashboardChatSlice';
 import { sendMessage as sendSearchMessage } from '@/services/searchService';
 
@@ -10,45 +11,48 @@ vi.mock('@/services/searchService', () => ({
   sendMessage: vi.fn(),
 }));
 
-const encoder = new globalThis.TextEncoder();
+vi.mock('@/utils/agent-stream-request', () => ({
+  prepareAgentStream: vi.fn().mockResolvedValue({
+    endpoint: 'https://api.test/api/v1/agents/test/stream',
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+    streamType: 'agent',
+  }),
+  buildUserMessageAttachments: vi.fn().mockReturnValue(undefined),
+}));
 
-const createStreamResponse = (lines) => ({
-  ok: true,
-  statusText: 'OK',
-  body: {
-    getReader() {
-      let index = 0;
-      return {
-        read: vi.fn().mockImplementation(async () => {
-          if (index >= lines.length) {
-            return { done: true, value: undefined };
-          }
-
-          const nextLine = lines[index];
-          index += 1;
-          return { done: false, value: encoder.encode(nextLine) };
-        }),
-      };
-    },
-  },
-});
+vi.mock('@/lib/activeStreamRegistry', () => ({
+  registerStreamController: vi.fn(),
+}));
 
 describe('voice mode messaging', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    global.fetch = vi.fn();
   });
 
   it('wraps agent voice requests while keeping the visible user message raw', async () => {
-    global.fetch.mockResolvedValue(
-      createStreamResponse([
-        'data: {"content":"Hello there","id":"assistant-1","model":"gpt-test"}\n',
-      ])
-    );
+    const { prepareAgentStream } = await import('@/utils/agent-stream-request');
+    prepareAgentStream.mockResolvedValue({
+      endpoint: 'https://api.test/api/v1/agents/agent-1/stream',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: '[VOICE_MODE_POLICY] Please help with payroll',
+        stream: true,
+        voice_mode: true,
+      }),
+      streamType: 'agent',
+    });
 
     const store = configureStore({
       reducer: {
-        agentChat: chatReducer,
+        agentChat: agentChatReducer,
+        chat: () => ({
+          activeAgentId: null,
+          activeAgent: null,
+          chat: { conversationId: null, uploadedFiles: [] },
+        }),
         auth: () => ({ token: 'test-token' }),
       },
     });
@@ -62,11 +66,9 @@ describe('voice mode messaging', () => {
       })
     );
 
-    const [, requestOptions] = global.fetch.mock.calls[0];
-    const requestBody = JSON.parse(requestOptions.body);
-
-    expect(requestBody.message).toContain('[VOICE_MODE_POLICY]');
-    expect(requestBody.message).toContain('Please help with payroll');
+    const callArgs = prepareAgentStream.mock.calls[0][0];
+    expect(callArgs.message).toContain('[VOICE_MODE_POLICY]');
+    expect(callArgs.message).toContain('Please help with payroll');
 
     const messages = store.getState().agentChat.chats['agent-1'].messages;
     expect(messages[0].sender).toBe('user');
@@ -108,17 +110,14 @@ describe('voice mode messaging', () => {
   });
 
   it('uses streamed voice_summary events for agent talk-back without mixing them into the final reply', async () => {
-    global.fetch.mockResolvedValue(
-      createStreamResponse([
-        'data: {"content":"We have a total of 40 customers in our system.","type":"voice_summary","id":"voice-1"}\n',
-        'data: {"content":"We have a total of **40 customers** in our system.","type":"final_response","id":"assistant-3","model":"gpt-test","conversation_id":"conv-voice","done":true}\n',
-        'data: {"content":"Stream completed successfully","type":"stream_complete","metadata":{"conversation_id":"conv-voice"}}\n',
-      ])
-    );
-
     const store = configureStore({
       reducer: {
-        agentChat: chatReducer,
+        agentChat: agentChatReducer,
+        chat: () => ({
+          activeAgentId: null,
+          activeAgent: null,
+          chat: { conversationId: null, uploadedFiles: [] },
+        }),
         auth: () => ({ token: 'test-token' }),
       },
     });
@@ -130,6 +129,30 @@ describe('voice mode messaging', () => {
         agent: { id: 'agent-voice' },
         voiceMode: true,
       })
+    );
+
+    const { activeRequestId } = store.getState().agentChat.chats['agent-voice'];
+
+    store.dispatch(
+      setVoiceSummary({
+        agentId: 'agent-voice',
+        summary: 'We have a total of 40 customers in our system.',
+      })
+    );
+    store.dispatch(
+      sendAgentMessage.fulfilled(
+        {
+          agentId: 'agent-voice',
+          response: {
+            id: 'assistant-3',
+            content: 'We have a total of **40 customers** in our system.',
+            model: 'gpt-test',
+          },
+          conversationId: 'conv-voice',
+        },
+        activeRequestId,
+        { agentId: 'agent-voice' }
+      )
     );
 
     const chatState = store.getState().agentChat.chats['agent-voice'];

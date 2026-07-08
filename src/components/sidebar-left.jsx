@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import PropTypes from 'prop-types';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -22,6 +23,7 @@ import {
   Database,
   BrainCircuit,
   Filter,
+  FlaskConical,
   GitFork,
   GitPullRequest,
   History,
@@ -31,9 +33,10 @@ import {
   SlidersHorizontal,
   Target,
   Tickets,
+  Wrench,
 } from 'lucide-react';
 
-import { ConnectorsIcon, StorageIcon, TextFileIcon } from '@/components/icons/sidebar-icons';
+import { StorageIcon } from '@/components/icons/sidebar-icons';
 import { FlowTileIcon } from '@/components/icons/flow-tile-icon';
 
 import { NavMain } from '@/components/nav-main';
@@ -82,7 +85,6 @@ const DEFAULT_DATA = {
 
 export function SidebarLeft({ data, ...props }) {
   const { t } = useTranslation(['navigation', 'common']);
-  const issueCounter = 0;
 
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [registeredApps, setRegisteredApps] = useState([]);
@@ -182,6 +184,15 @@ export function SidebarLeft({ data, ...props }) {
             ),
           },
           {
+            title: t('navigation:sidebar.items.skills.label', 'Skills'),
+            url: '/skills',
+            icon: Wrench,
+            description: t(
+              'navigation:sidebar.items.skills.description',
+              'Create and release reusable AI skill bundles.'
+            ),
+          },
+          {
             title: t('navigation:sidebar.items.marketplace.label', 'Marketplace'),
             url: '/marketplace',
             icon: Store,
@@ -250,6 +261,9 @@ export function SidebarLeft({ data, ...props }) {
             pulseOnly: true,
             items: [
               { title: 'Overview', url: '/pulse', icon: LayoutDashboard, exact: true },
+              // Draft-first consolidated dashboard (implementation-plan.md · Phase 3).
+              // Parallel to the live Overview; removed only via decommission-tracker.md.
+              { title: 'Overview [draft]', url: '/pulse/overview-draft', icon: FlaskConical },
               { title: 'PR Review', url: '/pulse/pr-review', icon: GitPullRequest },
               { title: 'Runs', url: '/pulse/runs', icon: RadioTower },
               { title: 'SignalChain', url: '/pulse/signalchain', icon: GitFork },
@@ -532,12 +546,12 @@ export function SidebarLeft({ data, ...props }) {
 
   return (
     <>
-      <Sidebar collapsible="icon" className="border-r-0 p-2 bg-sidebar z-29" {...props}>
-        <SidebarHeader className="px-0 py-0">
+      <Sidebar collapsible="icon" className="border-r-0 bg-sidebar z-29" {...props}>
+        <SidebarHeader>
           <TeamSwitcher />
         </SidebarHeader>
 
-        <SidebarContent style={{ scrollbarGutter: 'stable' }}>
+        <SidebarContent className="px-2 pb-2" style={{ scrollbarGutter: 'stable' }}>
           <NavMain items={filteredNavMain} />
         </SidebarContent>
 
@@ -606,3 +620,14 @@ export function SidebarLeft({ data, ...props }) {
     </>
   );
 }
+
+SidebarLeft.propTypes = {
+  data: PropTypes.shape({
+    user: PropTypes.shape({
+      name: PropTypes.string,
+      email: PropTypes.string,
+      first_name: PropTypes.string,
+      last_name: PropTypes.string,
+    }),
+  }),
+};

@@ -1,8 +1,21 @@
+import PropTypes from 'prop-types';
 import { Square } from 'lucide-react';
 import VoiceOrb from './VoiceOrb';
 import VoiceInputCenter from './VoiceInputCenter';
 import { Button } from '@/components/ui/button';
 import { VS } from '@/constants/voice-constants';
+
+const getOrbState = ({ isVoiceListening, isVoiceSpeaking }) => {
+  if (isVoiceListening) {
+    return VS.LISTENING;
+  }
+
+  if (isVoiceSpeaking) {
+    return VS.CONNECTING;
+  }
+
+  return null;
+};
 
 export default function VoiceOrbImp({
   voiceState,
@@ -13,6 +26,8 @@ export default function VoiceOrbImp({
   voiceInterimTranscript,
   noiseGateStatus,
 }) {
+  const orbState = getOrbState({ isVoiceListening, isVoiceSpeaking });
+
   return (
     <div
       className="
@@ -89,10 +104,7 @@ export default function VoiceOrbImp({
               shadow-[0_0_28px_rgba(236,72,153,0.18),0_0_66px_rgba(99,102,241,0.2)]
             "
           >
-            <VoiceOrb
-              state={isVoiceListening ? VS.LISTENING : isVoiceSpeaking ? VS.CONNECTING : null}
-              size={82}
-            />
+            <VoiceOrb state={orbState} size={82} />
           </div>
         </div>
       </div>
@@ -116,3 +128,13 @@ export default function VoiceOrbImp({
     </div>
   );
 }
+
+VoiceOrbImp.propTypes = {
+  voiceState: PropTypes.string,
+  stopVoiceInput: PropTypes.func.isRequired,
+  isVoiceListening: PropTypes.bool,
+  isVoiceSpeaking: PropTypes.bool,
+  voiceTranscript: PropTypes.string,
+  voiceInterimTranscript: PropTypes.string,
+  noiseGateStatus: PropTypes.string,
+};

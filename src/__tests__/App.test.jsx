@@ -94,6 +94,10 @@ vi.mock('@/pages/Agents', () => ({ default: () => <div>AgentsPage</div> }));
 vi.mock('@/components/agent/CreateAgent', () => ({ default: () => <div>CreateAgentPage</div> }));
 vi.mock('@/components/agent/EditAgent', () => ({ default: () => <div>EditAgentPage</div> }));
 vi.mock('@/pages/Flows', () => ({ default: () => <div>FlowsPage</div> }));
+vi.mock('@/pages/FlowCreate', () => ({ default: () => <div>FlowCreatePage</div> }));
+vi.mock('@/pages/FlowEdit', () => ({ default: () => <div>FlowEditPage</div> }));
+vi.mock('@/pages/Skills', () => ({ default: () => <div>SkillsPage</div> }));
+vi.mock('@/pages/SkillEditor', () => ({ default: () => <div>SkillEditorPage</div> }));
 vi.mock('@/pages/Vaults', () => ({ default: () => <div>VaultsPage</div> }));
 vi.mock('@/pages/Templates', () => ({ default: () => <div>TemplatesPage</div> }));
 vi.mock('@/pages/Usage', () => ({ default: () => <div>UsagePage</div> }));
@@ -241,6 +245,21 @@ describe('App routing and guards', () => {
     expect(await screen.findByText('DashboardPage')).toBeInTheDocument();
   });
 
+  it('routes authenticated vscode SSO callbacks back through login', async () => {
+    authState.isAuthenticated = true;
+    const state = window.btoa(
+      JSON.stringify({
+        vscode: true,
+        redirectUri: 'vscode://aziron.aziron-pulse-review/auth/callback?state=s1',
+      })
+    );
+
+    renderAt(`/auth/callback?code=abc&state=${encodeURIComponent(state)}`);
+
+    expect(await screen.findByText('LoginLayout')).toBeInTheDocument();
+    expect(screen.getByText('LoginPage')).toBeInTheDocument();
+  });
+
   it('redirects unauthenticated protected paths to login', async () => {
     renderAt('/dashboard');
 
@@ -253,6 +272,17 @@ describe('App routing and guards', () => {
 
     renderAt('/');
     expect(await screen.findByText('DashboardPage')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['/skills', 'SkillsPage'],
+    ['/skills/new', 'SkillEditorPage'],
+    ['/skills/skill-1/edit', 'SkillEditorPage'],
+  ])('allows authenticated users to reach %s', async (path, expectedPage) => {
+    authState.isAuthenticated = true;
+
+    renderAt(path);
+    expect(await screen.findByText(expectedPage)).toBeInTheDocument();
   });
 
   it('blocks disabled feature routes in prod', async () => {

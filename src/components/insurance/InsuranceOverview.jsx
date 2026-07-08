@@ -14,7 +14,6 @@ const MOCK_CYCLE_DATA = {
   },
 };
 
-//TODO: Remove this code maybe dead code
 export default function InsuranceOverview() {
   return (
     <div className="space-y-6">

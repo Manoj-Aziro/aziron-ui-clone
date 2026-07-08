@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
+import PropTypes from 'prop-types';
 
 export function AnimCount({ to, className = '' }) {
   const [val, setVal] = useState(0);
 
   useEffect(() => {
     let start = null;
-    const raf = window.requestAnimationFrame(function step(ts) {
+    const raf = globalThis.requestAnimationFrame(function step(ts) {
       if (!start) {
         start = ts;
       }
@@ -13,12 +14,17 @@ export function AnimCount({ to, className = '' }) {
       const ease = 1 - Math.pow(1 - progress, 3);
       setVal(Math.round(ease * to));
       if (progress < 1) {
-        window.requestAnimationFrame(step);
+        globalThis.requestAnimationFrame(step);
       }
     });
 
-    return () => window.cancelAnimationFrame(raf);
+    return () => globalThis.cancelAnimationFrame(raf);
   }, [to]);
 
   return <span className={className}>{val}</span>;
 }
+
+AnimCount.propTypes = {
+  to: PropTypes.number.isRequired,
+  className: PropTypes.string,
+};

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import PropTypes from 'prop-types';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -46,8 +47,14 @@ function ForkFlowDialogForm({ sourceFlow, onConfirm, onOpenChange }) {
 
       <div className="space-y-3 py-2">
         <div>
-          <label className="mb-1 block text-xs font-medium text-muted-foreground">Name</label>
+          <label
+            htmlFor="fork-flow-name"
+            className="mb-1 block text-xs font-medium text-muted-foreground"
+          >
+            Name
+          </label>
           <input
+            id="fork-flow-name"
             value={name}
             onChange={(event) => setName(event.target.value)}
             className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm"
@@ -56,10 +63,14 @@ function ForkFlowDialogForm({ sourceFlow, onConfirm, onOpenChange }) {
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-medium text-muted-foreground">
+          <label
+            htmlFor="fork-flow-description"
+            className="mb-1 block text-xs font-medium text-muted-foreground"
+          >
             Description
           </label>
           <textarea
+            id="fork-flow-description"
             rows={3}
             value={description}
             onChange={(event) => setDescription(event.target.value)}
@@ -69,8 +80,14 @@ function ForkFlowDialogForm({ sourceFlow, onConfirm, onOpenChange }) {
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-medium text-muted-foreground">Visibility</label>
+          <label
+            htmlFor="fork-flow-visibility"
+            className="mb-1 block text-xs font-medium text-muted-foreground"
+          >
+            Visibility
+          </label>
           <select
+            id="fork-flow-visibility"
             value={visibility}
             onChange={(event) => setVisibility(event.target.value)}
             className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm"
@@ -105,3 +122,23 @@ function ForkFlowDialogForm({ sourceFlow, onConfirm, onOpenChange }) {
     </>
   );
 }
+
+const sourceFlowShape = PropTypes.shape({
+  description: PropTypes.string,
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  name: PropTypes.string,
+  visibility: PropTypes.string,
+});
+
+ForkFlowDialog.propTypes = {
+  onConfirm: PropTypes.func,
+  onOpenChange: PropTypes.func.isRequired,
+  open: PropTypes.bool.isRequired,
+  sourceFlow: sourceFlowShape,
+};
+
+ForkFlowDialogForm.propTypes = {
+  onConfirm: PropTypes.func,
+  onOpenChange: PropTypes.func.isRequired,
+  sourceFlow: sourceFlowShape,
+};

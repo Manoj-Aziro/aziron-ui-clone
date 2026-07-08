@@ -54,7 +54,7 @@ vi.mock('@/hooks/useRedux', () => ({
   useAppSelector: (sel) => sel,
 }));
 
-vi.mock('@/redux/slices/flowChatSlice', () => ({
+vi.mock('@/redux/slices/chatSlice', () => ({
   __esModule: true,
   setAgentConversationHistory: setAgentConversationHistoryMock,
   setFlowExecutionSnapshot: setFlowExecutionSnapshotMock,

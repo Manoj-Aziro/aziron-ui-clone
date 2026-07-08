@@ -116,7 +116,7 @@ const normalizeMonthKey = (value) => {
     return normalizedValue;
   }
 
-  const longMonthMatch = toTrimmedText(value).match(MONTH_NAME_YEAR_PATTERN);
+  const longMonthMatch = MONTH_NAME_YEAR_PATTERN.exec(toTrimmedText(value));
   if (!longMonthMatch) {
     return '';
   }
@@ -247,7 +247,7 @@ const formatMonthLabel = (value) => {
     });
   }
 
-  const longMonthMatch = toTrimmedText(value).match(MONTH_NAME_YEAR_PATTERN);
+  const longMonthMatch = MONTH_NAME_YEAR_PATTERN.exec(toTrimmedText(value));
   if (longMonthMatch) {
     const [, monthName, year] = longMonthMatch;
     return new Date(`${monthName} 1, ${year}`).toLocaleDateString('en-US', {
@@ -1088,23 +1088,24 @@ export function MonthlyRevenueMatrixReport({
       });
     }
 
-    items.push({
-      label: includeProjectFilter
-        ? t('monthlyMatrix.projectsShown')
-        : t('monthlyMatrix.customersShown'),
-      value: rows.length,
-      helperText: t('monthlyMatrix.rowsIncluded', { count: reportRows.length }),
-    });
-
-    items.push({
-      label: t('monthlyMatrix.monthRange'),
-      value:
-        monthColumns.length > 0
-          ? `${formatMonthLabel(monthColumns[0])} - ${formatMonthLabel(
-              monthColumns[monthColumns.length - 1]
-            )}`
-          : '-',
-    });
+    items.push(
+      {
+        label: includeProjectFilter
+          ? t('monthlyMatrix.projectsShown')
+          : t('monthlyMatrix.customersShown'),
+        value: rows.length,
+        helperText: t('monthlyMatrix.rowsIncluded', { count: reportRows.length }),
+      },
+      {
+        label: t('monthlyMatrix.monthRange'),
+        value:
+          monthColumns.length > 0
+            ? `${formatMonthLabel(monthColumns[0])} - ${formatMonthLabel(
+                monthColumns[monthColumns.length - 1]
+              )}`
+            : '-',
+      }
+    );
 
     return items;
   }, [

@@ -1,4 +1,5 @@
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
+import PropTypes from 'prop-types';
 import { Check, ChevronRight, Circle } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
@@ -14,6 +15,11 @@ const DropdownMenuPortal = DropdownMenuPrimitive.Portal;
 const DropdownMenuSub = DropdownMenuPrimitive.Sub;
 
 const DropdownMenuRadioGroup = DropdownMenuPrimitive.RadioGroup;
+
+const refPropType = PropTypes.oneOfType([
+  PropTypes.func,
+  PropTypes.shape({ current: PropTypes.any }),
+]);
 
 function DropdownMenuSubTrigger({ ref, className, inset, children, ...props }) {
   return (
@@ -32,6 +38,12 @@ function DropdownMenuSubTrigger({ ref, className, inset, children, ...props }) {
   );
 }
 DropdownMenuSubTrigger.displayName = DropdownMenuPrimitive.SubTrigger.displayName;
+DropdownMenuSubTrigger.propTypes = {
+  ref: refPropType,
+  className: PropTypes.string,
+  inset: PropTypes.bool,
+  children: PropTypes.node,
+};
 
 function DropdownMenuSubContent({ ref, className, ...props }) {
   return (
@@ -47,6 +59,10 @@ function DropdownMenuSubContent({ ref, className, ...props }) {
   );
 }
 DropdownMenuSubContent.displayName = DropdownMenuPrimitive.SubContent.displayName;
+DropdownMenuSubContent.propTypes = {
+  ref: refPropType,
+  className: PropTypes.string,
+};
 
 function DropdownMenuContent({ ref, className, sideOffset = 4, ...props }) {
   return (
@@ -65,6 +81,11 @@ function DropdownMenuContent({ ref, className, sideOffset = 4, ...props }) {
   );
 }
 DropdownMenuContent.displayName = DropdownMenuPrimitive.Content.displayName;
+DropdownMenuContent.propTypes = {
+  ref: refPropType,
+  className: PropTypes.string,
+  sideOffset: PropTypes.number,
+};
 
 function DropdownMenuItem({ ref, className, inset, ...props }) {
   return (
@@ -80,6 +101,11 @@ function DropdownMenuItem({ ref, className, inset, ...props }) {
   );
 }
 DropdownMenuItem.displayName = DropdownMenuPrimitive.Item.displayName;
+DropdownMenuItem.propTypes = {
+  ref: refPropType,
+  className: PropTypes.string,
+  inset: PropTypes.bool,
+};
 
 function DropdownMenuCheckboxItem({ ref, className, children, checked, ...props }) {
   return (
@@ -102,6 +128,12 @@ function DropdownMenuCheckboxItem({ ref, className, children, checked, ...props 
   );
 }
 DropdownMenuCheckboxItem.displayName = DropdownMenuPrimitive.CheckboxItem.displayName;
+DropdownMenuCheckboxItem.propTypes = {
+  ref: refPropType,
+  className: PropTypes.string,
+  children: PropTypes.node,
+  checked: PropTypes.bool,
+};
 
 function DropdownMenuRadioItem({ ref, className, children, ...props }) {
   return (
@@ -123,6 +155,11 @@ function DropdownMenuRadioItem({ ref, className, children, ...props }) {
   );
 }
 DropdownMenuRadioItem.displayName = DropdownMenuPrimitive.RadioItem.displayName;
+DropdownMenuRadioItem.propTypes = {
+  ref: refPropType,
+  className: PropTypes.string,
+  children: PropTypes.node,
+};
 
 function DropdownMenuLabel({ ref, className, inset, ...props }) {
   return (
@@ -134,6 +171,11 @@ function DropdownMenuLabel({ ref, className, inset, ...props }) {
   );
 }
 DropdownMenuLabel.displayName = DropdownMenuPrimitive.Label.displayName;
+DropdownMenuLabel.propTypes = {
+  ref: refPropType,
+  className: PropTypes.string,
+  inset: PropTypes.bool,
+};
 
 function DropdownMenuSeparator({ ref, className, ...props }) {
   return (
@@ -145,6 +187,10 @@ function DropdownMenuSeparator({ ref, className, ...props }) {
   );
 }
 DropdownMenuSeparator.displayName = DropdownMenuPrimitive.Separator.displayName;
+DropdownMenuSeparator.propTypes = {
+  ref: refPropType,
+  className: PropTypes.string,
+};
 
 const DropdownMenuShortcut = ({ className, ...props }) => {
   return (
@@ -152,6 +198,9 @@ const DropdownMenuShortcut = ({ className, ...props }) => {
   );
 };
 DropdownMenuShortcut.displayName = 'DropdownMenuShortcut';
+DropdownMenuShortcut.propTypes = {
+  className: PropTypes.string,
+};
 
 export {
   DropdownMenu,

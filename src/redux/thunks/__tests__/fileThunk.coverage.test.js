@@ -53,7 +53,7 @@ describe('fileThunk coverage', () => {
     it('returns empty list when no agent state exists', async () => {
       const action = await convertFilesToBase64({ agentId: 'none', fileMetadataIds: ['m'] })(
         vi.fn(),
-        () => ({ agentChat: { chats: {} }, flowChat: { chats: {} } }),
+        () => ({ chat: {} }),
         undefined
       );
       expect(action.type).toBe('chat/convertFilesToBase64/fulfilled');
@@ -65,9 +65,9 @@ describe('fileThunk coverage', () => {
       const action = await convertFilesToBase64({ agentId: 'ag', fileMetadataIds: ['m1'] })(
         vi.fn(),
         () => ({
-          agentChat: {
-            chats: {
-              ag: { uploadedFiles: [{ fileRefId: 'r1', fileMetadataId: 'm1', name: 'a.txt' }] },
+          chat: {
+            chat: {
+              uploadedFiles: [{ fileRefId: 'r1', fileMetadataId: 'm1', name: 'a.txt' }],
             },
           },
         }),
@@ -88,10 +88,9 @@ describe('fileThunk coverage', () => {
       const action = await convertFilesToBase64({ agentId: 'fa', fileMetadataIds: ['m2'] })(
         vi.fn(),
         () => ({
-          agentChat: { chats: {} },
-          flowChat: {
-            chats: {
-              fa: { uploadedFiles: [{ fileRefId: 'r2', fileMetadataId: 'm2', name: 'boom.txt' }] },
+          chat: {
+            chat: {
+              uploadedFiles: [{ fileRefId: 'r2', fileMetadataId: 'm2', name: 'boom.txt' }],
             },
           },
         }),
@@ -117,13 +116,16 @@ describe('fileThunk coverage', () => {
   });
 
   describe('uploadAgentFiles', () => {
-    const getStateAgent = (extra = {}) => () => ({
-      agentChat: {
-        chats: {
-          ag: { uploadedFiles: [{ id: 'req-0-x.txt', status: 'uploading' }], ...extra },
+    const getStateAgent =
+      (extra = {}) =>
+      () => ({
+        chat: {
+          chat: {
+            uploadedFiles: [{ id: 'req-0-x.txt', status: 'uploading' }],
+            ...extra,
+          },
         },
-      },
-    });
+      });
 
     it('persists to IDB for agent chats and dispatches progress', async () => {
       const file = makeFile('x.txt');
@@ -150,8 +152,10 @@ describe('fileThunk coverage', () => {
         files: [{ file_name: 'flow.txt', file_metadata_id: 'fm', status: 'completed' }],
       });
       const getState = () => ({
-        agentChat: { chats: {} },
-        flowChat: { chats: { fl: { uploadedFiles: [] } } },
+        chat: {
+          activeAgent: { isFlow: true },
+          chat: { uploadedFiles: [] },
+        },
       });
       const action = await uploadAgentFiles({ agentId: 'fl', files: [file] })(
         vi.fn(),

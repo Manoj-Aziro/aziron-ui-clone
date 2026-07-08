@@ -1,6 +1,33 @@
 import { Mic, Volume2, X } from 'lucide-react';
+import PropTypes from 'prop-types';
 
 import { Button } from '@/components/ui/button';
+
+const getStatusLabel = ({ isListening, isSpeaking }) => {
+  if (isListening) {
+    return 'Listening…';
+  }
+
+  if (isSpeaking) {
+    return 'Speaking…';
+  }
+
+  return 'Voice session active';
+};
+
+const getToolActivityEntries = (toolActivity) => {
+  const occurrenceCounts = new Map();
+
+  return toolActivity.map((item) => {
+    const occurrence = occurrenceCounts.get(item) || 0;
+    occurrenceCounts.set(item, occurrence + 1);
+
+    return {
+      key: `${item}-${occurrence}`,
+      text: item,
+    };
+  });
+};
 
 /**
  * VoiceSidePanel — a narrow side panel that shows live voice session status.
@@ -34,11 +61,8 @@ export function VoiceSidePanel({
 }) {
   if (!isOpen) return null;
 
-  const statusLabel = isListening
-    ? 'Listening…'
-    : isSpeaking
-      ? 'Speaking…'
-      : 'Voice session active';
+  const statusLabel = getStatusLabel({ isListening, isSpeaking });
+  const toolActivityEntries = getToolActivityEntries(toolActivity);
 
   return (
     <div className="flex h-full w-72 shrink-0 flex-col border-l border-border bg-background/95 backdrop-blur">
@@ -112,16 +136,16 @@ export function VoiceSidePanel({
       )}
 
       {/* Tool activity */}
-      {toolActivity.length > 0 && (
+      {toolActivityEntries.length > 0 && (
         <div className="border-t border-border px-3 py-2">
           <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
             Tool activity
           </p>
           <ul className="space-y-1">
-            {toolActivity.map((item, idx) => (
-              <li key={idx} className="flex items-center gap-1.5">
+            {toolActivityEntries.map(({ key, text }) => (
+              <li key={key} className="flex items-center gap-1.5">
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary/60" />
-                <span className="text-xs text-muted-foreground line-clamp-1">{item}</span>
+                <span className="text-xs text-muted-foreground line-clamp-1">{text}</span>
               </li>
             ))}
           </ul>
@@ -130,3 +154,14 @@ export function VoiceSidePanel({
     </div>
   );
 }
+
+VoiceSidePanel.propTypes = {
+  currentSentence: PropTypes.string,
+  interimTranscript: PropTypes.string,
+  isListening: PropTypes.bool,
+  isOpen: PropTypes.bool,
+  isSpeaking: PropTypes.bool,
+  onClose: PropTypes.func,
+  toolActivity: PropTypes.arrayOf(PropTypes.string),
+  transcript: PropTypes.string,
+};

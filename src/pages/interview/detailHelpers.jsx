@@ -1,4 +1,5 @@
 import { ArrowLeft, Loader2 } from 'lucide-react';
+import PropTypes from 'prop-types';
 import { Link } from 'react-router-dom';
 
 import { Badge } from '@/components/ui/badge';
@@ -6,13 +7,18 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 
+const infoItemPropType = PropTypes.shape({
+  label: PropTypes.string,
+  value: PropTypes.node,
+});
+
 export function normalizeList(response) {
   return response?.data?.data || response?.data || [];
 }
 
 export function formatLabel(value) {
   return String(value || 'not set')
-    .replace(/_/g, ' ')
+    .replaceAll('_', ' ')
     .replace(/\b\w/g, (match) => match.toUpperCase());
 }
 
@@ -51,18 +57,34 @@ export function DetailShell({ backTo, backLabel, title, subtitle, icon: Icon, ac
   );
 }
 
+DetailShell.propTypes = {
+  backTo: PropTypes.string,
+  backLabel: PropTypes.string,
+  title: PropTypes.node,
+  subtitle: PropTypes.node,
+  icon: PropTypes.elementType,
+  actions: PropTypes.node,
+  children: PropTypes.node,
+};
+
 export function LoadingDetail({ rows = 6 }) {
+  const skeletonRows = Array.from({ length: rows }, (_, rowIndex) => `loading-row-${rowIndex}`);
+
   return (
     <section className="space-y-4 px-4 py-6 lg:px-8">
       <Skeleton className="h-8 w-64" />
       <div className="grid gap-4 lg:grid-cols-2">
-        {Array.from({ length: rows }).map((_, index) => (
-          <Skeleton key={index} className="h-32 w-full" />
+        {skeletonRows.map((rowId) => (
+          <Skeleton key={rowId} className="h-32 w-full" />
         ))}
       </div>
     </section>
   );
 }
+
+LoadingDetail.propTypes = {
+  rows: PropTypes.number,
+};
 
 export function EmptyDetail({
   title = 'Not found',
@@ -80,6 +102,11 @@ export function EmptyDetail({
   );
 }
 
+EmptyDetail.propTypes = {
+  title: PropTypes.node,
+  message: PropTypes.node,
+};
+
 export function InfoGrid({ items }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -92,6 +119,10 @@ export function InfoGrid({ items }) {
     </div>
   );
 }
+
+InfoGrid.propTypes = {
+  items: PropTypes.arrayOf(infoItemPropType),
+};
 
 export function PillList({ title, items, empty = 'None captured.' }) {
   const list = safeArray(items);
@@ -108,8 +139,8 @@ export function PillList({ title, items, empty = 'None captured.' }) {
           </div>
         ) : (
           <div className="flex flex-wrap gap-2">
-            {list.map((item, index) => (
-              <Badge key={`${item}-${index}`} variant="outline">
+            {list.map((item) => (
+              <Badge key={String(item)} variant="outline">
                 {String(item)}
               </Badge>
             ))}
@@ -119,6 +150,12 @@ export function PillList({ title, items, empty = 'None captured.' }) {
     </Card>
   );
 }
+
+PillList.propTypes = {
+  title: PropTypes.node,
+  items: PropTypes.oneOfType([PropTypes.arrayOf(PropTypes.node), PropTypes.string]),
+  empty: PropTypes.node,
+};
 
 export function TextBlock({ title, description, value, empty = 'No text available.' }) {
   return (
@@ -142,6 +179,13 @@ export function TextBlock({ title, description, value, empty = 'No text availabl
   );
 }
 
+TextBlock.propTypes = {
+  title: PropTypes.node,
+  description: PropTypes.node,
+  value: PropTypes.node,
+  empty: PropTypes.node,
+};
+
 export function JsonBlock({ title, value }) {
   return (
     <Card hoverable={false} className="rounded-lg">
@@ -157,15 +201,31 @@ export function JsonBlock({ title, value }) {
   );
 }
 
+JsonBlock.propTypes = {
+  title: PropTypes.node,
+  value: PropTypes.any,
+};
+
 export function ActionButton({ loading, icon: Icon, children, ...props }) {
+  let iconContent = null;
+
+  if (loading) {
+    iconContent = <Loader2 className="mr-2 h-4 w-4 animate-spin" />;
+  } else if (Icon) {
+    iconContent = <Icon className="mr-2 h-4 w-4" />;
+  }
+
   return (
     <Button {...props} disabled={props.disabled || loading}>
-      {loading ? (
-        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-      ) : Icon ? (
-        <Icon className="mr-2 h-4 w-4" />
-      ) : null}
+      {iconContent}
       {children}
     </Button>
   );
 }
+
+ActionButton.propTypes = {
+  loading: PropTypes.bool,
+  icon: PropTypes.elementType,
+  children: PropTypes.node,
+  disabled: PropTypes.bool,
+};

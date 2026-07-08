@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   ChevronDown,
+  Cpu,
   ExternalLink,
   GitBranch,
   Github,
@@ -33,6 +34,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { isAdminUser, useAuthUser } from '@/hooks/use-auth';
 import { startGitHubConnection } from '@/lib/appConnections';
 import { cn } from '@/lib/utils';
 import { pulseApi } from '@/services/pulseApiService';
@@ -52,6 +54,152 @@ const STATUS_STYLE = {
   failed: { dot: 'bg-red-500', label: 'failed', text: 'text-red-600 dark:text-red-400' },
   pending: { dot: 'bg-muted-foreground/40', label: 'pending', text: 'text-muted-foreground' },
 };
+
+// Flow families whose LLM model can be pinned per repo or globally (backend
+// models.FlowModelKeys, migration 067). A repo override beats the global default;
+// neither set = Pulse's built-in env/default chain.
+const FLOW_MODEL_KEYS = [
+  { key: 'review', label: 'review', title: 'PR review flow' },
+  { key: 'rca', label: 'rca', title: 'RCA flow' },
+  { key: 'fix', label: 'fix', title: 'Fix flow (all stages)' },
+  { key: 'ut', label: 'ut', title: 'Auto UT fix · coverage fix · flake fix flows' },
+];
+
+// Same catalog the Pipeline tab's SignalChain stage pickers offer, so every model picker
+// in Settings speaks the same list.
+const FLOW_MODEL_OPTIONS = [
+  'claude-opus-4-8',
+  'claude-sonnet-4-6',
+  'claude-haiku-4-5',
+  'gpt-5.5',
+  'gpt-5.4',
+  'gpt-5.4-nano',
+];
+
+// Sentinel select values — never valid model ids.
+const INHERIT_GLOBAL = '__inherit__';
+const PULSE_DEFAULT = '__default__';
+
+// flowModelValue extracts a repo/global llm_models entry, tolerating a missing map.
+function flowModelValue(llmModels, key) {
+  const v = llmModels && typeof llmModels[key] === 'string' ? llmModels[key].trim() : '';
+  return v;
+}
+
+// stringMapFromLLMModels rebuilds a plain {flow: model} object from a connection's stored
+// llm_models blob, so the PATCH always sends the FULL map (the backend replaces it).
+function stringMapFromLLMModels(llmModels) {
+  const out = {};
+  for (const { key } of FLOW_MODEL_KEYS) {
+    const v = flowModelValue(llmModels, key);
+    if (v) out[key] = v;
+  }
+  return out;
+}
+
+// Flow roles a repo agent skill can be auto-mapped to, with the flows each role powers. Mirrors
+// the backend catalog (models.SkillRoles): the mapped skill's guidance is injected into those
+// flows' stage prompts.
+const SKILL_ROLE_META = {
+  rca: { label: 'RCA', flows: 'RCA runs · Fix flow (RCA stage)' },
+  qa: { label: 'QA / UT', flows: 'UT fix flow (triage + coverage verify) · Fix flow (QA stage)' },
+  pr_review: { label: 'PR review', flows: 'PR reviews · flow reviewer stage' },
+};
+
+// RepoSkillsRow shows which repo-defined agent skills (.agents/skills, .claude/skills, .codex,
+// copilot folders) power which Pulse flows for a linked repo, with an on-demand rescan.
+// Exported for unit tests.
+export function RepoSkillsRow({ repo }) {
+  const [catalog, setCatalog] = useState(null);
+  const [scanning, setScanning] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    pulseApi
+      .gitConnectionSkills(repo.id)
+      .then((res) => {
+        if (!cancelled) setCatalog(res);
+      })
+      .catch(() => {
+        if (!cancelled) setCatalog({ skills: [], roles: {}, total: 0 });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [repo.id]);
+
+  const rescan = async () => {
+    setScanning(true);
+    try {
+      const res = await pulseApi.refreshGitConnectionSkills(repo.id);
+      setCatalog(res);
+      toast.success(
+        res?.total
+          ? `Found ${res.total} agent skill${res.total === 1 ? '' : 's'}`
+          : 'No agent skills found'
+      );
+    } catch (error) {
+      toast.error(error.message || 'Skill scan failed');
+    } finally {
+      setScanning(false);
+    }
+  };
+
+  const roles = catalog?.roles || {};
+  const mapped = Object.entries(SKILL_ROLE_META).filter(([role]) => roles[role]);
+  const total = catalog?.total || 0;
+
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-1.5" data-testid="repo-skills-row">
+      <span className="inline-flex items-center gap-1">
+        <Sparkles className="h-3 w-3" />
+        Agent skills
+      </span>
+      {catalog == null ? (
+        <span className="text-muted-foreground/60">loading…</span>
+      ) : mapped.length ? (
+        mapped.map(([role, meta]) => {
+          const skill = roles[role];
+          return (
+            <span
+              key={role}
+              data-testid={`repo-skill-${role}`}
+              title={`${skill.name} — ${skill.description || 'no description'}\nSource: ${skill.path}\nUsed by: ${meta.flows}`}
+              className="inline-flex max-w-full items-center gap-1 rounded-md border bg-background px-1.5 py-0.5 text-[10px] font-medium"
+            >
+              <span className="text-primary">{meta.label}</span>
+              <span className="max-w-[140px] truncate text-muted-foreground">{skill.slug}</span>
+            </span>
+          );
+        })
+      ) : (
+        <span className="text-muted-foreground/60">none detected</span>
+      )}
+      {total > mapped.length ? (
+        <span
+          className="text-[10px] text-muted-foreground/70"
+          title="Skills discovered in the repo's agent folders that are not mapped to a flow role"
+        >
+          +{total - mapped.length} more
+        </span>
+      ) : null}
+      <button
+        type="button"
+        onClick={rescan}
+        disabled={scanning}
+        title="Rescan the repo's .agents/.claude/.codex/copilot skill folders"
+        className="inline-flex items-center rounded-sm p-0.5 text-muted-foreground/60 hover:bg-background hover:text-foreground disabled:opacity-50"
+      >
+        {scanning ? (
+          <Loader2 className="h-3 w-3 animate-spin" />
+        ) : (
+          <RefreshCcw className="h-3 w-3" />
+        )}
+        <span className="sr-only">Rescan agent skills</span>
+      </button>
+    </div>
+  );
+}
 
 // BranchSelect renders a connection's base/default branch as an inline dropdown that auto-saves on
 // change. Branch names are fetched lazily on first open (so the linked list does not fan out a GitHub
@@ -143,6 +291,171 @@ function BranchSelect({ connection, onChange }) {
   );
 }
 
+// FlowModelSelect is an inline auto-saving model picker for ONE flow family on ONE repo.
+// "Global" (no override) inherits the tenant-wide default from the Flow models card; picking
+// a model pins this repo's flow to it. PATCHes the git-connection with the FULL llm_models
+// map (the backend replaces the map) and reflects the persisted value back into the hook.
+function FlowModelSelect({ connection, flow, globalModels, onSaved }) {
+  const [saving, setSaving] = useState(false);
+  const current = flowModelValue(connection.llm_models, flow.key);
+  const globalDefault = flowModelValue(globalModels, flow.key);
+  const overridden = current !== '';
+
+  const handleChange = async (value) => {
+    const nextValue = value === INHERIT_GLOBAL ? '' : value;
+    if (nextValue === current) return;
+    const next = stringMapFromLLMModels(connection.llm_models);
+    if (nextValue) next[flow.key] = nextValue;
+    else delete next[flow.key];
+    setSaving(true);
+    try {
+      const res = await pulseApi.updateGitConnection(connection.id, { llm_models: next });
+      onSaved?.(connection.id, { llm_models: res?.llm_models ?? next });
+      toast.success(
+        nextValue
+          ? `${flow.title} pinned to ${nextValue} for ${connection.repo_full_name}`
+          : `${flow.title} back to the global default for ${connection.repo_full_name}`
+      );
+    } catch (error) {
+      toast.error(error.message || `Failed to update ${flow.label} model`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const inheritLabel = globalDefault ? `Global (${globalDefault})` : 'Global (Pulse default)';
+  return (
+    <Select
+      value={overridden ? current : INHERIT_GLOBAL}
+      onValueChange={handleChange}
+      disabled={saving}
+    >
+      <SelectTrigger
+        data-testid={`flow-model-${flow.key}`}
+        title={`${flow.title} — ${overridden ? `pinned to ${current}` : `using ${inheritLabel.toLowerCase()}`}. Auto-saves on change.`}
+        className={cn(
+          'h-6 w-auto justify-start gap-1 rounded border px-1.5 py-0 text-xs font-normal shadow-none',
+          overridden
+            ? 'border-violet-500/40 bg-violet-500/10 text-violet-700 hover:bg-violet-500/15 dark:text-violet-300'
+            : 'border-border/60 bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground'
+        )}
+      >
+        <span className="max-w-[180px] truncate">
+          {flow.label}: {saving ? 'saving…' : overridden ? current : 'global'}
+        </span>
+        {saving ? (
+          <Loader2 className="h-3 w-3 animate-spin" />
+        ) : (
+          <ChevronDown className="h-3 w-3 opacity-50" />
+        )}
+      </SelectTrigger>
+      <SelectContent className="w-64" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <SelectItem value={INHERIT_GLOBAL}>{inheritLabel}</SelectItem>
+        {FLOW_MODEL_OPTIONS.map((model) => (
+          <SelectItem key={model} value={model}>
+            {model}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+// GlobalFlowModelsCard edits the tenant-wide default model per flow family
+// (autonomy_settings.llm_models). Every linked repo without its own override inherits
+// these; "Pulse default" leaves the flow on the built-in env/default chain.
+function GlobalFlowModelsCard({ globalModels, onSaved }) {
+  const [savingKey, setSavingKey] = useState(null);
+
+  const handleChange = async (key, value) => {
+    const nextValue = value === PULSE_DEFAULT ? '' : value;
+    const currentValue = flowModelValue(globalModels, key);
+    if (nextValue === currentValue) return;
+    const next = stringMapFromLLMModels(globalModels);
+    if (nextValue) next[key] = nextValue;
+    else delete next[key];
+    setSavingKey(key);
+    try {
+      const res = await pulseApi.updateAutonomy({ llm_models: next });
+      onSaved?.(res?.llm_models ?? next);
+      toast.success(
+        nextValue
+          ? `All repos default to ${nextValue} for ${key}`
+          : `${key} back to the Pulse default`
+      );
+    } catch (error) {
+      toast.error(error.message || 'Failed to update global flow models');
+    } finally {
+      setSavingKey(null);
+    }
+  };
+
+  return (
+    <div className="rounded-lg border bg-card px-4 py-3" data-testid="global-flow-models">
+      <div className="flex min-w-0 flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-sm font-semibold">
+            <Cpu className="h-4 w-4 text-muted-foreground" />
+            Flow models
+            <span className="rounded-md border bg-muted/40 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+              global defaults
+            </span>
+          </div>
+          <div className="mt-0.5 text-xs text-muted-foreground">
+            Every repo inherits these unless it pins its own model on the card below.
+          </div>
+        </div>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+          {FLOW_MODEL_KEYS.map(({ key, label, title }) => {
+            const value = flowModelValue(globalModels, key);
+            return (
+              <label
+                key={key}
+                className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
+              >
+                <span title={title}>{label}</span>
+                <Select
+                  value={value || PULSE_DEFAULT}
+                  onValueChange={(v) => handleChange(key, v)}
+                  disabled={savingKey === key || globalModels == null}
+                >
+                  <SelectTrigger
+                    data-testid={`global-flow-model-${key}`}
+                    title={`${title} — global default. Auto-saves on change.`}
+                    className={cn(
+                      'h-7 w-auto justify-start gap-1 rounded border px-2 py-0 text-xs font-normal shadow-none',
+                      value
+                        ? 'border-violet-500/40 bg-violet-500/10 text-violet-700 hover:bg-violet-500/15 dark:text-violet-300'
+                        : 'border-border/60 bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground'
+                    )}
+                  >
+                    <span className="max-w-[170px] truncate">
+                      {savingKey === key ? 'saving…' : value || 'Pulse default'}
+                    </span>
+                    {savingKey === key ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <ChevronDown className="h-3 w-3 opacity-50" />
+                    )}
+                  </SelectTrigger>
+                  <SelectContent className="w-56" onOpenAutoFocus={(e) => e.preventDefault()}>
+                    <SelectItem value={PULSE_DEFAULT}>Pulse default</SelectItem>
+                    {FLOW_MODEL_OPTIONS.map((model) => (
+                      <SelectItem key={model} value={model}>
+                        {model}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </label>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function StatCluster({ counts }) {
   const items = [
     ['Linked', counts.linked],
@@ -211,6 +524,83 @@ function Segmented({ tab, setTab, counts }) {
   );
 }
 
+const repoSearchText = (repo) =>
+  [
+    repo.full_name,
+    repo.name,
+    typeof repo.owner === 'string' ? repo.owner : repo.owner?.login,
+    repo.default_branch,
+    repo.language,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+
+const repoIdentity = (repo) =>
+  String(repo?.full_name || repo?.repo_full_name || '')
+    .trim()
+    .toLowerCase();
+
+const repoSourceLabel = (repo) => {
+  if (repo.source === 'github_app') {
+    return repo.github_app_name ? `GitHub App · ${repo.github_app_name}` : 'GitHub App';
+  }
+
+  return repo.github_account_email || repo.github_account_name || 'OAuth account';
+};
+
+const repoSourceKey = (repo) =>
+  [
+    repo.source || 'repo',
+    repo.github_app_id,
+    repo.app_connection_id,
+    repo.github_account_email,
+    repoSourceLabel(repo),
+  ]
+    .filter(Boolean)
+    .join(':');
+
+const appendRepoSource = (sources, repo) => {
+  const key = repoSourceKey(repo);
+  if (sources.some((source) => source.key === key)) {
+    return sources;
+  }
+
+  return [
+    ...sources,
+    {
+      key,
+      label: repoSourceLabel(repo),
+      source: repo.source || 'repo',
+    },
+  ];
+};
+
+const groupAvailableRepos = (repos = []) => {
+  const grouped = new Map();
+
+  for (const repo of repos) {
+    const key = repoIdentity(repo);
+    if (!key) continue;
+
+    const existing = grouped.get(key);
+    const sourceOptions = appendRepoSource(existing?.sourceOptions || [], repo);
+
+    if (!existing) {
+      grouped.set(key, { ...repo, sourceOptions });
+      continue;
+    }
+
+    if (repo.source === 'github_app' && existing.source !== 'github_app') {
+      grouped.set(key, { ...repo, sourceOptions });
+    } else {
+      existing.sourceOptions = sourceOptions;
+    }
+  }
+
+  return Array.from(grouped.values());
+};
+
 function RepositoryCardSkeleton() {
   return (
     <div className="flex h-full flex-col overflow-hidden rounded-lg border bg-card">
@@ -237,6 +627,25 @@ function RepositoryCardSkeleton() {
       <div className="border-t bg-muted/15 px-4 py-2.5">
         <Skeleton className="h-7 w-40 rounded-md" />
       </div>
+    </div>
+  );
+}
+
+function AddRepoRowSkeleton() {
+  return (
+    <div className="flex min-w-0 items-center gap-3 px-4 py-3">
+      <Skeleton className="h-9 w-9 shrink-0 rounded-lg" />
+      <div className="min-w-0 flex-1">
+        <Skeleton className="h-4 w-56 max-w-full" />
+        <div className="mt-2 flex items-center gap-1.5">
+          <Skeleton className="h-3 w-12" />
+          <Skeleton className="h-3 w-1 rounded-full" />
+          <Skeleton className="h-3 w-14" />
+          <Skeleton className="h-3 w-1 rounded-full" />
+          <Skeleton className="h-3 w-20" />
+        </div>
+      </div>
+      <Skeleton className="ml-auto h-8 w-16 shrink-0 rounded-md" />
     </div>
   );
 }
@@ -281,7 +690,7 @@ function CapabilityChip({ connection, capKey, label, onToggled }) {
   );
 }
 
-function LinkedRepoRow({ repo, intel, indexEvent, busy, actions }) {
+function LinkedRepoRow({ repo, intel, indexEvent, busy, actions, isAdmin, globalModels }) {
   const status = busy.indexing === repo.id ? 'indexing' : intel?.status || 'pending';
   const style = STATUS_STYLE[status] || STATUS_STYLE.pending;
   const stats = [
@@ -304,18 +713,37 @@ function LinkedRepoRow({ repo, intel, indexEvent, busy, actions }) {
               <span className="min-w-0 truncate" title={repo.repo_full_name}>
                 {repo.repo_full_name}
               </span>
-              <a
-                href={`https://github.com/${repo.repo_full_name}`}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-0.5 inline-flex shrink-0 rounded-sm p-0.5 text-muted-foreground/60 hover:bg-background hover:text-foreground"
-                title="Open on GitHub"
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-                <span className="sr-only">Open on GitHub</span>
-              </a>
+              {(() => {
+                const isGerrit = repo.provider === 'gerrit';
+                const href =
+                  repo.repo_url || (isGerrit ? null : `https://github.com/${repo.repo_full_name}`);
+                if (!href) return null;
+                const label = isGerrit ? 'Open on Gerrit' : 'Open on GitHub';
+                return (
+                  <a
+                    href={href}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-0.5 inline-flex shrink-0 rounded-sm p-0.5 text-muted-foreground/60 hover:bg-background hover:text-foreground"
+                    title={label}
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    <span className="sr-only">{label}</span>
+                  </a>
+                );
+              })()}
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-2">
+              <span
+                className={cn(
+                  'rounded-md border bg-background px-1.5 py-0.5 text-[10px] font-medium',
+                  repo.provider === 'gerrit'
+                    ? 'border-sky-500/40 text-sky-600'
+                    : 'text-muted-foreground'
+                )}
+              >
+                {repo.provider === 'gerrit' ? 'Gerrit' : 'GitHub'}
+              </span>
               <span
                 className={cn('inline-flex items-center gap-1.5 text-xs font-medium', style.text)}
               >
@@ -361,19 +789,23 @@ function LinkedRepoRow({ repo, intel, indexEvent, busy, actions }) {
                 )}
                 <span>{indexing ? 'Re-indexing…' : 'Re-index'}</span>
               </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                disabled={unlinking || indexing}
-                onSelect={() => actions.requestUnlink(repo)}
-                className="text-destructive focus:text-destructive"
-              >
-                {unlinking ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Unlink2 className="h-4 w-4" />
-                )}
-                <span>{unlinking ? 'Unlinking…' : 'Unlink'}</span>
-              </DropdownMenuItem>
+              {isAdmin && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    disabled={unlinking || indexing}
+                    onSelect={() => actions.requestUnlink(repo)}
+                    className="text-destructive focus:text-destructive"
+                  >
+                    {unlinking ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Unlink2 className="h-4 w-4" />
+                    )}
+                    <span>{unlinking ? 'Unlinking…' : 'Unlink'}</span>
+                  </DropdownMenuItem>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -390,29 +822,59 @@ function LinkedRepoRow({ repo, intel, indexEvent, busy, actions }) {
           ))}
         </div>
       </div>
-      <div className="flex min-w-0 flex-wrap items-center gap-2 border-t bg-muted/15 px-4 py-2.5 text-xs text-muted-foreground">
-        <span>Base branch</span>
-        <BranchSelect connection={repo} onChange={actions.updateConnectionBranch} />
-        <span className="inline-flex min-w-0 flex-wrap items-center gap-1">
-          <CapabilityChip
-            connection={repo}
-            capKey="review_enabled"
-            label="review"
-            onToggled={actions.updateConnectionToggle}
-          />
-          <CapabilityChip
-            connection={repo}
-            capKey="rca_enabled"
-            label="rca"
-            onToggled={actions.updateConnectionToggle}
-          />
-          <CapabilityChip
-            connection={repo}
-            capKey="fix_enabled"
-            label="fix"
-            onToggled={actions.updateConnectionToggle}
-          />
-        </span>
+      <div className="space-y-2 border-t bg-muted/15 px-4 py-2.5 text-xs text-muted-foreground">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <span>Base branch</span>
+          <BranchSelect connection={repo} onChange={actions.updateConnectionBranch} />
+          <span className="inline-flex min-w-0 flex-wrap items-center gap-1">
+            <CapabilityChip
+              connection={repo}
+              capKey="review_enabled"
+              label="review"
+              onToggled={actions.updateConnectionToggle}
+            />
+            <CapabilityChip
+              connection={repo}
+              capKey="rca_enabled"
+              label="rca"
+              onToggled={actions.updateConnectionToggle}
+            />
+            <CapabilityChip
+              connection={repo}
+              capKey="fix_enabled"
+              label="fix"
+              onToggled={actions.updateConnectionToggle}
+            />
+            <CapabilityChip
+              connection={repo}
+              capKey="risk_autocalibrate_enabled"
+              label="auto-cal"
+              onToggled={actions.updateConnectionToggle}
+            />
+          </span>
+        </div>
+        <div
+          className="flex min-w-0 flex-wrap items-center gap-1.5"
+          data-testid="repo-flow-models-row"
+        >
+          <span
+            className="inline-flex items-center gap-1"
+            title="Which cloud model runs each Pulse flow for this repo — overrides the global default"
+          >
+            <Cpu className="h-3 w-3" />
+            Models
+          </span>
+          {FLOW_MODEL_KEYS.map((flow) => (
+            <FlowModelSelect
+              key={flow.key}
+              connection={repo}
+              flow={flow}
+              globalModels={globalModels}
+              onSaved={actions.updateConnectionToggle}
+            />
+          ))}
+        </div>
+        <RepoSkillsRow repo={repo} />
       </div>
     </div>
   );
@@ -424,7 +886,27 @@ export default function PulseRepositoriesPanel() {
   const [query, setQuery] = useState('');
   const [unlinkTarget, setUnlinkTarget] = useState(null);
   const [connecting, setConnecting] = useState(false);
+  // Tenant-wide flow→model defaults (autonomy_settings.llm_models). null until loaded so
+  // the pickers can disable rather than flash a wrong "Pulse default".
+  const [globalModels, setGlobalModels] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    pulseApi
+      .autonomy()
+      .then((res) => {
+        if (!cancelled) setGlobalModels(res?.llm_models || {});
+      })
+      .catch(() => {
+        if (!cancelled) setGlobalModels({});
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const { actions, busy, counts, githubAccounts, loading, errors } = repos;
+  // Only admins link/unlink by hand; everyone else's repos auto-link (per-user sync). Admins also
+  // don't use the per-user GitHub OAuth connect — they see every installation repo already.
+  const isAdmin = isAdminUser(useAuthUser());
 
   const connectGitHub = async () => {
     setConnecting(true);
@@ -437,13 +919,20 @@ export default function PulseRepositoriesPanel() {
   };
 
   const connectedNames = new Set(repos.connections.map((c) => c.repo_full_name?.toLowerCase()));
-  const filteredRepos = repos.githubRepos
+  const groupedRepos = useMemo(() => groupAvailableRepos(repos.githubRepos), [repos.githubRepos]);
+  const displayCounts = useMemo(
+    () => ({ ...counts, available: groupedRepos.length }),
+    [counts, groupedRepos.length]
+  );
+  const hasBrowseableRepos = groupedRepos.length > 0;
+  const filteredRepos = groupedRepos
     .filter((repo) => {
       const q = query.trim().toLowerCase();
       if (!q) return true;
-      return repo.full_name?.toLowerCase().includes(q) || repo.language?.toLowerCase().includes(q);
+      return repoSearchText(repo).includes(q);
     })
     .slice(0, 50);
+  const showAddRepoSkeletons = loading && groupedRepos.length === 0;
 
   return (
     <div className="space-y-4">
@@ -480,7 +969,7 @@ export default function PulseRepositoriesPanel() {
           </div>
         </div>
         <div className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between">
-          {loading ? <StatClusterSkeleton /> : <StatCluster counts={counts} />}
+          {loading ? <StatClusterSkeleton /> : <StatCluster counts={displayCounts} />}
           <Button
             variant="outline"
             size="sm"
@@ -501,8 +990,8 @@ export default function PulseRepositoriesPanel() {
       ) : null}
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <Segmented tab={tab} setTab={setTab} counts={counts} />
-        {githubAccounts.length === 0 ? (
+        <Segmented tab={tab} setTab={setTab} counts={displayCounts} />
+        {!isAdmin && githubAccounts.length === 0 ? (
           <Button
             size="sm"
             onClick={connectGitHub}
@@ -520,6 +1009,9 @@ export default function PulseRepositoriesPanel() {
       </div>
 
       {/* Linked */}
+      {tab === 'linked' ? (
+        <GlobalFlowModelsCard globalModels={globalModels} onSaved={setGlobalModels} />
+      ) : null}
       {tab === 'linked' ? (
         loading ? (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
@@ -549,6 +1041,8 @@ export default function PulseRepositoriesPanel() {
                 indexEvent={repos.indexLog[connection.id]}
                 busy={busy}
                 actions={{ ...actions, requestUnlink: setUnlinkTarget }}
+                isAdmin={isAdmin}
+                globalModels={globalModels}
               />
             ))}
           </div>
@@ -565,20 +1059,34 @@ export default function PulseRepositoriesPanel() {
                 className="pl-9"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder={`Search ${repos.githubRepos.length} repositories…`}
-                disabled={githubAccounts.length === 0}
+                placeholder={`Search ${groupedRepos.length} repositories…`}
+                disabled={!hasBrowseableRepos}
               />
             </div>
           </div>
           <div className="max-h-[520px] divide-y overflow-auto">
-            {loading ? (
-              Array.from({ length: 4 }).map((_, index) => <RepositoryCardSkeleton key={index} />)
+            {showAddRepoSkeletons ? (
+              Array.from({ length: 5 }).map((_, index) => <AddRepoRowSkeleton key={index} />)
             ) : filteredRepos.length === 0 ? (
-              <div className="p-8 text-center text-sm text-muted-foreground">
-                {githubAccounts.length === 0
-                  ? 'Connect a GitHub account to browse repositories.'
-                  : 'No repositories match.'}
-              </div>
+              (repos.githubConnectionRequired || githubAccounts.length === 0) && !isAdmin ? (
+                <div className="flex flex-col items-center gap-3 p-8 text-center">
+                  <p className="text-sm text-muted-foreground">
+                    Connect your GitHub account to see the repositories you have access to.
+                  </p>
+                  <Button size="sm" onClick={connectGitHub} disabled={connecting}>
+                    {connecting ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Github className="h-4 w-4" />
+                    )}
+                    Connect GitHub
+                  </Button>
+                </div>
+              ) : (
+                <div className="p-8 text-center text-sm text-muted-foreground">
+                  No repositories match.
+                </div>
+              )
             ) : (
               filteredRepos.map((repo) => {
                 const connected = connectedNames.has(repo.full_name?.toLowerCase());
@@ -601,11 +1109,11 @@ export default function PulseRepositoriesPanel() {
                           {repo.full_name}
                         </div>
 
-                        {repo.source === 'github_app' ? (
+                        {repo.source === 'gerrit' ? (
                           <Badge variant="outline" className="shrink-0 text-[10px]">
-                            {repo.github_app_name
-                              ? `GitHub App · ${repo.github_app_name}`
-                              : 'GitHub App'}
+                            {repo.gerrit_server_name
+                              ? `Gerrit · ${repo.gerrit_server_name}`
+                              : 'Gerrit'}
                           </Badge>
                         ) : null}
                       </div>
@@ -632,12 +1140,13 @@ export default function PulseRepositoriesPanel() {
                         <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
                         Linked
                       </Badge>
-                    ) : (
+                    ) : isAdmin ? (
                       <Button
                         size="sm"
                         disabled={importing}
+                        data-loading={importing ? 'true' : 'false'}
                         onClick={() => actions.importRepository(repo)}
-                        className="ml-auto h-8 shrink-0 whitespace-nowrap px-2.5 text-xs"
+                        className="ml-auto h-8 shrink-0 whitespace-nowrap px-2.5 text-xs transition-transform duration-150 active:scale-95 data-[loading=true]:animate-pulse"
                       >
                         {importing ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
@@ -646,6 +1155,10 @@ export default function PulseRepositoriesPanel() {
                         )}
                         Add
                       </Button>
+                    ) : (
+                      <span className="ml-auto shrink-0 whitespace-nowrap text-xs text-muted-foreground">
+                        Links automatically
+                      </span>
                     )}
                   </div>
                 );
@@ -755,11 +1268,20 @@ export default function PulseRepositoriesPanel() {
         icon={Unlink2}
       >
         {unlinkTarget ? (
-          <span>
-            Remove{' '}
-            <span className="font-medium text-foreground">{unlinkTarget.repo_full_name}</span> from
-            Pulse. The GitHub account connection stays active.
-          </span>
+          unlinkTarget.provider === 'gerrit' ? (
+            <span>
+              Remove{' '}
+              <span className="font-medium text-foreground">{unlinkTarget.repo_full_name}</span>{' '}
+              from Pulse. This unlinks it for <span className="font-medium">all users</span> in your
+              organization, and it won&apos;t re-link automatically until an admin adds it again.
+            </span>
+          ) : (
+            <span>
+              Remove{' '}
+              <span className="font-medium text-foreground">{unlinkTarget.repo_full_name}</span>{' '}
+              from Pulse. The GitHub account connection stays active.
+            </span>
+          )
         ) : null}
       </ConfirmDialog>
     </div>

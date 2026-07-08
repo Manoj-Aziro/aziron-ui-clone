@@ -51,6 +51,8 @@ import {
 
 import { FlowTileIcon } from '@/components/icons/flow-tile-icon';
 import { Badge } from '@/components/ui/badge';
+import { toast } from 'sonner';
+
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -67,382 +69,35 @@ import {
   CoverageSymbolMap,
   normalizeAreas,
 } from '@/components/pulse/CoverageViews';
+import PulseTestControlHeader from '@/components/pulse/test-control/PulseTestControlHeader';
+import {
+  DisabledButton,
+  InlineParts,
+  Kpi,
+  LensEmpty,
+  LensSkeleton,
+  LiveBadge,
+  Panel,
+  PrLink,
+  ProgressBar,
+} from '@/components/pulse/test-control/PulseTestControlPrimitives';
+import {
+  requestStartRun,
+  START_RUN_EVENT,
+} from '@/components/pulse/test-control/pulseTestControlEvents';
 import { relativeTime } from '@/lib/pulse/format';
 import { cn } from '@/lib/utils';
+import {
+  pageKeyFromPath,
+  PAGE_META,
+  useRunLens,
+  useRunPageSubtitle,
+} from '@/pages/Pulse/hooks/usePulseTestControlData';
 import { PulseStartRunDialog } from '@/pages/Pulse/PulseStartRun';
 
 const PULSE_TABLE_SCROLL = 'max-h-[min(56vh,34rem)] overflow-auto';
 const PULSE_TABLE_HEAD =
   'sticky top-0 z-10 bg-muted/70 text-left text-xs uppercase text-muted-foreground shadow-[0_1px_0_hsl(var(--border)),0_8px_18px_-18px_hsl(var(--foreground))] backdrop-blur supports-[backdrop-filter]:bg-muted/80';
-
-const PAGE_META = {
-  signalchain: {
-    title: 'SignalChain',
-    subtitle: 'Impact -> Risk -> Selector -> Flake -> Auditor, with loopback re-execution',
-    icon: GitFork,
-  },
-  selection: {
-    title: 'Selection',
-    subtitle: 'Review what changed, which tests Pulse picked, and what QA should check next',
-    icon: Filter,
-  },
-  'change-graph': {
-    title: 'Change graph',
-    subtitle: 'PR -> changed symbols -> dependent modules -> candidate suites',
-    icon: Network,
-  },
-  coverage: {
-    title: 'Coverage',
-    subtitle: 'Retained coverage, changed-line coverage, mutation lift, and Sonar attestation',
-    icon: Target,
-  },
-  flake: {
-    title: 'Flake docket',
-    subtitle: 'Per-repo flaky test state, quarantine decisions, and fix PR queue',
-    icon: Scale,
-  },
-  'risk-model': {
-    title: 'Risk model',
-    subtitle: 'Per-repo P(fail) features, calibration, drift, and retrain history',
-    icon: BrainCircuit,
-  },
-  'code-intelligence': {
-    title: 'Code intelligence',
-    subtitle: 'Symbol graph, multi-repo dependencies, changed symbols, and impacted tests',
-    icon: Database,
-  },
-  'shadow-replay': {
-    title: 'Shadow replay',
-    subtitle: '100 merge replay: Pulse selected set vs full-suite outcome',
-    icon: History,
-  },
-};
-
-function pageKeyFromPath(pathname) {
-  if (pathname.includes('/flow')) return 'signalchain';
-  if (pathname.includes('/signalchain')) return 'signalchain';
-  if (pathname.includes('/selection')) return 'selection';
-  if (pathname.includes('/change-graph')) return 'change-graph';
-  if (pathname.includes('/coverage')) return 'coverage';
-  if (pathname.includes('/flake')) return 'flake';
-  if (pathname.includes('/risk-model')) return 'risk-model';
-  if (pathname.includes('/code-intel')) return 'code-intelligence';
-  if (pathname.includes('/code-intelligence')) return 'code-intelligence';
-  if (pathname.includes('/shadow-replay')) return 'shadow-replay';
-  return 'signalchain';
-}
-
-function enrichRunLensData(data, bundle) {
-  if (!data || !bundle) return data;
-  const run = bundle.run || bundle;
-  if (!run || typeof run !== 'object') return data;
-  return {
-    ...data,
-    pr_number: data.pr_number ?? run.pr_number,
-    pr_url: data.pr_url || run.pr_url,
-    pr_title: data.pr_title || run.pr_title,
-    repo_full_name: data.repo_full_name || run.repo_full_name || run.repo,
-  };
-}
-
-// useRunLens fetches a run-scoped lens slice when ?run=<id> is present. When no run is selected and
-// the caller opts in (estateKey), it instead fetches the estate-wide rollup for that lens — pages
-// that don't opt in fall back to the static v2.6 model. `estate` is true when the returned data is
-// the estate rollup (vs a per-run slice), so callers can branch on the shape.
-function useRunLens(lensKey, estateKey) {
-  const [params] = useSearchParams();
-  const run = params.get('run');
-  const [result, setResult] = useState({ key: '', data: null, estate: false });
-  const [refreshToken, setRefreshToken] = useState(0);
-  const refresh = useCallback(() => setRefreshToken((n) => n + 1), []);
-  const requestKey = `${run || 'estate'}:${lensKey}:${estateKey || ''}:${refreshToken}`;
-  const shouldFetch = Boolean(run || estateKey);
-  useEffect(() => {
-    let cancelled = false;
-    if (!run) {
-      if (!estateKey) {
-        return undefined;
-      }
-      pulseApi
-        .testControlLens(estateKey)
-        .then((data) => !cancelled && setResult({ key: requestKey, data, estate: true }))
-        .catch(() => !cancelled && setResult({ key: requestKey, data: null, estate: false }));
-      return () => {
-        cancelled = true;
-      };
-    }
-    Promise.all([
-      pulseApi.runLens(run, lensKey),
-      Promise.resolve(pulseApi.testRun(run)).catch(() => null),
-    ])
-      .then(
-        ([data, bundle]) =>
-          !cancelled &&
-          setResult({ key: requestKey, data: enrichRunLensData(data, bundle), estate: false })
-      )
-      .catch(() => !cancelled && setResult({ key: requestKey, data: null, estate: false }));
-    return () => {
-      cancelled = true;
-    };
-  }, [run, lensKey, estateKey, requestKey]);
-  const current = result.key === requestKey ? result : { data: null, estate: false };
-  const loading = shouldFetch && result.key !== requestKey;
-  const { data, estate } = current;
-  return { data, loading, run, estate, refresh };
-}
-
-function prLinkHref(data) {
-  if (!data?.pr_number) return '';
-  if (data.pr_url) return data.pr_url;
-  const repo = data.repo_full_name || data.repo;
-  return repo ? `https://github.com/${repo}/pull/${data.pr_number}` : '';
-}
-
-function PrLink({ data, label }) {
-  const href = prLinkHref(data);
-  if (!data?.pr_number) return null;
-  const text = label || `PR ${data.pr_number}`;
-  if (!href) return <span>{text}</span>;
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      className="font-medium text-primary underline-offset-2 hover:underline"
-    >
-      {text}
-    </a>
-  );
-}
-
-function InlineParts({ parts }) {
-  const visible = parts.filter(Boolean);
-  return (
-    <>
-      {visible.map((part, i) => (
-        <Fragment key={i}>
-          {i > 0 ? ' · ' : null}
-          {part}
-        </Fragment>
-      ))}
-    </>
-  );
-}
-
-// useRunSubtitle derives a TRUTHFUL header subtitle for the selection/signalchain lenses when a run
-// is selected via ?run=<id>. The page header would otherwise render a static PAGE_META.subtitle that
-// embeds fabricated run numbers (PR/selected/loopbacks) which contradict the live run. We reuse the
-// same lens slice the body renders, so the header can never drift from the body. Returns null until a
-// run-scoped slice is available; callers fall back to the static (generic) subtitle in that case.
-function runSubtitleLensKey(pageKey) {
-  if (pageKey === 'risk-model') return 'risk';
-  if (pageKey === 'code-intelligence') return 'code-intel';
-  if (pageKey === 'shadow-replay') return 'shadow';
-  return pageKey;
-}
-
-function useRunSubtitle(lensKey, fallbackSubtitle) {
-  const [params] = useSearchParams();
-  const run = params.get('run');
-  const [result, setResult] = useState({ key: '', data: null });
-  const requestKey = `${run || ''}:${lensKey}`;
-  const apiLensKey = runSubtitleLensKey(lensKey);
-  useEffect(() => {
-    let cancelled = false;
-    if (!run) {
-      return undefined;
-    }
-    Promise.all([
-      pulseApi.runLens(run, apiLensKey),
-      Promise.resolve(pulseApi.testRun(run)).catch(() => null),
-    ])
-      .then(
-        ([data, bundle]) =>
-          !cancelled && setResult({ key: requestKey, data: enrichRunLensData(data, bundle) })
-      )
-      .catch(() => !cancelled && setResult({ key: requestKey, data: null }));
-    return () => {
-      cancelled = true;
-    };
-  }, [run, apiLensKey, requestKey]);
-
-  const data = result.key === requestKey ? result.data : null;
-  if (!run || !data) return null;
-  // An estate rollup (no run-scoped slice) won't carry pr_number; bail to the static subtitle then.
-  if (data.pr_number == null && data.selected == null) return null;
-
-  const pr =
-    data.pr_number != null ? <PrLink key="pr" data={data} label={`PR ${data.pr_number}`} /> : null;
-  if (lensKey === 'selection') {
-    const changed =
-      data.changed_files == null
-        ? 'changed files unavailable'
-        : `${formatSignalCount(data.changed_files)} files changed`;
-    const selected =
-      data.selected == null && data.total_unit == null
-        ? 'unit test selection unavailable'
-        : `${formatSignalCount(data.selected)} of ${formatSignalCount(data.total_unit)} unit tests selected`;
-    const parts = [pr, changed, selected].filter(Boolean);
-    return <InlineParts parts={parts} />;
-  }
-  if (lensKey !== 'signalchain') {
-    return pr ? <InlineParts parts={[pr, fallbackSubtitle]} /> : null;
-  }
-  // signalchain
-  const ranked =
-    data.selected == null && data.candidates == null
-      ? 'ranked tests unavailable'
-      : `${formatSignalCount(data.selected)} of ${formatSignalCount(data.candidates)} ranked`;
-  const loopbacks = Array.isArray(data.loopbacks) ? data.loopbacks.length : null;
-  const parts = [
-    pr,
-    ranked,
-    loopbacks == null
-      ? 'loopbacks unavailable'
-      : loopbacks === 1
-        ? '1 loopback fired'
-        : `${loopbacks} loopbacks fired`,
-  ].filter(Boolean);
-  return <InlineParts parts={parts} />;
-}
-
-function useRunPageSubtitle(lensKey, fallbackSubtitle) {
-  const runSubtitle = useRunSubtitle(lensKey, fallbackSubtitle);
-  return runSubtitle || fallbackSubtitle;
-}
-
-function LiveBadge({ run }) {
-  if (!run) return null;
-  return (
-    <Badge variant="default" className="bg-emerald-600">
-      live · run {String(run).slice(0, 8)}
-    </Badge>
-  );
-}
-
-function RunBackLink({ run }) {
-  if (!run) return null;
-  return (
-    <Link
-      to={`/pulse/runs/${run}`}
-      className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
-    >
-      <ArrowRight className="h-3.5 w-3.5 rotate-180" />
-      Run {String(run).slice(0, 8)}
-    </Link>
-  );
-}
-
-function DisabledButton({ children, title = 'Pending backend integration' }) {
-  return (
-    <Button variant="outline" disabled title={title} className="cursor-not-allowed opacity-45">
-      {children}
-    </Button>
-  );
-}
-
-function Kpi({ icon: Icon, label, value, detail, tone }) {
-  return (
-    <div className="rounded-xl border bg-card p-4 shadow-sm">
-      <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
-        <span className="grid h-8 w-8 place-items-center rounded-lg bg-primary/10 text-primary">
-          <Icon className="h-4 w-4" />
-        </span>
-        {label}
-      </div>
-      <div className={cn('mt-2 text-2xl font-bold tracking-tight', tone)}>{value}</div>
-      <div className="mt-1 text-xs text-muted-foreground">{detail}</div>
-    </div>
-  );
-}
-
-function Panel({ icon: Icon, title, children, action, className }) {
-  return (
-    <section className={cn('overflow-hidden rounded-xl border bg-card shadow-sm', className)}>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
-        <div className="flex items-center gap-2">
-          {Icon ? <Icon className="h-4 w-4 text-muted-foreground" /> : null}
-          <h2 className="text-base font-semibold">{title}</h2>
-        </div>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function ProgressBar({ value, tone = 'bg-primary' }) {
-  return (
-    <span className="block h-2 overflow-hidden rounded-full bg-muted">
-      <span className={cn('block h-full rounded-full', tone)} style={{ width: `${value}%` }} />
-    </span>
-  );
-}
-
-// LensSkeleton is the first-paint placeholder shown while useRunLens is fetching (estate or per-run)
-// and no data has arrived yet. It deliberately renders only neutral pulse rows — NEVER fabricated
-// numbers — so an invented mock can't flash before the real estate/run slice resolves.
-function LensSkeleton({ rows = 4 }) {
-  return (
-    <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {Array.from({ length: 4 }, (_, i) => (
-          <div key={i} className="rounded-xl border bg-card p-4 shadow-sm">
-            <div className="h-3 w-24 animate-pulse rounded bg-muted" />
-            <div className="mt-3 h-6 w-16 animate-pulse rounded bg-muted" />
-            <div className="mt-2 h-3 w-20 animate-pulse rounded bg-muted/70" />
-          </div>
-        ))}
-      </div>
-      <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
-        <div className="border-b px-4 py-3">
-          <div className="h-4 w-40 animate-pulse rounded bg-muted" />
-        </div>
-        <div className="divide-y">
-          {Array.from({ length: rows }, (_, i) => (
-            <div key={i} className="flex items-center gap-3 px-4 py-3">
-              <div className="h-3 flex-1 animate-pulse rounded bg-muted" />
-              <div className="h-3 w-16 animate-pulse rounded bg-muted/70" />
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-const START_RUN_EVENT = 'pulse:start-run';
-
-function requestStartRun() {
-  window.dispatchEvent(new window.CustomEvent(START_RUN_EVENT));
-}
-
-// LensEmpty is the honest empty state for a lens opened from the menu when the estate genuinely holds
-// no runs yet. It states the truth and links to the runs list / new-run flow instead of inventing
-// numbers. `icon`, `title`, and `hint` let each lens phrase its own empty copy.
-function LensEmpty({ icon: Icon = TestTube2, title = 'No runs yet', hint }) {
-  return (
-    <Panel icon={Icon} title={title}>
-      <div className="flex flex-col items-center gap-3 p-10 text-center">
-        <span className="grid h-12 w-12 place-items-center rounded-full bg-muted text-muted-foreground">
-          <Icon className="h-6 w-6" />
-        </span>
-        <div className="text-sm text-muted-foreground">
-          {hint || 'No runs yet — start a run or pick a recent run to populate this lens.'}
-        </div>
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          <Button size="sm" onClick={requestStartRun}>
-            <Play className="h-4 w-4" />
-            Start a run
-          </Button>
-          <Button asChild size="sm" variant="outline">
-            <Link to="/pulse/runs">Pick a recent run</Link>
-          </Button>
-        </div>
-      </div>
-    </Panel>
-  );
-}
 
 const VERDICT_TONE = {
   pass: 'text-emerald-600',
@@ -2703,28 +2358,9 @@ function decisionResult(s) {
 function ChangeGraphPage() {
   const { data, loading, run, estate } = useRunLens('change-graph', 'change-graph');
   const [view, setView] = useState('graph');
-  // Also pull the run's SELECTION slice so the views show the REAL selected/cached suites + outcomes
-  // (run/cache · p(fail) · pass/fail), not a call-graph proxy. Fetched here (before any early return)
-  // to respect the rules of hooks.
-  const [selectionResult, setSelectionResult] = useState({ run: '', data: null });
-  useEffect(() => {
-    if (!run) {
-      return undefined;
-    }
-    let cancelled = false;
-    pulseApi
-      .runLens(run, 'selection')
-      .then((data) => {
-        if (!cancelled) setSelectionResult({ run, data });
-      })
-      .catch(() => {
-        if (!cancelled) setSelectionResult({ run, data: null });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [run]);
-  const selection = selectionResult.run === run ? selectionResult.data : null;
+  // Pull the run's SELECTION slice so the graph/flow views show the real selected suites +
+  // outcomes, but let TanStack Query own caching and refresh semantics.
+  const { data: selection } = useRunLens('selection', undefined, { optionalRunRead: true });
   if (estate && data)
     return <RunsEstate data={data} lens="change-graph" title="Change graph" icon={Network} />;
   const live = !!data;
@@ -3773,14 +3409,60 @@ function FlakePage() {
   );
 }
 
-// FlakeLive renders the REAL docket. When the Flake Judge classified every test as a real pass the
-// docket is empty — say so honestly instead of inventing flaky rows.
+// FlakeLive renders the REAL docket with WORKING write actions (Flake Docket T2): per-row
+// quarantine + re-judge hit the durable endpoints, and the estate-quarantine panel releases rows.
+// When the Flake Judge classified every test as a real pass the docket is empty — say so honestly.
 function FlakeLive({ data, run }) {
   const docket = data.docket || [];
   const empty = data.empty || docket.length === 0;
+  const repo = data.repo;
+  const estateQuarantine = data.estate_quarantine || [];
+  const [busy, setBusy] = useState(null);
+  const [rejudged, setRejudged] = useState({});
+  const act = async (key, fn, okMsg) => {
+    setBusy(key);
+    try {
+      const res = await fn();
+      toast.success(okMsg(res));
+      return res;
+    } catch (error) {
+      toast.error(error.message || 'Action failed');
+      return null;
+    } finally {
+      setBusy(null);
+    }
+  };
+  const quarantine = (testId) =>
+    act(
+      `q-${testId}`,
+      () => pulseApi.quarantineTest(repo, testId, 'flake docket'),
+      () => `Quarantined ${testId}`
+    );
+  const release = (testId) =>
+    act(
+      `r-${testId}`,
+      () => pulseApi.releaseQuarantine(repo, testId),
+      () => `Released ${testId}`
+    );
+  const rejudge = async (testId) => {
+    const res = await act(
+      `j-${testId}`,
+      () => pulseApi.rejudgeFlake(repo, testId),
+      (r) => `Re-judged ${testId}: ${r?.verdict || 'done'}`
+    );
+    if (res?.verdict) setRejudged((m) => ({ ...m, [testId]: res }));
+  };
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-end gap-2">
+        {data.scope === 'repo' ? (
+          <Badge
+            variant="outline"
+            title="No labels recorded for this run — showing the repo-wide docket"
+          >
+            repo-wide fallback
+          </Badge>
+        ) : null}
         {empty ? <Badge variant="secondary">no flakes recorded yet</Badge> : null}
         <LiveBadge run={run} />
       </div>
@@ -3788,8 +3470,8 @@ function FlakeLive({ data, run }) {
         <Kpi
           icon={Scale}
           label="Quarantined"
-          value={String(data.quarantined ?? 0)}
-          detail="this run"
+          value={String(data.estate_quarantined ?? data.quarantined ?? 0)}
+          detail={data.estate_quarantined != null ? 'estate (enforced)' : 'this run'}
         />
         <Kpi
           icon={AlertTriangle}
@@ -3809,11 +3491,7 @@ function FlakeLive({ data, run }) {
       <Panel
         icon={Scale}
         title="Flake docket"
-        action={
-          <DisabledButton title="Quarantine writes need Flake Judge persistence.">
-            Toggle quarantine
-          </DisabledButton>
-        }
+        action={<Badge variant="secondary">{data.scope || 'run'}-scoped</Badge>}
       >
         {empty ? (
           <div className="flex items-center gap-3 p-8 text-sm text-muted-foreground">
@@ -3833,20 +3511,49 @@ function FlakeLive({ data, run }) {
                   <th className="px-4 py-2 text-right">Flake score</th>
                   <th className="px-4 py-2">State</th>
                   <th className="px-4 py-2">Fix</th>
+                  <th className="px-4 py-2 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {docket.map((d, i) => (
                   <tr key={`${d.test}-${i}`} className="border-b last:border-0">
                     <td className="px-4 py-3 font-mono text-xs font-semibold">{d.test}</td>
-                    <td className="px-4 py-3 text-muted-foreground">{d.signal || '—'}</td>
+                    <td className="px-4 py-3 text-muted-foreground">
+                      {rejudged[d.test]?.signal || d.signal || '—'}
+                    </td>
                     <td className="px-4 py-3 text-right font-mono">
                       {d.flake_score != null ? Number(d.flake_score).toFixed(2) : '—'}
                     </td>
                     <td className="px-4 py-3">
-                      <Badge variant="secondary">{d.state || 'labeled'}</Badge>
+                      <Badge variant="secondary">
+                        {rejudged[d.test]?.verdict || d.verdict || d.state || 'labeled'}
+                      </Badge>
                     </td>
                     <td className="px-4 py-3 font-mono text-xs text-primary">{d.fix || '—'}</td>
+                    <td className="px-4 py-3 text-right">
+                      <div className="flex justify-end gap-1.5">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 px-2 text-[11px]"
+                          disabled={busy != null}
+                          onClick={() => quarantine(d.test)}
+                          title="Exclude from execution and stop its failures blocking (durable, released from the panel below)"
+                        >
+                          {busy === `q-${d.test}` ? 'Quarantining…' : 'Quarantine'}
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 px-2 text-[11px]"
+                          disabled={busy != null}
+                          onClick={() => rejudge(d.test)}
+                          title="Re-adjudicate REAL vs FLAKE from this test's cross-run history"
+                        >
+                          {busy === `j-${d.test}` ? 'Judging…' : 'Re-judge'}
+                        </Button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -3854,13 +3561,63 @@ function FlakeLive({ data, run }) {
           </div>
         )}
       </Panel>
+      {estateQuarantine.length ? (
+        <Panel
+          icon={Scale}
+          title="Estate quarantine — enforced at selection"
+          action={<Badge variant="secondary">{estateQuarantine.length}</Badge>}
+        >
+          <div className={cn('divide-y', PULSE_TABLE_SCROLL)}>
+            {estateQuarantine.map((q, i) => (
+              <div
+                key={`${q.test_id}-${i}`}
+                className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm"
+              >
+                <span className="min-w-0 flex-1 truncate font-mono text-xs font-semibold">
+                  {q.test_id}
+                </span>
+                {q.reason ? (
+                  <span className="text-xs text-muted-foreground">{q.reason}</span>
+                ) : null}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7 px-2 text-[11px]"
+                  disabled={busy != null}
+                  onClick={() => release(q.test_id)}
+                >
+                  {busy === `r-${q.test_id}` ? 'Releasing…' : 'Release'}
+                </Button>
+              </div>
+            ))}
+          </div>
+        </Panel>
+      ) : null}
     </div>
   );
+}
+
+// escapeSourceLabel renders a regression escape's detection source for the estate list.
+function escapeSourceLabel(source) {
+  switch (String(source || '').toLowerCase()) {
+    case 'revert':
+      return 'revert';
+    case 'fix_reference':
+      return 'fix PR → issue';
+    case 'fullsuite_diff':
+      return 'full-suite diff';
+    case 'gate_override':
+      return 'merged over red gate';
+    default:
+      return source || 'unknown';
+  }
 }
 
 function RiskEstate({ data }) {
   const models = data.models || [];
   const calibrated = models.filter((m) => m.status === 'calibrated').length;
+  const escapes = data.recent_escapes || [];
+  const escapes30d = data.escapes_30d ?? 0;
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
@@ -3868,7 +3625,7 @@ function RiskEstate({ data }) {
           estate · {data.repos} repos
         </Badge>
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi
           icon={BrainCircuit}
           label="Calibrated models"
@@ -3883,6 +3640,13 @@ function RiskEstate({ data }) {
           tone="text-amber-600"
         />
         <Kpi icon={Sigma} label="Repos" value={String(data.repos ?? 0)} detail="with recent runs" />
+        <Kpi
+          icon={AlertTriangle}
+          label="Escapes (30d)"
+          value={String(escapes30d)}
+          detail="regressions past a verdict"
+          tone={escapes30d > 0 ? 'text-rose-600' : 'text-emerald-600'}
+        />
       </div>
       <Panel
         icon={BrainCircuit}
@@ -3893,7 +3657,7 @@ function RiskEstate({ data }) {
           {models.map((m) => (
             <div
               key={m.repo}
-              className="grid items-center gap-2 px-4 py-3 text-sm md:grid-cols-[minmax(0,1fr)_8rem_5rem]"
+              className="grid items-center gap-2 px-4 py-3 text-sm md:grid-cols-[minmax(0,1fr)_8rem_5rem_7rem]"
             >
               <span className="truncate font-mono font-semibold">{m.repo}</span>
               <Badge
@@ -3906,10 +3670,61 @@ function RiskEstate({ data }) {
                 {m.status}
               </Badge>
               <span className="text-xs text-muted-foreground tabular-nums">v{m.version}</span>
+              <span
+                className={cn(
+                  'text-xs tabular-nums',
+                  m.escapes_30d ? 'font-semibold text-rose-600' : 'text-muted-foreground'
+                )}
+                title="Regressions that got past a Pulse verdict in the last 30 days (escape ledger)"
+              >
+                {m.escapes_30d != null
+                  ? `${m.escapes_30d} escape${m.escapes_30d === 1 ? '' : 's'}`
+                  : '—'}
+              </span>
             </div>
           ))}
         </div>
       </Panel>
+      {escapes.length ? (
+        <Panel
+          icon={AlertTriangle}
+          title="Recent regression escapes"
+          action={<Badge variant="secondary">{escapes.length}</Badge>}
+        >
+          <div className={cn('divide-y', PULSE_TABLE_SCROLL)}>
+            {escapes.map((e, i) => (
+              <div
+                key={`${e.repo}-${e.created_at}-${i}`}
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm"
+              >
+                <span className="truncate font-mono text-xs font-semibold">{e.repo}</span>
+                <Badge variant="outline" className="text-amber-600">
+                  {escapeSourceLabel(e.source)}
+                </Badge>
+                {e.issue_ref ? (
+                  <span className="text-xs text-muted-foreground">{e.issue_ref}</span>
+                ) : null}
+                {e.culprit_pr ? (
+                  <span className="text-xs text-muted-foreground">culprit PR #{e.culprit_pr}</span>
+                ) : null}
+                {e.failure_mode ? (
+                  <Badge variant="secondary" className="bg-rose-500/10 text-rose-600">
+                    {e.failure_mode}
+                  </Badge>
+                ) : null}
+                {e.causing_run_id ? (
+                  <Link
+                    to={`/pulse/runs/${e.causing_run_id}`}
+                    className="ml-auto text-xs font-medium text-primary hover:underline"
+                  >
+                    causing run
+                  </Link>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        </Panel>
+      ) : null}
     </div>
   );
 }
@@ -3990,22 +3805,46 @@ function riskFormatDate(value) {
   });
 }
 
+// riskSourceLabel renders a candidate's P(fail) provenance when the backend didn't record a reason —
+// a floor-seeded 0.60 constant must never read as a model opinion.
+function riskSourceLabel(source) {
+  switch (String(source || '').toLowerCase()) {
+    case 'recall_floor':
+      return 'recall floor — forced to run (constant P, not a model score)';
+    case 'coverage_map':
+      return 'coverage-map cover';
+    case 'static_heuristic':
+      return 'static heuristic (extension/keyword constant)';
+    default:
+      return '';
+  }
+}
+
 function normalizeRiskScored(scored) {
   if (!Array.isArray(scored)) return [];
-  return scored
-    .map((s, i) => {
-      const pFail = riskProbability(
-        riskFirst(s.p_fail, s.pFail, s.probability, s.probability_fail)
-      );
-      return {
-        id: riskFirst(s.id, s.suite, s.test, s.test_id, `candidate-${i}`),
-        suite: riskFirst(s.suite, s.test, s.test_id, s.file_path, 'unknown test'),
-        pFail: pFail ?? 0,
-        state: riskFirst(s.state, s.action, s.decision, 'scored'),
-        reason: riskFirst(s.reason, s.rationale, s.detail),
-      };
-    })
-    .sort((a, b) => b.pFail - a.pFail);
+  return (
+    scored
+      .map((s, i) => {
+        const pFail = riskProbability(
+          riskFirst(s.p_fail, s.pFail, s.probability, s.probability_fail)
+        );
+        const source = riskFirst(s.p_fail_source, s.source);
+        const oracle = s.oracle === true || String(source).toLowerCase() === 'risk_oracle';
+        return {
+          id: riskFirst(s.id, s.suite, s.test, s.test_id, `candidate-${i}`),
+          suite: riskFirst(s.suite, s.test, s.test_id, s.file_path, 'unknown test'),
+          pFail: pFail ?? 0,
+          state: riskFirst(s.state, s.action, s.decision, 'scored'),
+          reason: riskFirst(s.reason, s.rationale, s.detail) || riskSourceLabel(source),
+          oracle,
+          source,
+        };
+      })
+      // Model-scored candidates first (their scores are real opinions), then everything else by PFail —
+      // previously a wall of floor-seeded 0.600 constants buried the model's genuine 0.19-0.31 ranking
+      // and crowned a phantom sibling path "peak P(fail) 0.600".
+      .sort((a, b) => (a.oracle !== b.oracle ? (a.oracle ? -1 : 1) : b.pFail - a.pFail))
+  );
 }
 
 function normalizeRiskFeatureRows(source) {
@@ -4380,8 +4219,12 @@ function RiskTrained({ data, metrics, features, calibration, scored }) {
         <Kpi
           icon={Sigma}
           label="Scored"
-          value={riskFormatCount(data.candidates_scored)}
-          detail={`${selected} selected · budget ${data.risk_budget || 'balanced'}`}
+          value={riskFormatCount(riskFirst(data.oracle_scored, data.candidates_scored))}
+          detail={
+            data.oracle_scored != null
+              ? `model-scored of ${riskFormatCount(riskFirst(data.candidates_total, data.candidates_scored))} · budget ${data.risk_budget || 'balanced'}`
+              : `${selected} selected · budget ${data.risk_budget || 'balanced'}`
+          }
         />
         <Kpi
           icon={Activity}
@@ -4392,7 +4235,9 @@ function RiskTrained({ data, metrics, features, calibration, scored }) {
         <Kpi
           icon={Database}
           label="Labels"
-          value={riskFormatCount(riskFirst(metrics.labels_count, metrics.training_labels))}
+          value={riskFormatCount(
+            riskFirst(metrics.labels_count, metrics.training_labels, metrics.labelled_changes)
+          )}
           detail="training outcomes"
         />
         <Kpi icon={History} label="Model" value={modelVersion} detail={trainedAt || 'trained'} />
@@ -4433,7 +4278,7 @@ function RiskTrained({ data, metrics, features, calibration, scored }) {
 function RiskModelStatusBanner({ modelName, modelVersion, trainedAt, metrics, repo }) {
   const brier = riskFirst(metrics.brier, metrics.brier_score);
   const ece = riskFirst(metrics.ece, metrics.expected_calibration_error);
-  const labels = riskFirst(metrics.labels_count, metrics.training_labels);
+  const labels = riskFirst(metrics.labels_count, metrics.training_labels, metrics.labelled_changes);
   const builds = riskFirst(metrics.builds_count, metrics.training_builds, metrics.builds);
   const drift = riskNumber(riskFirst(metrics.psi_drift, metrics.drift_psi));
   const driftClass =
@@ -4519,20 +4364,34 @@ function RiskRunSummary({ data, scored, peak, features }) {
       <div className="grid divide-y border-b text-sm sm:grid-cols-3 sm:divide-x sm:divide-y-0">
         <RiskSummaryCell
           label="Scored"
-          value={`${riskFormatCount(data.candidates_scored)} candidates`}
-          detail={`${selected} selected${cached ? ` · ${cached} cached` : ''}`}
+          value={
+            data.oracle_scored != null
+              ? `${riskFormatCount(data.oracle_scored)} model-scored`
+              : `${riskFormatCount(data.candidates_scored)} candidates`
+          }
+          detail={
+            data.oracle_scored != null
+              ? `of ${riskFormatCount(riskFirst(data.candidates_total, data.candidates_scored))} candidates · ${selected} selected${cached ? ` · ${cached} cached` : ''}`
+              : `${selected} selected${cached ? ` · ${cached} cached` : ''}`
+          }
         />
         <RiskSummaryCell
           label="Cut line"
-          value={
-            cut != null ? `P >= ${riskFormatProbability(cut)}` : data.risk_budget || 'balanced'
+          value={cut != null ? `P >= ${riskFormatProbability(cut)}` : 'not recorded'}
+          detail={
+            cut != null
+              ? `${data.risk_budget || 'risk budget'} budget · applied by the oracle`
+              : `${data.risk_budget || 'balanced'} budget — oracle did not rank this run`
           }
-          detail={cut != null ? data.risk_budget || 'risk budget' : 'risk budget'}
         />
         <RiskSummaryCell
           label="Peak P(fail)"
           value={peak != null ? riskFormatProbability(peak) : 'n/a'}
-          detail={scored[0]?.suite || 'no scored candidates'}
+          detail={
+            scored[0]
+              ? `${scored[0].suite}${scored[0].oracle ? '' : ' · floor/heuristic constant, not a model score'}`
+              : 'no scored candidates'
+          }
         />
       </div>
       {featureChips.length ? (
@@ -5480,25 +5339,13 @@ export default function PulseTestControlPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-5 p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
-            <Icon className="h-5 w-5 text-muted-foreground" />
-            {meta.title}
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
-          <RunBackLink run={run} />
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={() => setStartRunOpen(true)}>
-            <Play className="h-4 w-4" />
-            Start run
-          </Button>
-          <DisabledButton title="Export/replay actions need artifact-backed test-run evidence.">
-            Export
-          </DisabledButton>
-        </div>
-      </div>
+      <PulseTestControlHeader
+        icon={Icon}
+        run={run}
+        subtitle={subtitle}
+        title={meta.title}
+        onStartRun={() => setStartRunOpen(true)}
+      />
       {content}
       <PulseStartRunDialog open={startRunOpen} onOpenChange={setStartRunOpen} />
     </div>

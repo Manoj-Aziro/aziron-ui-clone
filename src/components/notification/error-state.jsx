@@ -1,4 +1,5 @@
 import { AlertCircle } from 'lucide-react';
+import PropTypes from 'prop-types';
 
 export function NotificationFetchErrorState({ title, message, retryLabel, onRetry }) {
   return (
@@ -33,3 +34,16 @@ export function NotificationFetchErrorBanner({ message, retryLabel, onRetry }) {
     </div>
   );
 }
+
+NotificationFetchErrorState.propTypes = {
+  title: PropTypes.string,
+  message: PropTypes.string,
+  retryLabel: PropTypes.string,
+  onRetry: PropTypes.func,
+};
+
+NotificationFetchErrorBanner.propTypes = {
+  message: PropTypes.string,
+  retryLabel: PropTypes.string,
+  onRetry: PropTypes.func,
+};

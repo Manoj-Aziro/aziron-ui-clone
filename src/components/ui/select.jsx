@@ -110,7 +110,7 @@ export function SelectContent({ children, fixedContent, sideOffset = 4, ...props
   };
 
   const ctx = React.useContext(SelectContext);
-  const style = { ...(props.style || {}) };
+  const style = { ...props.style };
   if (ctx?.triggerWidth) style['--trigger-width'] = `${ctx.triggerWidth}px`;
 
   return (

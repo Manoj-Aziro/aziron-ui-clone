@@ -16,10 +16,8 @@ import { FlowBuilderContext } from '/src/components/flow-builder/FlowBuilderCont
 import { ResizableLayoutContext } from '/src/hooks/use-resizable-layout.js';
 import StickToBottom from '/src/components/stick-to-bottom.jsx';
 
-import AgentChatSidebar, {
-  extractReasoning,
-  groupImportantEvents,
-} from '/src/components/agent/AgentChatSidebar.jsx';
+import AgentChatSidebar from '/src/components/agent/AgentChatSidebar.jsx';
+import { extractReasoning, groupImportantEvents } from '/src/components/agent/utils-sec.js';
 import { CustomMentionsEditor } from '/src/components/agent/CustomMentionsEditor.jsx';
 
 const TARGET_MODULES = [

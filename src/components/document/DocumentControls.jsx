@@ -141,10 +141,10 @@ export default function DocumentControls({
       return;
     }
 
-    const pageNum = parseInt(pageInput, 10);
+    const pageNum = Number.parseInt(pageInput, 10);
 
     // Validation
-    if (isNaN(pageNum)) {
+    if (Number.isNaN(pageNum)) {
       setPageError('Please enter a valid number');
       return;
     }

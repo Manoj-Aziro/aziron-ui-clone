@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import PropTypes from 'prop-types';
 import { Card, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -15,6 +16,14 @@ import apiClient from '@/lib/apiClient';
 import { API_ENDPOINTS } from '@/constants';
 
 const backendStatus = 'submitted';
+const SKELETON_COLUMNS = Array.from({ length: 8 }, (_, index) => `column-${index}`);
+const SKELETON_ROWS = Array.from({ length: 5 }, (_, index) => `row-${index}`);
+const SKELETON_CELLS = Array.from({ length: 7 }, (_, index) => `cell-${index}`);
+
+const batchPropType = PropTypes.shape({
+  batchName: PropTypes.string,
+  batchMonth: PropTypes.string,
+});
 
 export default function EmpBreakDownTable({
   employees = [],
@@ -69,7 +78,7 @@ export default function EmpBreakDownTable({
       const response = await apiClient.get(url, { responseType: 'blob' });
 
       const blob = new Blob([response.data]);
-      const downloadUrl = window.URL.createObjectURL(blob);
+      const downloadUrl = globalThis.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = downloadUrl;
 
@@ -77,7 +86,7 @@ export default function EmpBreakDownTable({
       let filename = `coverage-report-${batch.batchName}-${batch.batchMonth}`;
       if (contentDisposition) {
         const match = contentDisposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
-        if (match && match[1]) {
+        if (match?.[1]) {
           filename = match[1].replace(/['"]/g, '');
         }
       }
@@ -85,10 +94,9 @@ export default function EmpBreakDownTable({
 
       document.body.appendChild(link);
       link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(downloadUrl);
+      link.remove();
+      globalThis.URL.revokeObjectURL(downloadUrl);
     } catch (error) {
-      // eslint-disable-next-line no-console
       console.error('[EmpBreakDownTable] Download failed:', error);
       toast.error('Failed to download the report. Please try again.');
     } finally {
@@ -115,16 +123,16 @@ export default function EmpBreakDownTable({
           <table className="w-full">
             <thead>
               <tr className="bg-muted/30">
-                {Array.from({ length: 8 }).map((_, i) => (
-                  <th key={i} className="py-2.5 px-4 text-left">
+                {SKELETON_COLUMNS.map((columnKey) => (
+                  <th key={columnKey} className="py-2.5 px-4 text-left">
                     <Skeleton className="h-3 w-16 bg-secondary" />
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {Array.from({ length: 5 }).map((_, i) => (
-                <tr key={i} className="border-b border-border">
+              {SKELETON_ROWS.map((rowKey) => (
+                <tr key={rowKey} className="border-b border-border">
                   <td className="py-3 px-4">
                     <div className="flex items-center gap-2.5">
                       <Skeleton className="size-8 rounded-full bg-secondary" />
@@ -134,8 +142,8 @@ export default function EmpBreakDownTable({
                       </div>
                     </div>
                   </td>
-                  {Array.from({ length: 7 }).map((__, j) => (
-                    <td key={j} className="py-3 px-4">
+                  {SKELETON_CELLS.map((cellKey) => (
+                    <td key={`${rowKey}-${cellKey}`} className="py-3 px-4">
                       <Skeleton className="h-3 w-10 bg-secondary" />
                     </td>
                   ))}
@@ -199,3 +207,16 @@ export default function EmpBreakDownTable({
     </Card>
   );
 }
+
+EmpBreakDownTable.propTypes = {
+  employees: PropTypes.arrayOf(PropTypes.object),
+  filterMode: PropTypes.string,
+  batchEnrollmentClosed: PropTypes.bool,
+  statusFilter: PropTypes.string,
+  batch: batchPropType,
+  fromDate: PropTypes.string,
+  toDate: PropTypes.string,
+  onClearStatusFilter: PropTypes.func,
+  employeeDependents: PropTypes.object,
+  isLoading: PropTypes.bool,
+};

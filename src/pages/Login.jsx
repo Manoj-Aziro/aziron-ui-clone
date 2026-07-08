@@ -17,6 +17,7 @@ import {
   isExplicitEditorAuthRequest,
   isVscodeRedirect,
 } from '@/utils/oauth';
+import { consumePendingPostAuthTarget, storePendingPostAuthTarget } from '@/utils/postAuthRedirect';
 import azironGroupedLogo from '@/assets/gif/aziron-logo.gif';
 import { MS_OAUTH_STATE_STORAGE_KEY, VS_CODE_REDIRECT_DELAY_MS } from '@/constants';
 
@@ -97,6 +98,9 @@ export default function Login() {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const { isAuthenticated, token } = useAuth();
+  const locationKey = typeof location.key === 'string' ? location.key : '';
+  const locationPathname = location.pathname || '';
+  const locationHash = location.hash || '';
 
   const locationSearch = location.search || '';
   const params = new window.URLSearchParams(locationSearch);
@@ -216,7 +220,7 @@ export default function Login() {
     if (!stateParam || !expectedState || stateParam !== expectedState) {
       toast.error('Authentication failed: Invalid OAuth state. Please try signing in again.');
       window.sessionStorage.removeItem(MS_OAUTH_STATE_STORAGE_KEY);
-      navigate('/login', { replace: true });
+      navigate(loginPathWithEditorRedirect(), { replace: true });
       return;
     }
     window.sessionStorage.removeItem(MS_OAUTH_STATE_STORAGE_KEY);
@@ -232,7 +236,7 @@ export default function Login() {
         if (isVscodeFlow && finalToken) {
           startEditorReturn(vscodeRedirectUri, finalToken);
         } else {
-          navigate('/dashboard', { replace: true });
+          navigate(getPostAuthSuccessTarget(), { replace: true });
         }
       })
       .catch((err) => {
@@ -241,7 +245,7 @@ export default function Login() {
           err?.message ||
             'SSO Login failed. Please try again or contact support if the issue persists.'
         );
-        navigate('/login', { replace: true });
+        navigate(loginPathWithEditorRedirect(), { replace: true });
       });
 
     return () => {
@@ -463,6 +467,7 @@ export default function Login() {
                   below.
                 </p>
                 <button
+                  type="button"
                   onClick={() =>
                     (window.location.href = buildVscodeCallbackUrl(
                       activeEditorReturn.redirectUri,

@@ -52,7 +52,7 @@ const CSV_TEMPLATE_HEADERS = [
 
 /** Parse the error endpoint payload into structured rows or a fallback message */
 async function parseErrorPayload(blob) {
-  const text = (await blob.text()).replace(/\r\n/g, '\n').trim();
+  const text = (await blob.text()).replaceAll('\r\n', '\n').trim();
   if (!text) return { rows: [], message: '' };
 
   const lines = text.split('\n').filter(Boolean);
