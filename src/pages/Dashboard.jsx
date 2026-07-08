@@ -24,6 +24,7 @@ import {
   getVectorDatabases,
   getVectorDatabaseCollections,
   getAgents,
+  getAgent,
   listSkills,
   getSkill,
 } from '@/services/apiService';
@@ -38,6 +39,7 @@ import {
   normalizeToolCategories,
 } from '@/utils/dashboard-data';
 import {
+  attachmentContextPart,
   composeEnhancePayload,
   databasePart,
   modelPart,
@@ -268,6 +270,33 @@ const hydrateDashboardSkills = async (skills) => {
   return hydratedSkills.filter(Boolean);
 };
 
+// The agent list API returns lightweight rows without full config (e.g. databases).
+// Fetch the selected agent's detail and merge it so read-only selectors can reflect
+// the agent's model / databases.
+export const hydrateDashboardAgent = async (agent) => {
+  const agentId = agent?.id ?? agent?.agent_id ?? agent?.uuid;
+  if (!agentId) {
+    return agent;
+  }
+
+  try {
+    const response = await getAgent(agentId);
+    const detail = response?.data?.data ?? response?.data ?? response;
+    if (!detail || typeof detail !== 'object') {
+      return agent;
+    }
+    return {
+      ...agent,
+      ...detail,
+      id: String(agent.id ?? detail.id ?? agentId),
+      name: agent.name ?? detail.name,
+    };
+  } catch (error) {
+    console.error('Failed to load selected agent details:', error);
+    return agent;
+  }
+};
+
 const isInlineSkillFilePayload = (value) =>
   Boolean(
     value &&
@@ -367,7 +396,7 @@ const shouldBlockDashboardSubmit = ({
   return false;
 };
 
-const buildDashboardMessagePayload = ({
+export const buildDashboardMessagePayload = ({
   targetConversationId,
   apiMessage,
   provider,
@@ -391,13 +420,15 @@ const buildDashboardMessagePayload = ({
         .map((skill) => (typeof skill?.name === 'string' ? skill.name.trim() : ''))
         .filter(Boolean);
   const skillMetadata = voiceMode ? [] : buildSkillMetadataPayload(attachedSkills);
+  // A selected agent runs with its own model and databases, so the dashboard's
+  // model / database selections are omitted from the payload — the API does not
+  // expect them when an agent is attached.
+  const agentAttached = !voiceMode && Boolean(attachedAgent);
+
   const messagePayload = {
     conversationId: targetConversationId,
     message: apiMessage,
     provider,
-    model: selectedModel,
-    databaseId: selectedDatabase || '',
-    vectordbCollections: selectedDatabaseCollections,
     toolCategories: resolvedToolCategories,
     allowedTools: resolvedAllowedTools,
     webSearchEnabled,
@@ -407,6 +438,12 @@ const buildDashboardMessagePayload = ({
     skillNames,
     skillMetadata,
   };
+
+  if (!agentAttached) {
+    messagePayload.model = selectedModel;
+    messagePayload.databaseId = selectedDatabase || '';
+    messagePayload.vectordbCollections = selectedDatabaseCollections;
+  }
 
   if (skills.length > 0) {
     messagePayload.skills = skills;
@@ -568,7 +605,7 @@ const getRetryMessageContent = (previousMessage) => {
   );
 };
 
-const buildRetryMessagePayload = async ({
+export const buildRetryMessagePayload = async ({
   previousMessage,
   message,
   routeConversationId,
@@ -604,8 +641,6 @@ const buildRetryMessagePayload = async ({
     conversationId: routeConversationId,
     message: retryMessage,
     provider: originalMetadata.provider,
-    model: originalMetadata.model,
-    databaseId: originalMetadata.databaseId || '',
     toolCategories: originalMetadata.toolCategories || [],
     allowedTools: originalMetadata.allowedTools || [],
     skills: retrySkillFiles,
@@ -615,6 +650,13 @@ const buildRetryMessagePayload = async ({
     vaultKeys: allVaults?.map((v) => v.key) || [],
     attachedAgent: originalAttachedAgent,
   };
+
+  // Mirror the send path: when the retried message ran with an agent, its model
+  // and database are not resent (the agent supplies its own).
+  if (!originalAttachedAgent) {
+    retryPayload.model = originalMetadata.model;
+    retryPayload.databaseId = originalMetadata.databaseId || '';
+  }
 
   if (previousFileAttachments.length > 0) {
     retryPayload.displayMessage = content;
@@ -1175,10 +1217,20 @@ export default function Dashboard() {
   }, []);
 
   const handleAttachAgent = useCallback((agent) => {
-    setAttachedAgent(agent || null);
-    if (agent) {
-      setAttachedSkills([]);
+    if (!agent) {
+      setAttachedAgent(null);
+      return;
     }
+    // Show the chip immediately with the lightweight list data, then hydrate the full
+    // agent detail (databases, config) in the background for the read-only selectors.
+    setAttachedAgent(agent);
+    setAttachedSkills([]);
+    hydrateDashboardAgent(agent).then((hydrated) => {
+      if (!hydrated) return;
+      setAttachedAgent((current) =>
+        current && String(current.id) === String(hydrated.id) ? hydrated : current
+      );
+    });
   }, []);
 
   const handleAttachSkill = useCallback((skill) => {
@@ -1338,7 +1390,10 @@ export default function Dashboard() {
       databasePart({
         databaseId: selectedDatabase || '',
         vectordbCollections: selectedDatabaseCollections,
-      })
+      }),
+      // Give the enhancer the attached agent/skill context so the rewrite is
+      // relevant to what the prompt will run against (no-op when none attached).
+      attachmentContextPart({ agent: attachedAgent, skills: attachedSkills })
     );
   }, [
     modelSections,
@@ -1346,6 +1401,8 @@ export default function Dashboard() {
     webSearchEnabled,
     selectedDatabase,
     selectedDatabaseCollections,
+    attachedAgent,
+    attachedSkills,
   ]);
 
   const handleEnhancedPrompt = useCallback((text) => {
@@ -1497,6 +1554,7 @@ export default function Dashboard() {
         agentOptions={agentOptions}
         isAgentLoading={isAgentLoading}
         onAgentSelect={handleAttachAgent}
+        attachedAgent={attachedAgent}
         skillOptions={skillOptions}
         isSkillLoading={isSkillLoading}
         onSkillSelect={handleAttachSkill}
@@ -1551,6 +1609,7 @@ export default function Dashboard() {
       agentOptions={agentOptions}
       isAgentLoading={isAgentLoading}
       onAgentSelect={handleAttachAgent}
+      attachedAgent={attachedAgent}
       skillOptions={skillOptions}
       isSkillLoading={isSkillLoading}
       onSkillSelect={handleAttachSkill}

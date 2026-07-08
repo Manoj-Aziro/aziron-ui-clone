@@ -19,6 +19,8 @@ import { handleFilePreview, MAX_FILES_PER_UPLOAD } from '@/components/agent/util
 import { isDashboardToolSelectorEnabled } from '@/config/featureFlags';
 
 import ChatMessage from './chat-message';
+import { getAgentDatabaseIds } from './agent-config-utils';
+import { ComposerTriggerLegend } from './composer-trigger-legend';
 import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
 import { conversationPropType, databaseOptionPropType, toolCategoryPropType } from './prop-types';
@@ -271,6 +273,7 @@ function ChatView({
   agentOptions,
   isAgentLoading,
   onAgentSelect,
+  attachedAgent,
   skillOptions,
   isSkillLoading,
   onSkillSelect,
@@ -327,6 +330,11 @@ function ChatView({
   const isVoiceFocusMode = isVoiceActive;
   const hasReadyFiles = uploadedFiles.some((file) => file.status === 'completed');
   const hasUploadingFiles = uploadedFiles.some((file) => file.status === 'uploading');
+  // When an agent is attached, the model/database selectors are locked and reflect
+  // the agent's own configuration instead of the dashboard selections.
+  const isAgentSelected = Boolean(attachedAgent);
+  const agentModel = attachedAgent?.model || '';
+  const agentDatabaseIds = getAgentDatabaseIds(attachedAgent);
   const downloadConversationIcon = isDownloadingConversation ? (
     <Loader2 className="h-4 w-4 animate-spin" />
   ) : (
@@ -552,6 +560,8 @@ function ChatView({
                         onSelectModel={onSelectModel}
                         modelSections={modelSections}
                         isLoading={isModelLoading}
+                        readOnly={isAgentSelected}
+                        readOnlyModel={agentModel}
                       />
 
                       <DatabaseSelector
@@ -559,6 +569,8 @@ function ChatView({
                         onSelectDatabase={onSelectDatabase}
                         options={databaseOptions}
                         isLoading={isDatabaseLoading}
+                        readOnly={isAgentSelected}
+                        readOnlyDatabaseIds={agentDatabaseIds}
                       />
 
                       {isDashboardToolSelectorEnabled ? (
@@ -567,12 +579,17 @@ function ChatView({
                           onSelectTool={onSelectTool}
                           categories={toolCategories}
                           isLoading={isToolLoading}
+                          readOnly={isAgentSelected}
                         />
                       ) : null}
                     </div>
 
                     <div className="flex flex-shrink-0 items-center gap-2">
-                      <WebSearchToggle enabled={webSearchEnabled} onToggle={onToggleWebSearch} />
+                      <WebSearchToggle
+                        enabled={webSearchEnabled}
+                        onToggle={onToggleWebSearch}
+                        disabled={isAgentSelected}
+                      />
 
                       {typeof onEnhancePrompt === 'function' && (
                         <PromptEnhanceButton
@@ -730,6 +747,9 @@ function ChatView({
               />
             )}
           </div>
+          {!isVoiceActive && (
+            <ComposerTriggerLegend className="mx-auto max-w-5xl justify-center" />
+          )}
         </div>
       </div>
     </div>
@@ -774,6 +794,7 @@ ChatView.propTypes = {
   agentOptions: PropTypes.arrayOf(PropTypes.object),
   isAgentLoading: PropTypes.bool,
   onAgentSelect: PropTypes.func,
+  attachedAgent: PropTypes.object,
   skillOptions: PropTypes.arrayOf(PropTypes.object),
   isSkillLoading: PropTypes.bool,
   onSkillSelect: PropTypes.func,
@@ -816,6 +837,7 @@ ChatView.defaultProps = {
   agentOptions: [],
   isAgentLoading: false,
   onAgentSelect: undefined,
+  attachedAgent: null,
   skillOptions: [],
   isSkillLoading: false,
   onSkillSelect: undefined,
