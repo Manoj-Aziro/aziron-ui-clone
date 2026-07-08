@@ -23,6 +23,7 @@ import {
   Database,
   BrainCircuit,
   Filter,
+  FlaskConical,
   GitFork,
   GitPullRequest,
   History,
@@ -260,6 +261,9 @@ export function SidebarLeft({ data, ...props }) {
             pulseOnly: true,
             items: [
               { title: 'Overview', url: '/pulse', icon: LayoutDashboard, exact: true },
+              // Draft-first consolidated dashboard (implementation-plan.md · Phase 3).
+              // Parallel to the live Overview; removed only via decommission-tracker.md.
+              { title: 'Overview [draft]', url: '/pulse/overview-draft', icon: FlaskConical },
               { title: 'PR Review', url: '/pulse/pr-review', icon: GitPullRequest },
               { title: 'Runs', url: '/pulse/runs', icon: RadioTower },
               { title: 'SignalChain', url: '/pulse/signalchain', icon: GitFork },
