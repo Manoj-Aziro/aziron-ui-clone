@@ -1664,36 +1664,27 @@ function AgentSlashPickerPlugin({
 
     const gap = 6;
     const lineHeight = 22;
+    const vpWidth = window.innerWidth;
 
-    // Preferred layout: match the width and horizontal position of the chat input
-    // (the editor root) and float the dropdown just above it.
+    // Width + horizontal position: match the chat input (editor root) so the picker
+    // spans the full length of the input. Fall back to a fixed width at the caret.
     const editorRoot = editor.getRootElement?.();
     const rootRect = editorRoot?.getBoundingClientRect();
     if (rootRect && rootRect.width > 0) {
       el.style.width = `${rootRect.width}px`;
       el.style.left = `${rootRect.left}px`;
-      const elH = el.offsetHeight;
-      const top =
-        rootRect.top - elH - gap >= 0 ? rootRect.top - elH - gap : rootRect.bottom + gap;
-      el.style.top = `${top}px`;
-      el.style.visibility = 'visible';
-      return;
+    } else {
+      const fallbackWidth = Math.min(420, vpWidth - 16);
+      el.style.width = `${fallbackWidth}px`;
+      el.style.left = `${Math.max(8, Math.min(pickerState.x, vpWidth - 8 - fallbackWidth))}px`;
     }
 
-    // Fallback: anchor at the caret position with a sensible fixed width.
-    const { x, y } = pickerState;
-    const vpWidth = window.innerWidth;
-    el.style.width = `${Math.min(400, vpWidth - 16)}px`;
+    // Vertical position: anchor to the caret — float above when there is room,
+    // otherwise drop below. Clamp into the viewport so it is always visible.
     const elH = el.offsetHeight;
-    const elW = el.offsetWidth;
-    const top = y - elH - gap >= 0 ? y - elH - gap : y + lineHeight + gap;
-    let left = x;
-
-    if (left + elW > vpWidth - 8) left = vpWidth - elW - 8;
-    left = Math.max(8, left);
-
-    el.style.top = `${top}px`;
-    el.style.left = `${left}px`;
+    const anchorY = pickerState.y;
+    const top = anchorY - elH - gap >= 0 ? anchorY - elH - gap : anchorY + lineHeight + gap;
+    el.style.top = `${Math.max(8, top)}px`;
     el.style.visibility = 'visible';
   }, [editor, pickerState, filteredOptions.length, pickerLoading]);
 

@@ -5,8 +5,9 @@ import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
-function WebSearchToggle({ enabled, onToggle, className }) {
+function WebSearchToggle({ enabled, onToggle, className, disabled }) {
   const label = enabled ? 'Web search on' : 'Web search off';
+  const tooltipLabel = disabled ? 'Managed by the selected agent' : label;
 
   return (
     <Tooltip>
@@ -17,6 +18,7 @@ function WebSearchToggle({ enabled, onToggle, className }) {
           size="icon"
           aria-label={label}
           aria-pressed={enabled}
+          disabled={disabled}
           onClick={() => onToggle(!enabled)}
           className={cn(
             'h-10 w-10 flex-shrink-0 rounded-full text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground',
@@ -28,7 +30,7 @@ function WebSearchToggle({ enabled, onToggle, className }) {
           <span className="sr-only">{label}</span>
         </Button>
       </TooltipTrigger>
-      <TooltipContent side="top">{label}</TooltipContent>
+      <TooltipContent side="top">{tooltipLabel}</TooltipContent>
     </Tooltip>
   );
 }
@@ -37,11 +39,13 @@ WebSearchToggle.propTypes = {
   enabled: PropTypes.bool,
   onToggle: PropTypes.func.isRequired,
   className: PropTypes.string,
+  disabled: PropTypes.bool,
 };
 
 WebSearchToggle.defaultProps = {
   enabled: false,
   className: '',
+  disabled: false,
 };
 
 export default WebSearchToggle;

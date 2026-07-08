@@ -1,5 +1,5 @@
 import PropTypes from 'prop-types';
-import { ChevronDown, Sparkles } from 'lucide-react';
+import { ChevronDown, Lock, Sparkles } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -12,27 +12,44 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { cn } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
+
+import { AgentManagedSelectorNotice } from './agent-managed-selector-notice';
 
 // AUTO_VALUE is the sentinel sent to the backend to mean "let the deterministic
 // auto-router pick the model" (the per-request agent runs in Config.ModelMode="auto").
 const AUTO_VALUE = 'auto';
 
-function ModelSelector({ selectedModel, onSelectModel, modelSections, isLoading }) {
+function ModelSelector({
+  selectedModel,
+  onSelectModel,
+  modelSections,
+  isLoading,
+  readOnly,
+  readOnlyModel,
+}) {
   const hasOptions = modelSections.some((section) => section.models.length > 0);
   const { t } = useTranslation('dashboard');
 
   const autoLabel = t('selectorAutoModel', 'Auto');
-  const displayLabel = selectedModel
-    ? selectedModel === AUTO_VALUE
-      ? autoLabel
-      : selectedModel
-    : isLoading
-      ? t('LoadingModels', 'Loading models...')
-      : hasOptions
-        ? t('selectorSelectModel', 'Select a model')
-        : t('selectorNoModels', 'No models');
-  const buttonTitle = selectedModel || displayLabel;
+  // In read-only mode (an agent is attached) the dropdown reflects the agent's own
+  // model instead of the dashboard selection.
+  const effectiveModel = readOnly ? readOnlyModel : selectedModel;
+  const displayLabel = readOnly
+    ? effectiveModel && effectiveModel !== AUTO_VALUE
+      ? effectiveModel
+      : autoLabel
+    : selectedModel
+      ? selectedModel === AUTO_VALUE
+        ? autoLabel
+        : selectedModel
+      : isLoading
+        ? t('LoadingModels', 'Loading models...')
+        : hasOptions
+          ? t('selectorSelectModel', 'Select a model')
+          : t('selectorNoModels', 'No models');
+  const buttonTitle = effectiveModel || displayLabel;
 
   return (
     <DropdownMenu>
@@ -42,26 +59,37 @@ function ModelSelector({ selectedModel, onSelectModel, modelSections, isLoading 
             <Button
               type="button"
               variant="outline"
-              className="flex h-10 flex-shrink-0 items-center gap-1 rounded-lg border border-border bg-background px-3 py-1 text-sm font-normal shadow-none hover:bg-background focus-visible:ring-0 focus-visible:ring-offset-0 max-w-32 lg:max-w-none"
+              className={cn(
+                'flex h-10 flex-shrink-0 items-center gap-1 rounded-lg border border-border bg-background px-3 py-1 text-sm font-normal shadow-none hover:bg-background focus-visible:ring-0 focus-visible:ring-offset-0 max-w-32 lg:max-w-none',
+                readOnly && 'opacity-70'
+              )}
               disabled={isLoading && !hasOptions}
               aria-label={buttonTitle}
             >
-              <Sparkles className="h-3 w-3" />
+              {readOnly ? <Lock className="h-3 w-3" /> : <Sparkles className="h-3 w-3" />}
               <span className="truncate max-w-[8rem]">{displayLabel}</span>
               <ChevronDown className="h-3 w-3" />
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
-        <TooltipContent side="bottom">{buttonTitle}</TooltipContent>
+        <TooltipContent side="bottom">
+          {readOnly ? `${buttonTitle} · managed by the selected agent` : buttonTitle}
+        </TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="start" className="w-56 max-h-56 sm:w-64 sm:max-h-64">
+        {readOnly && <AgentManagedSelectorNotice />}
         {isLoading ? (
           <div className="px-3 py-2 text-sm text-muted-foreground">Loading models...</div>
         ) : hasOptions ? (
-          <DropdownMenuRadioGroup value={selectedModel} onValueChange={onSelectModel}>
+          <DropdownMenuRadioGroup
+            value={effectiveModel}
+            onValueChange={readOnly ? undefined : onSelectModel}
+          >
             {/* Auto: top entry + default. Routes to the backend auto-router (provider pinned
                 server-side); no provider section owns it. */}
-            <DropdownMenuRadioItem value={AUTO_VALUE}>{autoLabel}</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value={AUTO_VALUE} disabled={readOnly}>
+              {autoLabel}
+            </DropdownMenuRadioItem>
             <DropdownMenuSeparator className="my-1" />
             {modelSections.map((section, index) => (
               <div key={section.provider}>
@@ -69,7 +97,11 @@ function ModelSelector({ selectedModel, onSelectModel, modelSections, isLoading 
                   {section.providerLabel}
                 </DropdownMenuLabel>
                 {section.models.map((model) => (
-                  <DropdownMenuRadioItem key={`${section.provider}-${model}`} value={model}>
+                  <DropdownMenuRadioItem
+                    key={`${section.provider}-${model}`}
+                    value={model}
+                    disabled={readOnly}
+                  >
                     {model}
                   </DropdownMenuRadioItem>
                 ))}
@@ -98,11 +130,15 @@ ModelSelector.propTypes = {
     })
   ).isRequired,
   isLoading: PropTypes.bool,
+  readOnly: PropTypes.bool,
+  readOnlyModel: PropTypes.string,
 };
 
 ModelSelector.defaultProps = {
   selectedModel: '',
   isLoading: false,
+  readOnly: false,
+  readOnlyModel: '',
 };
 
 export default ModelSelector;

@@ -391,13 +391,15 @@ const buildDashboardMessagePayload = ({
         .map((skill) => (typeof skill?.name === 'string' ? skill.name.trim() : ''))
         .filter(Boolean);
   const skillMetadata = voiceMode ? [] : buildSkillMetadataPayload(attachedSkills);
+  // A selected agent runs with its own model and databases, so the dashboard's
+  // model / database selections are omitted from the payload — the API does not
+  // expect them when an agent is attached.
+  const agentAttached = !voiceMode && Boolean(attachedAgent);
+
   const messagePayload = {
     conversationId: targetConversationId,
     message: apiMessage,
     provider,
-    model: selectedModel,
-    databaseId: selectedDatabase || '',
-    vectordbCollections: selectedDatabaseCollections,
     toolCategories: resolvedToolCategories,
     allowedTools: resolvedAllowedTools,
     webSearchEnabled,
@@ -407,6 +409,12 @@ const buildDashboardMessagePayload = ({
     skillNames,
     skillMetadata,
   };
+
+  if (!agentAttached) {
+    messagePayload.model = selectedModel;
+    messagePayload.databaseId = selectedDatabase || '';
+    messagePayload.vectordbCollections = selectedDatabaseCollections;
+  }
 
   if (skills.length > 0) {
     messagePayload.skills = skills;
@@ -604,8 +612,6 @@ const buildRetryMessagePayload = async ({
     conversationId: routeConversationId,
     message: retryMessage,
     provider: originalMetadata.provider,
-    model: originalMetadata.model,
-    databaseId: originalMetadata.databaseId || '',
     toolCategories: originalMetadata.toolCategories || [],
     allowedTools: originalMetadata.allowedTools || [],
     skills: retrySkillFiles,
@@ -615,6 +621,13 @@ const buildRetryMessagePayload = async ({
     vaultKeys: allVaults?.map((v) => v.key) || [],
     attachedAgent: originalAttachedAgent,
   };
+
+  // Mirror the send path: when the retried message ran with an agent, its model
+  // and database are not resent (the agent supplies its own).
+  if (!originalAttachedAgent) {
+    retryPayload.model = originalMetadata.model;
+    retryPayload.databaseId = originalMetadata.databaseId || '';
+  }
 
   if (previousFileAttachments.length > 0) {
     retryPayload.displayMessage = content;
@@ -1497,6 +1510,7 @@ export default function Dashboard() {
         agentOptions={agentOptions}
         isAgentLoading={isAgentLoading}
         onAgentSelect={handleAttachAgent}
+        attachedAgent={attachedAgent}
         skillOptions={skillOptions}
         isSkillLoading={isSkillLoading}
         onSkillSelect={handleAttachSkill}
@@ -1551,6 +1565,7 @@ export default function Dashboard() {
       agentOptions={agentOptions}
       isAgentLoading={isAgentLoading}
       onAgentSelect={handleAttachAgent}
+      attachedAgent={attachedAgent}
       skillOptions={skillOptions}
       isSkillLoading={isSkillLoading}
       onSkillSelect={handleAttachSkill}

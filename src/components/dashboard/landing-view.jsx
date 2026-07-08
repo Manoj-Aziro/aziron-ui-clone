@@ -68,6 +68,7 @@ function LandingView({
   agentOptions,
   isAgentLoading,
   onAgentSelect,
+  attachedAgent,
   skillOptions,
   isSkillLoading,
   onSkillSelect,
@@ -107,6 +108,13 @@ function LandingView({
   const [voiceOptionsOpen, setVoiceOptionsOpen] = useState(false);
   const hasReadyFiles = uploadedFiles.some((file) => file.status === 'completed');
   const hasUploadingFiles = uploadedFiles.some((file) => file.status === 'uploading');
+  // When an agent is attached, the model/database selectors are locked and reflect
+  // the agent's own configuration instead of the dashboard selections.
+  const isAgentSelected = Boolean(attachedAgent);
+  const agentModel = attachedAgent?.model || '';
+  const agentCollectionIds = Array.isArray(attachedAgent?.vectordb_collections)
+    ? attachedAgent.vectordb_collections
+    : [];
 
   const handleKeyDown = (event) => {
     if (isEnhancing && event.key === 'Enter' && !event.shiftKey) {
@@ -184,6 +192,8 @@ function LandingView({
                       onSelectModel={onSelectModel}
                       modelSections={modelSections}
                       isLoading={isModelLoading}
+                      readOnly={isAgentSelected}
+                      readOnlyModel={agentModel}
                     />
 
                     <DatabaseSelector
@@ -191,6 +201,8 @@ function LandingView({
                       onSelectDatabase={onSelectDatabase}
                       options={databaseOptions}
                       isLoading={isDatabaseLoading}
+                      readOnly={isAgentSelected}
+                      readOnlyCollectionIds={agentCollectionIds}
                     />
 
                     {isDashboardToolSelectorEnabled ? (
@@ -199,12 +211,17 @@ function LandingView({
                         onSelectTool={onSelectTool}
                         categories={toolCategories}
                         isLoading={isToolLoading}
+                        readOnly={isAgentSelected}
                       />
                     ) : null}
                   </div>
 
                   <div className="flex flex-shrink-0 items-center gap-2">
-                    <WebSearchToggle enabled={webSearchEnabled} onToggle={onToggleWebSearch} />
+                    <WebSearchToggle
+                      enabled={webSearchEnabled}
+                      onToggle={onToggleWebSearch}
+                      disabled={isAgentSelected}
+                    />
 
                     <FileUploadPreview
                       uploadedFiles={uploadedFiles}
@@ -388,6 +405,7 @@ LandingView.propTypes = {
   agentOptions: PropTypes.arrayOf(PropTypes.object),
   isAgentLoading: PropTypes.bool,
   onAgentSelect: PropTypes.func,
+  attachedAgent: PropTypes.object,
   skillOptions: PropTypes.arrayOf(PropTypes.object),
   isSkillLoading: PropTypes.bool,
   onSkillSelect: PropTypes.func,
@@ -408,6 +426,7 @@ LandingView.defaultProps = {
   agentOptions: [],
   isAgentLoading: false,
   onAgentSelect: undefined,
+  attachedAgent: null,
   skillOptions: [],
   isSkillLoading: false,
   onSkillSelect: undefined,
