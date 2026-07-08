@@ -55,7 +55,6 @@ vi.mock('@/utils/oauth', () => ({
   getEditorClientFromSearch: (...args) => mocks.getEditorClientFromSearch(...args),
   getEditorClientLabel: (client) => (client === 'pulse' ? 'Aziron Pulse' : 'FusionX'),
   getVscodeCallbackUri: () => 'vscode://default/callback',
-  inferEditorClientFromRedirect: (uri) => (uri?.includes('aziron-pulse-review') ? 'pulse' : ''),
   isExplicitEditorAuthRequest: (...args) => mocks.isExplicitEditorAuthRequest(...args),
   isVscodeRedirect: (candidate) => Boolean(candidate?.startsWith('vscode://')),
 }));
@@ -119,7 +118,6 @@ describe('Login page', () => {
     mocks.extractRedirectUriFromSearch.mockReset();
     mocks.getEditorClientFromSearch.mockReset();
     mocks.isExplicitEditorAuthRequest.mockReset();
-    mocks.location.pathname = '/login';
     mocks.location.search = '';
     mocks.location.hash = '';
     mocks.location.state = null;
@@ -140,6 +138,7 @@ describe('Login page', () => {
     });
 
     window.sessionStorage.clear();
+    window.localStorage.removeItem('aziron-auth');
   });
 
   afterEach(() => {
@@ -163,10 +162,31 @@ describe('Login page', () => {
 
     render(<Login />);
 
-    await screen.findByText('Signed in to Aziron Pulse');
+    await screen.findByText('Signed in to FusionX');
     await waitFor(() => {
       expect(window.location.href).toBe(
         'vscode://aziron.aziron-pulse-review/auth/callback?state=s1&token=app-token'
+      );
+    });
+  });
+
+  it('returns persisted browser sessions to VS Code before Redux auth hydrates', async () => {
+    mocks.extractRedirectUriFromSearch.mockReturnValue(
+      'vscode://aziron.aziron-pulse-review/auth/callback?state=s4'
+    );
+    mocks.getEditorClientFromSearch.mockReturnValue('pulse');
+    mocks.useAuth.mockReturnValue({ isAuthenticated: false, token: null });
+    window.localStorage.setItem(
+      'aziron-auth',
+      JSON.stringify({ token: 'persisted-app-token', user: { id: 'u1' } })
+    );
+
+    render(<Login />);
+
+    await screen.findByText('Signed in to Aziron Pulse');
+    await waitFor(() => {
+      expect(window.location.href).toBe(
+        'vscode://aziron.aziron-pulse-review/auth/callback?state=s4&token=persisted-app-token'
       );
     });
   });
@@ -263,7 +283,6 @@ describe('Login page', () => {
 
   it('returns password sign-ins with an editor redirect to VS Code', async () => {
     const user = userEvent.setup();
-    window.sessionStorage.setItem('aziron_post_auth_redirect', '/insurance/overview');
     mocks.extractRedirectUriFromSearch.mockReturnValue(
       'vscode://aziron.aziron-pulse-review/auth/callback?state=s2'
     );
@@ -283,7 +302,6 @@ describe('Login page', () => {
         'vscode://aziron.aziron-pulse-review/auth/callback?state=s2&token=app-token-2'
       );
       expect(mocks.navigate).not.toHaveBeenCalledWith('/dashboard', { replace: true });
-      expect(mocks.navigate).not.toHaveBeenCalledWith('/insurance/overview', { replace: true });
     });
   });
 

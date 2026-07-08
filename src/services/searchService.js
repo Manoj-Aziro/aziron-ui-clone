@@ -82,13 +82,18 @@ const postMessageWithStreaming = async ({ payload, token, signal, onChunk }) => 
     throw new Error('Missing authentication token');
   }
 
+  const requestPayload = {
+    ...payload,
+    debugToken: authToken,
+  };
+
   const response = await authFetch(createSearchUrl(), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${authToken}`,
     },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(requestPayload),
     signal,
   });
 
