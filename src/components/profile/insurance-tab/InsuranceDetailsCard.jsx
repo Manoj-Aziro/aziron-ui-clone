@@ -72,7 +72,20 @@ export default function InsuranceDetailsCard({
           <strong className="font-semibold text-foreground">Dependents will not be covered</strong>.
         </p>
 
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-[280px_minmax(220px,1fr)] md:items-center mt-auto">
+        <p className="text-sm leading-relaxed text-foreground/80">
+          To view the complete details of the insurance policy, click the link:{' '}
+          <a
+            href="https://aziro.keka.com/#/org/documents/org/folder/2796/document/48587"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-semibold text-primary underline underline-offset-2 hover:text-primary/80"
+          >
+            Insurance Policy Document
+          </a>
+          .
+        </p>
+
+        <div className="mt-auto">
           <button
             type="button"
             onClick={onContinueEnrollment}
@@ -80,16 +93,6 @@ export default function InsuranceDetailsCard({
           >
             Continue Enrollment
             <ArrowRight className="size-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setPolicyOpen(true)}
-            aria-label="Open policy details panel"
-            className="inline-flex h-[50px] w-full items-center justify-center gap-1.5 rounded-2xl border border-border bg-background px-6 py-2 text-base font-medium text-foreground transition-colors hover:bg-muted"
-          >
-            View Policy Details
-            <Eye className="size-3.5" />
           </button>
         </div>
       </div>

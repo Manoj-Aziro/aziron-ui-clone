@@ -72,6 +72,7 @@ export default function ProfileLayout() {
         t={t}
         onSettingsClick={handleSettingsClick}
         insuranceNavLink={insuranceNavLink}
+        showInsuranceTab={isPendingEnrollment}
       />
 
       <Outlet />
