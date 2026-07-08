@@ -585,8 +585,8 @@ export default function PulseOverviewDraft() {
             icon={ShieldCheck}
             blurb="Are reviews catching real issues (metrics/quality)."
           >
-            <div className="grid gap-4 lg:grid-cols-2">
-              <div className="grid grid-cols-3 gap-3">
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <Tile
                   metric="findings_per_pr_q"
                   label="Findings / PR"
@@ -605,6 +605,12 @@ export default function PulseOverviewDraft() {
                   label="Acceptance rate"
                   value={fmt(q.acceptance_pct, '%')}
                   hint="pending: dismissal reasons"
+                />
+                <Tile
+                  metric="recurring_findings"
+                  label="Recurring findings"
+                  value={qt.recurring ?? null}
+                  hint="categories seen across ≥2 PRs"
                 />
               </div>
               <div className="space-y-3">
@@ -625,20 +631,6 @@ export default function PulseOverviewDraft() {
                 <div>
                   <div className="mb-1 text-xs text-muted-foreground">Severity over time</div>
                   <StackedBar buckets={qt.buckets || []} seriesKeys={qt.severity_keys} />
-                </div>
-                <div
-                  className="mt-2 flex items-center justify-between rounded-lg border bg-card p-3"
-                  data-metric="recurring_findings"
-                >
-                  <div>
-                    <div className="text-xs text-muted-foreground">Recurring findings</div>
-                    <div className="value mt-1 text-2xl font-semibold tabular-nums">
-                      {qt.recurring ?? '—'}
-                    </div>
-                    <div className="text-[11px] text-muted-foreground/70">
-                      categories seen across ≥2 PRs
-                    </div>
-                  </div>
                 </div>
                 <div data-graph="severity-mix">
                   <div className="mb-1 text-xs text-muted-foreground">Findings by severity</div>
