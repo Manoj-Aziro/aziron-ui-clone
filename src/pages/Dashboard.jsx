@@ -272,7 +272,7 @@ const hydrateDashboardSkills = async (skills) => {
 // The agent list API returns lightweight rows without full config (e.g. databases).
 // Fetch the selected agent's detail and merge it so read-only selectors can reflect
 // the agent's model / databases.
-const hydrateDashboardAgent = async (agent) => {
+export const hydrateDashboardAgent = async (agent) => {
   const agentId = agent?.id ?? agent?.agent_id ?? agent?.uuid;
   if (!agentId) {
     return agent;
@@ -395,7 +395,7 @@ const shouldBlockDashboardSubmit = ({
   return false;
 };
 
-const buildDashboardMessagePayload = ({
+export const buildDashboardMessagePayload = ({
   targetConversationId,
   apiMessage,
   provider,
@@ -604,7 +604,7 @@ const getRetryMessageContent = (previousMessage) => {
   );
 };
 
-const buildRetryMessagePayload = async ({
+export const buildRetryMessagePayload = async ({
   previousMessage,
   message,
   routeConversationId,

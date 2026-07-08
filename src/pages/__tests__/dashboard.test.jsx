@@ -1,7 +1,11 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import Dashboard from '../Dashboard';
+import Dashboard, {
+  buildDashboardMessagePayload,
+  buildRetryMessagePayload,
+  hydrateDashboardAgent,
+} from '../Dashboard';
 
 const mocks = vi.hoisted(() => ({
   dispatch: vi.fn(),
@@ -33,6 +37,7 @@ const mocks = vi.hoisted(() => ({
   getVectorDatabases: vi.fn(),
   getVectorDatabaseCollections: vi.fn(),
   getAgents: vi.fn(),
+  getAgent: vi.fn(),
   listSkills: vi.fn(),
   getSkill: vi.fn(),
   createConversationId: vi.fn(),
@@ -122,6 +127,7 @@ vi.mock('@/services/apiService', () => ({
   getVectorDatabases: (...args) => mocks.getVectorDatabases(...args),
   getVectorDatabaseCollections: (...args) => mocks.getVectorDatabaseCollections(...args),
   getAgents: (...args) => mocks.getAgents(...args),
+  getAgent: (...args) => mocks.getAgent(...args),
   listSkills: (...args) => mocks.listSkills(...args),
   getSkill: (...args) => mocks.getSkill(...args),
 }));
@@ -1450,5 +1456,116 @@ describe('Dashboard page', () => {
     await waitFor(() => expect(mocks.landingProps).toBeTruthy());
     expect(mocks.landingProps.selectedModel).toBe('');
     expect(mocks.landingProps.modelSections).toEqual([]);
+  });
+});
+
+describe('Dashboard agent-attached helpers', () => {
+  beforeEach(() => {
+    mocks.getAgent.mockReset();
+  });
+
+  const basePayloadArgs = {
+    targetConversationId: 'conv-1',
+    apiMessage: 'hello',
+    provider: 'openai',
+    selectedModel: 'gpt-4',
+    selectedDatabase: 'db-1',
+    selectedDatabaseCollections: ['col-1'],
+    resolvedToolCategories: ['filesystem'],
+    resolvedAllowedTools: ['read_file'],
+    webSearchEnabled: true,
+    allVaults: [],
+    voiceMode: false,
+    attachedAgent: null,
+    attachedSkills: [],
+    fileAttachments: [],
+    trimmed: 'hello',
+  };
+
+  it('buildDashboardMessagePayload includes model/database when no agent is attached', () => {
+    const payload = buildDashboardMessagePayload(basePayloadArgs);
+    expect(payload.model).toBe('gpt-4');
+    expect(payload.databaseId).toBe('db-1');
+    expect(payload.vectordbCollections).toEqual(['col-1']);
+  });
+
+  it('buildDashboardMessagePayload omits model/database/collections when an agent is attached', () => {
+    const payload = buildDashboardMessagePayload({
+      ...basePayloadArgs,
+      attachedAgent: { id: 'a1', name: 'Agent One' },
+    });
+    expect(payload).not.toHaveProperty('model');
+    expect(payload).not.toHaveProperty('databaseId');
+    expect(payload).not.toHaveProperty('vectordbCollections');
+    // The agent itself is still forwarded.
+    expect(payload.attachedAgent).toEqual({ id: 'a1', name: 'Agent One' });
+  });
+
+  it('buildDashboardMessagePayload keeps model/database in voice mode even with an agent', () => {
+    const payload = buildDashboardMessagePayload({
+      ...basePayloadArgs,
+      voiceMode: true,
+      attachedAgent: { id: 'a1', name: 'Agent One' },
+    });
+    // Voice mode nulls attachedAgent, so the model/database branch still applies.
+    expect(payload.model).toBe('gpt-4');
+    expect(payload.databaseId).toBe('db-1');
+    expect(payload.attachedAgent).toBeNull();
+  });
+
+  it('buildRetryMessagePayload omits model/database when the retried message had an agent', async () => {
+    const payload = await buildRetryMessagePayload({
+      previousMessage: { content: 'retry me', fileAttachments: [] },
+      message: {
+        metadata: {
+          attachedAgentId: 'a1',
+          attachedAgentName: 'Agent One',
+          provider: 'openai',
+          model: 'gpt-4',
+          databaseId: 'db-1',
+        },
+      },
+      routeConversationId: 'conv-1',
+      allVaults: [],
+    });
+    expect(payload).not.toHaveProperty('model');
+    expect(payload).not.toHaveProperty('databaseId');
+    expect(payload.attachedAgent).toEqual({ id: 'a1', name: 'Agent One' });
+  });
+
+  it('buildRetryMessagePayload keeps model/database without an agent', async () => {
+    const payload = await buildRetryMessagePayload({
+      previousMessage: { content: 'retry me', fileAttachments: [] },
+      message: { metadata: { provider: 'openai', model: 'gpt-4', databaseId: 'db-1' } },
+      routeConversationId: 'conv-1',
+      allVaults: [],
+    });
+    expect(payload.model).toBe('gpt-4');
+    expect(payload.databaseId).toBe('db-1');
+    expect(payload.attachedAgent).toBeNull();
+  });
+
+  it('hydrateDashboardAgent merges fetched detail (databases) onto the agent', async () => {
+    mocks.getAgent.mockResolvedValueOnce({
+      data: { id: 'a1', vectordb_collections: ['c1', 'c2'], model: 'gpt-4' },
+    });
+    const result = await hydrateDashboardAgent({ id: 'a1', name: 'Agent One' });
+    expect(result.vectordb_collections).toEqual(['c1', 'c2']);
+    expect(result.id).toBe('a1');
+    expect(result.name).toBe('Agent One');
+  });
+
+  it('hydrateDashboardAgent returns the agent unchanged when it has no id', async () => {
+    const agent = { name: 'No id' };
+    const result = await hydrateDashboardAgent(agent);
+    expect(result).toBe(agent);
+    expect(mocks.getAgent).not.toHaveBeenCalled();
+  });
+
+  it('hydrateDashboardAgent falls back to the original agent when the fetch fails', async () => {
+    mocks.getAgent.mockRejectedValueOnce(new Error('network'));
+    const agent = { id: 'a1', name: 'Agent One' };
+    const result = await hydrateDashboardAgent(agent);
+    expect(result).toBe(agent);
   });
 });
