@@ -47,14 +47,11 @@ const mocks = vi.hoisted(() => ({
   hydrateFromStorage: vi.fn((payload) => ({ type: 'hydrate', payload })),
   sendDashboardMessage: vi.fn((payload) => ({ type: 'send', payload })),
   setActiveConversation: vi.fn((id) => ({ type: 'setActive', payload: id })),
-  setConversationStatus: vi.fn((payload) => ({
-    type: 'dashboardChat/setConversationStatus',
-    payload,
-  })),
-  setConversationVoiceSummary: vi.fn((payload) => ({
-    type: 'dashboardChat/setConversationVoiceSummary',
-    payload,
-  })),
+  loadDashboardConversation: vi.fn((id) => ({ type: 'loadConversation', payload: id })),
+  clearConversation: vi.fn((payload) => ({ type: 'clearConversation', payload })),
+  deriveConversationTitle: vi.fn((message) => String(message ?? '')),
+  upsertConversationToTop: vi.fn((list, entry) => [entry, ...(Array.isArray(list) ? list : [])]),
+  queryClient: { setQueryData: vi.fn(), invalidateQueries: vi.fn(), getQueryData: vi.fn() },
   toastInfo: vi.fn(),
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
@@ -81,6 +78,10 @@ vi.mock('react-router-dom', () => ({
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: mocks.t }),
+}));
+
+vi.mock('@tanstack/react-query', () => ({
+  useQueryClient: () => mocks.queryClient,
 }));
 
 vi.mock('sonner', () => ({
@@ -112,8 +113,8 @@ vi.mock('@/redux/slices/dashboardChatSlice', () => ({
   hydrateFromStorage: (...args) => mocks.hydrateFromStorage(...args),
   sendDashboardMessage: (...args) => mocks.sendDashboardMessage(...args),
   setActiveConversation: (...args) => mocks.setActiveConversation(...args),
-  setConversationStatus: (...args) => mocks.setConversationStatus(...args),
-  setConversationVoiceSummary: (...args) => mocks.setConversationVoiceSummary(...args),
+  loadDashboardConversation: (...args) => mocks.loadDashboardConversation(...args),
+  clearConversation: (...args) => mocks.clearConversation(...args),
 }));
 
 vi.mock('@/services/apiService', () => ({
@@ -131,6 +132,8 @@ vi.mock('@/utils/dashboard-data', () => ({
   normalizeModelSections: (...args) => mocks.normalizeModelSections(...args),
   normalizeDatabaseOptions: (...args) => mocks.normalizeDatabaseOptions(...args),
   normalizeToolCategories: (...args) => mocks.normalizeToolCategories(...args),
+  deriveConversationTitle: (...args) => mocks.deriveConversationTitle(...args),
+  upsertConversationToTop: (...args) => mocks.upsertConversationToTop(...args),
 }));
 
 vi.mock('@/hooks/use-auth', () => ({
@@ -302,11 +305,17 @@ describe('Dashboard page', () => {
     expect(screen.getByTestId('landing-view')).toBeInTheDocument();
   });
 
-  it('navigates to /dashboard when route conversation does not exist', async () => {
+  it('loads a missing route conversation from the server and redirects on failure', async () => {
     mocks.routeConversationId = 'missing';
+    // The mount effect now tries to load the conversation from the server and only
+    // redirects to /dashboard if that load rejects (server-is-source-of-truth).
+    mocks.dispatch.mockReturnValue({ unwrap: () => Promise.reject(new Error('not found')) });
 
     render(<Dashboard />);
 
+    await waitFor(() => {
+      expect(mocks.loadDashboardConversation).toHaveBeenCalledWith('missing');
+    });
     await waitFor(() => {
       expect(mocks.navigate).toHaveBeenCalledWith('/dashboard', { replace: true });
     });

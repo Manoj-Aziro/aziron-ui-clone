@@ -38,9 +38,7 @@ const createEmptyConversation = (conversationId) => ({
 const mapServerMessageToUi = (msg) => {
   const role = msg?.role === 'user' ? 'user' : 'assistant';
   const content =
-    role === 'user'
-      ? msg?.message || msg?.content || ''
-      : msg?.content || msg?.message || '';
+    role === 'user' ? msg?.message || msg?.content || '' : msg?.content || msg?.message || '';
 
   return {
     id: msg?.id ?? generateId(),
@@ -408,6 +406,7 @@ const createDashboardMessagePayload = ({
     provider: typeof provider === 'string' ? provider.trim() : '',
     model,
     message: apiMessage,
+    source: 'dashboard',
     web_search_enabled: Boolean(webSearchEnabled),
     config: {
       mcp_tools_enabled: toolsEnabled,
@@ -575,6 +574,7 @@ const sendDashboardStreamingRequest = ({
         databaseIds: databaseIdValue ? [databaseIdValue] : [],
         vectordbCollections: payload.vectordb_collections,
         voiceMode,
+        source: 'dashboard',
       },
       {
         token,
@@ -1089,148 +1089,51 @@ export const sendDashboardMessage = createAsyncThunk(
       userId,
       provider,
       model,
-      message: apiMessage,
-      source: 'dashboard',
-      web_search_enabled: Boolean(webSearchEnabled),
-      config: {
-        mcp_tools_enabled: toolsEnabled,
-        tool_categories: normalizedToolCategories,
-        max_iterations: coercePositiveInteger(maxIterations, DEFAULT_MAX_ITERATIONS),
-        timeout: coercePositiveInteger(timeout, DEFAULT_TIMEOUT_SECONDS),
-        web_search_enabled: Boolean(webSearchEnabled),
-      },
-      database_id: databaseIdValue,
-      vectordb_collections: Array.isArray(vectordbCollections) ? vectordbCollections : [],
-    };
-
-    if (normalizedAllowedTools.length > 0) {
-      payload.config.allowed_tools = normalizedAllowedTools;
-    }
-
+      apiMessage,
+      webSearchEnabled,
+      toolCategories: normalizedToolCategories,
+      allowedTools: normalizedAllowedTools,
+      maxIterations,
+      timeout,
+      databaseId,
+      vectordbCollections,
+    });
     try {
-      let streamedContent = '';
-      let streamedModel = null;
-      let streamedConversationId = null;
-      let streamedUsage = null;
-      let streamedMetadata = null;
-      let streamedBackendMessageId = null;
-
-      const handleChunk = (chunk) => {
-        const chunkEventType = chunk?.eventType || chunk?.raw?.event_type || chunk?.raw?.type || '';
-        const chunkVoiceContent =
-          typeof chunk?.raw?.content === 'string'
-            ? chunk.raw.content
-            : typeof chunk?.content === 'string'
-              ? chunk.content
-              : '';
-
-        // voice_summary events are forwarded to Redux for Realtime TTS injection
-        if (chunkEventType === 'voice_summary' && chunkVoiceContent) {
-          dispatch(setConversationVoiceSummary({ conversationId: id, summary: chunkVoiceContent }));
-          return;
-        }
-
-        if (chunk?.isFlowEvent) {
-          const displayEvent = normalizeFlowStreamDisplayEvent(chunk.flowEvent || chunk.raw);
-          if (displayEvent) {
-            dispatch(
-              upsertDashboardFlowProgressEvent({
-                conversationId: id,
-                displayEvent,
-                executionId: chunk.flowEvent?.execution_id || displayEvent?.raw?.executionId,
-                flowStatus: chunk.flowEvent?.status?.flow_status || null,
-                progress: chunk.flowEvent?.status?.progress || null,
-              })
-            );
-          }
-          return;
-        }
-
-        // Stream events (thinking, tool_execution_*) — store separately for accordion rendering
-        if (chunk?.isStreamEvent) {
-          dispatch(
-            addDashboardStreamEvent({
-              conversationId: id,
-              event: chunk,
-            })
-          );
-          return;
-        }
-
-        const chunkContent =
-          typeof chunk?.content === 'string' ? chunk.content : streamedContent || '';
-
-        streamedContent = chunkContent;
-        streamedModel = chunk?.model || streamedModel;
-        streamedConversationId = chunk?.conversationId || streamedConversationId;
-        streamedUsage = chunk?.usage || streamedUsage;
-        streamedMetadata = chunk?.metadata || streamedMetadata;
-        streamedBackendMessageId = chunk?.id || streamedBackendMessageId;
-
-        dispatch(
-          upsertStreamingAssistantMessage({
-            conversationId: id,
-            messageId: assistantMessageId,
-            content: chunkContent,
-            metadata: {
-              provider: payload.provider,
-              model: streamedModel || payload.model,
-              requestId,
-              attachedAgentId,
-              attachedAgentName,
-              toolCategories: normalizedToolCategories,
-              allowedTools: normalizedAllowedTools,
-              toolsEnabled,
-              webSearchEnabled: payload.web_search_enabled,
-              databaseId: payload.database_id,
-              streaming: true,
-              conversationId: streamedConversationId,
-              usage: streamedUsage,
-              backendMessageId: streamedBackendMessageId,
-              streamMetadata: streamedMetadata,
-            },
-          })
-        );
+      const streamState = {
+        content: '',
+        model: null,
+        conversationId: null,
+        usage: null,
+        metadata: null,
+        backendMessageId: null,
       };
 
-      const response = attachedAgentId
-        ? await sendAgentStreamMessage(
-            {
-              agentId: attachedAgentId,
-              message: apiMessage,
-              conversationId: existingAgentConversationId,
-              webSearchEnabled: payload.web_search_enabled,
-              databaseIds: databaseIdValue ? [databaseIdValue] : [],
-              vectordbCollections: payload.vectordb_collections,
-              voiceMode,
-              source: 'dashboard',
-            },
-            {
-              token,
-              signal,
-              onChunk: handleChunk,
-            }
-          )
-        : await sendSearchMessage(payload, {
-            token,
-            signal,
-            onChunk: handleChunk,
-          });
-      const responseContent =
-        streamedContent ||
-        response?.response?.content ||
-        response?.content ||
-        response?.data?.content ||
-        '';
-      const trimmedContent = typeof responseContent === 'string' ? responseContent.trim() : '';
-      const content =
-        trimmedContent.length > 0 ? responseContent : 'The assistant returned an empty response.';
-      const resolvedModel = response?.model || streamedModel || payload.model;
-      const resolvedConversationId =
-        response?.conversation_id || response?.conversationId || streamedConversationId || null;
-      const resolvedUsage = response?.usage || streamedUsage || null;
-
-      return {
+      const handleChunk = createDashboardChunkHandler({
+        dispatch,
+        conversationId: id,
+        assistantMessageId,
+        payload,
+        streamState,
+        requestId,
+        attachedAgentId,
+        attachedAgentName,
+        toolCategories: normalizedToolCategories,
+        allowedTools: normalizedAllowedTools,
+        toolsEnabled,
+        skillMetadata: normalizedSkillMetadata,
+      });
+      const response = await sendDashboardStreamingRequest({
+        attachedAgentId,
+        apiMessage,
+        existingAgentConversationId,
+        payload,
+        databaseIdValue: payload.database_id,
+        voiceMode,
+        token,
+        signal,
+        onChunk: handleChunk,
+      });
+      return createDashboardAssistantPayload({
         conversationId: id,
         assistantMessageId,
         response,
