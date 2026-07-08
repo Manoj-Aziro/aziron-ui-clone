@@ -60,9 +60,14 @@ describe('oauth — extractRedirectUriFromSearch', () => {
     expect(extractRedirectUriFromSearch('?return_uri=vscode%3A%2F%2Fy')).toBe('vscode://y');
   });
 
+  it('accepts legacy editor callbacks sent in OAuth state', () => {
+    expect(extractRedirectUriFromSearch('?state=vscode%3A%2F%2Fx')).toBe('vscode://x');
+  });
+
   it('rejects non-vscode targets (open redirect guard)', () => {
     expect(extractRedirectUriFromSearch('?redirect_uri=https://evil.com')).toBe('');
     expect(extractRedirectUriFromSearch('?state=https%3A%2F%2Fevil.com')).toBe('');
+    expect(extractRedirectUriFromSearch('?state=random-oauth-state')).toBe('');
   });
 
   it('returns empty for malformed percent-encoding', () => {
