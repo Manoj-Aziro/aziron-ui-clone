@@ -60,6 +60,7 @@ import {
   FileText,
   Hash,
   Info,
+  Layers,
   Loader2,
   Repeat,
   Search,
@@ -1340,6 +1341,47 @@ PickerOptionMeta.propTypes = {
   option: PropTypes.object.isRequired,
 };
 
+// Filter tab chip (All / Agents / Skills) shown at the top of the "/" picker.
+function PickerFilterChip({ id, label, icon: Icon, count, active, tone, onSelect }) {
+  const activeClass =
+    tone === 'agent'
+      ? 'border-transparent bg-emerald-500 text-white'
+      : tone === 'skill'
+        ? 'border-transparent bg-violet-500 text-white'
+        : 'border-transparent bg-primary text-primary-foreground';
+
+  return (
+    <button
+      type="button"
+      onMouseDown={(event) => {
+        event.preventDefault();
+        onSelect(id);
+      }}
+      className={cn(
+        'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors',
+        active
+          ? activeClass
+          : 'border-border text-muted-foreground hover:bg-muted hover:text-foreground'
+      )}
+      aria-pressed={active}
+    >
+      <Icon className="h-3.5 w-3.5" aria-hidden />
+      <span>{label}</span>
+      <span className="tabular-nums opacity-70">{count}</span>
+    </button>
+  );
+}
+
+PickerFilterChip.propTypes = {
+  id: PropTypes.oneOf(['all', 'agents', 'skills']).isRequired,
+  label: PropTypes.string.isRequired,
+  icon: PropTypes.elementType.isRequired,
+  count: PropTypes.number.isRequired,
+  active: PropTypes.bool,
+  tone: PropTypes.oneOf(['all', 'agent', 'skill']),
+  onSelect: PropTypes.func.isRequired,
+};
+
 export function SlashPickerDropdown({
   options,
   activeIndex,
@@ -1348,10 +1390,15 @@ export function SlashPickerDropdown({
   showRestrictionBanner,
   trigger = '/',
   query = '',
+  filter = 'all',
+  onFilterChange,
+  agentCount = 0,
+  skillCount = 0,
 }) {
   const activeOptionRef = useRef(null);
   const isSkillOnlyPicker = trigger === '$';
   const hasQuery = Boolean(String(query).trim());
+  const showFilterTabs = !isSkillOnlyPicker && typeof onFilterChange === 'function';
   const optionSections = options.reduce((sections, option, optionIndex) => {
     const currentSection = sections[sections.length - 1];
     if (!currentSection || currentSection.optionType !== option.optionType) {
@@ -1381,7 +1428,47 @@ export function SlashPickerDropdown({
           </div>
         </div>
       )}
-      <div className="max-h-[340px] overflow-y-auto p-1">
+      {showFilterTabs && (
+        <div className="flex items-center gap-1.5 border-b border-border px-3 py-2">
+          <PickerFilterChip
+            id="all"
+            label="All"
+            icon={Layers}
+            count={agentCount + skillCount}
+            active={filter === 'all'}
+            tone="all"
+            onSelect={onFilterChange}
+          />
+          <PickerFilterChip
+            id="agents"
+            label="Agents"
+            icon={Bot}
+            count={agentCount}
+            active={filter === 'agents'}
+            tone="agent"
+            onSelect={onFilterChange}
+          />
+          <PickerFilterChip
+            id="skills"
+            label="Skills"
+            icon={Wand}
+            count={skillCount}
+            active={filter === 'skills'}
+            tone="skill"
+            onSelect={onFilterChange}
+          />
+          <span className="ml-auto truncate text-[11px] text-muted-foreground">
+            {hasQuery ? (
+              <span className="font-mono text-foreground">/{query}</span>
+            ) : (
+              <>
+                <kbd className="font-mono text-foreground">/</kbd> to search
+              </>
+            )}
+          </span>
+        </div>
+      )}
+      <div data-picker-scroll className="max-h-[340px] overflow-y-auto px-1 pb-1">
         {isLoading && (
           <div className="flex items-center gap-2 px-3 py-2.5 text-sm text-muted-foreground">
             <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
@@ -1517,6 +1604,10 @@ SlashPickerDropdown.propTypes = {
   showRestrictionBanner: PropTypes.bool,
   trigger: PropTypes.oneOf(['/', '$']),
   query: PropTypes.string,
+  filter: PropTypes.oneOf(['all', 'agents', 'skills']),
+  onFilterChange: PropTypes.func,
+  agentCount: PropTypes.number,
+  skillCount: PropTypes.number,
 };
 
 function AgentSlashPickerPlugin({
@@ -1534,6 +1625,7 @@ function AgentSlashPickerPlugin({
   const [editor] = useLexicalComposerContext();
   const [pickerState, setPickerState] = useState(null);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [pickerFilter, setPickerFilter] = useState('all');
   const dropdownRef = useRef(null);
   const filteredOptionsRef = useRef([]);
   const activeIndexRef = useRef(0);
@@ -1543,6 +1635,10 @@ function AgentSlashPickerPlugin({
 
   const applyPickerState = useCallback((nextPickerState) => {
     setPickerState(nextPickerState);
+    // Reset the tab filter each time the picker closes so it reopens on "All".
+    if (!nextPickerState) {
+      setPickerFilter('all');
+    }
     const nextPickerQuery = nextPickerState
       ? `${nextPickerState.trigger}:${nextPickerState.query}`
       : null;
@@ -1623,7 +1719,8 @@ function AgentSlashPickerPlugin({
   const combinedPickerLoading = Boolean(isLoading || isAgentLoading || isSkillLoading);
   const pickerLoading =
     pickerState?.trigger === '$' ? Boolean(isSkillLoading ?? isLoading) : combinedPickerLoading;
-  const filteredOptions = useMemo(() => {
+  // Options that match the current query (both types), before the tab filter.
+  const queryMatchedOptions = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
     const allOptions =
       pickerState?.trigger === '$' ? skillOptions : [...agentOptions, ...skillOptions];
@@ -1638,6 +1735,24 @@ function AgentSlashPickerPlugin({
     );
   }, [agentOptions, pickerState?.trigger, skillOptions, query]);
 
+  const agentMatchCount = useMemo(
+    () => queryMatchedOptions.filter((option) => option.optionType === 'agent').length,
+    [queryMatchedOptions]
+  );
+  const skillMatchCount = useMemo(
+    () => queryMatchedOptions.filter((option) => option.optionType === 'skill').length,
+    [queryMatchedOptions]
+  );
+
+  // Apply the All / Agents / Skills tab filter (ignored for the skill-only "$" trigger).
+  const filteredOptions = useMemo(() => {
+    if (pickerState?.trigger === '$' || pickerFilter === 'all') {
+      return queryMatchedOptions;
+    }
+    const wantedType = pickerFilter === 'agents' ? 'agent' : 'skill';
+    return queryMatchedOptions.filter((option) => option.optionType === wantedType);
+  }, [queryMatchedOptions, pickerFilter, pickerState?.trigger]);
+
   useLayoutEffect(() => {
     filteredOptionsRef.current = filteredOptions;
     activeIndexRef.current = activeIndex;
@@ -1646,6 +1761,11 @@ function AgentSlashPickerPlugin({
   useEffect(() => {
     setActiveIndex((current) => getBoundedPickerIndex(current, 0, filteredOptions.length));
   }, [filteredOptions.length]);
+
+  // Reset the highlighted row to the top whenever the tab filter changes.
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [pickerFilter]);
 
   useEffect(() => {
     if (isMentionMenuOpenRef) {
@@ -1663,8 +1783,10 @@ function AgentSlashPickerPlugin({
     if (!el || !pickerState) return;
 
     const gap = 6;
+    const margin = 8;
     const lineHeight = 22;
     const vpWidth = window.innerWidth;
+    const vpHeight = window.innerHeight;
 
     // Width + horizontal position: match the chat input (editor root) so the picker
     // spans the full length of the input. Fall back to a fixed width at the caret.
@@ -1676,15 +1798,32 @@ function AgentSlashPickerPlugin({
     } else {
       const fallbackWidth = Math.min(420, vpWidth - 16);
       el.style.width = `${fallbackWidth}px`;
-      el.style.left = `${Math.max(8, Math.min(pickerState.x, vpWidth - 8 - fallbackWidth))}px`;
+      el.style.left = `${Math.max(margin, Math.min(pickerState.x, vpWidth - margin - fallbackWidth))}px`;
     }
 
-    // Vertical position: anchor to the caret — float above when there is room,
-    // otherwise drop below. Clamp into the viewport so it is always visible.
+    // Vertical position — STABLE placement that never covers the input:
+    // The side (above vs below the input) is chosen from where the input sits in the
+    // viewport, NOT from the dropdown height, so it never flips as the list length
+    // changes while typing. The scrollable list is then capped to the space available on
+    // that side, so the whole dropdown always fits beside the input without overlapping
+    // it. The edge nearest the input is pinned; the dropdown grows away from it.
+    const anchorTop = rootRect ? rootRect.top : pickerState.y;
+    const anchorBottom = rootRect ? rootRect.bottom : pickerState.y + lineHeight;
+    const placeAbove = anchorTop > vpHeight / 2;
+    const availableSpace = placeAbove
+      ? anchorTop - gap - margin
+      : vpHeight - margin - (anchorBottom + gap);
+
+    const scroll = el.querySelector('[data-picker-scroll]');
+    if (scroll) {
+      const fixedPartsHeight = el.offsetHeight - scroll.offsetHeight;
+      const listMax = Math.max(80, Math.min(340, availableSpace - fixedPartsHeight));
+      scroll.style.maxHeight = `${listMax}px`;
+    }
+
     const elH = el.offsetHeight;
-    const anchorY = pickerState.y;
-    const top = anchorY - elH - gap >= 0 ? anchorY - elH - gap : anchorY + lineHeight + gap;
-    el.style.top = `${Math.max(8, top)}px`;
+    const top = placeAbove ? anchorTop - gap - elH : anchorBottom + gap;
+    el.style.top = `${Math.max(margin, top)}px`;
     el.style.visibility = 'visible';
   }, [editor, pickerState, filteredOptions.length, pickerLoading]);
 
@@ -1939,6 +2078,10 @@ function AgentSlashPickerPlugin({
         showRestrictionBanner={showRestrictionBanner}
         trigger={pickerState.trigger}
         query={query}
+        filter={pickerFilter}
+        onFilterChange={setPickerFilter}
+        agentCount={agentMatchCount}
+        skillCount={skillMatchCount}
       />
     </div>,
     document.body

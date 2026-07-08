@@ -19,6 +19,7 @@ import { handleFilePreview, MAX_FILES_PER_UPLOAD } from '@/components/agent/util
 import { isDashboardToolSelectorEnabled } from '@/config/featureFlags';
 
 import ChatMessage from './chat-message';
+import { getAgentDatabaseIds } from './agent-config-utils';
 import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
 import { conversationPropType, databaseOptionPropType, toolCategoryPropType } from './prop-types';
@@ -332,9 +333,7 @@ function ChatView({
   // the agent's own configuration instead of the dashboard selections.
   const isAgentSelected = Boolean(attachedAgent);
   const agentModel = attachedAgent?.model || '';
-  const agentCollectionIds = Array.isArray(attachedAgent?.vectordb_collections)
-    ? attachedAgent.vectordb_collections
-    : [];
+  const agentDatabaseIds = getAgentDatabaseIds(attachedAgent);
   const downloadConversationIcon = isDownloadingConversation ? (
     <Loader2 className="h-4 w-4 animate-spin" />
   ) : (
@@ -570,7 +569,7 @@ function ChatView({
                         options={databaseOptions}
                         isLoading={isDatabaseLoading}
                         readOnly={isAgentSelected}
-                        readOnlyCollectionIds={agentCollectionIds}
+                        readOnlyDatabaseIds={agentDatabaseIds}
                       />
 
                       {isDashboardToolSelectorEnabled ? (

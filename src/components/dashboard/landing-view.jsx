@@ -14,6 +14,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { MAX_FILES_PER_UPLOAD } from '@/components/agent/utils';
 import { isDashboardToolSelectorEnabled } from '@/config/featureFlags';
 
+import { getAgentDatabaseIds } from './agent-config-utils';
 import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
 import { databaseOptionPropType, toolCategoryPropType } from './prop-types';
@@ -112,9 +113,7 @@ function LandingView({
   // the agent's own configuration instead of the dashboard selections.
   const isAgentSelected = Boolean(attachedAgent);
   const agentModel = attachedAgent?.model || '';
-  const agentCollectionIds = Array.isArray(attachedAgent?.vectordb_collections)
-    ? attachedAgent.vectordb_collections
-    : [];
+  const agentDatabaseIds = getAgentDatabaseIds(attachedAgent);
 
   const handleKeyDown = (event) => {
     if (isEnhancing && event.key === 'Enter' && !event.shiftKey) {
@@ -202,7 +201,7 @@ function LandingView({
                       options={databaseOptions}
                       isLoading={isDatabaseLoading}
                       readOnly={isAgentSelected}
-                      readOnlyCollectionIds={agentCollectionIds}
+                      readOnlyDatabaseIds={agentDatabaseIds}
                     />
 
                     {isDashboardToolSelectorEnabled ? (

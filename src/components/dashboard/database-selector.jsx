@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import PropTypes from 'prop-types';
-import { Check, Database, Lock } from 'lucide-react';
+import { Circle, Database, Lock } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
 
 import { AgentManagedSelectorNotice } from './agent-managed-selector-notice';
+import { agentOwnsDatabaseOption } from './agent-config-utils';
 
 const UNSELECTED_VALUE = '__none__';
 
@@ -26,27 +27,25 @@ function DatabaseSelector({
   options,
   isLoading,
   readOnly,
-  readOnlyCollectionIds,
+  readOnlyDatabaseIds,
 }) {
   const triggerRef = useRef(null);
   const hasOptions = options.length > 0;
   const selectedEntry = options.find((option) => option.id === selectedDatabase);
   const { t } = useTranslation('dashboard');
 
-  // Agent-managed databases (read-only): resolve each collection id to a name where
-  // it exists in the dashboard's database list, otherwise fall back to the raw id.
-  const agentDatabases = readOnly
-    ? (Array.isArray(readOnlyCollectionIds) ? readOnlyCollectionIds : []).map((id) => ({
-        id,
-        name: options.find((option) => option.id === id)?.name || id,
-      }))
+  // Read-only (an agent is attached): keep the full, consistent database list but
+  // highlight only the databases the agent uses.
+  const agentIdSet = readOnly ? new Set((readOnlyDatabaseIds || []).map(String)) : null;
+  const ownedOptions = readOnly
+    ? options.filter((option) => agentOwnsDatabaseOption(option, agentIdSet))
     : [];
-  const hasAgentDatabases = agentDatabases.length > 0;
+  const hasAgentDatabases = ownedOptions.length > 0;
   const readOnlyLabel = !hasAgentDatabases
     ? 'No database'
-    : agentDatabases.length === 1
-      ? agentDatabases[0].name
-      : `${agentDatabases.length} databases`;
+    : ownedOptions.length === 1
+      ? ownedOptions[0].name
+      : `${ownedOptions.length} databases`;
 
   const baseLabel = readOnly
     ? readOnlyLabel
@@ -111,21 +110,38 @@ function DatabaseSelector({
         {readOnly ? (
           <>
             <AgentManagedSelectorNotice />
-            {hasAgentDatabases ? (
+            {!hasAgentDatabases && (
+              <div className="border-b border-border py-1.5 pl-8 pr-3 text-xs text-muted-foreground">
+                This agent has no database.
+              </div>
+            )}
+            {hasOptions ? (
               <div className="py-1">
-                {agentDatabases.map((database) => (
-                  <div
-                    key={database.id}
-                    className="flex items-center gap-2 px-3 py-1.5 text-sm text-foreground"
-                  >
-                    <Check className="h-3.5 w-3.5 shrink-0 text-[#4468AE]" aria-hidden />
-                    <span className="whitespace-normal break-words">{database.name}</span>
-                  </div>
-                ))}
+                {options.map((option) => {
+                  const owned = agentOwnsDatabaseOption(option, agentIdSet);
+                  return (
+                    <div
+                      key={option.id}
+                      className={cn(
+                        'relative flex items-center whitespace-normal break-words py-1.5 pl-8 pr-2 text-sm',
+                        owned
+                          ? 'bg-accent font-medium text-accent-foreground'
+                          : 'text-muted-foreground'
+                      )}
+                    >
+                      {owned && (
+                        <span className="absolute left-2 flex h-3.5 w-3.5 items-center justify-center">
+                          <Circle className="h-2 w-2 fill-current" aria-hidden />
+                        </span>
+                      )}
+                      <span>{option.name}</span>
+                    </div>
+                  );
+                })}
               </div>
             ) : (
               <div className="px-3 py-2 text-sm text-muted-foreground">
-                No database configured for this agent
+                {t('selectorNoDatabasesAvail', 'No databases available')}
               </div>
             )}
           </>
@@ -169,14 +185,14 @@ DatabaseSelector.propTypes = {
   ).isRequired,
   isLoading: PropTypes.bool,
   readOnly: PropTypes.bool,
-  readOnlyCollectionIds: PropTypes.arrayOf(PropTypes.string),
+  readOnlyDatabaseIds: PropTypes.arrayOf(PropTypes.string),
 };
 
 DatabaseSelector.defaultProps = {
   selectedDatabase: '',
   isLoading: false,
   readOnly: false,
-  readOnlyCollectionIds: [],
+  readOnlyDatabaseIds: [],
 };
 
 export default DatabaseSelector;

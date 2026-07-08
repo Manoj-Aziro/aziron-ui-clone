@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 
 import { SlashPickerDropdown } from '@/components/agent/CustomMentionsEditor';
 
@@ -57,6 +57,52 @@ describe('SlashPickerDropdown smoke', () => {
       />
     );
     expect(screen.getByText('summarize-thread')).toBeInTheDocument();
+  });
+
+  it('renders All / Agents / Skills filter tabs with counts and fires onFilterChange', () => {
+    const onFilterChange = vi.fn();
+    render(
+      <SlashPickerDropdown
+        options={[AGENT, SKILL]}
+        activeIndex={0}
+        onSelect={() => {}}
+        isLoading={false}
+        showRestrictionBanner
+        trigger="/"
+        query=""
+        filter="all"
+        onFilterChange={onFilterChange}
+        agentCount={1}
+        skillCount={1}
+      />
+    );
+    const agentsTab = screen.getByRole('button', { name: /Agents/ });
+    const skillsTab = screen.getByRole('button', { name: /Skills/ });
+    expect(screen.getByRole('button', { name: /^All/ })).toBeInTheDocument();
+    expect(agentsTab).toBeInTheDocument();
+    expect(skillsTab).toBeInTheDocument();
+
+    fireEvent.mouseDown(agentsTab);
+    expect(onFilterChange).toHaveBeenCalledWith('agents');
+  });
+
+  it('hides filter tabs for the skill-only "$" trigger', () => {
+    render(
+      <SlashPickerDropdown
+        options={[SKILL]}
+        activeIndex={0}
+        onSelect={() => {}}
+        isLoading={false}
+        showRestrictionBanner={false}
+        trigger="$"
+        query=""
+        filter="all"
+        onFilterChange={() => {}}
+        agentCount={0}
+        skillCount={1}
+      />
+    );
+    expect(screen.queryByRole('button', { name: /^All/ })).not.toBeInTheDocument();
   });
 
   it('renders empty state', () => {

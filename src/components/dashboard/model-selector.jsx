@@ -21,6 +21,11 @@ import { AgentManagedSelectorNotice } from './agent-managed-selector-notice';
 // auto-router pick the model" (the per-request agent runs in Config.ModelMode="auto").
 const AUTO_VALUE = 'auto';
 
+// Highlight for the agent's current model while the picker is locked (read-only) —
+// keeps it visually selected (and its radio dot at full opacity) even though disabled.
+const READONLY_SELECTED_CLASS =
+  'bg-accent font-medium text-accent-foreground data-[disabled]:opacity-100';
+
 function ModelSelector({
   selectedModel,
   onSelectModel,
@@ -87,7 +92,11 @@ function ModelSelector({
           >
             {/* Auto: top entry + default. Routes to the backend auto-router (provider pinned
                 server-side); no provider section owns it. */}
-            <DropdownMenuRadioItem value={AUTO_VALUE} disabled={readOnly}>
+            <DropdownMenuRadioItem
+              value={AUTO_VALUE}
+              disabled={readOnly}
+              className={cn(readOnly && effectiveModel === AUTO_VALUE && READONLY_SELECTED_CLASS)}
+            >
               {autoLabel}
             </DropdownMenuRadioItem>
             <DropdownMenuSeparator className="my-1" />
@@ -101,6 +110,7 @@ function ModelSelector({
                     key={`${section.provider}-${model}`}
                     value={model}
                     disabled={readOnly}
+                    className={cn(readOnly && effectiveModel === model && READONLY_SELECTED_CLASS)}
                   >
                     {model}
                   </DropdownMenuRadioItem>

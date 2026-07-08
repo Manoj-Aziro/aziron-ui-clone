@@ -24,6 +24,7 @@ import {
   getVectorDatabases,
   getVectorDatabaseCollections,
   getAgents,
+  getAgent,
   listSkills,
   getSkill,
 } from '@/services/apiService';
@@ -266,6 +267,33 @@ const hydrateDashboardSkills = async (skills) => {
 
   const hydratedSkills = await Promise.all(skills.map(hydrateDashboardSkill));
   return hydratedSkills.filter(Boolean);
+};
+
+// The agent list API returns lightweight rows without full config (e.g. databases).
+// Fetch the selected agent's detail and merge it so read-only selectors can reflect
+// the agent's model / databases.
+const hydrateDashboardAgent = async (agent) => {
+  const agentId = agent?.id ?? agent?.agent_id ?? agent?.uuid;
+  if (!agentId) {
+    return agent;
+  }
+
+  try {
+    const response = await getAgent(agentId);
+    const detail = response?.data?.data ?? response?.data ?? response;
+    if (!detail || typeof detail !== 'object') {
+      return agent;
+    }
+    return {
+      ...agent,
+      ...detail,
+      id: String(agent.id ?? detail.id ?? agentId),
+      name: agent.name ?? detail.name,
+    };
+  } catch (error) {
+    console.error('Failed to load selected agent details:', error);
+    return agent;
+  }
 };
 
 const isInlineSkillFilePayload = (value) =>
@@ -1188,10 +1216,20 @@ export default function Dashboard() {
   }, []);
 
   const handleAttachAgent = useCallback((agent) => {
-    setAttachedAgent(agent || null);
-    if (agent) {
-      setAttachedSkills([]);
+    if (!agent) {
+      setAttachedAgent(null);
+      return;
     }
+    // Show the chip immediately with the lightweight list data, then hydrate the full
+    // agent detail (databases, config) in the background for the read-only selectors.
+    setAttachedAgent(agent);
+    setAttachedSkills([]);
+    hydrateDashboardAgent(agent).then((hydrated) => {
+      if (!hydrated) return;
+      setAttachedAgent((current) =>
+        current && String(current.id) === String(hydrated.id) ? hydrated : current
+      );
+    });
   }, []);
 
   const handleAttachSkill = useCallback((skill) => {
