@@ -697,6 +697,9 @@ export default function Dashboard() {
   const [skillOptions, setSkillOptions] = useState([]);
   const [isSkillLoading, setIsSkillLoading] = useState(true);
   const [attachedSkills, setAttachedSkills] = useState([]);
+  // Drives the composer to re-seed agent/skill chips when editing a sent message.
+  const [mentionRestore, setMentionRestore] = useState(null);
+  const editRestoreTokenRef = useRef(0);
   const latestPersistStateRef = useRef({
     conversations: {},
     conversationOrder: [],
@@ -1277,7 +1280,15 @@ export default function Dashboard() {
       }
 
       if (!voiceMode) {
+        // Reset the composer (text + attachments) for THIS send synchronously. The
+        // attachedAgent/attachedSkills consumed below are closure constants, so
+        // clearing the state here does not affect the message/payload built for this
+        // send. Clearing synchronously (rather than after the response) prevents a
+        // still-in-flight earlier request from later wiping an attachment the user
+        // restored via the edit action while that request was pending.
         setInputValue('');
+        setAttachedAgent(null);
+        setAttachedSkills([]);
       }
 
       const targetConversationId = routeConversationId ?? createConversationId();
@@ -1340,10 +1351,6 @@ export default function Dashboard() {
         request = dispatch(sendDashboardMessage(messagePayload));
         activeRequestRef.current = request;
         await request;
-        if (!voiceMode) {
-          setAttachedAgent(null);
-          setAttachedSkills([]);
-        }
       } finally {
         if (activeRequestRef.current === request) {
           activeRequestRef.current = null;
@@ -1468,15 +1475,72 @@ export default function Dashboard() {
   }, [voice?.error]);
 
   // Message action handlers for Dashboard chat
-  const handleEditMessage = useCallback((message) => {
-    if (!message?.id) return;
+  const handleEditMessage = useCallback(
+    (message) => {
+      if (!message?.id) return;
 
-    // Get the message content
-    const content = message.content || message.data || '';
+      const metadata =
+        message.metadata && typeof message.metadata === 'object' ? message.metadata : {};
+      // Prefer the clean original text; otherwise strip the /Agent /Skill labels that
+      // were prepended to the displayed content.
+      const content =
+        typeof metadata.originalContent === 'string' && metadata.originalContent.length > 0
+          ? metadata.originalContent
+          : stripAttachedLabelsFromMessage(message.content || message.data || '', metadata);
 
-    // Paste the content into the input as a new message
-    setInputValue(content);
-  }, []);
+      // Recover the full agent/skill objects from the loaded picker options so the
+      // restored chips (and the outgoing payload) carry ids/config, not just names.
+      const agentName =
+        typeof metadata.attachedAgentName === 'string' ? metadata.attachedAgentName.trim() : '';
+      const restoredAgent = agentName
+        ? (agentOptions.find(
+            (option) => String(option.name).toLowerCase() === agentName.toLowerCase()
+          ) ?? {
+            id: metadata.attachedAgentId ? String(metadata.attachedAgentId) : agentName,
+            name: agentName,
+          })
+        : null;
+
+      const skillNames = Array.isArray(metadata.skills)
+        ? metadata.skills.map((skill) => skill?.name ?? skill?.title ?? skill?.slug)
+        : Array.isArray(metadata.skillNames)
+          ? metadata.skillNames
+          : [];
+      // An agent and skills are mutually exclusive; only restore skills when there
+      // is no agent.
+      const restoredSkills = restoredAgent
+        ? []
+        : skillNames
+            .map((name) => {
+              const trimmed = typeof name === 'string' ? name.trim() : '';
+              if (!trimmed) return null;
+              return (
+                skillOptions.find(
+                  (option) => String(option.name).toLowerCase() === trimmed.toLowerCase()
+                ) ?? { id: trimmed, name: trimmed }
+              );
+            })
+            .filter(Boolean);
+
+      setInputValue(content);
+      if (restoredAgent) {
+        // Reuse the attach path so the read-only selectors hydrate from the agent.
+        handleAttachAgent(restoredAgent);
+      } else {
+        setAttachedAgent(null);
+        setAttachedSkills(restoredSkills);
+      }
+
+      // Bump the token so the composer re-seeds the chips for this edit.
+      editRestoreTokenRef.current += 1;
+      setMentionRestore({
+        token: editRestoreTokenRef.current,
+        agent: restoredAgent,
+        skills: restoredSkills,
+      });
+    },
+    [agentOptions, skillOptions, handleAttachAgent]
+  );
 
   const handleRetryMessage = useCallback(
     async (message) => {
@@ -1614,6 +1678,7 @@ export default function Dashboard() {
       isSkillLoading={isSkillLoading}
       onSkillSelect={handleAttachSkill}
       onSkillsSelect={handleAttachSkills}
+      mentionRestore={mentionRestore}
       onEditMessage={handleEditMessage}
       onRetryMessage={handleRetryMessage}
       onShareMessage={handleShareMessage}

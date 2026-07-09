@@ -554,6 +554,56 @@ describe('Dashboard page', () => {
     expect(mocks.sendDashboardMessage.mock.calls[0][0]).not.toHaveProperty('skills');
   });
 
+  it('does not drop a newly attached agent when an earlier in-flight request resolves', async () => {
+    const currentProps = () => mocks.chatProps ?? mocks.landingProps;
+
+    // Keep the first send pending to mimic an in-flight response.
+    let resolveFirst;
+    const firstSend = new Promise((resolve) => {
+      resolveFirst = resolve;
+    });
+    let sendCount = 0;
+    mocks.dispatch.mockImplementation((action) => {
+      if (action?.type === 'send') {
+        sendCount += 1;
+        return sendCount === 1 ? firstSend : Promise.resolve(action);
+      }
+      return Promise.resolve(action);
+    });
+
+    render(<Dashboard />);
+    await waitFor(() => expect(mocks.landingProps).toBeTruthy());
+
+    // Attach an agent and send — the request stays pending.
+    act(() => {
+      mocks.landingProps.onAgentSelect({ id: 'agent-a', name: 'Agent A' });
+    });
+    await waitFor(() => expect(currentProps().attachedAgent?.id).toBe('agent-a'));
+
+    let firstSubmit;
+    act(() => {
+      firstSubmit = currentProps().onSubmit('first message');
+    });
+
+    // The attachment is cleared synchronously at send-start (not after the response).
+    await waitFor(() => expect(currentProps().attachedAgent).toBeNull());
+
+    // While the first request is still in flight, the user attaches another agent
+    // (e.g. via the edit action).
+    act(() => {
+      currentProps().onAgentSelect({ id: 'agent-x', name: 'Agent X' });
+    });
+    await waitFor(() => expect(currentProps().attachedAgent?.id).toBe('agent-x'));
+
+    // The first request resolves — it must NOT wipe the freshly attached agent.
+    resolveFirst?.({ type: 'send' });
+    await act(async () => {
+      await firstSubmit;
+    });
+
+    expect(currentProps().attachedAgent?.id).toBe('agent-x');
+  });
+
   it('sends dashboard file context while keeping the visible user message clean', async () => {
     let resolveSend;
     const sendPromise = new Promise((resolve) => {
@@ -1077,6 +1127,67 @@ describe('Dashboard page', () => {
       await mocks.chatProps.onDownloadConversation();
     });
     expect(mocks.downloadConversation).toHaveBeenCalled();
+  });
+
+  const activateConversation = () => {
+    mocks.routeConversationId = 'c1';
+    mocks.selectorState = {
+      dashboardChat: {
+        conversations: {
+          c1: { status: 'idle', messages: [{ id: 'm1', role: 'user', content: 'hello' }] },
+        },
+        conversationOrder: ['c1'],
+        activeConversationId: 'c1',
+      },
+    };
+    mocks.dispatch.mockImplementation((action) => Promise.resolve(action));
+  };
+
+  it('restores the attached agent and re-seeds composer chips when editing a message', async () => {
+    mocks.getAgents.mockResolvedValue({ data: [{ id: 'agent-1', name: 'Agent One' }] });
+    mocks.getAgent.mockResolvedValue({ data: { data: { id: 'agent-1', name: 'Agent One' } } });
+    activateConversation();
+
+    render(<Dashboard />);
+    await waitFor(() => expect(mocks.chatProps).toBeTruthy());
+    await waitFor(() => expect(mocks.chatProps.agentOptions?.length).toBe(1));
+
+    act(() => {
+      mocks.chatProps.onEditMessage({
+        id: 'm1',
+        content: '/Agent One do the thing',
+        metadata: { attachedAgentName: 'Agent One', originalContent: 'do the thing' },
+      });
+    });
+
+    // Clean text is restored (labels stripped), the full agent is re-attached, and a
+    // restore token is emitted so the composer re-seeds the agent chip.
+    await waitFor(() => expect(mocks.chatProps.inputValue).toBe('do the thing'));
+    await waitFor(() => expect(mocks.chatProps.attachedAgent?.id).toBe('agent-1'));
+    expect(mocks.chatProps.mentionRestore?.agent?.id).toBe('agent-1');
+    expect(mocks.chatProps.mentionRestore?.token).toBeTruthy();
+    expect(mocks.chatProps.mentionRestore?.skills).toEqual([]);
+  });
+
+  it('restores attached skills when editing a message that used skills', async () => {
+    activateConversation();
+
+    render(<Dashboard />);
+    await waitFor(() => expect(mocks.chatProps).toBeTruthy());
+    await waitFor(() => expect(mocks.chatProps.skillOptions?.length).toBeGreaterThan(0));
+
+    act(() => {
+      mocks.chatProps.onEditMessage({
+        id: 'm2',
+        content: '/Skill One summarise',
+        metadata: { skillNames: ['Skill One'], originalContent: 'summarise' },
+      });
+    });
+
+    await waitFor(() => expect(mocks.chatProps.inputValue).toBe('summarise'));
+    expect(mocks.chatProps.attachedAgent).toBeNull();
+    expect(mocks.chatProps.mentionRestore?.skills?.[0]?.name).toBe('Skill One');
+    expect(mocks.chatProps.mentionRestore?.agent).toBeNull();
   });
 
   it('includes resolved tool categories and allowed tools in the send payload', async () => {

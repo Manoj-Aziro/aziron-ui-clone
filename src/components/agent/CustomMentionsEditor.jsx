@@ -2600,10 +2600,17 @@ CustomEditorRefPlugin.propTypes = {
  * Plugin to sync external value changes to the editor
  */
 
-function CustomValueSyncPlugin({ value, mentionData, mentionTriggers = [] }) {
+function CustomValueSyncPlugin({ value, mentionData, mentionTriggers = [], restore }) {
   const [editor] = useLexicalComposerContext();
+  const appliedRestoreTokenRef = useRef(null);
 
   useEffect(() => {
+    // A restore (editing a previously sent message that carried mentions) seeds the
+    // agent/skill chips from the request instead of the live editor, and forces a
+    // rebuild even when the text is unchanged/empty.
+    const restoreToken = restore?.token ?? null;
+    const isRestore = restoreToken !== null && restoreToken !== appliedRestoreTokenRef.current;
+
     const timeoutId = setTimeout(() => {
       editor.update(() => {
         const root = $getRoot();
@@ -2614,7 +2621,7 @@ function CustomValueSyncPlugin({ value, mentionData, mentionTriggers = [] }) {
         const validMentionKeys = new Set(mentionData?.map((item) => item.value) || []);
         const allowSlashMentions = Array.isArray(mentionTriggers) && mentionTriggers.includes('/');
 
-        if (currentText === normalizedValue) {
+        if (!isRestore && currentText === normalizedValue) {
           // Even when text matches, pasted {{VAR}} tokens may still be
           // plain text nodes rather than mention nodes.  Check both patterns.
           const pendingMentions =
@@ -2662,18 +2669,28 @@ function CustomValueSyncPlugin({ value, mentionData, mentionTriggers = [] }) {
         // (e.g. prompt enhancement) — they carry no text, so the naive rebuild below
         // would drop them. On an explicit clear (empty value, e.g. after sending) they
         // are intentionally not preserved so the composer fully resets.
-        const preservedAgent =
-          normalizedValue.length > 0
-            ? ($nodesOfType(AgentMentionNode)[0]?.getAgentDetail?.() ?? null)
-            : null;
-        const preservedSkills =
-          normalizedValue.length > 0
-            ? dedupeSkills(
-                $nodesOfType(SkillMentionNode)
-                  .map((node) => node?.getSkill?.())
-                  .filter(Boolean)
-              )
-            : [];
+        // On a restore (editing a sent message that had mentions) the chips are seeded
+        // from the request instead, so they reappear even with empty/changed text.
+        let preservedAgent;
+        let preservedSkills;
+        if (isRestore) {
+          appliedRestoreTokenRef.current = restoreToken;
+          preservedAgent = restore?.agent ?? null;
+          preservedSkills = dedupeSkills(Array.isArray(restore?.skills) ? restore.skills : []);
+        } else {
+          preservedAgent =
+            normalizedValue.length > 0
+              ? ($nodesOfType(AgentMentionNode)[0]?.getAgentDetail?.() ?? null)
+              : null;
+          preservedSkills =
+            normalizedValue.length > 0
+              ? dedupeSkills(
+                  $nodesOfType(SkillMentionNode)
+                    .map((node) => node?.getSkill?.())
+                    .filter(Boolean)
+                )
+              : [];
+        }
 
         root.clear();
 
@@ -2765,7 +2782,7 @@ function CustomValueSyncPlugin({ value, mentionData, mentionTriggers = [] }) {
     return () => {
       clearTimeout(timeoutId);
     };
-  }, [editor, value, mentionData, mentionTriggers]);
+  }, [editor, value, mentionData, mentionTriggers, restore]);
 
   return null;
 }
@@ -2774,6 +2791,11 @@ CustomValueSyncPlugin.propTypes = {
   value: PropTypes.string,
   mentionData: PropTypes.array,
   mentionTriggers: PropTypes.arrayOf(PropTypes.string),
+  restore: PropTypes.shape({
+    token: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+    agent: PropTypes.object,
+    skills: PropTypes.array,
+  }),
 };
 
 /**
@@ -2868,6 +2890,7 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
     onSkillsSelect,
     menuHeader = 'List',
     onVaultCreated,
+    mentionRestore,
     testId,
     id,
   },
@@ -3125,6 +3148,7 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
             value={value}
             mentionData={mentionData}
             mentionTriggers={triggers}
+            restore={mentionRestore}
           />
           <VaultMentionConvertPlugin mentionData={mentionData} mentionTriggers={triggers} />
           <SelectionActionPlugin onAddToVault={handleAddToVault} />
@@ -3199,6 +3223,11 @@ CustomMentionsEditor.propTypes = {
   onSkillsSelect: PropTypes.func,
   menuHeader: PropTypes.string,
   onVaultCreated: PropTypes.func,
+  mentionRestore: PropTypes.shape({
+    token: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+    agent: PropTypes.object,
+    skills: PropTypes.array,
+  }),
   id: PropTypes.string,
 };
 

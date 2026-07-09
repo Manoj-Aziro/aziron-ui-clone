@@ -278,6 +278,7 @@ function ChatView({
   isSkillLoading,
   onSkillSelect,
   onSkillsSelect,
+  mentionRestore,
   onEditMessage,
   onRetryMessage,
   onShareMessage,
@@ -548,6 +549,7 @@ function ChatView({
                       skillOptionsLoading={isSkillLoading}
                       onSkillSelect={onSkillSelect}
                       onSkillsSelect={onSkillsSelect}
+                      mentionRestore={mentionRestore}
                       menuHeader={t('chatVaultVariables')}
                       onVaultCreated={onVaultCreated}
                     />
@@ -798,6 +800,7 @@ ChatView.propTypes = {
   isSkillLoading: PropTypes.bool,
   onSkillSelect: PropTypes.func,
   onSkillsSelect: PropTypes.func,
+  mentionRestore: PropTypes.object,
   onEditMessage: PropTypes.func,
   onRetryMessage: PropTypes.func,
   onShareMessage: PropTypes.func,
