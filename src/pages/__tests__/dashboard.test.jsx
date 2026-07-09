@@ -1079,6 +1079,67 @@ describe('Dashboard page', () => {
     expect(mocks.downloadConversation).toHaveBeenCalled();
   });
 
+  const activateConversation = () => {
+    mocks.routeConversationId = 'c1';
+    mocks.selectorState = {
+      dashboardChat: {
+        conversations: {
+          c1: { status: 'idle', messages: [{ id: 'm1', role: 'user', content: 'hello' }] },
+        },
+        conversationOrder: ['c1'],
+        activeConversationId: 'c1',
+      },
+    };
+    mocks.dispatch.mockImplementation((action) => Promise.resolve(action));
+  };
+
+  it('restores the attached agent and re-seeds composer chips when editing a message', async () => {
+    mocks.getAgents.mockResolvedValue({ data: [{ id: 'agent-1', name: 'Agent One' }] });
+    mocks.getAgent.mockResolvedValue({ data: { data: { id: 'agent-1', name: 'Agent One' } } });
+    activateConversation();
+
+    render(<Dashboard />);
+    await waitFor(() => expect(mocks.chatProps).toBeTruthy());
+    await waitFor(() => expect(mocks.chatProps.agentOptions?.length).toBe(1));
+
+    act(() => {
+      mocks.chatProps.onEditMessage({
+        id: 'm1',
+        content: '/Agent One do the thing',
+        metadata: { attachedAgentName: 'Agent One', originalContent: 'do the thing' },
+      });
+    });
+
+    // Clean text is restored (labels stripped), the full agent is re-attached, and a
+    // restore token is emitted so the composer re-seeds the agent chip.
+    await waitFor(() => expect(mocks.chatProps.inputValue).toBe('do the thing'));
+    await waitFor(() => expect(mocks.chatProps.attachedAgent?.id).toBe('agent-1'));
+    expect(mocks.chatProps.mentionRestore?.agent?.id).toBe('agent-1');
+    expect(mocks.chatProps.mentionRestore?.token).toBeTruthy();
+    expect(mocks.chatProps.mentionRestore?.skills).toEqual([]);
+  });
+
+  it('restores attached skills when editing a message that used skills', async () => {
+    activateConversation();
+
+    render(<Dashboard />);
+    await waitFor(() => expect(mocks.chatProps).toBeTruthy());
+    await waitFor(() => expect(mocks.chatProps.skillOptions?.length).toBeGreaterThan(0));
+
+    act(() => {
+      mocks.chatProps.onEditMessage({
+        id: 'm2',
+        content: '/Skill One summarise',
+        metadata: { skillNames: ['Skill One'], originalContent: 'summarise' },
+      });
+    });
+
+    await waitFor(() => expect(mocks.chatProps.inputValue).toBe('summarise'));
+    expect(mocks.chatProps.attachedAgent).toBeNull();
+    expect(mocks.chatProps.mentionRestore?.skills?.[0]?.name).toBe('Skill One');
+    expect(mocks.chatProps.mentionRestore?.agent).toBeNull();
+  });
+
   it('includes resolved tool categories and allowed tools in the send payload', async () => {
     mocks.normalizeToolCategories.mockReturnValue([
       { category: 'search', tools: [{ value: 'web-search', label: 'Web Search' }] },
