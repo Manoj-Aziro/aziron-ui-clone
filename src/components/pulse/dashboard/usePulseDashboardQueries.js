@@ -19,12 +19,28 @@ function getSectionError(queries) {
 }
 
 export function usePulseDashboardQueries({
+  inboxFilters,
   isAttentionActive,
   isFleetActive,
   isInboxActive,
   isLiveActive,
 }) {
   const attentionGroupActive = isAttentionActive || isInboxActive;
+  const inboxRepoFilter = useMemo(
+    () =>
+      inboxFilters?.repos?.size
+        ? [...inboxFilters.repos].map(String).filter(Boolean).sort()
+        : EMPTY_LIST,
+    [inboxFilters?.repos]
+  );
+  const inboxParams = useMemo(
+    () => ({
+      status: 'all',
+      limit: 200,
+      ...(inboxRepoFilter.length ? { repo_full_name: inboxRepoFilter.join(',') } : {}),
+    }),
+    [inboxRepoFilter]
+  );
 
   const dashboardQuery = useQuery({
     queryKey: PULSE_QUERY_KEYS.dashboard,
@@ -45,8 +61,8 @@ export function usePulseDashboardQueries({
   });
 
   const inboxQuery = useQuery({
-    queryKey: PULSE_QUERY_KEYS.inboxAll,
-    queryFn: () => pulseApi.inbox({ status: 'all', limit: 200 }),
+    queryKey: PULSE_QUERY_KEYS.inboxScoped(inboxRepoFilter),
+    queryFn: () => pulseApi.inbox(inboxParams),
     enabled: attentionGroupActive,
     ...LIVE_QUERY_OPTIONS,
   });

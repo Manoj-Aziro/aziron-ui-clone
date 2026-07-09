@@ -108,3 +108,6 @@ aziron-ui.code-workspace
 # Atlas code-intel index + local tool output (never commit)
 .atlas/
 output/
+
+.playwright-report/
+.playwright-cli

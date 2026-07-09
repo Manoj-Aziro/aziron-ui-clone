@@ -274,7 +274,7 @@ function RequireGuest() {
 
   const params = new URLSearchParams(location.search);
   const stateParam = params.get('state');
-  const isVscodeFlow = isVscodeOAuthState(stateParam);
+  let isVscodeFlow = isVscodeOAuthState(stateParam);
   const isEditorAuthFlow = isEditorAuthRequest(location.search);
 
   if (stateParam) {
@@ -286,7 +286,7 @@ function RequireGuest() {
     }
   }
 
-  if (isVscodeFlow || hasEditorRedirect) {
+  if (isVscodeFlow || isEditorAuthFlow || hasEditorRedirect) {
     // Always allow showing login page for editor sign-in handoffs.
     return <Outlet />;
   }
