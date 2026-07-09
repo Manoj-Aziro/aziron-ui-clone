@@ -1,6 +1,14 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, History, Loader2, Play, RefreshCcw, ShieldAlert } from 'lucide-react';
+import {
+  AlertTriangle,
+  Gauge,
+  History,
+  Loader2,
+  Play,
+  RefreshCcw,
+  ShieldAlert,
+} from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -14,14 +22,12 @@ import {
   useSecurityScans,
   useStartSecurityScan,
 } from '@/pages/Security/hooks/useSecurity';
+import {
+  countSecuritySeverity,
+  getSecurityScore,
+  SECURITY_SEVERITIES,
+} from '@/pages/Security/securityMetrics';
 import { useQuery } from '@tanstack/react-query';
-
-const SEVERITIES = ['critical', 'high', 'medium', 'low', 'info'];
-
-function count(map, key) {
-  const value = map?.[key];
-  return Number.isFinite(Number(value)) ? Number(value) : 0;
-}
 
 function SeverityCard({ label, value, tone }) {
   return (
@@ -30,6 +36,28 @@ function SeverityCard({ label, value, tone }) {
         {label}
       </div>
       <div className={cn('mt-2 text-3xl font-semibold tabular-nums', tone)}>{value}</div>
+    </div>
+  );
+}
+
+function SecurityScoreCard({ counts }) {
+  const score = getSecurityScore(counts);
+  return (
+    <div className="col-span-2 rounded-lg border bg-card px-4 py-3 lg:col-span-1">
+      <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <Gauge className="h-3.5 w-3.5" />
+        Security score
+      </div>
+      <div className={cn('mt-2 text-4xl font-semibold tabular-nums', score.valueClass)}>
+        {score.score}
+      </div>
+      <div className="mt-1 text-sm font-medium">{score.label}</div>
+      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted">
+        <div
+          className={cn('h-full rounded-full', score.barClass)}
+          style={{ width: `${score.score}%` }}
+        />
+      </div>
     </div>
   );
 }
@@ -67,8 +95,8 @@ function RepoSelector({ value, onChange }) {
 function OverviewSkeleton() {
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        {Array.from({ length: 5 }).map((_, index) => (
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
+        {Array.from({ length: 6 }).map((_, index) => (
           <Skeleton key={index} className="h-28 rounded-lg" />
         ))}
       </div>
@@ -88,11 +116,11 @@ export default function SecurityOverview() {
 
   const totals = useMemo(
     () => ({
-      critical: count(overview.severity_counts, 'critical'),
-      high: count(overview.severity_counts, 'high'),
-      medium: count(overview.severity_counts, 'medium'),
-      low: count(overview.severity_counts, 'low'),
-      info: count(overview.severity_counts, 'info'),
+      critical: countSecuritySeverity(overview.severity_counts, 'critical'),
+      high: countSecuritySeverity(overview.severity_counts, 'high'),
+      medium: countSecuritySeverity(overview.severity_counts, 'medium'),
+      low: countSecuritySeverity(overview.severity_counts, 'low'),
+      info: countSecuritySeverity(overview.severity_counts, 'info'),
     }),
     [overview]
   );
@@ -147,7 +175,8 @@ export default function SecurityOverview() {
         <OverviewSkeleton />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
+            <SecurityScoreCard counts={overview.severity_counts} />
             <SeverityCard label="Critical" value={totals.critical} tone="text-red-600" />
             <SeverityCard label="High" value={totals.high} tone="text-orange-600" />
             <SeverityCard label="Medium" value={totals.medium} tone="text-amber-600" />
@@ -184,9 +213,12 @@ export default function SecurityOverview() {
                           {new Date(repo.last_scanned_at).toLocaleString()}
                         </span>
                       </span>
-                      <span className="hidden gap-2 text-xs tabular-nums text-muted-foreground sm:flex">
-                        {SEVERITIES.map((sev) => (
-                          <span key={sev}>{count(repo.severity_counts, sev)}</span>
+                      <span className="hidden items-center gap-2 text-xs tabular-nums text-muted-foreground md:flex">
+                        <span className="rounded-full border bg-background px-2 py-0.5 font-semibold">
+                          Score {getSecurityScore(repo.severity_counts).score}
+                        </span>
+                        {SECURITY_SEVERITIES.map((sev) => (
+                          <span key={sev}>{countSecuritySeverity(repo.severity_counts, sev)}</span>
                         ))}
                       </span>
                       <StatusPill value={repo.last_scan_status} />
@@ -220,7 +252,8 @@ export default function SecurityOverview() {
                           {scan.repo_full_name}
                         </span>
                         <span className="text-xs text-muted-foreground">
-                          {scan.scan_mode} · {scan.ref}
+                          {scan.scan_mode} · {scan.ref} · Score{' '}
+                          {getSecurityScore(scan.severity_counts).score}
                         </span>
                       </span>
                       <StatusPill value={scan.status} />

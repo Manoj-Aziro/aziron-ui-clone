@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  classifySecurityFinding,
+  getBugTypeRollups,
+  getSecurityScore,
+} from '@/pages/Security/securityMetrics';
+
+describe('securityMetrics', () => {
+  it('calculates a 100 score when there are no open findings', () => {
+    expect(getSecurityScore({ critical: 0, high: 0, medium: 0, low: 0, info: 0 })).toMatchObject({
+      score: 100,
+      label: 'Excellent',
+    });
+  });
+
+  it('penalizes severe findings more than informational findings', () => {
+    const criticalScore = getSecurityScore({ critical: 1 }).score;
+    const infoScore = getSecurityScore({ info: 1 }).score;
+
+    expect(criticalScore).toBeLessThan(infoScore);
+  });
+
+  it('classifies findings by user-facing bug type', () => {
+    expect(
+      classifySecurityFinding({
+        source: 'gitleaks',
+        title: 'AWS access key detected',
+      }).key
+    ).toBe('secret_exposure');
+
+    expect(
+      classifySecurityFinding({
+        cve: 'CVE-2026-1234',
+        package_name: 'openssl',
+        title: 'Vulnerable dependency',
+      }).key
+    ).toBe('dependency_vulnerability');
+
+    expect(
+      classifySecurityFinding({
+        rule_id: 'AVD-KSV-0012',
+        title: 'Kubernetes container runs as privileged',
+        file_path: 'deploy/pod.yaml',
+      }).key
+    ).toBe('infrastructure_misconfiguration');
+
+    expect(
+      classifySecurityFinding({
+        cwe: 'CWE-79',
+        title: 'Unsanitized user input reaches HTML sink',
+        file_path: 'src/App.jsx',
+      }).key
+    ).toBe('code_security');
+  });
+
+  it('rolls findings up by bug type and severity', () => {
+    const rollups = getBugTypeRollups([
+      { source: 'gitleaks', severity: 'critical', title: 'Secret detected' },
+      { cve: 'CVE-2026-2222', package_name: 'lodash', severity: 'high' },
+      { cwe: 'CWE-89', rule_id: 'sql-injection', severity: 'medium' },
+    ]);
+    const byKey = Object.fromEntries(rollups.map((type) => [type.key, type]));
+
+    expect(byKey.secret_exposure.count).toBe(1);
+    expect(byKey.secret_exposure.severityCounts.critical).toBe(1);
+    expect(byKey.dependency_vulnerability.count).toBe(1);
+    expect(byKey.code_security.severityCounts.medium).toBe(1);
+  });
+});

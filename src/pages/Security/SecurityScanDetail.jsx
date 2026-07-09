@@ -3,7 +3,9 @@ import { useNavigate, useParams } from 'react-router-dom';
 import {
   Activity,
   ArrowLeft,
+  Bug,
   Download,
+  Gauge,
   Loader2,
   Play,
   RefreshCcw,
@@ -27,6 +29,13 @@ import {
   useSecurityScan,
   useUpdateSecurityFinding,
 } from '@/pages/Security/hooks/useSecurity';
+import {
+  classifySecurityFinding,
+  countSecuritySeverity,
+  getBugTypeRollups,
+  getSecurityScore,
+  SECURITY_SEVERITIES,
+} from '@/pages/Security/securityMetrics';
 
 const SEVERITY_TONE = {
   critical:
@@ -45,11 +54,6 @@ const FILTERS = [
   { value: 'fixed', label: 'Fixed' },
 ];
 const ACTIVE_SCAN_STATUSES = new Set(['queued', 'pending', 'running']);
-
-function count(map, key) {
-  const value = map?.[key];
-  return Number.isFinite(Number(value)) ? Number(value) : 0;
-}
 
 function eventTimestamp(event) {
   return event?.occurred_at || event?.created_at || event?.updated_at || event?.time || '';
@@ -91,6 +95,98 @@ function SecuritySeverity({ value }) {
   );
 }
 
+function SecurityScoreCard({ counts }) {
+  const score = getSecurityScore(counts);
+  return (
+    <div className="rounded-lg border bg-card px-4 py-3">
+      <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <Gauge className="h-3.5 w-3.5" />
+        Security score
+      </div>
+      <div className={cn('mt-2 text-4xl font-semibold tabular-nums', score.valueClass)}>
+        {score.score}
+      </div>
+      <div className="mt-1 text-sm font-medium">{score.label}</div>
+      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted">
+        <div
+          className={cn('h-full rounded-full', score.barClass)}
+          style={{ width: `${score.score}%` }}
+        />
+      </div>
+      <p className="mt-2 text-xs leading-5 text-muted-foreground">{score.helper}</p>
+    </div>
+  );
+}
+
+function BugTypePill({ type }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide',
+        type.tone
+      )}
+    >
+      {type.shortLabel}
+    </span>
+  );
+}
+
+function BugTypeBreakdown({ rollups, value, onChange }) {
+  const total = rollups.reduce((sum, type) => sum + type.count, 0);
+  return (
+    <section className="rounded-lg border bg-card">
+      <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
+        <Bug className="h-4 w-4 text-primary" />
+        <div className="min-w-0 flex-1">
+          <h2 className="text-sm font-semibold">Bug-wise breakdown</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Defects are grouped by what needs to be fixed, not by scanner.
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant={value === 'all' ? 'default' : 'outline'}
+          size="sm"
+          onClick={() => onChange('all')}
+        >
+          All {total}
+        </Button>
+      </div>
+      <div className="grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-5">
+        {rollups.map((type) => (
+          <button
+            key={type.key}
+            type="button"
+            onClick={() => onChange(type.key)}
+            className={cn(
+              'rounded-lg border bg-background p-3 text-left transition hover:bg-muted/40',
+              value === type.key && 'border-primary ring-2 ring-primary/20'
+            )}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="text-sm font-semibold">{type.label}</div>
+                <p className="mt-1 line-clamp-2 text-xs leading-5 text-muted-foreground">
+                  {type.description}
+                </p>
+              </div>
+              <span className="text-2xl font-semibold tabular-nums">{type.count}</span>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-1.5 text-[10px] text-muted-foreground">
+              {SECURITY_SEVERITIES.slice(0, 4).map((severity) => (
+                <span key={severity} className="rounded border bg-muted/30 px-1.5 py-0.5">
+                  {severity[0].toUpperCase()}
+                  {type.severityCounts[severity]}
+                </span>
+              ))}
+            </div>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function parseEvent(event) {
   if (!event?.data) return null;
   try {
@@ -115,7 +211,8 @@ function normalizeLiveEvent(event) {
 
 function FindingDrawer({ finding, onClose, onTriage, onFix, busy }) {
   if (!finding) return null;
-  const isSecret = finding.source === 'gitleaks';
+  const bugType = classifySecurityFinding(finding);
+  const isSecret = bugType.key === 'secret_exposure';
   return (
     <aside className="fixed inset-y-0 right-0 z-40 flex w-full max-w-xl flex-col border-l bg-background shadow-xl">
       <div className="flex items-start gap-3 border-b px-5 py-4">
@@ -123,6 +220,7 @@ function FindingDrawer({ finding, onClose, onTriage, onFix, busy }) {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <SecuritySeverity value={finding.severity} />
+            <BugTypePill type={bugType} />
           </div>
           <h2 className="mt-2 text-lg font-semibold leading-6">{finding.title}</h2>
           <p className="mt-1 text-xs text-muted-foreground">
@@ -284,6 +382,7 @@ export default function SecurityScanDetail() {
   const { scanId } = useParams();
   const navigate = useNavigate();
   const [filter, setFilter] = useState('new');
+  const [bugTypeFilter, setBugTypeFilter] = useState('all');
   const [selectedFinding, setSelectedFinding] = useState(null);
   const [eventsUrl, setEventsUrl] = useState('');
   const scanQuery = useSecurityScan(scanId);
@@ -302,7 +401,18 @@ export default function SecurityScanDetail() {
     staleTime: activeScan ? 2 * 1000 : 15 * 1000,
     refetchInterval: activeScan ? 5 * 1000 : 30 * 1000,
   });
-  const findings = Array.isArray(findingsQuery.data) ? findingsQuery.data : [];
+  const findings = useMemo(
+    () => (Array.isArray(findingsQuery.data) ? findingsQuery.data : []),
+    [findingsQuery.data]
+  );
+  const bugTypeRollups = useMemo(() => getBugTypeRollups(findings), [findings]);
+  const visibleFindings = useMemo(
+    () =>
+      bugTypeFilter === 'all'
+        ? findings
+        : findings.filter((finding) => classifySecurityFinding(finding).key === bugTypeFilter),
+    [bugTypeFilter, findings]
+  );
   const { data: sessionEventsData, isLoading: sessionEventsLoading } = useQuery({
     queryKey: ['pulse', 'security', 'scan-events', scan?.session_id],
     queryFn: () => pulseApi.sessionEvents(scan.session_id),
@@ -453,18 +563,27 @@ export default function SecurityScanDetail() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        {['critical', 'high', 'medium', 'low', 'info'].map((severity) => (
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
+        <div className="col-span-2 lg:col-span-1">
+          <SecurityScoreCard counts={counts} />
+        </div>
+        {SECURITY_SEVERITIES.map((severity) => (
           <div key={severity} className="rounded-lg border bg-card px-4 py-3">
             <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
               {severity}
             </div>
             <div className="mt-2 text-2xl font-semibold tabular-nums">
-              {count(counts, severity)}
+              {countSecuritySeverity(counts, severity)}
             </div>
           </div>
         ))}
       </div>
+
+      <BugTypeBreakdown
+        rollups={bugTypeRollups}
+        value={bugTypeFilter}
+        onChange={setBugTypeFilter}
+      />
 
       <section className="rounded-lg border bg-card">
         <div className="flex flex-wrap items-center gap-3 border-b px-4 py-3">
@@ -474,7 +593,9 @@ export default function SecurityScanDetail() {
               Findings appear here as soon as scanner output is normalized.
             </p>
           </div>
-          <span className="text-xs text-muted-foreground">{findings.length} shown</span>
+          <span className="text-xs text-muted-foreground">
+            {visibleFindings.length} of {findings.length} shown
+          </span>
         </div>
         <div className="flex flex-wrap items-center gap-3 px-4 py-3">
           <Segmented options={FILTERS} value={filter} onChange={setFilter} />
@@ -490,6 +611,7 @@ export default function SecurityScanDetail() {
             <thead className="border-y bg-muted/30 text-left text-xs uppercase tracking-wide text-muted-foreground">
               <tr>
                 <th className="px-4 py-2">Severity</th>
+                <th className="px-4 py-2">Bug type</th>
                 <th className="px-4 py-2">Defect</th>
                 <th className="px-4 py-2">State</th>
                 <th className="px-4 py-2">Review</th>
@@ -497,52 +619,58 @@ export default function SecurityScanDetail() {
               </tr>
             </thead>
             <tbody className="divide-y">
-              {findings.length ? (
-                findings.map((finding) => (
-                  <tr
-                    key={finding.id}
-                    className={cn(
-                      'cursor-pointer hover:bg-muted/30',
-                      finding.llm_verdict === 'likely_fp' && 'opacity-70'
-                    )}
-                    onClick={() => setSelectedFinding(finding)}
-                  >
-                    <td className="whitespace-nowrap px-4 py-3">
-                      <SecuritySeverity value={finding.severity} />
-                    </td>
-                    <td className="min-w-[320px] px-4 py-3">
-                      <div className="font-medium">{finding.title}</div>
-                      <div className="mt-1 truncate text-xs text-muted-foreground">
-                        {finding.file_path || finding.package_name || 'Repository-level finding'}
-                        {finding.start_line ? `:${finding.start_line}` : ''}
-                        {finding.source === 'gitleaks' ? ' · value redacted' : ''}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <StatusPill value={finding.baseline_status || finding.triage_state} />
-                    </td>
-                    <td className="px-4 py-3 text-xs text-muted-foreground">
-                      {finding.llm_verdict || (activeScan ? 'pending' : 'needs_review')}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="gap-1.5"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          fix(finding);
-                        }}
-                      >
-                        <Play className="h-3.5 w-3.5" />
-                        Fix
-                      </Button>
-                    </td>
-                  </tr>
-                ))
+              {visibleFindings.length ? (
+                visibleFindings.map((finding) => {
+                  const bugType = classifySecurityFinding(finding);
+                  return (
+                    <tr
+                      key={finding.id}
+                      className={cn(
+                        'cursor-pointer hover:bg-muted/30',
+                        finding.llm_verdict === 'likely_fp' && 'opacity-70'
+                      )}
+                      onClick={() => setSelectedFinding(finding)}
+                    >
+                      <td className="whitespace-nowrap px-4 py-3">
+                        <SecuritySeverity value={finding.severity} />
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3">
+                        <BugTypePill type={bugType} />
+                      </td>
+                      <td className="min-w-[320px] px-4 py-3">
+                        <div className="font-medium">{finding.title}</div>
+                        <div className="mt-1 truncate text-xs text-muted-foreground">
+                          {finding.file_path || finding.package_name || 'Repository-level finding'}
+                          {finding.start_line ? `:${finding.start_line}` : ''}
+                          {bugType.key === 'secret_exposure' ? ' · sensitive value redacted' : ''}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <StatusPill value={finding.baseline_status || finding.triage_state} />
+                      </td>
+                      <td className="px-4 py-3 text-xs text-muted-foreground">
+                        {finding.llm_verdict || (activeScan ? 'pending' : 'needs_review')}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="gap-1.5"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            fix(finding);
+                          }}
+                        >
+                          <Play className="h-3.5 w-3.5" />
+                          Fix
+                        </Button>
+                      </td>
+                    </tr>
+                  );
+                })
               ) : (
                 <tr>
-                  <td colSpan={5} className="px-4 py-10 text-center text-muted-foreground">
+                  <td colSpan={6} className="px-4 py-10 text-center text-muted-foreground">
                     {findingsQuery.isLoading
                       ? 'Loading defects...'
                       : activeScan
