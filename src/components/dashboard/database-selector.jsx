@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useState } from 'react';
 import PropTypes from 'prop-types';
 import { Circle, Database, Lock } from 'lucide-react';
 
@@ -29,10 +29,13 @@ function DatabaseSelector({
   readOnly,
   readOnlyDatabaseIds,
 }) {
-  const triggerRef = useRef(null);
   const hasOptions = options.length > 0;
   const selectedEntry = options.find((option) => option.id === selectedDatabase);
   const { t } = useTranslation('dashboard');
+  // Control both open states so the hover tooltip can't linger once the menu
+  // opens, and the menu's close-focus can't re-trigger the tooltip.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [tooltipOpen, setTooltipOpen] = useState(false);
 
   // Read-only (an agent is attached): keep the full, consistent database list but
   // highlight only the databases the agent uses.
@@ -70,17 +73,19 @@ function DatabaseSelector({
 
   return (
     <DropdownMenu
+      open={menuOpen}
       onOpenChange={(open) => {
-        if (!open) {
-          setTimeout(() => triggerRef.current?.blur(), 0);
-        }
+        setMenuOpen(open);
+        if (open) setTooltipOpen(false);
       }}
     >
-      <Tooltip>
+      <Tooltip
+        open={tooltipOpen && !menuOpen}
+        onOpenChange={(next) => setTooltipOpen(next && !menuOpen)}
+      >
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
             <Button
-              ref={triggerRef}
               type="button"
               variant="outline"
               className={cn(
@@ -106,6 +111,7 @@ function DatabaseSelector({
       <DropdownMenuContent
         align="start"
         className="w-56 max-h-56 max-w-[calc(100vw-2rem)] overflow-y-auto sm:w-64 sm:max-h-64"
+        onCloseAutoFocus={(event) => event.preventDefault()}
       >
         {readOnly ? (
           <>

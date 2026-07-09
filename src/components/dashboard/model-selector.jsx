@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import PropTypes from 'prop-types';
 import { ChevronDown, Lock, Sparkles } from 'lucide-react';
 
@@ -36,6 +37,10 @@ function ModelSelector({
 }) {
   const hasOptions = modelSections.some((section) => section.models.length > 0);
   const { t } = useTranslation('dashboard');
+  // Control both open states so the hover tooltip can't linger once the menu
+  // opens, and the menu's close-focus can't re-trigger the tooltip.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [tooltipOpen, setTooltipOpen] = useState(false);
 
   const autoLabel = t('selectorAutoModel', 'Auto');
   // In read-only mode (an agent is attached) the dropdown reflects the agent's own
@@ -57,8 +62,17 @@ function ModelSelector({
   const buttonTitle = effectiveModel || displayLabel;
 
   return (
-    <DropdownMenu>
-      <Tooltip>
+    <DropdownMenu
+      open={menuOpen}
+      onOpenChange={(open) => {
+        setMenuOpen(open);
+        if (open) setTooltipOpen(false);
+      }}
+    >
+      <Tooltip
+        open={tooltipOpen && !menuOpen}
+        onOpenChange={(next) => setTooltipOpen(next && !menuOpen)}
+      >
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
             <Button
@@ -81,7 +95,11 @@ function ModelSelector({
           {readOnly ? `${buttonTitle} · managed by the selected agent` : buttonTitle}
         </TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="start" className="w-56 max-h-56 sm:w-64 sm:max-h-64">
+      <DropdownMenuContent
+        align="start"
+        className="w-56 max-h-56 sm:w-64 sm:max-h-64"
+        onCloseAutoFocus={(event) => event.preventDefault()}
+      >
         {readOnly && <AgentManagedSelectorNotice />}
         {isLoading ? (
           <div className="px-3 py-2 text-sm text-muted-foreground">Loading models...</div>

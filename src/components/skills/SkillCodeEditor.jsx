@@ -102,7 +102,7 @@ const languageExtension = (language) => {
   return [];
 };
 
-export function SkillCodeEditor({ value, onChange, language = 'text' }) {
+export function SkillCodeEditor({ value, onChange, language = 'text', readOnly = false }) {
   const hostRef = useRef(null);
   const viewRef = useRef(null);
   const onChangeRef = useRef(onChange);
@@ -128,6 +128,7 @@ export function SkillCodeEditor({ value, onChange, language = 'text' }) {
         editorTheme,
         languageCompartmentRef.current.of(languageExtension(language)),
         updateListener,
+        ...(readOnly ? [EditorState.readOnly.of(true), EditorView.editable.of(false)] : []),
       ],
     });
 
@@ -167,6 +168,7 @@ export function SkillCodeEditor({ value, onChange, language = 'text' }) {
 
 SkillCodeEditor.propTypes = {
   value: PropTypes.string.isRequired,
-  onChange: PropTypes.func.isRequired,
+  onChange: PropTypes.func,
   language: PropTypes.string,
+  readOnly: PropTypes.bool,
 };

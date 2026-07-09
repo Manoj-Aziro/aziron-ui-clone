@@ -588,7 +588,6 @@ function ChatView({
                       <WebSearchToggle
                         enabled={webSearchEnabled}
                         onToggle={onToggleWebSearch}
-                        disabled={isAgentSelected}
                       />
 
                       {typeof onEnhancePrompt === 'function' && (

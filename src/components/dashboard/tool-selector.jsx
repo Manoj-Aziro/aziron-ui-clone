@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { Lock, Wrench } from 'lucide-react';
 
@@ -36,11 +36,14 @@ const findToolByValue = (categories, value) => {
 };
 
 function ToolSelector({ selectedTool, onSelectTool, categories, isLoading, readOnly }) {
-  const triggerRef = useRef(null);
   const skipNextValueRef = useRef('');
   const hasOptions = categories.some((category) => category.tools.length > 0);
   const selectedToolEntry = findToolByValue(categories, selectedTool);
   const { t } = useTranslation('dashboard');
+  // Control both open states so the hover tooltip can't linger once the menu
+  // opens, and the menu's close-focus can't re-trigger the tooltip.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [tooltipOpen, setTooltipOpen] = useState(false);
 
   const handleToolValueChange = (value) => {
     if (skipNextValueRef.current && skipNextValueRef.current === value) {
@@ -75,17 +78,19 @@ function ToolSelector({ selectedTool, onSelectTool, categories, isLoading, readO
 
   return (
     <DropdownMenu
+      open={menuOpen}
       onOpenChange={(open) => {
-        if (!open) {
-          setTimeout(() => triggerRef.current?.blur(), 0);
-        }
+        setMenuOpen(open);
+        if (open) setTooltipOpen(false);
       }}
     >
-      <Tooltip>
+      <Tooltip
+        open={tooltipOpen && !menuOpen}
+        onOpenChange={(next) => setTooltipOpen(next && !menuOpen)}
+      >
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
             <Button
-              ref={triggerRef}
               type="button"
               variant="outline"
               size="icon"
@@ -112,6 +117,7 @@ function ToolSelector({ selectedTool, onSelectTool, categories, isLoading, readO
       <DropdownMenuContent
         align="start"
         className="w-56 max-h-56 overflow-y-auto sm:w-72 sm:max-h-64"
+        onCloseAutoFocus={(event) => event.preventDefault()}
       >
         {readOnly && <AgentManagedSelectorNotice />}
         {isLoading ? (
