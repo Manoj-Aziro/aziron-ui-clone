@@ -45,6 +45,13 @@ const FILTERS = [
   { value: 'fixed', label: 'Fixed' },
 ];
 const ACTIVE_SCAN_STATUSES = new Set(['queued', 'pending', 'running']);
+const SCANNER_LABELS = {
+  defectdojo: 'DefectDojo',
+  gitleaks: 'Gitleaks',
+  opengrep: 'Opengrep',
+  trivy: 'Trivy',
+  trufflehog: 'TruffleHog',
+};
 
 function count(map, key) {
   const value = map?.[key];
@@ -78,14 +85,24 @@ function eventKey(event, index) {
 }
 
 function scannerStatusEntries(statuses) {
-  return Object.entries(statuses || {}).map(([name, value]) => {
-    const details = value && typeof value === 'object' ? value : { status: value };
-    return {
-      name,
-      status: String(details.status || 'unknown'),
-      reason: details.reason || details.message || '',
-    };
-  });
+  return Object.entries(statuses || {})
+    .map(([name, value]) => {
+      const details = value && typeof value === 'object' ? value : { status: value };
+      const key = String(name || '').toLowerCase();
+      return {
+        name,
+        label: SCANNER_LABELS[key] || name,
+        status: String(details.status || 'unknown'),
+        reason: details.reason || details.message || '',
+      };
+    })
+    .filter((scanner) => {
+      const status = scanner.status.toLowerCase();
+      const reason = scanner.reason.toLowerCase();
+      if (!status || status === 'unknown' || status === 'skipped') return false;
+      if (reason.includes('not configured') || reason.includes('not-run')) return false;
+      return true;
+    });
 }
 
 function SecuritySeverity({ value }) {
@@ -259,7 +276,7 @@ function ScanProgressPanel({
               className="inline-flex max-w-full items-center gap-2 rounded-md border bg-muted/30 px-2.5 py-1 text-xs"
               title={scanner.reason || undefined}
             >
-              <span className="font-semibold">{scanner.name}</span>
+              <span className="font-semibold">{scanner.label}</span>
               <StatusPill value={scanner.status} />
               {scanner.reason ? (
                 <span className="hidden max-w-[220px] truncate text-muted-foreground md:inline">
