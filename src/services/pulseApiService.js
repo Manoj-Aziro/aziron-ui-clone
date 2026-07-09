@@ -1,7 +1,7 @@
 import apiClient, { getValidAccessToken } from '@/lib/apiClient';
-import { getBackendBaseUrl } from '@/lib/backendUrl';
+import { getPulseBackendBaseUrl } from '@/lib/backendUrl';
 
-const pulseBaseUrl = () => getBackendBaseUrl().replace(/\/+$/, '');
+const pulseBaseUrl = () => getPulseBackendBaseUrl().replace(/\/+$/, '');
 
 const pulseUrl = (path) => `${pulseBaseUrl()}${path.startsWith('/') ? path : `/${path}`}`;
 
@@ -23,6 +23,8 @@ async function request(path, options = {}) {
   try {
     const response = await apiClient({
       ...config,
+      baseURL: pulseBaseUrl(),
+      preserveBaseURL: true,
       url: path,
       method,
       data: body,

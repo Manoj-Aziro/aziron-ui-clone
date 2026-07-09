@@ -275,7 +275,9 @@ apiClient.interceptors.request.use(
   async (config) => {
     // Re-resolve on every request so a URL entered in the login form
     // takes effect without restarting the app
-    config.baseURL = getBackendBaseUrl();
+    if (!config.preserveBaseURL) {
+      config.baseURL = getBackendBaseUrl();
+    }
 
     if (config.skipAuth) {
       return config;
