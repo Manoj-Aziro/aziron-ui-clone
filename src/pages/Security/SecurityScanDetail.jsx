@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
+  Activity,
   ArrowLeft,
   Download,
   Loader2,
@@ -11,11 +12,12 @@ import {
   XCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useQuery } from '@tanstack/react-query';
 
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Segmented, StatusPill } from '@/components/pulse/atoms';
-import { securityScanEventsUrl } from '@/services/pulseApiService';
+import { pulseApi, securityScanEventsUrl } from '@/services/pulseApiService';
 import { useSSE } from '@/hooks/useSSE';
 import { cn } from '@/lib/utils';
 import {
@@ -42,10 +44,48 @@ const FILTERS = [
   { value: 'dismissed', label: 'Dismissed' },
   { value: 'fixed', label: 'Fixed' },
 ];
+const ACTIVE_SCAN_STATUSES = new Set(['queued', 'pending', 'running']);
 
 function count(map, key) {
   const value = map?.[key];
   return Number.isFinite(Number(value)) ? Number(value) : 0;
+}
+
+function eventTimestamp(event) {
+  return event?.occurred_at || event?.created_at || event?.updated_at || event?.time || '';
+}
+
+function eventTitle(event) {
+  return event?.title || event?.event_type || event?.type || 'Scan event';
+}
+
+function eventMessage(event) {
+  return event?.message || event?.detail || '';
+}
+
+function shortTime(value) {
+  const parsed = Date.parse(value || '');
+  if (Number.isNaN(parsed)) return '';
+  return new Date(parsed).toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+}
+
+function eventKey(event, index) {
+  return event?.id || `${eventTitle(event)}-${eventTimestamp(event)}-${index}`;
+}
+
+function scannerStatusEntries(statuses) {
+  return Object.entries(statuses || {}).map(([name, value]) => {
+    const details = value && typeof value === 'object' ? value : { status: value };
+    return {
+      name,
+      status: String(details.status || 'unknown'),
+      reason: details.reason || details.message || '',
+    };
+  });
 }
 
 function SecuritySeverity({ value }) {
@@ -69,6 +109,19 @@ function parseEvent(event) {
   } catch {
     return { title: event.data };
   }
+}
+
+function normalizeLiveEvent(event) {
+  const payload = parseEvent(event);
+  if (!payload) return null;
+  if (Array.isArray(payload.events) && payload.events.length > 0) {
+    return payload.events[payload.events.length - 1];
+  }
+  return {
+    ...payload,
+    event_type: payload.event_type || payload.type || event?.type,
+    created_at: payload.created_at || new Date().toISOString(),
+  };
 }
 
 function FindingDrawer({ finding, onClose, onTriage, onFix, busy }) {
@@ -167,6 +220,107 @@ function FindingDrawer({ finding, onClose, onTriage, onFix, busy }) {
   );
 }
 
+function ScanProgressPanel({
+  active,
+  events,
+  eventsLoading,
+  liveState,
+  scannerStatuses,
+  sessionId,
+}) {
+  const visibleEvents = events.slice(-8).reverse();
+  return (
+    <section className="overflow-hidden rounded-lg border bg-card">
+      <div className="flex flex-wrap items-center gap-3 border-b px-4 py-3">
+        <Activity className="h-4 w-4 text-primary" />
+        <div className="min-w-0 flex-1">
+          <h2 className="text-sm font-semibold">Scan progress</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {active
+              ? liveState
+              : sessionId
+                ? 'Persisted session activity'
+                : 'Session activity unavailable'}
+          </p>
+        </div>
+        {active ? (
+          <span className="inline-flex items-center gap-1.5 rounded-full border bg-sky-500/10 px-2.5 py-1 text-xs font-semibold text-sky-700 dark:text-sky-300">
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            Live
+          </span>
+        ) : null}
+      </div>
+
+      {scannerStatuses.length ? (
+        <div className="flex flex-wrap gap-2 border-b px-4 py-3">
+          {scannerStatuses.map((scanner) => (
+            <span
+              key={scanner.name}
+              className="inline-flex max-w-full items-center gap-2 rounded-md border bg-muted/30 px-2.5 py-1 text-xs"
+              title={scanner.reason || undefined}
+            >
+              <span className="font-semibold">{scanner.name}</span>
+              <StatusPill value={scanner.status} />
+              {scanner.reason ? (
+                <span className="hidden max-w-[220px] truncate text-muted-foreground md:inline">
+                  {scanner.reason}
+                </span>
+              ) : null}
+            </span>
+          ))}
+        </div>
+      ) : null}
+
+      <div className="px-4 py-3">
+        {eventsLoading ? (
+          <div className="space-y-2">
+            {[0, 1, 2].map((index) => (
+              <Skeleton key={index} className="h-10 rounded-md" />
+            ))}
+          </div>
+        ) : visibleEvents.length ? (
+          <ol className="space-y-3 border-l pl-4">
+            {visibleEvents.map((event, index) => (
+              <li key={eventKey(event, index)} className="relative">
+                <span
+                  className={cn(
+                    'absolute -left-[1.35rem] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-background',
+                    String(event.status || '').toLowerCase() === 'warning'
+                      ? 'bg-amber-500'
+                      : String(event.status || '').toLowerCase() === 'error'
+                        ? 'bg-red-500'
+                        : 'bg-primary'
+                  )}
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-medium">{eventTitle(event)}</span>
+                  {event.status ? <StatusPill value={event.status} /> : null}
+                  {eventTimestamp(event) ? (
+                    <span className="text-xs text-muted-foreground">
+                      {shortTime(eventTimestamp(event))}
+                    </span>
+                  ) : null}
+                </div>
+                {eventMessage(event) ? (
+                  <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                    {eventMessage(event)}
+                  </p>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <div className="rounded-md border border-dashed bg-muted/20 px-3 py-4 text-sm text-muted-foreground">
+            {active
+              ? 'Waiting for the first security scan event...'
+              : 'No scan activity was recorded for this session.'}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export default function SecurityScanDetail() {
   const { scanId } = useParams();
   const navigate = useNavigate();
@@ -180,12 +334,20 @@ export default function SecurityScanDetail() {
     if (filter === 'fixed') return { baseline_status: 'fixed', limit: 250 };
     return { limit: 250 };
   }, [filter]);
-  const findingsQuery = useSecurityFindings(scanId, params);
   const cancelScan = useCancelSecurityScan();
   const updateFinding = useUpdateSecurityFinding();
   const fixFindings = useFixSecurityFindings();
   const scan = scanQuery.data;
+  const activeScan = ACTIVE_SCAN_STATUSES.has(String(scan?.status || '').toLowerCase());
+  const findingsQuery = useSecurityFindings(scan ? scanId : '', params);
   const findings = Array.isArray(findingsQuery.data) ? findingsQuery.data : [];
+  const { data: sessionEventsData, isLoading: sessionEventsLoading } = useQuery({
+    queryKey: ['pulse', 'security', 'scan-events', scan?.session_id],
+    queryFn: () => pulseApi.sessionEvents(scan.session_id),
+    enabled: Boolean(scan?.session_id),
+    staleTime: 5 * 1000,
+    refetchInterval: activeScan ? 5 * 1000 : false,
+  });
 
   useEffect(() => {
     let mounted = true;
@@ -200,8 +362,28 @@ export default function SecurityScanDetail() {
     };
   }, [scan?.session_id]);
 
-  const sse = useSSE(eventsUrl);
-  const latestEvent = parseEvent(sse.data);
+  const sse = useSSE(eventsUrl, { transport: 'fetch' });
+  const latestEvent = normalizeLiveEvent(sse.data);
+  const progressEvents = useMemo(() => {
+    const history = sessionEventsData?.events || [];
+    if (!latestEvent) return history;
+    const latestKey = `${eventTitle(latestEvent)}|${eventMessage(latestEvent)}`;
+    const duplicate = history.some(
+      (event) => `${eventTitle(event)}|${eventMessage(event)}` === latestKey
+    );
+    return duplicate ? history : [...history, latestEvent];
+  }, [latestEvent, sessionEventsData?.events]);
+  const scannerStatuses = useMemo(
+    () => scannerStatusEntries(scan?.scanner_statuses),
+    [scan?.scanner_statuses]
+  );
+  const liveState = eventsUrl
+    ? sse.isConnected
+      ? 'Live stream connected'
+      : sse.error
+        ? 'Live stream reconnecting; showing persisted history'
+        : 'Opening live stream'
+    : 'Preparing live stream';
 
   const triage = async (finding, state) => {
     try {
@@ -301,7 +483,7 @@ export default function SecurityScanDetail() {
             <Download className="h-4 w-4" />
             SARIF
           </Button>
-          {['queued', 'pending', 'running'].includes(scan.status) ? (
+          {activeScan ? (
             <Button
               variant="destructive"
               onClick={() => cancelScan.mutate(scan.id)}
@@ -326,6 +508,15 @@ export default function SecurityScanDetail() {
         ))}
       </div>
 
+      <ScanProgressPanel
+        active={activeScan}
+        events={progressEvents}
+        eventsLoading={sessionEventsLoading}
+        liveState={liveState}
+        scannerStatuses={scannerStatuses}
+        sessionId={scan.session_id}
+      />
+
       <section className="rounded-lg border bg-card">
         <div className="border-b px-4 py-3">
           <div className="flex flex-wrap items-center gap-3">
@@ -337,7 +528,7 @@ export default function SecurityScanDetail() {
             </div>
             {latestEvent ? (
               <span className="rounded-full border bg-muted/40 px-2.5 py-1 text-xs text-muted-foreground">
-                {latestEvent.title || latestEvent.event_type || 'Live event'}
+                {eventTitle(latestEvent)}
               </span>
             ) : null}
           </div>
@@ -404,7 +595,11 @@ export default function SecurityScanDetail() {
               ) : (
                 <tr>
                   <td colSpan={5} className="px-4 py-10 text-center text-muted-foreground">
-                    No findings for this filter.
+                    {findingsQuery.isLoading
+                      ? 'Loading findings...'
+                      : activeScan
+                        ? 'Findings will appear after scanner output is normalized.'
+                        : 'No findings for this filter. Check scan progress above for engine status.'}
                   </td>
                 </tr>
               )}
