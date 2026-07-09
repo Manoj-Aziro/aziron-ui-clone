@@ -54,6 +54,28 @@ export function countSecuritySeverity(map, key) {
   return Number.isFinite(Number(value)) ? Number(value) : 0;
 }
 
+function pluralizeFinding(count, severity) {
+  return `${count} ${severity} ${count === 1 ? 'finding' : 'findings'}`;
+}
+
+function criticalRiskHelper(counts, score) {
+  const criticalCount = countSecuritySeverity(counts, 'critical');
+  const highCount = countSecuritySeverity(counts, 'high');
+  const riskDrivers = [
+    criticalCount > 0 ? pluralizeFinding(criticalCount, 'critical') : null,
+    highCount > 0 ? pluralizeFinding(highCount, 'high') : null,
+  ].filter(Boolean);
+
+  if (riskDrivers.length > 0) {
+    const summary = riskDrivers.join(' and ');
+    return score === 0
+      ? `Open ${summary} drive this health score to 0/100.`
+      : `Open ${summary} are driving this health score down.`;
+  }
+
+  return 'Critical remediation is needed before this is healthy.';
+}
+
 export function cleanSecurityPath(value) {
   const path = String(value || '')
     .trim()
@@ -122,8 +144,8 @@ export function getSecurityScore(counts = {}) {
   }
   return {
     score,
-    label: 'Critical',
-    helper: 'Critical remediation is needed before this is healthy.',
+    label: 'Critical risk',
+    helper: criticalRiskHelper(counts, score),
     valueClass: 'text-red-600 dark:text-red-300',
     barClass: 'bg-red-500',
   };

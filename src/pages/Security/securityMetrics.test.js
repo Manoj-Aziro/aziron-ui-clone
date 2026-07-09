@@ -23,6 +23,18 @@ describe('securityMetrics', () => {
     expect(criticalScore).toBeLessThan(infoScore);
   });
 
+  it('explains when critical and high findings drive the health score to zero', () => {
+    const score = getSecurityScore({ critical: 9, high: 15, medium: 14, low: 1, info: 9 });
+
+    expect(score).toMatchObject({
+      score: 0,
+      label: 'Critical risk',
+    });
+    expect(score.helper).toContain('9 critical findings');
+    expect(score.helper).toContain('15 high findings');
+    expect(score.helper).toContain('0/100');
+  });
+
   it('classifies findings by user-facing bug type', () => {
     expect(
       classifySecurityFinding({
