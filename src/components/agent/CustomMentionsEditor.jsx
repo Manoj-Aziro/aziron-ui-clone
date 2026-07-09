@@ -785,20 +785,24 @@ function $createUserMentionNode(name, email) {
 function AgentMentionChip({ name, agent }) {
   const detail = useContext(MentionDetailContext);
   return (
-    <button
-      type="button"
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        detail?.openDetail({ type: 'agent', data: agent });
-      }}
-      title={`View ${name} details`}
-      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-xs font-medium text-emerald-700 transition-colors hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300 dark:hover:bg-emerald-900/40"
-    >
-      <Bot className="h-3 w-3" aria-hidden />
-      <span>{name}</span>
-    </button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            detail?.openDetail({ type: 'agent', data: agent });
+          }}
+          className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-xs font-medium text-emerald-700 transition-colors hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300 dark:hover:bg-emerald-900/40"
+        >
+          <Bot className="h-3 w-3" aria-hidden />
+          <span>{name}</span>
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="top">View {name} details</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -881,20 +885,24 @@ function $createAgentMentionNode(agent) {
 function SkillMentionChip({ name, skill }) {
   const detail = useContext(MentionDetailContext);
   return (
-    <button
-      type="button"
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        detail?.openDetail({ type: 'skill', data: skill });
-      }}
-      title={`View ${name} details`}
-      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-xs font-medium text-violet-700 transition-colors hover:bg-violet-100 dark:border-violet-900 dark:bg-violet-950/30 dark:text-violet-300 dark:hover:bg-violet-900/40"
-    >
-      <Wrench className="h-3 w-3" aria-hidden />
-      <span>{name}</span>
-    </button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            detail?.openDetail({ type: 'skill', data: skill });
+          }}
+          className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-xs font-medium text-violet-700 transition-colors hover:bg-violet-100 dark:border-violet-900 dark:bg-violet-950/30 dark:text-violet-300 dark:hover:bg-violet-900/40"
+        >
+          <Wrench className="h-3 w-3" aria-hidden />
+          <span>{name}</span>
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="top">View {name} details</TooltipContent>
+    </Tooltip>
   );
 }
 

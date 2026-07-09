@@ -157,8 +157,8 @@ export function SkillFilesPreview({ files, rootName }) {
   }
 
   return (
-    <div className="flex h-full min-h-0 overflow-hidden rounded-lg border border-border">
-      <div className="flex w-[220px] shrink-0 flex-col overflow-y-auto border-r border-border bg-muted/20 p-2">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-border sm:flex-row">
+      <div className="flex max-h-40 w-full shrink-0 flex-col overflow-y-auto border-b border-border bg-muted/20 p-2 sm:max-h-none sm:w-[220px] sm:border-b-0 sm:border-r">
         <div className="mb-1 truncate px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
           {tree.name}
         </div>
@@ -176,7 +176,7 @@ export function SkillFilesPreview({ files, rootName }) {
         </ul>
       </div>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-h-[12rem] min-w-0 flex-1 flex-col sm:min-h-0">
         <div className="flex min-h-11 shrink-0 items-center justify-between gap-3 border-b border-border bg-muted/30 px-3">
           <span className="flex min-w-0 items-center gap-2">
             <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />

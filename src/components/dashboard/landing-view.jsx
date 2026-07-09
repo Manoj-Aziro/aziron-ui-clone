@@ -220,7 +220,6 @@ function LandingView({
                     <WebSearchToggle
                       enabled={webSearchEnabled}
                       onToggle={onToggleWebSearch}
-                      disabled={isAgentSelected}
                     />
 
                     <FileUploadPreview
