@@ -25,7 +25,11 @@ import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
 import { recoverFromChunkLoadError } from '@/utils/chunkLoadRecovery';
 import { recordPageLoad, recordPageView } from '@/lib/rumClient';
 import { ENV_VALUE, DISABLE_FEATURES, ROOT_PAGES } from '@/constants';
-import { extractRedirectUriFromSearch, isEditorAuthRequest, isVscodeOAuthState } from '@/utils/oauth';
+import {
+  extractRedirectUriFromSearch,
+  isEditorAuthRequest,
+  isVscodeOAuthState,
+} from '@/utils/oauth';
 import InsuranceLayout from './components/insurance/common/InsuranceLayout';
 import { INSURANCE_PAGES } from './components/insurance/common/constants';
 
@@ -79,6 +83,9 @@ const PulseRunDetailPage = lazy(() => import('@/pages/Pulse/PulseRunDetail'));
 const PulseTestControlPage = lazy(() => import('@/pages/Pulse/PulseTestControlPage'));
 const PulseFleetPage = lazy(() => import('@/pages/Pulse/PulseFleet'));
 const PulseSettingsPage = lazy(() => import('@/pages/Pulse/PulseSettings'));
+const SecurityLayout = lazy(() => import('@/pages/Security/SecurityLayout'));
+const SecurityOverviewPage = lazy(() => import('@/pages/Security/SecurityOverview'));
+const SecurityScanDetailPage = lazy(() => import('@/pages/Security/SecurityScanDetail'));
 const SignalLayout = lazy(() => import('@/pages/Signal/SignalLayout'));
 const SignalOverviewPage = lazy(() => import('@/pages/Signal/SignalOverview'));
 const SignalIncidentsPage = lazy(() => import('@/pages/Signal/SignalIncidents'));
@@ -297,6 +304,7 @@ function RequireGuest() {
   const stateParam = params.get('state');
   let isVscodeFlow = isVscodeOAuthState(stateParam);
   const isEditorAuthFlow = isEditorAuthRequest(location.search);
+  const hasEditorRedirect = Boolean(extractRedirectUriFromSearch(location.search));
 
   if (stateParam) {
     try {
@@ -476,6 +484,11 @@ function App() {
                   path="canvas/:projectId"
                   element={CANVAS_STUDIO_ENABLED ? <CanvasStudioPage /> : <CanvasBuilderPage />}
                 />
+                <Route path="security" element={<SecurityLayout />}>
+                  <Route index element={<SecurityOverviewPage />} />
+                  <Route path="scans" element={<SecurityOverviewPage />} />
+                  <Route path="scans/:scanId" element={<SecurityScanDetailPage />} />
+                </Route>
                 <Route path="knowledge-hub" element={<KnowledgeHub />} />
                 <Route path="profile" element={<ProfileLayout />}>
                   <Route index element={<ProfileOverviewPage />} />

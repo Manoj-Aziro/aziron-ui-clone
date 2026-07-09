@@ -19,6 +19,7 @@ import {
   pulseApi,
   pulseEventsUrl,
   pulseIndexEventsUrl,
+  securityScanEventsUrl,
   pulseTestRunEventsUrl,
 } from '../pulseApiService';
 
@@ -289,6 +290,44 @@ describe('pulseApiService - endpoint mapping', () => {
     expect(urlOf()).toContain('/tickets/sync');
   });
 
+  it('security scan endpoints', async () => {
+    await pulseApi.securityOverview();
+    expect(urlOf()).toBe('/api/v1/pulse/security/overview');
+    apiClientMock.mockClear();
+
+    await pulseApi.securityScans({ connection_id: 'g1', status: 'completed' });
+    expect(urlOf()).toBe('/api/v1/pulse/security/scans?connection_id=g1&status=completed');
+    apiClientMock.mockClear();
+
+    await pulseApi.securityScan('scan/1');
+    expect(urlOf()).toBe('/api/v1/pulse/security/scans/scan%2F1');
+    apiClientMock.mockClear();
+
+    await pulseApi.startSecurityScan({ connection_id: 'g1', scanners: ['trivy'] });
+    expect(urlOf()).toBe('/api/v1/pulse/security/scans');
+    expect(optsOf().method).toBe('POST');
+    expect(optsOf().data).toBe(JSON.stringify({ connection_id: 'g1', scanners: ['trivy'] }));
+    apiClientMock.mockClear();
+
+    await pulseApi.cancelSecurityScan('scan/1');
+    expect(urlOf()).toBe('/api/v1/pulse/security/scans/scan%2F1/cancel');
+    expect(optsOf().method).toBe('POST');
+    apiClientMock.mockClear();
+
+    await pulseApi.securityFindings('scan/1', { severity: 'high', state: 'new' });
+    expect(urlOf()).toBe('/api/v1/pulse/security/scans/scan%2F1/findings?severity=high&state=new');
+    apiClientMock.mockClear();
+
+    await pulseApi.updateSecurityFinding('finding/1', { triage_state: 'accepted_risk' });
+    expect(urlOf()).toBe('/api/v1/pulse/security/findings/finding%2F1');
+    expect(optsOf().method).toBe('PATCH');
+    apiClientMock.mockClear();
+
+    await pulseApi.fixSecurityFindings({ finding_ids: ['finding/1'] });
+    expect(urlOf()).toBe('/api/v1/pulse/security/findings/fix');
+    expect(optsOf().method).toBe('POST');
+  });
+
   it('run detail and lens reads forward optional auth handling flags', async () => {
     await pulseApi.testRun('r1', { skipUnauthorizedLogout: true });
     expect(urlOf()).toBe('/api/v1/pulse/test-runs/r1');
@@ -353,5 +392,12 @@ describe('pulseApiService - SSE URL helpers', () => {
     const url = await pulseIndexEventsUrl('c1', { history: false });
     expect(url).toContain('history=false');
     expect(url).toContain('token=tok-1');
+  });
+
+  it('securityScanEventsUrl reuses the session event stream URL', async () => {
+    const url = await securityScanEventsUrl('session-1');
+    expect(url).toBe(
+      'https://pulse.test/api/v1/pulse/sessions/session-1/events/stream?token=tok-1'
+    );
   });
 });
