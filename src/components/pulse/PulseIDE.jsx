@@ -25,7 +25,6 @@ export function PulseIDE({
   pulseId,
   workspacePath: workspacePathProp,
   label,
-  reviewCommentsPayload,
   onFileOpened,
   onError,
 }) {
@@ -34,7 +33,6 @@ export function PulseIDE({
   const [activeFile, setActiveFile] = useState(null);
   const [diagnosticCount, setDiagnosticCount] = useState({ errors: 0, warnings: 0 });
   const [showPasswordInfo, setShowPasswordInfo] = useState(true);
-  const [messengerReady, setMessengerReady] = useState(false);
 
   const iframeRef = useRef(null);
   const messengerRef = useRef(null);
@@ -149,7 +147,6 @@ export function PulseIDE({
         );
 
         unsubscribersRef.current = unsubscribers;
-        setMessengerReady(true);
         setLoading(false);
         setError(null);
       } catch (err) {
@@ -176,26 +173,11 @@ export function PulseIDE({
       // Unsubscribe from all events
       unsubscribersRef.current.forEach((unsubscribe) => unsubscribe());
       unsubscribersRef.current = [];
-      setMessengerReady(false);
 
       // Note: We don't destroy the messenger singleton here
       // as it may be reused by other instances
     };
   }, [ready, pulseId, workspacePathProp, pulseOrigin, onFileOpened, onError]);
-
-  useEffect(() => {
-    if (!messengerReady || !reviewCommentsPayload || !messengerRef.current) {
-      return;
-    }
-    try {
-      messengerRef.current.setReviewComments(reviewCommentsPayload);
-    } catch (err) {
-      console.error('[PulseIDE] Failed to sync review comments:', err);
-      if (onError) {
-        onError(err.message);
-      }
-    }
-  }, [messengerReady, reviewCommentsPayload, onError]);
 
   // Retry loading
   const handleRetry = () => {
@@ -312,7 +294,6 @@ PulseIDE.propTypes = {
   pulseId: PropTypes.string,
   workspacePath: PropTypes.string,
   label: PropTypes.string,
-  reviewCommentsPayload: PropTypes.object,
   onFileOpened: PropTypes.func,
   onError: PropTypes.func,
 };

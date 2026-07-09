@@ -394,6 +394,54 @@ describe('PulseRepositoriesPanel', () => {
     });
   });
 
+  it('pins a custom per-repo flow model from the picker', async () => {
+    mocks.pulseApi.gitConnectionSkills.mockResolvedValue({ skills: [], roles: {}, total: 0 });
+    mocks.pulseApi.autonomy.mockResolvedValue({ llm_models: { review: 'claude-opus-4-8' } });
+    mocks.pulseApi.updateGitConnection.mockResolvedValue({
+      llm_models: { review: 'claude-opus-4-9', fix: 'claude-sonnet-4-6' },
+    });
+    const updateConnectionToggle = vi.fn();
+    mocks.usePulseRepos.mockReturnValue(
+      makeReposState({
+        connections: [
+          {
+            id: 'conn-1',
+            provider: 'github',
+            repo_full_name: 'org/app',
+            repo_url: 'https://github.com/org/app',
+            default_branch: 'develop',
+            review_enabled: true,
+            rca_enabled: true,
+            fix_enabled: false,
+            risk_autocalibrate_enabled: false,
+            llm_models: { fix: 'claude-sonnet-4-6' },
+          },
+        ],
+        counts: { linked: 1, indexed: 0, available: 0, pending: 0 },
+        actions: {
+          ...makeReposState().actions,
+          updateConnectionToggle,
+        },
+      })
+    );
+
+    render(<PulseRepositoriesPanel />);
+
+    fireEvent.click(screen.getByTestId('flow-model-review'));
+    const customInput = await screen.findByPlaceholderText('Custom model id');
+    fireEvent.change(customInput, { target: { value: 'claude-opus-4-9' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Set' }));
+
+    await waitFor(() =>
+      expect(mocks.pulseApi.updateGitConnection).toHaveBeenCalledWith('conn-1', {
+        llm_models: { review: 'claude-opus-4-9', fix: 'claude-sonnet-4-6' },
+      })
+    );
+    expect(updateConnectionToggle).toHaveBeenCalledWith('conn-1', {
+      llm_models: { review: 'claude-opus-4-9', fix: 'claude-sonnet-4-6' },
+    });
+  });
+
   it('saves a global flow-model default from the Flow models card', async () => {
     mocks.pulseApi.autonomy.mockResolvedValue({ llm_models: { fix: 'claude-sonnet-4-6' } });
     mocks.pulseApi.updateAutonomy.mockResolvedValue({
@@ -423,6 +471,31 @@ describe('PulseRepositoriesPanel', () => {
     );
     await waitFor(() =>
       expect(screen.getByTestId('global-flow-model-review')).toHaveTextContent('gpt-5.4')
+    );
+  });
+
+  it('saves a custom global flow-model default from the Flow models card', async () => {
+    mocks.pulseApi.autonomy.mockResolvedValue({ llm_models: { fix: 'claude-sonnet-4-6' } });
+    mocks.pulseApi.updateAutonomy.mockResolvedValue({
+      llm_models: { fix: 'claude-sonnet-4-6', review: 'claude-opus-4-9' },
+    });
+    mocks.usePulseRepos.mockReturnValue(makeReposState());
+
+    render(<PulseRepositoriesPanel />);
+
+    const reviewTrigger = await screen.findByTestId('global-flow-model-review');
+    fireEvent.click(reviewTrigger);
+    const customInput = await screen.findByPlaceholderText('Custom model id');
+    fireEvent.change(customInput, { target: { value: 'claude-opus-4-9' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Set' }));
+
+    await waitFor(() =>
+      expect(mocks.pulseApi.updateAutonomy).toHaveBeenCalledWith({
+        llm_models: { fix: 'claude-sonnet-4-6', review: 'claude-opus-4-9' },
+      })
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('global-flow-model-review')).toHaveTextContent('claude-opus-4-9')
     );
   });
 });

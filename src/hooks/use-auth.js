@@ -39,6 +39,7 @@ const PULSE_ACCESS_KEYS = new Set([
   'aziron_engineering',
   'aziron_devops',
 ]);
+const SIGNAL_ACCESS_KEYS = new Set(['az_signal_admin', 'az_signal_user', 'az_signal_viewer']);
 
 const getUserGroupAccessKeys = (user) => {
   const groups = Array.isArray(user?.groups) ? user.groups : [];
@@ -94,6 +95,13 @@ export function isPulseUser(user) {
   const groupAccessKeys = getUserGroupAccessKeys(user);
   return (
     isAdminUser(user) || [...groupAccessKeys].some((accessKey) => PULSE_ACCESS_KEYS.has(accessKey))
+  );
+}
+
+export function isSignalUser(user) {
+  const groupAccessKeys = getUserGroupAccessKeys(user);
+  return (
+    isAdminUser(user) || [...groupAccessKeys].some((accessKey) => SIGNAL_ACCESS_KEYS.has(accessKey))
   );
 }
 

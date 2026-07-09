@@ -18,17 +18,14 @@ import {
   isFinanceUser,
   isStakeholdersUser,
   isInterviewAdminUser,
+  isSignalUser,
 } from '@/hooks/use-auth';
 import { LoadingScreen } from '@/components/LoadingScreen';
 import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
 import { recoverFromChunkLoadError } from '@/utils/chunkLoadRecovery';
 import { recordPageLoad, recordPageView } from '@/lib/rumClient';
 import { ENV_VALUE, DISABLE_FEATURES, ROOT_PAGES } from '@/constants';
-import {
-  extractRedirectUriFromSearch,
-  isEditorAuthRequest,
-  isVscodeOAuthState,
-} from '@/utils/oauth';
+import { extractRedirectUriFromSearch, isEditorAuthRequest, isVscodeOAuthState } from '@/utils/oauth';
 import InsuranceLayout from './components/insurance/common/InsuranceLayout';
 import { INSURANCE_PAGES } from './components/insurance/common/constants';
 
@@ -82,6 +79,16 @@ const PulseRunDetailPage = lazy(() => import('@/pages/Pulse/PulseRunDetail'));
 const PulseTestControlPage = lazy(() => import('@/pages/Pulse/PulseTestControlPage'));
 const PulseFleetPage = lazy(() => import('@/pages/Pulse/PulseFleet'));
 const PulseSettingsPage = lazy(() => import('@/pages/Pulse/PulseSettings'));
+const SignalLayout = lazy(() => import('@/pages/Signal/SignalLayout'));
+const SignalOverviewPage = lazy(() => import('@/pages/Signal/SignalOverview'));
+const SignalIncidentsPage = lazy(() => import('@/pages/Signal/SignalIncidents'));
+const SignalIncidentDetailPage = lazy(() => import('@/pages/Signal/SignalIncidentDetail'));
+const SignalEventsPage = lazy(() => import('@/pages/Signal/SignalEvents'));
+const SignalTopologyPage = lazy(() => import('@/pages/Signal/SignalTopology'));
+const SignalCorrelationPage = lazy(() => import('@/pages/Signal/SignalCorrelation'));
+const SignalHygienePage = lazy(() => import('@/pages/Signal/SignalHygiene'));
+const SignalIntegrationsPage = lazy(() => import('@/pages/Signal/SignalIntegrations'));
+const SignalSettingsPage = lazy(() => import('@/pages/Signal/SignalSettings'));
 const CanvasProjectsPage = lazy(() => import('@/pages/Canvas/CanvasProjects'));
 const CanvasBuilderPage = lazy(() => import('@/pages/Canvas/CanvasBuilder'));
 const CanvasStudioPage = lazy(() => import('@/pages/Canvas/CanvasStudio'));
@@ -252,6 +259,21 @@ function RequireInterviewAdmin() {
   return <Outlet />;
 }
 
+function RequireSignal() {
+  const { isAuthenticated, user } = useAuth();
+  const location = useLocation();
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace state={{ from: location }} />;
+  }
+
+  if (!isSignalUser(user)) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  return <Outlet />;
+}
+
 function RequireAdmin() {
   const { isAuthenticated, user } = useAuth();
   const location = useLocation();
@@ -270,7 +292,6 @@ function RequireAdmin() {
 function RequireGuest() {
   const { isAuthenticated } = useAuth();
   const location = useLocation();
-  const hasEditorRedirect = Boolean(extractRedirectUriFromSearch(location.search));
 
   const params = new URLSearchParams(location.search);
   const stateParam = params.get('state');
@@ -571,6 +592,23 @@ function App() {
                   <Route path="scorecards/:id" element={<ScorecardDetailPage />} />
                   <Route path="audit" element={<InterviewAuditPage />} />
                   <Route path="settings" element={<InterviewSettingsPage />} />
+                </Route>
+              </Route>
+            </Route>
+
+            {/* Signal AIOps Routes (admin and az_signal_* groups) */}
+            <Route element={<RequireSignal />}>
+              <Route path="/" element={<AppLayout />}>
+                <Route path="signal" element={<SignalLayout />}>
+                  <Route index element={<SignalOverviewPage />} />
+                  <Route path="incidents" element={<SignalIncidentsPage />} />
+                  <Route path="incidents/:id" element={<SignalIncidentDetailPage />} />
+                  <Route path="events" element={<SignalEventsPage />} />
+                  <Route path="topology" element={<SignalTopologyPage />} />
+                  <Route path="correlation" element={<SignalCorrelationPage />} />
+                  <Route path="hygiene" element={<SignalHygienePage />} />
+                  <Route path="integrations" element={<SignalIntegrationsPage />} />
+                  <Route path="settings" element={<SignalSettingsPage />} />
                 </Route>
               </Route>
             </Route>

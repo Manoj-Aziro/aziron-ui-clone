@@ -100,7 +100,8 @@ export const pulseApi = {
   // EARLIEST steps once an agent run gets chatty — the timeline then appears to "lose"
   // the plan/searches that happened first.
   sessionEvents: (id) => request(`/api/v1/pulse/sessions/${id}/events?limit=2000`),
-  prReview: (id) => request(`/api/v1/pulse/sessions/${id}/pr-review`),
+  prReview: (id) =>
+    request(`/api/v1/pulse/sessions/${id}/pr-review`, { skipUnauthorizedLogout: true }),
   editorComments: (id) =>
     request(`/api/v1/pulse/sessions/${encodeURIComponent(id)}/editor-comments`),
   editorReviews: (params = {}) =>

@@ -13,10 +13,6 @@ RUN npm install
 # Copy the rest of the application code
 COPY . .
 
-# Statically consumed by Vite during the production build.
-ARG VITE_ENABLE_PULSE_EDITOR_COMMENTS=false
-ENV VITE_ENABLE_PULSE_EDITOR_COMMENTS=${VITE_ENABLE_PULSE_EDITOR_COMMENTS}
-
 # Build the app
 RUN npm run build
 
