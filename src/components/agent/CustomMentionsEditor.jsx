@@ -53,9 +53,7 @@ import {
 import {
   Bot,
   Calendar,
-  Check,
   Clock,
-  Copy,
   Cpu,
   Database,
   FileText,
@@ -63,10 +61,7 @@ import {
   Info,
   Layers,
   Loader2,
-  Repeat,
   Search,
-  Thermometer,
-  Timer,
   Wrench,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -77,7 +72,7 @@ import { useVaultValue } from '@/hooks/use-vault-value';
 import { debounce } from './utils';
 import UserPickerDropdown from '@/components/agent/UserPickerDropdown';
 import { searchUsers } from '@/services/userService';
-import { getSkill } from '@/services/apiService';
+import { getAgent, getSkill } from '@/services/apiService';
 import { useUserSearch } from '@/hooks/useUserSearch';
 import { normalizeSkill } from '@/components/skills/utils/skillNormalizers';
 import { SkillFilesPreview } from '@/components/skills/SkillFilesPreview';
@@ -94,36 +89,6 @@ const formatDetailDate = (value) => {
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return '';
   return parsed.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-};
-
-function CopyButton({ value }) {
-  const [copied, setCopied] = useState(false);
-  const handleCopy = useCallback(() => {
-    const text = String(value ?? '');
-    if (!text || !navigator?.clipboard?.writeText) return;
-    navigator.clipboard.writeText(text).then(
-      () => {
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1500);
-      },
-      () => {}
-    );
-  }, [value]);
-
-  return (
-    <button
-      type="button"
-      onClick={handleCopy}
-      className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border/60 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-    >
-      {copied ? <Check className="h-3 w-3" aria-hidden /> : <Copy className="h-3 w-3" aria-hidden />}
-      {copied ? 'Copied' : 'Copy'}
-    </button>
-  );
-}
-
-CopyButton.propTypes = {
-  value: PropTypes.string,
 };
 
 function CapabilityPill({ icon: Icon, label, active }) {
@@ -193,20 +158,57 @@ DetailSection.propTypes = {
   children: PropTypes.node,
 };
 
+// An agent's tools live in config.tool_categories / config.allowed_tools (or the
+// per-category `category_configurations`), NOT just the mcp_tools_enabled toggle
+// (which defaults to true and doesn't indicate whether tools are configured).
+const getAgentTools = (agent) => {
+  const config = agent?.config || {};
+  const categoryConfigs = agent?.category_configurations || config.category_configurations || {};
+
+  const categories =
+    Array.isArray(config.tool_categories) && config.tool_categories.length > 0
+      ? config.tool_categories
+      : Object.keys(categoryConfigs).filter(
+          (key) => (categoryConfigs[key]?.selectedToolIds?.length ?? 0) > 0
+        );
+
+  const allowedTools =
+    Array.isArray(config.allowed_tools) && config.allowed_tools.length > 0
+      ? config.allowed_tools
+      : Object.values(categoryConfigs).flatMap((entry) =>
+          Array.isArray(entry?.selectedToolIds) ? entry.selectedToolIds : []
+        );
+
+  return { categories: categories.map(String).filter(Boolean), toolCount: allowedTools.length };
+};
+
 function AgentDetailBody({ agent }) {
-  const collections = Array.isArray(agent.vectordb_collections) ? agent.vectordb_collections : [];
+  const agentId = agent?.id ?? agent?.agent_id ?? agent?.uuid;
+
+  // The attached agent from the picker is lightweight; fetch the full detail so its
+  // config (tools, databases, system prompt) is available for display.
+  const { data: hydrated } = useQuery({
+    queryKey: ['mention-agent-detail', agentId],
+    queryFn: () => getAgent(agentId),
+    enabled: Boolean(agentId),
+    select: (res) => res?.data?.data ?? res?.data ?? null,
+    staleTime: 30_000,
+  });
+  const fullAgent = hydrated && typeof hydrated === 'object' ? { ...agent, ...hydrated } : agent;
+
+  const collections = Array.isArray(fullAgent.vectordb_collections)
+    ? fullAgent.vectordb_collections
+    : [];
   const hasRag = collections.length > 0;
-  const hasTools = Boolean(agent.config?.mcp_tools_enabled ?? agent.mcp_tools_enabled);
-  const systemPrompt = agent.config?.system_prompt || agent.system_prompt || '';
-  const temperature = agent.config?.temperature ?? agent.temperature;
-  const hasTemperature = temperature !== undefined && temperature !== null && temperature !== '';
-  const created = formatDetailDate(agent.created_at ?? agent.createdAt);
-  const updated = formatDetailDate(agent.updated_at ?? agent.updatedAt);
+  const { categories: toolCategories, toolCount } = getAgentTools(fullAgent);
+  const hasTools = toolCategories.length > 0 || toolCount > 0;
+  const created = formatDetailDate(fullAgent.created_at ?? fullAgent.createdAt);
+  const updated = formatDetailDate(fullAgent.updated_at ?? fullAgent.updatedAt);
 
   return (
     <div className="flex flex-col gap-4">
-      {agent.description && (
-        <p className="text-sm leading-relaxed text-muted-foreground">{agent.description}</p>
+      {fullAgent.description && (
+        <p className="text-sm leading-relaxed text-muted-foreground">{fullAgent.description}</p>
       )}
 
       <div className="flex flex-wrap gap-1.5">
@@ -215,40 +217,39 @@ function AgentDetailBody({ agent }) {
           active={hasRag}
           label={hasRag ? `RAG · ${collections.length} source${collections.length === 1 ? '' : 's'}` : 'No RAG'}
         />
-        <CapabilityPill icon={Wrench} active={hasTools} label={hasTools ? 'Tools enabled' : 'No tools'} />
+        <CapabilityPill
+          icon={Wrench}
+          active={hasTools}
+          label={
+            hasTools
+              ? toolCount > 0
+                ? `${toolCount} tool${toolCount === 1 ? '' : 's'}`
+                : 'Tools enabled'
+              : 'No tools'
+          }
+        />
       </div>
 
       <DetailSection title="Configuration">
         <div className="grid grid-cols-2 gap-2">
-          {agent.model && (
+          {fullAgent.model && (
             <DetailStat icon={Cpu} label="Model">
-              {agent.model}
+              {fullAgent.model}
             </DetailStat>
           )}
-          {agent.provider && <DetailStat label="Provider">{agent.provider}</DetailStat>}
-          {hasTemperature && (
-            <DetailStat icon={Thermometer} label="Temperature">
-              {String(temperature)}
-            </DetailStat>
-          )}
-          {agent.max_iterations != null && (
-            <DetailStat icon={Repeat} label="Max iterations">
-              {String(agent.max_iterations)}
-            </DetailStat>
-          )}
-          {agent.timeout != null && (
-            <DetailStat icon={Timer} label="Timeout">
-              {`${agent.timeout}s`}
-            </DetailStat>
-          )}
+          {fullAgent.provider && <DetailStat label="Provider">{fullAgent.provider}</DetailStat>}
         </div>
       </DetailSection>
 
-      {systemPrompt && (
-        <DetailSection title="System prompt" action={<CopyButton value={systemPrompt} />}>
-          <p className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-md border border-border bg-muted/40 p-2.5 font-mono text-xs leading-relaxed text-muted-foreground">
-            {systemPrompt}
-          </p>
+      {toolCategories.length > 0 && (
+        <DetailSection title="Tools">
+          <div className="flex flex-wrap gap-1.5">
+            {toolCategories.map((category) => (
+              <Badge key={category} variant="outline" className="capitalize">
+                {category.replace(/[_-]+/g, ' ')}
+              </Badge>
+            ))}
+          </div>
         </DetailSection>
       )}
 
@@ -420,7 +421,10 @@ function MentionDetailProvider({ children }) {
     }
   }, []);
   const closeDetail = useCallback(() => setDetail(null), []);
-  const contextValue = useMemo(() => ({ openDetail }), [openDetail]);
+  const contextValue = useMemo(
+    () => ({ openDetail, isDetailOpen: Boolean(detail) }),
+    [openDetail, detail]
+  );
 
   return (
     <MentionDetailContext.Provider value={contextValue}>
@@ -1297,11 +1301,11 @@ function PickerOptionMeta({ option }) {
       </PickerMetaChip>
     );
   }
-  const hasTools = Boolean(option.config?.mcp_tools_enabled ?? option.mcp_tools_enabled);
-  if (hasTools) {
+  const { categories: toolCategories, toolCount } = getAgentTools(option);
+  if (toolCategories.length > 0 || toolCount > 0) {
     chips.push(
       <PickerMetaChip key="tools" icon={Wrench}>
-        Tools
+        {toolCount > 0 ? `${toolCount} tool${toolCount === 1 ? '' : 's'}` : 'Tools'}
       </PickerMetaChip>
     );
   }
@@ -1513,7 +1517,7 @@ export function SlashPickerDropdown({
                       <span className="flex items-center gap-1.5">
                         <span
                           className={cn(
-                            'min-w-0 flex-1 truncate text-sm font-medium',
+                            'min-w-0 truncate text-sm font-medium',
                             isSkill && 'font-mono text-[13px]'
                           )}
                         >
@@ -1599,6 +1603,8 @@ function AgentSlashPickerPlugin({
   isMentionMenuOpenRef,
 }) {
   const [editor] = useLexicalComposerContext();
+  const detailContext = useContext(MentionDetailContext);
+  const isDetailOpen = Boolean(detailContext?.isDetailOpen);
   const [pickerState, setPickerState] = useState(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [pickerFilter, setPickerFilter] = useState('all');
@@ -1742,6 +1748,14 @@ function AgentSlashPickerPlugin({
   useEffect(() => {
     setActiveIndex(0);
   }, [pickerFilter]);
+
+  // Dismiss the picker whenever the mention detail modal opens — clicking an
+  // existing agent/skill chip opens the modal, and the two shouldn't coexist.
+  useEffect(() => {
+    if (isDetailOpen) {
+      setPickerState(null);
+    }
+  }, [isDetailOpen]);
 
   useEffect(() => {
     if (isMentionMenuOpenRef) {
