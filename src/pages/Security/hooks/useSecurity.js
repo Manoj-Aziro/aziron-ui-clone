@@ -43,12 +43,13 @@ export function useSecurityScan(scanId) {
   });
 }
 
-export function useSecurityFindings(scanId, params = {}) {
+export function useSecurityFindings(scanId, params = {}, options = {}) {
   return useQuery({
     queryKey: [...SECURITY_QUERY_KEY, 'findings', scanId, params],
     queryFn: () => pulseApi.securityFindings(scanId, params),
     enabled: Boolean(scanId),
     ...LIVE_QUERY_OPTIONS,
+    ...options,
   });
 }
 

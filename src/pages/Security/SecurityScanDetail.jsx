@@ -45,13 +45,6 @@ const FILTERS = [
   { value: 'fixed', label: 'Fixed' },
 ];
 const ACTIVE_SCAN_STATUSES = new Set(['queued', 'pending', 'running']);
-const SCANNER_LABELS = {
-  defectdojo: 'DefectDojo',
-  gitleaks: 'Gitleaks',
-  opengrep: 'Opengrep',
-  trivy: 'Trivy',
-  trufflehog: 'TruffleHog',
-};
 
 function count(map, key) {
   const value = map?.[key];
@@ -82,27 +75,6 @@ function shortTime(value) {
 
 function eventKey(event, index) {
   return event?.id || `${eventTitle(event)}-${eventTimestamp(event)}-${index}`;
-}
-
-function scannerStatusEntries(statuses) {
-  return Object.entries(statuses || {})
-    .map(([name, value]) => {
-      const details = value && typeof value === 'object' ? value : { status: value };
-      const key = String(name || '').toLowerCase();
-      return {
-        name,
-        label: SCANNER_LABELS[key] || name,
-        status: String(details.status || 'unknown'),
-        reason: details.reason || details.message || '',
-      };
-    })
-    .filter((scanner) => {
-      const status = scanner.status.toLowerCase();
-      const reason = scanner.reason.toLowerCase();
-      if (!status || status === 'unknown' || status === 'skipped') return false;
-      if (reason.includes('not configured') || reason.includes('not-run')) return false;
-      return true;
-    });
 }
 
 function SecuritySeverity({ value }) {
@@ -151,9 +123,6 @@ function FindingDrawer({ finding, onClose, onTriage, onFix, busy }) {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <SecuritySeverity value={finding.severity} />
-            <span className="rounded-md border px-1.5 py-0.5 text-[10px] font-semibold uppercase text-muted-foreground">
-              {finding.source}
-            </span>
           </div>
           <h2 className="mt-2 text-lg font-semibold leading-6">{finding.title}</h2>
           <p className="mt-1 text-xs text-muted-foreground">
@@ -237,14 +206,7 @@ function FindingDrawer({ finding, onClose, onTriage, onFix, busy }) {
   );
 }
 
-function ScanProgressPanel({
-  active,
-  events,
-  eventsLoading,
-  liveState,
-  scannerStatuses,
-  sessionId,
-}) {
+function ScanProgressPanel({ active, events, eventsLoading, liveState, sessionId }) {
   const visibleEvents = events.slice(-8).reverse();
   return (
     <section className="overflow-hidden rounded-lg border bg-card">
@@ -267,26 +229,6 @@ function ScanProgressPanel({
           </span>
         ) : null}
       </div>
-
-      {scannerStatuses.length ? (
-        <div className="flex flex-wrap gap-2 border-b px-4 py-3">
-          {scannerStatuses.map((scanner) => (
-            <span
-              key={scanner.name}
-              className="inline-flex max-w-full items-center gap-2 rounded-md border bg-muted/30 px-2.5 py-1 text-xs"
-              title={scanner.reason || undefined}
-            >
-              <span className="font-semibold">{scanner.label}</span>
-              <StatusPill value={scanner.status} />
-              {scanner.reason ? (
-                <span className="hidden max-w-[220px] truncate text-muted-foreground md:inline">
-                  {scanner.reason}
-                </span>
-              ) : null}
-            </span>
-          ))}
-        </div>
-      ) : null}
 
       <div className="px-4 py-3">
         {eventsLoading ? (
@@ -356,7 +298,10 @@ export default function SecurityScanDetail() {
   const fixFindings = useFixSecurityFindings();
   const scan = scanQuery.data;
   const activeScan = ACTIVE_SCAN_STATUSES.has(String(scan?.status || '').toLowerCase());
-  const findingsQuery = useSecurityFindings(scan ? scanId : '', params);
+  const findingsQuery = useSecurityFindings(scan ? scanId : '', params, {
+    staleTime: activeScan ? 2 * 1000 : 15 * 1000,
+    refetchInterval: activeScan ? 5 * 1000 : 30 * 1000,
+  });
   const findings = Array.isArray(findingsQuery.data) ? findingsQuery.data : [];
   const { data: sessionEventsData, isLoading: sessionEventsLoading } = useQuery({
     queryKey: ['pulse', 'security', 'scan-events', scan?.session_id],
@@ -390,10 +335,6 @@ export default function SecurityScanDetail() {
     );
     return duplicate ? history : [...history, latestEvent];
   }, [latestEvent, sessionEventsData?.events]);
-  const scannerStatuses = useMemo(
-    () => scannerStatusEntries(scan?.scanner_statuses),
-    [scan?.scanner_statuses]
-  );
   const liveState = eventsUrl
     ? sse.isConnected
       ? 'Live stream connected'
@@ -525,43 +466,33 @@ export default function SecurityScanDetail() {
         ))}
       </div>
 
-      <ScanProgressPanel
-        active={activeScan}
-        events={progressEvents}
-        eventsLoading={sessionEventsLoading}
-        liveState={liveState}
-        scannerStatuses={scannerStatuses}
-        sessionId={scan.session_id}
-      />
-
       <section className="rounded-lg border bg-card">
-        <div className="border-b px-4 py-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="min-w-0 flex-1">
-              <h2 className="text-sm font-semibold">AI summary</h2>
-              <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                {scan.summary || 'Summary will appear when the scan finishes.'}
-              </p>
-            </div>
-            {latestEvent ? (
-              <span className="rounded-full border bg-muted/40 px-2.5 py-1 text-xs text-muted-foreground">
-                {eventTitle(latestEvent)}
-              </span>
-            ) : null}
+        <div className="flex flex-wrap items-center gap-3 border-b px-4 py-3">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-sm font-semibold">Defects</h2>
+            <p className="mt-1 text-sm leading-6 text-muted-foreground">
+              Findings appear here as soon as scanner output is normalized.
+            </p>
           </div>
+          <span className="text-xs text-muted-foreground">{findings.length} shown</span>
         </div>
         <div className="flex flex-wrap items-center gap-3 px-4 py-3">
           <Segmented options={FILTERS} value={filter} onChange={setFilter} />
-          <span className="text-xs text-muted-foreground">{findings.length} findings shown</span>
+          {findingsQuery.isFetching ? (
+            <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              Refreshing defects
+            </span>
+          ) : null}
         </div>
         <div className="overflow-x-auto">
           <table className="min-w-full text-sm">
             <thead className="border-y bg-muted/30 text-left text-xs uppercase tracking-wide text-muted-foreground">
               <tr>
                 <th className="px-4 py-2">Severity</th>
-                <th className="px-4 py-2">Finding</th>
+                <th className="px-4 py-2">Defect</th>
                 <th className="px-4 py-2">State</th>
-                <th className="px-4 py-2">AI</th>
+                <th className="px-4 py-2">Review</th>
                 <th className="px-4 py-2 text-right">Action</th>
               </tr>
             </thead>
@@ -582,7 +513,7 @@ export default function SecurityScanDetail() {
                     <td className="min-w-[320px] px-4 py-3">
                       <div className="font-medium">{finding.title}</div>
                       <div className="mt-1 truncate text-xs text-muted-foreground">
-                        {finding.file_path || finding.package_name || finding.source}
+                        {finding.file_path || finding.package_name || 'Repository-level finding'}
                         {finding.start_line ? `:${finding.start_line}` : ''}
                         {finding.source === 'gitleaks' ? ' · value redacted' : ''}
                       </div>
@@ -591,7 +522,7 @@ export default function SecurityScanDetail() {
                       <StatusPill value={finding.baseline_status || finding.triage_state} />
                     </td>
                     <td className="px-4 py-3 text-xs text-muted-foreground">
-                      {finding.llm_verdict || 'needs_review'}
+                      {finding.llm_verdict || (activeScan ? 'pending' : 'needs_review')}
                     </td>
                     <td className="px-4 py-3 text-right">
                       <Button
@@ -613,15 +544,41 @@ export default function SecurityScanDetail() {
                 <tr>
                   <td colSpan={5} className="px-4 py-10 text-center text-muted-foreground">
                     {findingsQuery.isLoading
-                      ? 'Loading findings...'
+                      ? 'Loading defects...'
                       : activeScan
-                        ? 'Findings will appear after scanner output is normalized.'
-                        : 'No findings for this filter. Check scan progress above for engine status.'}
+                        ? 'Defects will appear here as soon as scanner output is normalized.'
+                        : 'No defects for this filter.'}
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
+        </div>
+      </section>
+
+      <ScanProgressPanel
+        active={activeScan}
+        events={progressEvents}
+        eventsLoading={sessionEventsLoading}
+        liveState={liveState}
+        sessionId={scan.session_id}
+      />
+
+      <section className="rounded-lg border bg-card">
+        <div className="border-b px-4 py-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="min-w-0 flex-1">
+              <h2 className="text-sm font-semibold">AI summary</h2>
+              <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                {scan.summary || 'Summary will appear when the scan finishes.'}
+              </p>
+            </div>
+            {latestEvent ? (
+              <span className="rounded-full border bg-muted/40 px-2.5 py-1 text-xs text-muted-foreground">
+                {eventTitle(latestEvent)}
+              </span>
+            ) : null}
+          </div>
         </div>
       </section>
 
