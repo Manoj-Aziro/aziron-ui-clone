@@ -6,6 +6,7 @@ import { sendMessage as sendSearchMessage } from '@/services/searchService';
 import { convertVaultMentions } from '@/utils/vault-mentions';
 import { extractErrorMessage, isAbortError } from '@/utils/chat-error-utils';
 import { normalizeFlowStreamDisplayEvent } from '@/utils/flow-stream-display';
+import { filterSkillAttachmentFiles } from '@/utils/skill-attachment-files';
 
 export const DASHBOARD_CHAT_STORAGE_KEY = 'aziron:dashboard-chat';
 
@@ -47,7 +48,6 @@ const initialState = {
   hydrated: false,
 };
 
-const DEFAULT_MAX_ITERATIONS = 5;
 const DEFAULT_TIMEOUT_SECONDS = 60;
 
 const getUserIdFromState = (state) => {
@@ -240,22 +240,7 @@ const normalizeStringList = (values) =>
     ? values.map((value) => (typeof value === 'string' ? value.trim() : '')).filter(Boolean)
     : [];
 
-const normalizeSkillFilesPayload = (values) =>
-  Array.isArray(values)
-    ? values
-        .map((value) => {
-          const filePath = value?.file_path ?? value?.filePath ?? value?.path ?? value?.name;
-          if (!filePath) {
-            return null;
-          }
-
-          return {
-            file_path: String(filePath),
-            content: String(value?.content ?? value?.body ?? ''),
-          };
-        })
-        .filter(Boolean)
-    : [];
+const normalizeSkillFilesPayload = (values) => filterSkillAttachmentFiles(values);
 
 const normalizeSkillMetadataPayload = (values, skillNames = []) => {
   const metadata = Array.isArray(values)
@@ -371,7 +356,6 @@ const createDashboardMessagePayload = ({
   webSearchEnabled,
   toolCategories,
   allowedTools,
-  maxIterations,
   timeout,
   databaseId,
   vectordbCollections,
@@ -388,7 +372,6 @@ const createDashboardMessagePayload = ({
     config: {
       mcp_tools_enabled: toolsEnabled,
       tool_categories: toolCategories,
-      max_iterations: coercePositiveInteger(maxIterations, DEFAULT_MAX_ITERATIONS),
       timeout: coercePositiveInteger(timeout, DEFAULT_TIMEOUT_SECONDS),
       web_search_enabled: Boolean(webSearchEnabled),
     },
@@ -949,7 +932,6 @@ export const sendDashboardMessage = createAsyncThunk(
       skillNames = [],
       skillMetadata = [],
       webSearchEnabled = false,
-      maxIterations,
       timeout,
       vaultKeys = null,
       voiceMode = false,
@@ -1034,7 +1016,6 @@ export const sendDashboardMessage = createAsyncThunk(
       webSearchEnabled,
       toolCategories: normalizedToolCategories,
       allowedTools: normalizedAllowedTools,
-      maxIterations,
       timeout,
       databaseId,
       vectordbCollections,

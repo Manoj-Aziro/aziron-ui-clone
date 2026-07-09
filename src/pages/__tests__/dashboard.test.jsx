@@ -416,6 +416,50 @@ describe('Dashboard page', () => {
     );
   });
 
+  it('attaches SKILL.aziron.md instead of other SKILL.md variants when present', async () => {
+    mocks.getSkill.mockResolvedValue({
+      data: {
+        id: 'skill-1',
+        slug: 'skill-one',
+        name: 'Skill One',
+        files: [
+          { file_path: 'skills/skill-one/SKILL.md', content: 'Generic skill body' },
+          { file_path: 'skills/skill-one/SKILL.codex.md', content: 'Codex skill body' },
+          { file_path: 'skills/skill-one/SKILL.aziron.md', content: 'Aziron skill body' },
+          { file_path: 'skills/skill-one/scripts/run.js', content: 'run();' },
+        ],
+      },
+    });
+    mocks.dispatch.mockImplementation((action) => Promise.resolve(action));
+
+    render(<Dashboard />);
+
+    await waitFor(() => {
+      expect(mocks.landingProps?.skillOptions).toHaveLength(2);
+    });
+
+    act(() => {
+      mocks.landingProps.onSkillsSelect([mocks.landingProps.skillOptions[0]]);
+    });
+
+    await mocks.landingProps.onSubmit('use selected skill');
+
+    expect(mocks.sendDashboardMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        skills: [
+          {
+            file_path: 'skills/skill-one/SKILL.aziron.md',
+            content: 'Aziron skill body',
+          },
+          {
+            file_path: 'skills/skill-one/scripts/run.js',
+            content: 'run();',
+          },
+        ],
+      })
+    );
+  });
+
   it('renders the sent dashboard message before selected skill hydration finishes', async () => {
     let resolveSkill;
     const slowSkillRequest = new Promise((resolve) => {

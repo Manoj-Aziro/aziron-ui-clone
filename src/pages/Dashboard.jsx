@@ -33,6 +33,10 @@ import {
   normalizeSkillsListResponse,
 } from '@/components/skills/utils/skillNormalizers';
 import {
+  buildSkillAttachmentFiles,
+  filterSkillAttachmentFiles,
+} from '@/utils/skill-attachment-files';
+import {
   createConversationId,
   normalizeModelSections,
   normalizeDatabaseOptions,
@@ -189,31 +193,7 @@ const normalizeSkillPickerOptions = (value) => {
   return normalized.items.map(normalizeSkillPickerOption).filter(Boolean);
 };
 
-const buildSkillFilesPayload = (skills) => {
-  if (!Array.isArray(skills)) {
-    return [];
-  }
-
-  return skills.flatMap((skill) => {
-    if (!skill || !Array.isArray(skill.files)) {
-      return [];
-    }
-
-    return skill.files
-      .map((file) => {
-        const filePath = file?.file_path ?? file?.filePath ?? file?.path ?? file?.name;
-        if (!filePath) {
-          return null;
-        }
-
-        return {
-          file_path: String(filePath),
-          content: String(file?.content ?? file?.body ?? ''),
-        };
-      })
-      .filter(Boolean);
-  });
-};
+const buildSkillFilesPayload = (skills) => buildSkillAttachmentFiles(skills);
 
 const buildSkillMetadataPayload = (skills) => {
   if (!Array.isArray(skills)) {
@@ -310,13 +290,7 @@ const buildInlineSkillFilesPayload = (skills) => {
     return [];
   }
 
-  return skills.filter(isInlineSkillFilePayload).map((file) => {
-    const filePath = file?.file_path ?? file?.filePath ?? file?.path ?? file?.name;
-    return {
-      file_path: String(filePath),
-      content: String(file?.content ?? file?.body ?? ''),
-    };
-  });
+  return filterSkillAttachmentFiles(skills.filter(isInlineSkillFilePayload));
 };
 
 const resolveRetrySkillFilesPayload = async (skills) => {
