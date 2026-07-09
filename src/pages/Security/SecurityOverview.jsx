@@ -40,7 +40,7 @@ function RepoSelector({ value, onChange }) {
     queryFn: () => pulseApi.gitConnections(),
     staleTime: 60 * 1000,
   });
-  const repos = Array.isArray(data) ? data : [];
+  const repos = Array.isArray(data) ? data : data?.connections || [];
   return (
     <select
       className="h-9 min-w-[240px] rounded-md border bg-background px-3 text-sm"
@@ -48,10 +48,16 @@ function RepoSelector({ value, onChange }) {
       onChange={(event) => onChange(event.target.value)}
       disabled={isLoading || repos.length === 0}
     >
-      <option value="">{isLoading ? 'Loading repositories…' : 'Select repository'}</option>
+      <option value="">
+        {isLoading
+          ? 'Loading repositories...'
+          : repos.length
+            ? 'Select repository'
+            : 'No repositories linked'}
+      </option>
       {repos.map((repo) => (
         <option key={repo.id} value={repo.id}>
-          {repo.repo_full_name}
+          {repo.repo_full_name || repo.full_name || repo.name}
         </option>
       ))}
     </select>
