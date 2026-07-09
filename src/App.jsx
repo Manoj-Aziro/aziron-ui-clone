@@ -25,7 +25,11 @@ import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
 import { recoverFromChunkLoadError } from '@/utils/chunkLoadRecovery';
 import { recordPageLoad, recordPageView } from '@/lib/rumClient';
 import { ENV_VALUE, DISABLE_FEATURES, ROOT_PAGES } from '@/constants';
-import { extractRedirectUriFromSearch, isEditorAuthRequest, isVscodeOAuthState } from '@/utils/oauth';
+import {
+  extractRedirectUriFromSearch,
+  isEditorAuthRequest,
+  isVscodeOAuthState,
+} from '@/utils/oauth';
 import InsuranceLayout from './components/insurance/common/InsuranceLayout';
 import { INSURANCE_PAGES } from './components/insurance/common/constants';
 
@@ -292,6 +296,7 @@ function RequireAdmin() {
 function RequireGuest() {
   const { isAuthenticated } = useAuth();
   const location = useLocation();
+  const hasEditorRedirect = Boolean(extractRedirectUriFromSearch(location.search));
 
   const params = new URLSearchParams(location.search);
   const stateParam = params.get('state');
