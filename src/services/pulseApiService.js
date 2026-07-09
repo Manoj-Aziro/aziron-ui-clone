@@ -102,6 +102,10 @@ export const pulseApi = {
   sessionEvents: (id) => request(`/api/v1/pulse/sessions/${id}/events?limit=2000`),
   prReview: (id) =>
     request(`/api/v1/pulse/sessions/${id}/pr-review`, { skipUnauthorizedLogout: true }),
+  sessionFeedback: (id) =>
+    request(`/api/v1/pulse/sessions/${encodeURIComponent(id)}/feedback?limit=50`, {
+      skipUnauthorizedLogout: true,
+    }),
   editorComments: (id) =>
     request(`/api/v1/pulse/sessions/${encodeURIComponent(id)}/editor-comments`),
   editorReviews: (params = {}) =>

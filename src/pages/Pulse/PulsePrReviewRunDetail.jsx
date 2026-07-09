@@ -208,6 +208,28 @@ function shortFeedbackActor(actor) {
   return text.length > 24 ? `${text.slice(0, 8)}...${text.slice(-4)}` : text;
 }
 
+function shortFeedbackSessionID(sessionID) {
+  const text = String(sessionID || '').trim();
+  if (!text) return '';
+  return text.length > 12 ? `${text.slice(0, 8)}...${text.slice(-4)}` : text;
+}
+
+function feedbackOutcomeTone(value) {
+  const text = String(value || '').toLowerCase();
+  if (text === 'accept' || text === 'positive') return 'ok';
+  if (text === 'reject' || text === 'modify' || text === 'negative') return 'warn';
+  return 'muted';
+}
+
+function normalizeRecordedFeedbackEvents(events) {
+  if (!Array.isArray(events)) return [];
+  return events
+    .filter((event) => event && typeof event === 'object')
+    .filter((event) => String(event.feedback_kind || 'feedback').toLowerCase() !== 'non_feedback')
+    .filter((event) => String(event.reply_text || '').trim())
+    .sort((a, b) => Date.parse(b.created_at || 0) - Date.parse(a.created_at || 0));
+}
+
 function feedbackStateFromFindings(findings) {
   return findings.reduce((acc, finding) => {
     if (!finding?.finding_id) return acc;
@@ -2007,6 +2029,84 @@ function NarrativeBlock({ icon: Icon, label, text, tone }) {
   );
 }
 
+function RecordedFeedbackSection({ events = [] }) {
+  const feedbackEvents = normalizeRecordedFeedbackEvents(events);
+  if (!feedbackEvents.length) return null;
+  return (
+    <section className="min-w-0 overflow-hidden rounded-2xl border bg-background shadow-sm dark:border-white/10 dark:bg-[#0b1118] dark:shadow-2xl dark:shadow-black/25">
+      <div className="flex flex-wrap items-center gap-3 border-b px-4 py-4 dark:border-white/10">
+        <MessageSquareText className="h-4 w-4 text-muted-foreground" />
+        <div className="min-w-0">
+          <h2 className="m-0 text-lg font-black leading-tight">Recorded feedback</h2>
+          <p className="m-0 text-[11px] text-muted-foreground">
+            {feedbackEvents.length} {feedbackEvents.length === 1 ? 'reply' : 'replies'}
+          </p>
+        </div>
+      </div>
+      <div className="divide-y dark:divide-white/10">
+        {feedbackEvents.map((event) => {
+          const recordedAt = formatFeedbackRecordedAt(event.created_at);
+          const actor = shortFeedbackActor(event.actor);
+          const sourceSession = shortFeedbackSessionID(event.source_session_id);
+          const sourcePR =
+            Number(event.source_pr_number) > 0 ? `PR #${event.source_pr_number}` : '';
+          const commentID =
+            Number(event.in_reply_to_comment_id) > 0
+              ? `comment ${event.in_reply_to_comment_id}`
+              : '';
+          const meta = [
+            event.finding_id,
+            sourcePR,
+            sourceSession ? `session ${sourceSession}` : '',
+            commentID,
+            recordedAt,
+          ].filter(Boolean);
+          return (
+            <article key={event.id} className="min-w-0 px-4 py-3">
+              <div className="mb-2 flex flex-wrap items-center gap-1.5">
+                <OutcomeChip tone={feedbackOutcomeTone(event.classification)}>
+                  {event.classification || event.action || 'feedback'}
+                </OutcomeChip>
+                {event.sentiment ? (
+                  <OutcomeChip tone={feedbackOutcomeTone(event.sentiment)}>
+                    {event.sentiment}
+                  </OutcomeChip>
+                ) : null}
+                {event.action ? (
+                  <OutcomeChip>{feedbackActionLabel(event.action)}</OutcomeChip>
+                ) : null}
+                {actor ? (
+                  <span className="text-[10px] font-semibold text-muted-foreground">
+                    by {actor}
+                  </span>
+                ) : null}
+              </div>
+              <p
+                className={cn(
+                  'm-0 whitespace-pre-line text-[12.5px] leading-relaxed text-foreground/90',
+                  WRAPPED_PROSE_CLASS
+                )}
+              >
+                {event.reply_text}
+              </p>
+              {meta.length ? (
+                <div
+                  className={cn(
+                    'mt-2 font-mono text-[10px] leading-relaxed text-muted-foreground',
+                    WRAPPED_PROSE_CLASS
+                  )}
+                >
+                  {meta.join(' · ')}
+                </div>
+              ) : null}
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 // PR-review run page body, per prototypes/aziron-pulse-pr-review-v2. Honest single-repo
 // surface — NO fabricated cross-repo blast radius. Every value binds to a real field on
 // the GET /pr-review `output` or session.metadata.llm_usage.
@@ -2016,6 +2116,7 @@ export default function PulsePrReviewRunDetail({
   events,
   output,
   contextBundles = [],
+  feedbackEvents = [],
   sessionActive,
   onGenerateFix,
   fixingFindingID,
@@ -2464,6 +2565,8 @@ export default function PulsePrReviewRunDetail({
 
         {/* ── cross-repo blast radius (full width; visible while running) ── */}
         <PulseCrossRepoImpact output={output} sessionActive={sessionActive} events={events} />
+
+        <RecordedFeedbackSection events={feedbackEvents} />
 
         {/* ── inline GitHub findings (bottom, gated on output) ── */}
         {output ? (
