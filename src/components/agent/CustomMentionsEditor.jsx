@@ -1898,20 +1898,25 @@ function AgentSlashPickerPlugin({
 
   const handleSelect = useCallback(
     (option) => {
-      if (!option || !pickerState) {
+      if (!option) {
         return;
       }
 
       editor.update(() => {
         const selection = $getSelection();
-        if (!$isRangeSelection(selection)) return;
+        if (!$isRangeSelection(selection) || !selection.isCollapsed()) return;
 
         const anchor = selection.anchor;
+        if (anchor.type !== 'text') return;
         const node = anchor.getNode();
-        if (node.getKey() !== pickerState.nodeKey) return;
+        // Re-derive the trigger from the live selection instead of a captured
+        // pickerState snapshot — this keeps click/Enter selection reliable even if
+        // the picker state briefly lagged behind (the cause of dropped selections).
+        const triggerMatch = getPickerTriggerMatch(node.getTextContent().slice(0, anchor.offset));
+        if (!triggerMatch) return;
 
         const fullText = node.getTextContent();
-        const before = fullText.slice(0, pickerState.triggerIndex);
+        const before = fullText.slice(0, triggerMatch.triggerIndex);
         const after = fullText.slice(anchor.offset);
         const mentionNode =
           option.optionType === 'skill'
@@ -1982,7 +1987,7 @@ function AgentSlashPickerPlugin({
       }
       setPickerState(null);
     },
-    [editor, onAgentSelect, onSkillSelect, onSkillsSelect, pickerState]
+    [editor, onAgentSelect, onSkillSelect, onSkillsSelect]
   );
 
   useEffect(() => {
