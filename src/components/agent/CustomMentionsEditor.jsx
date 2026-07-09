@@ -179,7 +179,10 @@ const getAgentTools = (agent) => {
           Array.isArray(entry?.selectedToolIds) ? entry.selectedToolIds : []
         );
 
-  return { categories: categories.map(String).filter(Boolean), toolCount: allowedTools.length };
+  // De-duplicate: a tool assigned to multiple categories would otherwise be
+  // counted more than once when falling back to category_configurations.
+  const uniqueTools = new Set(allowedTools.map(String).filter(Boolean));
+  return { categories: categories.map(String).filter(Boolean), toolCount: uniqueTools.size };
 };
 
 function AgentDetailBody({ agent }) {
