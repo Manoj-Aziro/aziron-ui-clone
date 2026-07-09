@@ -32,6 +32,7 @@ import {
 import {
   classifySecurityFinding,
   countSecuritySeverity,
+  formatSecurityLocation,
   getBugTypeRollups,
   getSecurityScore,
   SECURITY_SEVERITIES,
@@ -224,7 +225,7 @@ function FindingDrawer({ finding, onClose, onTriage, onFix, busy }) {
           </div>
           <h2 className="mt-2 text-lg font-semibold leading-6">{finding.title}</h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            {finding.file_path || 'No file'} {finding.start_line ? `:${finding.start_line}` : ''}
+            {formatSecurityLocation(finding, 'No file')}
           </p>
         </div>
         <Button variant="ghost" size="icon" onClick={onClose}>
@@ -640,8 +641,7 @@ export default function SecurityScanDetail() {
                       <td className="min-w-[320px] px-4 py-3">
                         <div className="font-medium">{finding.title}</div>
                         <div className="mt-1 truncate text-xs text-muted-foreground">
-                          {finding.file_path || finding.package_name || 'Repository-level finding'}
-                          {finding.start_line ? `:${finding.start_line}` : ''}
+                          {formatSecurityLocation(finding)}
                           {bugType.key === 'secret_exposure' ? ' · sensitive value redacted' : ''}
                         </div>
                       </td>

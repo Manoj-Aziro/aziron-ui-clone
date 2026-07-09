@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   classifySecurityFinding,
+  cleanSecurityPath,
+  formatSecurityLocation,
   getBugTypeRollups,
   getSecurityScore,
 } from '@/pages/Security/securityMetrics';
@@ -66,5 +68,20 @@ describe('securityMetrics', () => {
     expect(byKey.secret_exposure.severityCounts.critical).toBe(1);
     expect(byKey.dependency_vulnerability.count).toBe(1);
     expect(byKey.code_security.severityCounts.medium).toBe(1);
+  });
+
+  it('hides temporary scanner workspace paths from display locations', () => {
+    const rawPath =
+      '/tmp/aziron/security-scans/5f40bf36-7253-4af6-a688-c73178036c4e/repo/invoice-service/postman/Aziron_Invoice_Customers.postman_collection.json';
+
+    expect(cleanSecurityPath(rawPath)).toBe(
+      'invoice-service/postman/Aziron_Invoice_Customers.postman_collection.json'
+    );
+    expect(
+      formatSecurityLocation({
+        file_path: rawPath,
+        start_line: 26,
+      })
+    ).toBe('invoice-service/postman/Aziron_Invoice_Customers.postman_collection.json:26');
   });
 });

@@ -47,10 +47,35 @@ export const BUG_TYPE_DEFINITIONS = [
 ];
 
 const BUG_TYPE_BY_KEY = Object.fromEntries(BUG_TYPE_DEFINITIONS.map((type) => [type.key, type]));
+const SECURITY_SCAN_REPO_PATH = /\/tmp\/aziron\/security-scans\/[^/]+\/repo\/?/i;
 
 export function countSecuritySeverity(map, key) {
   const value = map?.[key];
   return Number.isFinite(Number(value)) ? Number(value) : 0;
+}
+
+export function cleanSecurityPath(value) {
+  const path = String(value || '')
+    .trim()
+    .replaceAll('\\', '/');
+  if (!path) return '';
+
+  const match = path.match(SECURITY_SCAN_REPO_PATH);
+  if (!match) return path;
+
+  return path.slice(match.index + match[0].length);
+}
+
+export function formatSecurityLocation(finding = {}, fallback = 'Repository-level finding') {
+  const path = cleanSecurityPath(finding.file_path);
+  const location = path || String(finding.package_name || fallback).trim();
+  const line = Number(finding.start_line);
+
+  if (!location || !Number.isFinite(line) || line <= 0 || /:\d+$/.test(location)) {
+    return location || fallback;
+  }
+
+  return `${location}:${line}`;
 }
 
 export function getSecurityScore(counts = {}) {
