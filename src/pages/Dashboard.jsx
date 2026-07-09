@@ -1280,7 +1280,15 @@ export default function Dashboard() {
       }
 
       if (!voiceMode) {
+        // Reset the composer (text + attachments) for THIS send synchronously. The
+        // attachedAgent/attachedSkills consumed below are closure constants, so
+        // clearing the state here does not affect the message/payload built for this
+        // send. Clearing synchronously (rather than after the response) prevents a
+        // still-in-flight earlier request from later wiping an attachment the user
+        // restored via the edit action while that request was pending.
         setInputValue('');
+        setAttachedAgent(null);
+        setAttachedSkills([]);
       }
 
       const targetConversationId = routeConversationId ?? createConversationId();
@@ -1343,10 +1351,6 @@ export default function Dashboard() {
         request = dispatch(sendDashboardMessage(messagePayload));
         activeRequestRef.current = request;
         await request;
-        if (!voiceMode) {
-          setAttachedAgent(null);
-          setAttachedSkills([]);
-        }
       } finally {
         if (activeRequestRef.current === request) {
           activeRequestRef.current = null;

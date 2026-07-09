@@ -554,6 +554,56 @@ describe('Dashboard page', () => {
     expect(mocks.sendDashboardMessage.mock.calls[0][0]).not.toHaveProperty('skills');
   });
 
+  it('does not drop a newly attached agent when an earlier in-flight request resolves', async () => {
+    const currentProps = () => mocks.chatProps ?? mocks.landingProps;
+
+    // Keep the first send pending to mimic an in-flight response.
+    let resolveFirst;
+    const firstSend = new Promise((resolve) => {
+      resolveFirst = resolve;
+    });
+    let sendCount = 0;
+    mocks.dispatch.mockImplementation((action) => {
+      if (action?.type === 'send') {
+        sendCount += 1;
+        return sendCount === 1 ? firstSend : Promise.resolve(action);
+      }
+      return Promise.resolve(action);
+    });
+
+    render(<Dashboard />);
+    await waitFor(() => expect(mocks.landingProps).toBeTruthy());
+
+    // Attach an agent and send — the request stays pending.
+    act(() => {
+      mocks.landingProps.onAgentSelect({ id: 'agent-a', name: 'Agent A' });
+    });
+    await waitFor(() => expect(currentProps().attachedAgent?.id).toBe('agent-a'));
+
+    let firstSubmit;
+    act(() => {
+      firstSubmit = currentProps().onSubmit('first message');
+    });
+
+    // The attachment is cleared synchronously at send-start (not after the response).
+    await waitFor(() => expect(currentProps().attachedAgent).toBeNull());
+
+    // While the first request is still in flight, the user attaches another agent
+    // (e.g. via the edit action).
+    act(() => {
+      currentProps().onAgentSelect({ id: 'agent-x', name: 'Agent X' });
+    });
+    await waitFor(() => expect(currentProps().attachedAgent?.id).toBe('agent-x'));
+
+    // The first request resolves — it must NOT wipe the freshly attached agent.
+    resolveFirst?.({ type: 'send' });
+    await act(async () => {
+      await firstSubmit;
+    });
+
+    expect(currentProps().attachedAgent?.id).toBe('agent-x');
+  });
+
   it('sends dashboard file context while keeping the visible user message clean', async () => {
     let resolveSend;
     const sendPromise = new Promise((resolve) => {
