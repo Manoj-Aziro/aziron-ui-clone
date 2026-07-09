@@ -24,7 +24,11 @@ import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
 import { recoverFromChunkLoadError } from '@/utils/chunkLoadRecovery';
 import { recordPageLoad, recordPageView } from '@/lib/rumClient';
 import { ENV_VALUE, DISABLE_FEATURES, ROOT_PAGES } from '@/constants';
-import { extractRedirectUriFromSearch, isEditorAuthRequest, isVscodeOAuthState } from '@/utils/oauth';
+import {
+  extractRedirectUriFromSearch,
+  isEditorAuthRequest,
+  isVscodeOAuthState,
+} from '@/utils/oauth';
 import InsuranceLayout from './components/insurance/common/InsuranceLayout';
 import { INSURANCE_PAGES } from './components/insurance/common/constants';
 
@@ -64,6 +68,7 @@ const ProfileInsuranceSubmittedPage = lazy(() => import('@/pages/ProfileInsuranc
 const MarketplacePage = lazy(() => import('@/pages/Marketplace'));
 const PulseLayout = lazy(() => import('@/pages/Pulse/PulseLayout'));
 const PulseDashboardPage = lazy(() => import('@/pages/Pulse/PulseDashboard'));
+const PulseOverviewDraftPage = lazy(() => import('@/pages/Pulse/PulseOverviewDraft'));
 const PulsePrReviewOverviewPage = lazy(() => import('@/pages/Pulse/PulsePrReviewOverview'));
 const PulseSessionDetailPage = lazy(() => import('@/pages/Pulse/PulseSessionDetail'));
 const PulseTicketsPage = lazy(() => import('@/pages/Pulse/PulseTickets'));
@@ -265,15 +270,24 @@ function RequireAdmin() {
 function RequireGuest() {
   const { isAuthenticated } = useAuth();
   const location = useLocation();
+  const hasEditorRedirect = Boolean(extractRedirectUriFromSearch(location.search));
 
   const params = new URLSearchParams(location.search);
   const stateParam = params.get('state');
-  const isVscodeFlow = isVscodeOAuthState(stateParam);
+  let isVscodeFlow = isVscodeOAuthState(stateParam);
   const isEditorAuthFlow = isEditorAuthRequest(location.search);
 
-  if (isVscodeFlow || isEditorAuthFlow) {
-    // Pulse / VS Code extension sends redirect_uri on /login; keep the page reachable
-    // even when the browser session is already signed in.
+  if (stateParam) {
+    try {
+      const decoded = JSON.parse(window.atob(stateParam));
+      isVscodeFlow = decoded.vscode === true;
+    } catch {
+      // Ignore malformed state param
+    }
+  }
+
+  if (isVscodeFlow || isEditorAuthFlow || hasEditorRedirect) {
+    // Always allow showing login page for editor sign-in handoffs.
     return <Outlet />;
   }
 
@@ -407,6 +421,8 @@ function App() {
                 <Route path="marketplace" element={<MarketplacePage />} />
                 <Route path="pulse" element={<PulseLayout />}>
                   <Route index element={<PulseDashboardPage />} />
+                  {/* Draft-first consolidated dashboard — parallel to the live Overview. */}
+                  <Route path="overview-draft" element={<PulseOverviewDraftPage />} />
                   <Route path="pr-review" element={<PulsePrReviewOverviewPage />} />
                   <Route path="tickets" element={<PulseTicketsPage />} />
                   <Route path="tickets/:ticketId" element={<PulseTicketDetailPage />} />

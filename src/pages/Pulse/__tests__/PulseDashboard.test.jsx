@@ -878,6 +878,13 @@ describe('PulseDashboard', () => {
     expect(mocks.navigate).toHaveBeenCalledWith('/pulse/sessions/sess-cmd');
 
     fireEvent.click(screen.getByRole('button', { name: 'cmd-filter-repo' }));
+    await waitFor(() => {
+      expect(mocks.pulseApi.inbox).toHaveBeenCalledWith({
+        status: 'all',
+        limit: 200,
+        repo_full_name: 'org/repo',
+      });
+    });
     openSpy.mockRestore();
   });
 

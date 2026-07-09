@@ -1733,6 +1733,12 @@ function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' 
             const pulseTime = typeof step.pulseTime === 'string' ? step.pulseTime : '';
             const pulseTodos = Array.isArray(step.pulseTodos) ? step.pulseTodos : [];
             const hasTodoContent = pulseTodos.length > 0;
+            // Repeated-event group (same event type + title back-to-back): ×N badge on the
+            // row, expand shows each occurrence's own timestamp + message.
+            const pulseRepeat = Number(step.pulseRepeat) || 0;
+            const pulseOccurrences = Array.isArray(step.pulseOccurrences)
+              ? step.pulseOccurrences
+              : [];
             const isLatestVisibleConnector = i === Math.min(visibleCount, workCount) - 2;
             const connectorAnimated = isLatestVisibleConnector && isStreaming;
             const statusText = normalizeLabel(step.status);
@@ -1749,7 +1755,8 @@ function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' 
               : latestConnectorColor;
             const lineCount = stepContent ? stepContent.split('\n').length : 0;
             const isCollapsible = lineCount > JSON_LINE_THRESHOLD + 2;
-            const hasExpandableContent = Boolean(stepContent) || hasTodoContent;
+            const hasExpandableContent =
+              Boolean(stepContent) || hasTodoContent || pulseOccurrences.length > 0;
             const showConnector = !isLast;
 
             const triggerRow = (
@@ -1770,6 +1777,15 @@ function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' 
                   >
                     {title}
                   </span>
+                  {pulseRepeat > 1 && (
+                    <span
+                      data-testid={`chat-status-pulse-step-repeat-${i}`}
+                      title={`Repeated ${pulseRepeat} times`}
+                      className="inline-flex flex-shrink-0 items-center rounded-full bg-muted px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted-foreground"
+                    >
+                      ×{pulseRepeat}
+                    </span>
+                  )}
                   {showStatusChip && (
                     <span
                       className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-mono capitalize ${
@@ -1898,6 +1914,13 @@ function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' 
                       <PulseThoughtList thoughts={step.pulseThoughts} />
                     )
                   ) : null}
+
+                  {/* Repeated-event group: each occurrence's own timestamp + message. */}
+                  {isOpen && pulseOccurrences.length > 0 && (
+                    <div data-testid={`chat-status-pulse-step-occurrences-${i}`}>
+                      <PulseThoughtList thoughts={pulseOccurrences} />
+                    </div>
+                  )}
 
                   {isOpen && stepContent && (
                     <div data-testid={`chat-status-pulse-step-content-${i}`}>

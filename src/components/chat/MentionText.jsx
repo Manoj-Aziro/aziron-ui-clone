@@ -1,5 +1,5 @@
 import PropTypes from 'prop-types';
-import { Bot, Wand } from 'lucide-react';
+import { Bot, Wrench } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const escapeRegExp = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
@@ -10,7 +10,7 @@ const getMentionBadgeClasses = (type) =>
     : 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300';
 
 function MentionBadge({ displayLabel, label, type = 'agent' }) {
-  const Icon = type === 'skill' ? Wand : Bot;
+  const Icon = type === 'skill' ? Wrench : Bot;
   const resolvedLabel = displayLabel || label.replace(/^[/$]/, '');
 
   return (

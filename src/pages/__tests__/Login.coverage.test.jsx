@@ -64,7 +64,6 @@ vi.mock('@/utils/oauth', () => ({
   getEditorClientFromSearch: (...args) => mocks.getEditorClientFromSearch(...args),
   getEditorClientLabel: (client) => (client === 'pulse' ? 'Aziron Pulse' : 'FusionX'),
   getVscodeCallbackUri: () => 'vscode://default/callback',
-  inferEditorClientFromRedirect: (uri) => (uri?.includes('aziron-pulse-review') ? 'pulse' : ''),
   isExplicitEditorAuthRequest: (...args) => mocks.isExplicitEditorAuthRequest(...args),
   isVscodeRedirect: (candidate) => Boolean(candidate?.startsWith('vscode://')),
 }));
@@ -166,6 +165,7 @@ beforeEach(() => {
   });
 
   window.sessionStorage.clear();
+  window.localStorage.removeItem('aziron-auth');
 });
 
 afterEach(() => {

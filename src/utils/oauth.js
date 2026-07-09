@@ -1,6 +1,6 @@
 const DEFAULT_VSCODE_CALLBACK_URI = 'vscode://aziron.aziron-pulse-review/auth/callback';
 
-const REDIRECT_QUERY_KEYS = ['redirect_uri', 'redirectUri', 'return_uri'];
+const REDIRECT_QUERY_KEYS = ['redirect_uri', 'redirectUri', 'return_uri', 'state'];
 const EDITOR_REDIRECT_SCHEMES = ['vscode://', 'vscode-insiders://', 'cursor://'];
 const EDITOR_AUTH_QUERY_KEY = 'editor_auth';
 const EDITOR_CLIENT_QUERY_KEY = 'editor_client';

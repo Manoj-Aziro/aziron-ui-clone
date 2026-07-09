@@ -28,9 +28,9 @@ function GradientSparkles({ className }) {
     >
       <defs>
         <linearGradient id={id} x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#6366F1" />
-          <stop offset="0.5" stopColor="#A855F7" />
-          <stop offset="1" stopColor="#EC4899" />
+          <stop stopColor="#60A5FA" />
+          <stop offset="0.5" stopColor="#3B82F6" />
+          <stop offset="1" stopColor="#2563EB" />
         </linearGradient>
       </defs>
       <path
@@ -144,11 +144,11 @@ export function PromptEnhanceButton({
             data-loading={loading ? '' : undefined}
             className={cn(
               'group relative h-10 w-10 flex-shrink-0 overflow-hidden rounded-full',
-              'border border-fuchsia-500/25 bg-gradient-to-br from-indigo-500/10 via-fuchsia-500/10 to-pink-500/10',
+              'border border-primary/25 bg-gradient-to-br from-primary/10 via-primary/15 to-primary/10',
               'shadow-sm transition-all duration-200',
-              'hover:scale-105 hover:border-fuchsia-500/45 hover:from-indigo-500/20 hover:via-fuchsia-500/20 hover:to-pink-500/20',
-              'hover:bg-transparent hover:shadow-[0_3px_14px_-3px_rgba(217,70,239,0.55)]',
-              'focus-visible:ring-2 focus-visible:ring-fuchsia-500/40 focus-visible:ring-offset-1',
+              'hover:scale-105 hover:border-primary/45 hover:from-primary/20 hover:via-primary/25 hover:to-primary/20',
+              'hover:bg-transparent hover:shadow-[0_3px_14px_-3px_rgba(37,99,235,0.55)]',
+              'focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-1',
               'disabled:opacity-60 disabled:hover:scale-100 disabled:hover:shadow-sm',
               className
             )}
@@ -162,9 +162,9 @@ export function PromptEnhanceButton({
               <>
                 {/* Spinner shows progress; on hover it swaps to a stop icon to
                     signal the request can be cancelled. */}
-                <Loader2 className="h-4 w-4 animate-spin text-fuchsia-500 group-hover:hidden" />
+                <Loader2 className="h-4 w-4 animate-spin text-primary group-hover:hidden" />
                 <Square
-                  className="hidden h-3 w-3 text-fuchsia-500 group-hover:block"
+                  className="hidden h-3 w-3 text-primary group-hover:block"
                   fill="currentColor"
                 />
               </>

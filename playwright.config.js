@@ -142,7 +142,7 @@ export default defineConfig({
       name: 'pulse-live',
       use: { ...devices['Desktop Chrome'] },
       testMatch:
-        /pulse-(pipelines|overview-live|needs-attention|ut-flow-live|verdict-honesty-live|demo-verify-live|signalchain-agents-live)\.spec\.js/,
+        /pulse-(pipelines|overview-live|needs-attention|ut-flow-live|verdict-honesty-live|demo-verify-live|signalchain-agents-live|flow-models-live)\.spec\.js/,
     },
   ],
 

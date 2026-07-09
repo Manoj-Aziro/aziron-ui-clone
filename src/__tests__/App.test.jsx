@@ -214,10 +214,10 @@ describe('App routing and guards', () => {
     expect(screen.getByText('LoginPage')).toBeInTheDocument();
   });
 
-  it('allows pulse extension login when redirect_uri is present and user is authenticated', async () => {
+  it('allows editor redirect_uri login handoff even when authenticated', async () => {
     authState.isAuthenticated = true;
     const redirectUri = encodeURIComponent(
-      'vscode://aziron.aziron-pulse-review/auth/callback?state=test-state'
+      'vscode://aziron.aziron-pulse-review/auth/callback?state=s1'
     );
 
     renderAt(`/login?redirect_uri=${redirectUri}`);

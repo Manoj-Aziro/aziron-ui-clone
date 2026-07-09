@@ -603,12 +603,17 @@ void buildDockerImages() {
             echo "🏗️ Building Docker image..."
             
             docker network create "${DOCKER_NETWORK}" 2>/dev/null || echo "Network already exists"
+            PULSE_EDITOR_COMMENTS_ENABLED="${VITE_ENABLE_PULSE_EDITOR_COMMENTS:-false}"
+            if [ "${ENVIRONMENT}" = "stg" ]; then
+                PULSE_EDITOR_COMMENTS_ENABLED="${VITE_ENABLE_PULSE_EDITOR_COMMENTS:-true}"
+            fi
             
             echo "[*] Building Aziron UI Image..."
             docker build \
                 -t "${AZIRON_UI_IMAGE_NAME}:latest" \
                 -t "${AZIRON_UI_IMAGE_NAME}:${VERSION}" \
                 -f Dockerfile \
+                --build-arg VITE_ENABLE_PULSE_EDITOR_COMMENTS="${PULSE_EDITOR_COMMENTS_ENABLED}" \
                 --no-cache .
             echo "✅ Aziron UI image built (locally)"
 
