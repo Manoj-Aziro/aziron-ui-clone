@@ -27,6 +27,7 @@ import { recordPageLoad, recordPageView } from '@/lib/rumClient';
 import { ENV_VALUE, DISABLE_FEATURES, ROOT_PAGES } from '@/constants';
 import {
   extractRedirectUriFromSearch,
+  hasPendingEditorAuthRequest,
   isEditorAuthRequest,
   isVscodeOAuthState,
 } from '@/utils/oauth';
@@ -302,6 +303,7 @@ function RequireGuest() {
   const stateParam = params.get('state');
   let isVscodeFlow = isVscodeOAuthState(stateParam);
   const isEditorAuthFlow = isEditorAuthRequest(location.search);
+  const isEditorAuthHandoff = Boolean(location.state?.editorAuthHandoff);
 
   if (stateParam) {
     try {
@@ -312,8 +314,17 @@ function RequireGuest() {
     }
   }
 
-  if (isVscodeFlow || isEditorAuthFlow || hasEditorRedirect) {
-    // Always allow showing login page for editor sign-in handoffs.
+  if (
+    isVscodeFlow ||
+    isEditorAuthFlow ||
+    hasEditorRedirect ||
+    hasPendingEditorAuthRequest() ||
+    isEditorAuthHandoff
+  ) {
+    // Always allow showing login page for editor sign-in handoffs, including
+    // the moment after login when the URL has been cleaned but the handoff
+    // token is still being handed back to the editor (stored in sessionStorage
+    // or signalled via navigation state when sessionStorage is unavailable).
     return <Outlet />;
   }
 
