@@ -167,6 +167,7 @@ export function SkillCodeEditor({ value, onChange, language = 'text' }) {
 
 SkillCodeEditor.propTypes = {
   value: PropTypes.string.isRequired,
-  onChange: PropTypes.func.isRequired,
+  onChange: PropTypes.func,
   language: PropTypes.string,
+  readOnly: PropTypes.bool,
 };

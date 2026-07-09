@@ -67,7 +67,6 @@ import {
   Search,
   Thermometer,
   Timer,
-  Wand,
   Wrench,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -298,12 +297,15 @@ function SkillDetailBody({ skill }) {
   const version =
     hydrated?.latest_version || hydrated?.version || skill.latest_version || skill.version || '';
   const rootName = skill.slug || skill.name || 'skill';
-  const loadingFiles = isLoading && files.length === 0;
+  // Keep the loader up until hydration settles so the file browser mounts once with
+  // the final file set (avoids a flash of the partial/lightweight files and a stale
+  // "select a file" state when the hydrated paths differ).
+  const loadingFiles = isLoading;
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
       {description && (
-        <p className="line-clamp-2 shrink-0 text-sm leading-relaxed text-muted-foreground">
+        <p className="max-h-40 shrink-0 overflow-y-auto text-sm leading-relaxed text-muted-foreground">
           {description}
         </p>
       )}
@@ -348,16 +350,16 @@ function MentionDetailDialog({ detail, onClose }) {
   const isSkill = detail?.type === 'skill';
   const data = detail?.data ?? {};
   const status = String(data.status || data.visibility || '').trim();
-  const subtitle = data.slug || data.id || '';
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent
         className={cn('p-0', isSkill ? 'h-[80vh] max-w-4xl' : 'max-w-lg')}
         bodyClassName="flex min-h-0 flex-col"
+        onOpenAutoFocus={(event) => event.preventDefault()}
       >
         <DialogHeader className="shrink-0 space-y-0 border-b border-border p-5 pr-10">
-          <div className="flex items-start gap-3">
+          <div className="flex items-center gap-3">
             <span
               className={cn(
                 'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl',
@@ -367,31 +369,24 @@ function MentionDetailDialog({ detail, onClose }) {
               )}
             >
               {isSkill ? (
-                <Wand className="h-5 w-5" aria-hidden />
+                <Wrench className="h-5 w-5" aria-hidden />
               ) : (
                 <Bot className="h-5 w-5" aria-hidden />
               )}
             </span>
-            <div className="min-w-0 flex-1">
-              <DialogTitle className="truncate text-base">{data.name}</DialogTitle>
-              <DialogDescription className="mt-0.5 truncate text-xs">
-                {isSkill ? 'Skill' : 'Agent'} details{subtitle ? ` · ${subtitle}` : ''}
-              </DialogDescription>
-              <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                <Badge variant={isSkill ? 'secondary' : 'default'} className="gap-1">
-                  {isSkill ? (
-                    <Wand className="h-3 w-3" aria-hidden />
-                  ) : (
-                    <Bot className="h-3 w-3" aria-hidden />
-                  )}
-                  {isSkill ? 'Skill' : 'Agent'}
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+              <DialogTitle className="min-w-0 truncate text-base">{data.name}</DialogTitle>
+              <Badge variant={isSkill ? 'secondary' : 'default'} className="shrink-0">
+                {isSkill ? 'Skill' : 'Agent'}
+              </Badge>
+              {status && (
+                <Badge variant="outline" className="shrink-0 capitalize">
+                  {status}
                 </Badge>
-                {status && (
-                  <Badge variant="outline" className="capitalize">
-                    {status}
-                  </Badge>
-                )}
-              </div>
+              )}
+              <DialogDescription className="sr-only">
+                {data.name} {isSkill ? 'skill' : 'agent'} details
+              </DialogDescription>
             </div>
           </div>
         </DialogHeader>
@@ -893,7 +888,7 @@ function SkillMentionChip({ name, skill }) {
       title={`View ${name} details`}
       className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-xs font-medium text-violet-700 transition-colors hover:bg-violet-100 dark:border-violet-900 dark:bg-violet-950/30 dark:text-violet-300 dark:hover:bg-violet-900/40"
     >
-      <Wand className="h-3 w-3" aria-hidden />
+      <Wrench className="h-3 w-3" aria-hidden />
       <span>{name}</span>
     </button>
   );
@@ -1432,7 +1427,7 @@ export function SlashPickerDropdown({
           <PickerFilterChip
             id="skills"
             label="Skills"
-            icon={Wand}
+            icon={Wrench}
             count={skillCount}
             active={filter === 'skills'}
             tone="skill"
@@ -1467,7 +1462,7 @@ export function SlashPickerDropdown({
             <div key={`${section.optionType}-${sectionIndex}`}>
               <div className="sticky top-0 z-10 flex items-center gap-1.5 bg-popover px-2 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
                 {isSkillSection ? (
-                  <Wand className="h-3 w-3" aria-hidden />
+                  <Wrench className="h-3 w-3" aria-hidden />
                 ) : (
                   <Bot className="h-3 w-3" aria-hidden />
                 )}
@@ -1509,7 +1504,7 @@ export function SlashPickerDropdown({
                       )}
                     >
                       {isSkill ? (
-                        <Wand className="h-4 w-4" aria-hidden />
+                        <Wrench className="h-4 w-4" aria-hidden />
                       ) : (
                         <Bot className="h-4 w-4" aria-hidden />
                       )}
