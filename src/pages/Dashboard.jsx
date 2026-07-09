@@ -13,14 +13,10 @@ import { API_ENDPOINTS, DASHBOARD_CONV_HISTORY } from '@/constants';
 import {
   clearConversation,
   DASHBOARD_CHAT_STORAGE_KEY,
-  addMessage,
-  ensureConversationExists,
   hydrateFromStorage,
   loadDashboardConversation,
   sendDashboardMessage,
   setActiveConversation,
-  setConversationStatus,
-  setConversationVoiceSummary,
 } from '@/redux/slices/dashboardChatSlice';
 import {
   getDiscoveryModels,
@@ -424,107 +420,6 @@ const buildDashboardMessagePayload = ({
   }
 
   return messagePayload;
-};
-
-const normalizeDashboardLabelNames = (values) =>
-  Array.isArray(values)
-    ? values.map((value) => (typeof value === 'string' ? value.trim() : '')).filter(Boolean)
-    : [];
-
-const getAttachedAgentName = (agent) =>
-  typeof agent?.name === 'string'
-    ? agent.name.trim()
-    : typeof agent?.title === 'string'
-      ? agent.title.trim()
-      : typeof agent?.display_name === 'string'
-        ? agent.display_name.trim()
-        : '';
-
-const buildAttachedDisplayMessage = ({ message, attachedName, skillNames = [] }) => {
-  const baseMessage = typeof message === 'string' ? message.trim() : '';
-  if (!baseMessage) {
-    return baseMessage;
-  }
-
-  const labels = [attachedName, ...normalizeDashboardLabelNames(skillNames)]
-    .filter(Boolean)
-    .map((name) => `/${name}`)
-    .filter((label, index, values) => values.indexOf(label) === index);
-
-  if (labels.length === 0) {
-    return baseMessage;
-  }
-
-  const missingLabels = labels.filter((label) => !baseMessage.includes(label));
-  if (missingLabels.length === 0) {
-    return baseMessage;
-  }
-
-  return `${missingLabels.join(' ')} ${baseMessage}`;
-};
-
-const buildOptimisticDashboardUserMessage = ({
-  attachedAgent,
-  attachedSkills,
-  fileAttachments,
-  trimmed,
-  voiceMode,
-}) => {
-  const attachedAgentName = voiceMode ? '' : getAttachedAgentName(attachedAgent);
-  const skillNames = voiceMode
-    ? []
-    : attachedSkills
-        .map((skill) => (typeof skill?.name === 'string' ? skill.name.trim() : ''))
-        .filter(Boolean);
-  const content = buildAttachedDisplayMessage({
-    message: trimmed,
-    attachedName: attachedAgentName,
-    skillNames,
-  });
-  const metadata =
-    attachedAgentName || skillNames.length > 0
-      ? {
-          attachedAgentName,
-          skillNames,
-          originalContent: trimmed,
-        }
-      : undefined;
-
-  return {
-    content,
-    fileAttachments: Array.isArray(fileAttachments) ? fileAttachments : [],
-    metadata,
-  };
-};
-
-const dispatchOptimisticDashboardUserMessage = ({
-  conversationId,
-  dispatch,
-  fileAttachments,
-  metadata,
-  message,
-}) => {
-  dispatch(ensureConversationExists({ conversationId }));
-  dispatch(
-    addMessage({
-      conversationId,
-      message: {
-        role: 'user',
-        content: message,
-        fileAttachments,
-        metadata,
-      },
-    })
-  );
-  dispatch(setActiveConversation(conversationId));
-  dispatch(setConversationVoiceSummary({ conversationId, summary: null }));
-  dispatch(
-    setConversationStatus({
-      conversationId,
-      status: 'loading',
-      error: null,
-    })
-  );
 };
 
 const getRetrySourceMessage = ({ conversation, message }) => {
@@ -1270,51 +1165,15 @@ export default function Dashboard() {
         );
       }
 
-      const provider =
-        modelSections.find((section) => section.models.includes(selectedModel))?.provider ??
-        modelSections[0]?.provider ??
-        '';
-
-      let resolvedToolCategories = [];
-      let resolvedAllowedTools = [];
-
-      if (selectedTool) {
-        const matchingCategory = toolCategories.find((category) =>
-          category.tools.some((tool) => tool.value === selectedTool)
-        );
-
-        if (matchingCategory) {
-          resolvedToolCategories = [matchingCategory.category];
-          resolvedAllowedTools = [selectedTool];
-        }
-      }
-
+      const provider = getDashboardProvider({ modelSections, selectedModel });
+      const { resolvedToolCategories, resolvedAllowedTools } = resolveDashboardToolSelection({
+        toolCategories,
+        selectedTool,
+      });
       setIsSending(true);
       let request = null;
       try {
         const apiMessage = buildDashboardApiMessage({ trimmed, fileContext });
-        const optimisticUserMessage = buildOptimisticDashboardUserMessage({
-          attachedAgent,
-          attachedSkills,
-          fileAttachments,
-          trimmed,
-          voiceMode,
-        });
-
-        dispatchOptimisticDashboardUserMessage({
-          conversationId: targetConversationId,
-          dispatch,
-          fileAttachments: optimisticUserMessage.fileAttachments,
-          metadata: optimisticUserMessage.metadata,
-          message: optimisticUserMessage.content,
-        });
-        if (!routeConversationId) {
-          navigate(`/dashboard/${targetConversationId}`, { replace: false });
-        }
-        if (!voiceMode && fileAttachments.length > 0) {
-          handleClearUploadedFiles({ preserveRegistry: true });
-        }
-
         const resolvedAttachedSkills =
           voiceMode || attachedSkills.length === 0
             ? []
@@ -1336,10 +1195,15 @@ export default function Dashboard() {
           fileAttachments,
           trimmed,
         });
-        messagePayload.skipUserMessage = true;
 
         request = dispatch(sendDashboardMessage(messagePayload));
         activeRequestRef.current = request;
+        if (!routeConversationId) {
+          navigate(`/dashboard/${targetConversationId}`, { replace: false });
+        }
+        if (!voiceMode && fileAttachments.length > 0) {
+          handleClearUploadedFiles({ preserveRegistry: true });
+        }
         await request;
         if (!voiceMode) {
           setAttachedAgent(null);
