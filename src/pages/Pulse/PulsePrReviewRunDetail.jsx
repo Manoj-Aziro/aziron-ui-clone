@@ -125,6 +125,60 @@ const FINDING_FEEDBACK_ACTIONS = [
   { action: 'always_flag', label: 'Always flag', icon: Pin },
   { action: 'require_evidence', label: 'Needs evidence', icon: SearchCheck },
 ];
+const FINDING_FEEDBACK_ACTION_LABELS = Object.fromEntries(
+  FINDING_FEEDBACK_ACTIONS.map(({ action, label }) => [action, label])
+);
+
+function feedbackActionLabel(action) {
+  return FINDING_FEEDBACK_ACTION_LABELS[action] || String(action || 'Feedback');
+}
+
+function normalizeCapturedFeedback(feedback) {
+  if (!feedback || typeof feedback !== 'object') return {};
+  return Object.entries(feedback).reduce((acc, [action, value]) => {
+    if (!value || typeof value !== 'object') return acc;
+    const resolvedAction = value.action || action;
+    acc[resolvedAction] = {
+      status: value.status || 'recorded',
+      action: resolvedAction,
+      message: value.message || 'Feedback recorded',
+      category: value.category,
+      recorded_at: value.recorded_at,
+      event_id: value.event_id,
+      rule_id: value.rule_id,
+    };
+    return acc;
+  }, {});
+}
+
+function feedbackStateFromFindings(findings) {
+  return findings.reduce((acc, finding) => {
+    if (!finding?.finding_id) return acc;
+    const captured = normalizeCapturedFeedback(finding.feedback);
+    if (Object.keys(captured).length) {
+      acc[finding.finding_id] = captured;
+    }
+    return acc;
+  }, {});
+}
+
+function mergeFeedbackState(previous, captured) {
+  let changed = false;
+  const next = { ...previous };
+  for (const [findingID, byAction] of Object.entries(captured)) {
+    const current = next[findingID] || {};
+    const merged = { ...current };
+    for (const [action, state] of Object.entries(byAction)) {
+      if (current[action]?.status === 'recording') continue;
+      if (JSON.stringify(current[action]) !== JSON.stringify(state)) {
+        merged[action] = state;
+        changed = true;
+      }
+    }
+    next[findingID] = merged;
+  }
+  return changed ? next : previous;
+}
 
 // formatElapsed(ms) → "Xm Ys" / "Ys". Returns '' for non-positive/invalid input.
 function formatElapsed(ms) {
@@ -1606,7 +1660,8 @@ function InlineFindingCard({
         {recordedFeedback ? (
           <div className="mb-2 inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
             <Check className="h-3 w-3" />
-            {recordedFeedback.message || 'Feedback recorded'}
+            Captured feedback · {feedbackActionLabel(recordedFeedback.action)}
+            {recordedFeedback.message ? ` - ${recordedFeedback.message}` : ''}
           </div>
         ) : null}
         <p className="m-0 whitespace-pre-wrap text-[12.5px] leading-relaxed text-foreground/90">
@@ -1900,6 +1955,12 @@ export default function PulsePrReviewRunDetail({
     return list;
   }, [output]);
 
+  useEffect(() => {
+    const captured = feedbackStateFromFindings(findings);
+    if (!Object.keys(captured).length) return;
+    setFeedbackByFinding((prev) => mergeFeedbackState(prev, captured));
+  }, [findings]);
+
   const severityCounts = useMemo(() => {
     const counts = {};
     findings.forEach((f) => {
@@ -1964,7 +2025,15 @@ export default function PulsePrReviewRunDetail({
           ...prev,
           [findingID]: {
             ...(prev[findingID] || {}),
-            [action]: { status: 'recorded', message: ack?.message || 'Feedback recorded' },
+            [action]: {
+              status: 'recorded',
+              action: ack?.action || action,
+              message: ack?.message || 'Feedback recorded',
+              category: ack?.category || finding.category,
+              recorded_at: ack?.recorded_at,
+              event_id: ack?.event_id,
+              rule_id: ack?.rule_id,
+            },
           },
         }));
       } catch (error) {

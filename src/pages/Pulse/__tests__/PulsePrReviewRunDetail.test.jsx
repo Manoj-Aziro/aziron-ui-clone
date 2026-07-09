@@ -235,7 +235,41 @@ describe('PulsePrReviewRunDetail · PR #686 real payload', () => {
         'always_flag'
       )
     );
-    expect(await screen.findByText('Feedback recorded')).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Captured feedback · Always flag - Feedback recorded/i)
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /Recorded/i }).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('F11 · persisted captured feedback is shown after session reload', () => {
+    const output = {
+      ...pr686,
+      findings: {
+        ...pr686.findings,
+        comments: pr686.findings.comments.map((finding, index) =>
+          index === 0
+            ? {
+                ...finding,
+                feedback: {
+                  always_flag: {
+                    status: 'recorded',
+                    action: 'always_flag',
+                    message: 'Feedback recorded',
+                    category: finding.category || 'style',
+                    recorded_at: '2026-07-09T12:00:00Z',
+                  },
+                },
+              }
+            : finding
+        ),
+      },
+    };
+
+    renderDetail({ output, onSubmitFeedback: vi.fn() });
+
+    expect(
+      screen.getByText(/Captured feedback · Always flag - Feedback recorded/i)
+    ).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /Recorded/i }).length).toBeGreaterThanOrEqual(1);
   });
 
