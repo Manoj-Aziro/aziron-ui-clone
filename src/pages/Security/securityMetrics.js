@@ -69,7 +69,7 @@ function criticalRiskHelper(counts, score) {
   if (riskDrivers.length > 0) {
     const summary = riskDrivers.join(' and ');
     return score === 0
-      ? `Open ${summary} drive this health score to 0/100.`
+      ? `Open ${summary} drive this health score to zero.`
       : `Open ${summary} are driving this health score down.`;
   }
 

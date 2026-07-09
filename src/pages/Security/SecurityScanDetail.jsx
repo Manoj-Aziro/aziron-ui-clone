@@ -104,9 +104,8 @@ function SecurityScoreCard({ counts }) {
         <Gauge className="h-3.5 w-3.5" />
         Security score
       </div>
-      <div className={cn('mt-2 flex items-baseline gap-1 tabular-nums', score.valueClass)}>
-        <span className="text-4xl font-semibold">{score.score}</span>
-        <span className="text-base font-medium text-muted-foreground">/100</span>
+      <div className={cn('mt-2 text-4xl font-semibold tabular-nums', score.valueClass)}>
+        {score.score}
       </div>
       <div className="mt-1 text-sm font-medium">Risk level: {score.label}</div>
       <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted">

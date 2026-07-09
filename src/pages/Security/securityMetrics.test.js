@@ -32,7 +32,7 @@ describe('securityMetrics', () => {
     });
     expect(score.helper).toContain('9 critical findings');
     expect(score.helper).toContain('15 high findings');
-    expect(score.helper).toContain('0/100');
+    expect(score.helper).toContain('score to zero');
   });
 
   it('classifies findings by user-facing bug type', () => {

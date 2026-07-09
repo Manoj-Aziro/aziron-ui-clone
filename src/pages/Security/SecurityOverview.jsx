@@ -116,9 +116,8 @@ function SecurityScoreCard({ counts }) {
         <Gauge className="h-3.5 w-3.5" />
         Security score
       </div>
-      <div className={cn('mt-2 flex items-baseline gap-1 tabular-nums', score.valueClass)}>
-        <span className="text-4xl font-semibold">{score.score}</span>
-        <span className="text-base font-medium text-muted-foreground">/100</span>
+      <div className={cn('mt-2 text-4xl font-semibold tabular-nums', score.valueClass)}>
+        {score.score}
       </div>
       <div className="mt-1 text-sm font-medium">Risk level: {score.label}</div>
       <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted">
@@ -501,7 +500,7 @@ export default function SecurityOverview() {
                       <span className="space-y-2">
                         <span className="flex items-center gap-2 text-xs text-muted-foreground">
                           <span className="rounded-full border bg-background px-2 py-0.5 font-semibold tabular-nums text-foreground">
-                            Score {getSecurityScore(repo.severity_counts).score}/100
+                            Score {getSecurityScore(repo.severity_counts).score}
                           </span>
                           <span className="tabular-nums">
                             {totalSeverity(repo.severity_counts)} open
@@ -566,7 +565,7 @@ export default function SecurityOverview() {
                         <span className="rounded-md border bg-background px-2 py-1">
                           <span className="block text-muted-foreground">Score</span>
                           <span className="font-semibold tabular-nums">
-                            {getSecurityScore(scan.severity_counts).score}/100
+                            {getSecurityScore(scan.severity_counts).score}
                           </span>
                         </span>
                         <span className="rounded-md border bg-background px-2 py-1">
