@@ -23,6 +23,7 @@ import {
   Database,
   BrainCircuit,
   Filter,
+  FlaskConical,
   GitFork,
   GitPullRequest,
   History,
@@ -260,6 +261,9 @@ export function SidebarLeft({ data, ...props }) {
             pulseOnly: true,
             items: [
               { title: 'Overview', url: '/pulse', icon: LayoutDashboard, exact: true },
+              // Draft-first consolidated dashboard (implementation-plan.md · Phase 3).
+              // Parallel to the live Overview; removed only via decommission-tracker.md.
+              { title: 'Overview [draft]', url: '/pulse/overview-draft', icon: FlaskConical },
               { title: 'PR Review', url: '/pulse/pr-review', icon: GitPullRequest },
               { title: 'Runs', url: '/pulse/runs', icon: RadioTower },
               { title: 'SignalChain', url: '/pulse/signalchain', icon: GitFork },
@@ -542,12 +546,12 @@ export function SidebarLeft({ data, ...props }) {
 
   return (
     <>
-      <Sidebar collapsible="icon" className="border-r-0 p-2 bg-sidebar z-29" {...props}>
-        <SidebarHeader className="px-0 py-0">
+      <Sidebar collapsible="icon" className="border-r-0 bg-sidebar z-29" {...props}>
+        <SidebarHeader>
           <TeamSwitcher />
         </SidebarHeader>
 
-        <SidebarContent style={{ scrollbarGutter: 'stable' }}>
+        <SidebarContent className="px-2 pb-2" style={{ scrollbarGutter: 'stable' }}>
           <NavMain items={filteredNavMain} />
         </SidebarContent>
 
@@ -556,7 +560,7 @@ export function SidebarLeft({ data, ...props }) {
             <SidebarMenuItem>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <SidebarMenuButton className="h-auto py-2 -ml-2 px-2">
+                  <SidebarMenuButton className="h-auto py-2 px-2 m-auto">
                     <User2 />
 
                     {(!isCollapsed || sidebar?.isMobile) && (

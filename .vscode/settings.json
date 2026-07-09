@@ -13,5 +13,10 @@
   "files.insertFinalNewline": true,
   "[markdown]": {
     "files.trimTrailingWhitespace": false
+  },
+  "git.diagnosticsCommitHook.enabled": true,
+  "git.diagnosticsCommitHook.sources": {
+    "*": "error",
+    "Pulse": "error"
   }
 }

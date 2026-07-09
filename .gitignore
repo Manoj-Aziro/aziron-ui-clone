@@ -104,3 +104,7 @@ graphify-out/
 
 # VS Code workspace file
 aziron-ui.code-workspace
+
+# Atlas code-intel index + local tool output (never commit)
+.atlas/
+output/
