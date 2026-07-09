@@ -38,6 +38,13 @@ export const BUG_TYPE_DEFINITIONS = [
     tone: 'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300',
   },
   {
+    key: 'runtime_exposure',
+    label: 'Runtime exposure',
+    shortLabel: 'Runtime',
+    description: 'Live endpoint or application probing findings.',
+    tone: 'border-fuchsia-200 bg-fuchsia-50 text-fuchsia-700 dark:border-fuchsia-500/30 dark:bg-fuchsia-500/15 dark:text-fuchsia-300',
+  },
+  {
     key: 'other',
     label: 'Other defect',
     shortLabel: 'Other',
@@ -173,9 +180,20 @@ export function classifySecurityFinding(finding = {}) {
 
   if (
     source === 'gitleaks' ||
+    source === 'trufflehog' ||
     /\b(secret|credential|token|api[_ -]?key|private key|password|access key)\b/.test(text)
   ) {
     return BUG_TYPE_BY_KEY.secret_exposure;
+  }
+
+  if (
+    source === 'zap' ||
+    source === 'nuclei' ||
+    /\b(dast|runtime|live endpoint|xss|sqli|sql injection|csrf|open redirect|clickjack|missing header|csp|hsts)\b/.test(
+      text
+    )
+  ) {
+    return BUG_TYPE_BY_KEY.runtime_exposure;
   }
 
   if (
@@ -196,7 +214,14 @@ export function classifySecurityFinding(finding = {}) {
     return BUG_TYPE_BY_KEY.infrastructure_misconfiguration;
   }
 
-  if (finding.cwe || finding.owasp || finding.rule_id || finding.file_path) {
+  if (
+    source === 'opengrep' ||
+    source === 'semgrep' ||
+    finding.cwe ||
+    finding.owasp ||
+    finding.rule_id ||
+    finding.file_path
+  ) {
     return BUG_TYPE_BY_KEY.code_security;
   }
 

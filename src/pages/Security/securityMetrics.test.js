@@ -38,7 +38,7 @@ describe('securityMetrics', () => {
   it('classifies findings by user-facing bug type', () => {
     expect(
       classifySecurityFinding({
-        source: 'gitleaks',
+        source: 'trufflehog',
         title: 'AWS access key detected',
       }).key
     ).toBe('secret_exposure');
@@ -61,6 +61,14 @@ describe('securityMetrics', () => {
 
     expect(
       classifySecurityFinding({
+        source: 'nuclei',
+        title: 'Missing HSTS header',
+      }).key
+    ).toBe('runtime_exposure');
+
+    expect(
+      classifySecurityFinding({
+        source: 'semgrep',
         cwe: 'CWE-79',
         title: 'Unsanitized user input reaches HTML sink',
         file_path: 'src/App.jsx',

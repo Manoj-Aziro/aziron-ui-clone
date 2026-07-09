@@ -78,6 +78,21 @@ function shortTime(value) {
   });
 }
 
+function scanDownloadName(scan, suffix) {
+  const repo = String(scan?.repo_full_name || 'security-scan').replace(/[^\w.-]+/g, '-');
+  return `${repo}-${scan?.id || 'scan'}.${suffix}`;
+}
+
+function downloadJSON(payload, filename, type = 'application/json') {
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 function eventKey(event, index) {
   return event?.id || `${eventTitle(event)}-${eventTimestamp(event)}-${index}`;
 }
@@ -483,15 +498,16 @@ export default function SecurityScanDetail() {
 
   const downloadSarif = () => {
     if (!scan?.sarif) return;
-    const blob = new Blob([JSON.stringify(scan.sarif, null, 2)], {
-      type: 'application/sarif+json',
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${scan.repo_full_name || 'security-scan'}-${scan.id}.sarif.json`;
-    link.click();
-    URL.revokeObjectURL(url);
+    downloadJSON(scan.sarif, scanDownloadName(scan, 'sarif.json'), 'application/sarif+json');
+  };
+
+  const downloadDefectDojo = async () => {
+    try {
+      const payload = await pulseApi.securityDefectDojoExport(scan.id);
+      downloadJSON(payload, scanDownloadName(scan, 'defectdojo.json'));
+    } catch (error) {
+      toast.error(error.message || 'Failed to export DefectDojo report');
+    }
   };
 
   if (scanQuery.isLoading) {
@@ -551,6 +567,10 @@ export default function SecurityScanDetail() {
           <Button variant="outline" onClick={downloadSarif} className="gap-1.5">
             <Download className="h-4 w-4" />
             SARIF
+          </Button>
+          <Button variant="outline" onClick={downloadDefectDojo} className="gap-1.5">
+            <Download className="h-4 w-4" />
+            DefectDojo
           </Button>
           {activeScan ? (
             <Button

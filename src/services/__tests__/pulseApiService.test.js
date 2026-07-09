@@ -318,6 +318,10 @@ describe('pulseApiService - endpoint mapping', () => {
     expect(urlOf()).toBe('/api/v1/pulse/security/scans/scan%2F1/findings?severity=high&state=new');
     apiClientMock.mockClear();
 
+    await pulseApi.securityDefectDojoExport('scan/1');
+    expect(urlOf()).toBe('/api/v1/pulse/security/scans/scan%2F1/defectdojo');
+    apiClientMock.mockClear();
+
     await pulseApi.updateSecurityFinding('finding/1', { triage_state: 'accepted_risk' });
     expect(urlOf()).toBe('/api/v1/pulse/security/findings/finding%2F1');
     expect(optsOf().method).toBe('PATCH');

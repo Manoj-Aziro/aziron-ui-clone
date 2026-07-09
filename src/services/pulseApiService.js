@@ -246,6 +246,8 @@ export const pulseApi = {
     request(
       `/api/v1/pulse/security/scans/${encodeURIComponent(id)}/findings?${new URLSearchParams(params)}`
     ),
+  securityDefectDojoExport: (id) =>
+    request(`/api/v1/pulse/security/scans/${encodeURIComponent(id)}/defectdojo`),
   updateSecurityFinding: (id, data) =>
     request(`/api/v1/pulse/security/findings/${encodeURIComponent(id)}`, {
       method: 'PATCH',
