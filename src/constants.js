@@ -56,6 +56,9 @@ export const API_ENDPOINTS = {
       `/api/admin/llm-plans/${planId}/assignments/${assignmentId}`, // DELETE
     RESOLVE: '/api/admin/llm-plans/resolve', // GET ?org_id=&user_id=
   },
+  ORG: {
+    ADMINISTERED: '/api/v1/org/administered', // GET orgs the caller may administer (super user: all)
+  },
   USERS: {
     GET_ONE: (userId) => `/api/v1/users/${userId}`,
     GET_OVERVIEW: (userId) => `/api/v1/users/${userId}/overview`,

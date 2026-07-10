@@ -9,9 +9,17 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Separator } from '@/components/ui/separator';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 import { useAuthUser, isSuperUser } from '@/hooks/use-auth';
 import { listLlmProviders } from '@/services/llmProvidersService';
+import { listAdministeredOrgs } from '@/services/orgService';
 
 import ProvidersList from './ProvidersList';
 import ProviderDetail from './ProviderDetail';
@@ -34,14 +42,35 @@ export default function LlmProvidersSection() {
   const isAdmin = isSuperUser(authUser); // super-admin only (matches backend guard)
 
   const [orgId, setOrgId] = useState(orgIdOf(authUser));
+  const [orgs, setOrgs] = useState([]); // orgs the user may administer (selector)
   const [providers, setProviders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState(null);
-  const [view, setView] = useState('providers'); // 'providers' | 'status'
+  const [view, setView] = useState('providers'); // 'providers' | 'plans' | 'status'
 
   useEffect(() => {
     if (!orgId && orgIdOf(authUser)) setOrgId(orgIdOf(authUser));
   }, [authUser, orgId]);
+
+  // A user can administer multiple orgs — offer them as a picker instead of a
+  // raw UUID field. Falls back to the free-text input when the list is empty.
+  useEffect(() => {
+    if (!isAdmin) return;
+    listAdministeredOrgs()
+      .then((list) => {
+        setOrgs(list);
+        // Keep the current selection when it's in the list; otherwise default
+        // to the caller's own org, else the first administered org.
+        setOrgId((prev) => {
+          if (prev && list.some((o) => o.id === prev)) return prev;
+          const own = orgIdOf(authUser);
+          if (own && list.some((o) => o.id === own)) return own;
+          return list[0]?.id || prev;
+        });
+      })
+      .catch(() => setOrgs([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAdmin]);
 
   const loadProviders = useCallback(async () => {
     setLoading(true);
@@ -67,22 +96,37 @@ export default function LlmProvidersSection() {
       <div className="flex items-end gap-2">
         <div className="space-y-1">
           <Label htmlFor="scope-org" className="text-xs">
-            Organization ID (key scope)
+            Organization (key scope)
           </Label>
-          <Input
-            id="scope-org"
-            className="h-9 w-[280px]"
-            value={orgId}
-            placeholder="org UUID"
-            onChange={(e) => setOrgId(e.target.value.trim())}
-          />
+          {orgs.length > 0 ? (
+            <Select value={orgId} onValueChange={setOrgId}>
+              <SelectTrigger id="scope-org" className="h-9 w-[280px]">
+                <SelectValue placeholder="Select organization" />
+              </SelectTrigger>
+              <SelectContent>
+                {orgs.map((o) => (
+                  <SelectItem key={o.id} value={o.id}>
+                    {(o.name || o.id) + (o.slug ? ` (${o.slug})` : '')}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : (
+            <Input
+              id="scope-org"
+              className="h-9 w-[280px]"
+              value={orgId}
+              placeholder="org UUID"
+              onChange={(e) => setOrgId(e.target.value.trim())}
+            />
+          )}
         </div>
         <Button variant="outline" size="sm" className="h-9" onClick={loadProviders}>
           <RefreshCw className="h-4 w-4 mr-1" /> Refresh
         </Button>
       </div>
     ),
-    [orgId, loadProviders]
+    [orgId, orgs, loadProviders]
   );
 
   if (!isAdmin) {
