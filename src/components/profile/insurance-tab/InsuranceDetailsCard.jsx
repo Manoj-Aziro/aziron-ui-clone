@@ -1,4 +1,4 @@
-import { ArrowRight, Calendar, ChevronDown, Eye, Info } from 'lucide-react';
+import { ArrowRight, Calendar } from 'lucide-react';
 
 import {
   formatDeadlineDate,
@@ -7,31 +7,22 @@ import {
 
 export default function InsuranceDetailsCard({
   displayName,
-  setPolicyOpen,
   onContinueEnrollment,
   enrollmentDeadline,
-  batchName,
   policyName,
 }) {
   const deadlineLabel = formatDeadlineDate(enrollmentDeadline);
   const daysLeftLabel = getDaysLeftText(enrollmentDeadline);
 
-  const formatBatchName = (raw) => {
-    if (!raw) return;
-    const cleaned = String(raw).replaceAll('_', ' ').trim();
-    return cleaned.replace(/\b\w/g, (c) => c.toUpperCase());
-  };
-
-  const batchLabel = formatBatchName(batchName);
   return (
-    <div className="flex min-h-0 flex-col overflow-y-auto rounded-2xl border border-border bg-card/95 shadow-lg backdrop-blur-md lg:w-2/3">
-      <div className="flex min-h-full flex-col px-4 pb-4 pt-4 sm:px-5 sm:pb-5 sm:pt-5 md:px-5 md:py-5 lg:px-6 lg:py-5 gap-3">
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[1.2px] text-foreground/80">
+    <div className="flex min-h-0 flex-col rounded-2xl border border-border bg-card/95 shadow-lg backdrop-blur-md lg:h-full lg:w-2/3 lg:overflow-hidden">
+      <div className="flex flex-col gap-3 px-4 pb-4 pt-4 sm:px-5 sm:pb-5 sm:pt-5 md:px-5 md:py-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-6 lg:py-5">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-semibold uppercase tracking-[1.2px] text-foreground/80">
             <span className="inline-block size-1.5 rounded-full bg-emerald-500" />
-            Open Enrollment - Closes {deadlineLabel}
+            <span className="truncate">Open Enrollment - Closes {deadlineLabel}</span>
           </span>
-          <div className="h-px flex-1 bg-gradient-to-r from-primary/30 to-transparent" />
+          <div className="hidden h-px flex-1 bg-gradient-to-r from-primary/30 to-transparent sm:block" />
         </div>
 
         <h3 className="text-lg font-semibold text-foreground sm:text-xl">Welcome, {displayName}</h3>

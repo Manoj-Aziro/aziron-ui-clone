@@ -21,57 +21,32 @@ const baseProps = {
 };
 
 describe('InsuranceDetailsCard', () => {
-  it('renders welcome, deadline and stat cards (with dependents)', () => {
+  it('renders welcome, deadline, policy copy and CTA', () => {
     render(<InsuranceDetailsCard {...baseProps} />);
 
     expect(screen.getByText('Welcome, Jane Doe')).toBeInTheDocument();
-    expect(screen.getByText('Enrollment Deadline')).toBeInTheDocument();
-    expect(screen.getByText('Self + Family Dependents')).toBeInTheDocument();
+    expect(screen.getByText(/Open Enrollment - Closes Jun 15, 2026/)).toBeInTheDocument();
+    expect(screen.getByText(/Enrollment closes/)).toBeInTheDocument();
     expect(screen.getByText('5 days left')).toBeInTheDocument();
-    // deadline info collapsed
-    expect(
-      screen.queryByText(/employee-only plan applies automatically/)
-    ).not.toBeInTheDocument();
+    expect(screen.getByText('Acme Health')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Insurance Policy Document' })).toHaveAttribute(
+      'href',
+      'https://aziro.keka.com/#/org/documents/org/folder/2796/document/48587'
+    );
+    expect(screen.getByRole('button', { name: /Continue Enrollment/i })).toBeInTheDocument();
   });
 
-  it('renders self-only coverage when no dependents', () => {
-    render(<InsuranceDetailsCard {...baseProps} dependentCount={0} />);
-    expect(screen.getByText('Self only')).toBeInTheDocument();
-  });
-
-  it('shows deadline info panel when expanded', () => {
-    render(<InsuranceDetailsCard {...baseProps} showDeadlineInfo />);
-    expect(
-      screen.getByText(/employee-only plan applies automatically/)
-    ).toBeInTheDocument();
-  });
-
-  it('wires up button handlers', () => {
-    const setShowDeadlineInfo = vi.fn();
-    const setPolicyOpen = vi.fn();
+  it('wires up continue enrollment handler', () => {
     const onContinueEnrollment = vi.fn();
 
-    render(
-      <InsuranceDetailsCard
-        {...baseProps}
-        setShowDeadlineInfo={setShowDeadlineInfo}
-        setPolicyOpen={setPolicyOpen}
-        onContinueEnrollment={onContinueEnrollment}
-      />
-    );
-
-    fireEvent.click(screen.getByText('What if I miss the deadline?'));
-    expect(setShowDeadlineInfo).toHaveBeenCalledWith(true);
+    render(<InsuranceDetailsCard {...baseProps} onContinueEnrollment={onContinueEnrollment} />);
 
     fireEvent.click(screen.getByText('Continue Enrollment'));
     expect(onContinueEnrollment).toHaveBeenCalled();
-
-    fireEvent.click(screen.getByLabelText('Open policy details panel'));
-    expect(setPolicyOpen).toHaveBeenCalledWith(true);
   });
 
   it('handles missing batchName gracefully', () => {
-    render(<InsuranceDetailsCard {...baseProps} batchName="" showDeadlineInfo />);
+    render(<InsuranceDetailsCard {...baseProps} batchName="" />);
     expect(screen.getByText('Welcome, Jane Doe')).toBeInTheDocument();
   });
 });

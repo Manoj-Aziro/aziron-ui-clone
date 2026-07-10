@@ -22,7 +22,7 @@ const renderCard = (overrides = {}) =>
   render(<InsuranceDetailsCard {...baseProps} {...overrides} />);
 
 describe('InsuranceDetailsCard', () => {
-  it('renders core content: welcome name, policy name, deadline label and stat cards', () => {
+  it('renders core content: welcome name, policy name, deadline label and policy link', () => {
     renderCard();
 
     expect(screen.getByText('Welcome, Jane Doe')).toBeInTheDocument();
@@ -38,64 +38,12 @@ describe('InsuranceDetailsCard', () => {
       screen.getAllByText((_, el) => el?.textContent?.includes(formatted)).length
     ).toBeGreaterThan(0);
 
-    // Stat card titles
-    expect(screen.getByText('Enrollment Deadline')).toBeInTheDocument();
-    expect(screen.getByText('Estimated Time')).toBeInTheDocument();
-    expect(screen.getByText('Coverage Includes')).toBeInTheDocument();
-    expect(screen.getByText('~ 5 minutes')).toBeInTheDocument();
-
-    // Compliance footer
-    expect(screen.getByText('Information is securely encrypted')).toBeInTheDocument();
-    expect(screen.getByText('HR & Insurance compliant')).toBeInTheDocument();
-    expect(screen.getByText('Used only for enrollment purposes')).toBeInTheDocument();
-  });
-
-  it('shows "Self only" coverage when dependentCount is 0', () => {
-    renderCard({ dependentCount: 0 });
-    expect(screen.getByText('Self only')).toBeInTheDocument();
-    expect(screen.queryByText('Self + Family Dependents')).not.toBeInTheDocument();
-  });
-
-  it('shows "Self + Family Dependents" coverage when dependentCount > 0', () => {
-    renderCard({ dependentCount: 3 });
-    expect(screen.getByText('Self + Family Dependents')).toBeInTheDocument();
-    expect(screen.queryByText('Self only')).not.toBeInTheDocument();
-  });
-
-  it('does NOT render the DeadlineInfo panel when showDeadlineInfo is false', () => {
-    renderCard({ showDeadlineInfo: false });
-    expect(
-      screen.queryByText('If you miss the deadline - employee-only plan applies automatically')
-    ).not.toBeInTheDocument();
-  });
-
-  it('renders the DeadlineInfo panel (with batch label) when showDeadlineInfo is true', () => {
-    renderCard({ showDeadlineInfo: true, batchName: 'batch_one' });
-
-    expect(
-      screen.getByText('If you miss the deadline - employee-only plan applies automatically')
-    ).toBeInTheDocument();
-
-    // batchName "batch_one" -> formatBatchName -> "Batch One" appears inside the panel text
-    expect(
-      screen.getAllByText((_, el) => el?.textContent?.includes('Batch One')).length
-    ).toBeGreaterThan(0);
-  });
-
-  it('toggles showDeadlineInfo when the "What if I miss the deadline?" button is clicked', () => {
-    const setShowDeadlineInfo = vi.fn();
-    renderCard({ showDeadlineInfo: false, setShowDeadlineInfo });
-
-    fireEvent.click(screen.getByText('What if I miss the deadline?'));
-    expect(setShowDeadlineInfo).toHaveBeenCalledWith(true);
-  });
-
-  it('toggles back to false when already open', () => {
-    const setShowDeadlineInfo = vi.fn();
-    renderCard({ showDeadlineInfo: true, setShowDeadlineInfo });
-
-    fireEvent.click(screen.getByText('What if I miss the deadline?'));
-    expect(setShowDeadlineInfo).toHaveBeenCalledWith(false);
+    expect(screen.getByText(/Review the policy and complete enrollment/)).toBeInTheDocument();
+    expect(screen.getByText(/Dependents will not be covered/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Insurance Policy Document' })).toHaveAttribute(
+      'href',
+      'https://aziro.keka.com/#/org/documents/org/folder/2796/document/48587'
+    );
   });
 
   it('calls onContinueEnrollment when "Continue Enrollment" button is clicked', () => {
@@ -106,38 +54,15 @@ describe('InsuranceDetailsCard', () => {
     expect(onContinueEnrollment).toHaveBeenCalledTimes(1);
   });
 
-  it('calls setPolicyOpen(true) when "View Policy Details" button is clicked', () => {
-    const setPolicyOpen = vi.fn();
-    renderCard({ setPolicyOpen });
-
-    fireEvent.click(screen.getByLabelText('Open policy details panel'));
-    expect(setPolicyOpen).toHaveBeenCalledWith(true);
-  });
-
-  it('falls back to "TBD" deadline stat value when enrollmentDeadline is missing', () => {
+  it('renders fallback deadline values when enrollmentDeadline is missing', () => {
     renderCard({ enrollmentDeadline: null });
 
-    // formatDeadlineDate(null) -> '-', so deadlineLabel is '-' (falsy-ish but '-' is truthy)
-    // The stat card uses deadlineLabel || 'TBD'. '-' is truthy so it shows '-'.
-    // Verify the deadline region renders the dash and days-left shows '-'.
     const region = screen.getByRole('region', { name: 'Enrollment deadline' });
-    // Both the deadline label (strong) and the days-left badge render '-'.
     expect(within(region).getAllByText('-').length).toBeGreaterThan(0);
   });
 
-  it('renders without a batch label when batchName is empty (panel open, no crash)', () => {
-    renderCard({ showDeadlineInfo: true, batchName: '' });
-    // formatBatchName('') returns undefined -> the parenthesized batch label is empty,
-    // but the panel still renders its heading.
-    expect(
-      screen.getByText('If you miss the deadline - employee-only plan applies automatically')
-    ).toBeInTheDocument();
-  });
-
-  it('formats a batchName containing multiple underscores/words into Title Case', () => {
-    renderCard({ showDeadlineInfo: true, batchName: 'spring_2026_intake' });
-    expect(
-      screen.getAllByText((_, el) => el?.textContent?.includes('Spring 2026 Intake')).length
-    ).toBeGreaterThan(0);
+  it('renders without batchName-dependent content when batchName is empty', () => {
+    renderCard({ batchName: '' });
+    expect(screen.getByText('Welcome, Jane Doe')).toBeInTheDocument();
   });
 });
