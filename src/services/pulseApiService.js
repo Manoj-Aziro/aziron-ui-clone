@@ -240,6 +240,31 @@ export const pulseApi = {
   rejectRepoSuggestion: (id) =>
     request(`/api/v1/pulse/repo-intelligence/suggestions/${id}/reject`, { method: 'POST' }),
 
+  securityOverview: () => request('/api/v1/pulse/security/overview'),
+  securityScans: (params = {}) =>
+    request(`/api/v1/pulse/security/scans?${new URLSearchParams(params)}`),
+  securityScan: (id) => request(`/api/v1/pulse/security/scans/${encodeURIComponent(id)}`),
+  startSecurityScan: (data) =>
+    request('/api/v1/pulse/security/scans', { method: 'POST', body: JSON.stringify(data) }),
+  cancelSecurityScan: (id) =>
+    request(`/api/v1/pulse/security/scans/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
+  securityFindings: (id, params = {}) =>
+    request(
+      `/api/v1/pulse/security/scans/${encodeURIComponent(id)}/findings?${new URLSearchParams(params)}`
+    ),
+  securityDefectDojoExport: (id) =>
+    request(`/api/v1/pulse/security/scans/${encodeURIComponent(id)}/defectdojo`),
+  updateSecurityFinding: (id, data) =>
+    request(`/api/v1/pulse/security/findings/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+  fixSecurityFindings: (data) =>
+    request('/api/v1/pulse/security/findings/fix', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
   // Tickets (Jira-like work surface) + the autonomous agent it launches.
   tickets: (params = {}) => request(`/api/v1/pulse/tickets?${new URLSearchParams(params)}`),
   ticket: (id) => request(`/api/v1/pulse/tickets/${id}`),
@@ -388,6 +413,8 @@ export const pulseEventsUrl = async (sessionId) => {
   const params = new URLSearchParams({ token });
   return pulseUrl(`/api/v1/pulse/sessions/${sessionId}/events/stream?${params.toString()}`);
 };
+
+export const securityScanEventsUrl = pulseEventsUrl;
 
 export const pulseTestRunEventsUrl = async (runId, options = {}) => {
   const token = await getValidAccessToken();

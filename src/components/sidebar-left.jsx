@@ -37,6 +37,7 @@ import {
   Activity,
   AlertTriangle,
   Bell,
+  ShieldAlert,
   ShieldCheck,
   Plug,
 } from 'lucide-react';
@@ -299,6 +300,17 @@ export function SidebarLeft({ data, ...props }) {
               { title: 'Settings', url: '/pulse/settings', icon: SlidersHorizontal },
               { title: 'Tickets', url: '/pulse/tickets', icon: Tickets },
               { title: 'Flows', url: '/pulse/flows', icon: FlowTileIcon },
+            ],
+          },
+          {
+            title: 'Security',
+            url: '/security',
+            icon: ShieldAlert,
+            description: 'Repository vulnerability scanning, triage, baselines, and fix sessions.',
+            pulseOnly: true,
+            items: [
+              { title: 'Overview', url: '/security', icon: LayoutDashboard, exact: true },
+              { title: 'Scans', url: '/security/scans', icon: History },
             ],
           },
           {

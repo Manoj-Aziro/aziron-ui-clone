@@ -187,13 +187,13 @@ export default function Login() {
   const editorProductName = getEditorClientLabel(editorClient);
   const hasProcessedRef = useRef(false);
   const vscodeTimerRef = useRef(null);
-  const editorRedirectRef = useRef('');
+  const [persistedEditorRedirectUri, setPersistedEditorRedirectUri] = useState('');
   const [editorReturn, setEditorReturn] = useState(null);
   const authenticatedToken = isAuthenticated && token ? token : '';
 
   const resolvedEditorRedirectUri =
     effectiveEditorRedirectUri ||
-    editorRedirectRef.current ||
+    persistedEditorRedirectUri ||
     readStoredEditorAuthRequest()?.redirectUri ||
     '';
   const isEditorConnectRequest =
@@ -206,7 +206,7 @@ export default function Login() {
 
   useEffect(() => {
     if (effectiveEditorRedirectUri) {
-      editorRedirectRef.current = effectiveEditorRedirectUri;
+      setPersistedEditorRedirectUri(effectiveEditorRedirectUri);
     }
   }, [effectiveEditorRedirectUri]);
 

@@ -84,6 +84,9 @@ const PulseRunDetailPage = lazy(() => import('@/pages/Pulse/PulseRunDetail'));
 const PulseTestControlPage = lazy(() => import('@/pages/Pulse/PulseTestControlPage'));
 const PulseFleetPage = lazy(() => import('@/pages/Pulse/PulseFleet'));
 const PulseSettingsPage = lazy(() => import('@/pages/Pulse/PulseSettings'));
+const SecurityLayout = lazy(() => import('@/pages/Security/SecurityLayout'));
+const SecurityOverviewPage = lazy(() => import('@/pages/Security/SecurityOverview'));
+const SecurityScanDetailPage = lazy(() => import('@/pages/Security/SecurityScanDetail'));
 const SignalLayout = lazy(() => import('@/pages/Signal/SignalLayout'));
 const SignalOverviewPage = lazy(() => import('@/pages/Signal/SignalOverview'));
 const SignalIncidentsPage = lazy(() => import('@/pages/Signal/SignalIncidents'));
@@ -492,6 +495,11 @@ function App() {
                   path="canvas/:projectId"
                   element={CANVAS_STUDIO_ENABLED ? <CanvasStudioPage /> : <CanvasBuilderPage />}
                 />
+                <Route path="security" element={<SecurityLayout />}>
+                  <Route index element={<SecurityOverviewPage />} />
+                  <Route path="scans" element={<SecurityOverviewPage />} />
+                  <Route path="scans/:scanId" element={<SecurityScanDetailPage />} />
+                </Route>
                 <Route path="knowledge-hub" element={<KnowledgeHub />} />
                 <Route path="profile" element={<ProfileLayout />}>
                   <Route index element={<ProfileOverviewPage />} />
