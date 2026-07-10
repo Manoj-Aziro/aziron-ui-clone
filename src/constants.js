@@ -54,6 +54,7 @@ export const API_ENDPOINTS = {
     ASSIGNMENTS: (planId) => `/api/admin/llm-plans/${planId}/assignments`, // GET / POST {user_id|group_id}
     ASSIGNMENT: (planId, assignmentId) =>
       `/api/admin/llm-plans/${planId}/assignments/${assignmentId}`, // DELETE
+    ASSIGNMENTS_ALL: '/api/admin/llm-plans/assignments', // GET ?org_id= — all plans' assignments
     RESOLVE: '/api/admin/llm-plans/resolve', // GET ?org_id=&user_id=
   },
   ORG: {

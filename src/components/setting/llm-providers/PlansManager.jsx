@@ -25,10 +25,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 
 import apiClient from '@/lib/apiClient';
-import { API_ENDPOINTS } from '@/constants';
 import {
   listLlmPlans,
   createLlmPlan,
@@ -38,6 +44,7 @@ import {
   setLlmPlanKeys,
   listLlmKeys,
   listLlmPlanAssignments,
+  listAllLlmPlanAssignments,
   createLlmPlanAssignment,
   deleteLlmPlanAssignment,
   resolveLlmPlan,
@@ -121,7 +128,7 @@ export default function PlansManager({ orgId, providers }) {
         </div>
         <PlanKeysEditor plan={selected} orgId={orgId} providers={providers} onChanged={load} />
         <Separator />
-        <PlanAssignments plan={selected} onChanged={load} />
+        <PlanAssignments plan={selected} plans={plans} orgId={orgId} onChanged={load} />
         <Separator />
         <PlanResolvePreview orgId={orgId} />
       </div>
@@ -489,24 +496,40 @@ PlanKeysEditor.propTypes = {
 
 // --- Assignments ---
 
-function PlanAssignments({ plan, onChanged }) {
+// Two structured panels (Users / Groups). Assigned members render as list rows
+// with a remove action; the add flows live INSIDE each panel and every pickable
+// target is labeled with the plan it currently lives on (org-wide assignment
+// map), so a "move" is explicit before it happens.
+function PlanAssignments({ plan, plans, orgId, onChanged }) {
   const [assignments, setAssignments] = useState([]);
+  const [orgAssignments, setOrgAssignments] = useState([]); // across ALL plans
   const [loading, setLoading] = useState(true);
   const [userQuery, setUserQuery] = useState('');
-  const [userResults, setUserResults] = useState([]);
+  const [userResults, setUserResults] = useState(null); // null = no search yet
+  const [searching, setSearching] = useState(false);
   const [groups, setGroups] = useState([]);
+  const [groupPick, setGroupPick] = useState('');
+
+  const planNameOf = useCallback(
+    (planId) => (plans || []).find((p) => p.id === planId)?.name || 'another plan',
+    [plans]
+  );
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const { data } = await listLlmPlanAssignments(plan.id);
-      setAssignments(Array.isArray(data) ? data : []);
+      const [mine, all] = await Promise.all([
+        listLlmPlanAssignments(plan.id),
+        listAllLlmPlanAssignments(orgId).catch(() => ({ data: [] })),
+      ]);
+      setAssignments(Array.isArray(mine.data) ? mine.data : []);
+      setOrgAssignments(Array.isArray(all.data) ? all.data : []);
     } catch (err) {
       toast.error(errMsg(err, 'Failed to load assignments'));
     } finally {
       setLoading(false);
     }
-  }, [plan.id]);
+  }, [plan.id, orgId]);
 
   useEffect(() => {
     load();
@@ -514,28 +537,51 @@ function PlanAssignments({ plan, onChanged }) {
 
   useEffect(() => {
     apiClient
-      .get(API_ENDPOINTS.GROUPS?.LIST || '/api/v1/groups')
+      .get('/api/v1/groups')
       .then(({ data }) => setGroups(Array.isArray(data) ? data : data?.groups || []))
       .catch(() => setGroups([]));
   }, []);
 
+  // target id → assignment (org-wide), for "currently on plan X" hints.
+  const userPlanOf = useMemo(() => {
+    const m = {};
+    orgAssignments.forEach((a) => {
+      if (a.user_id) m[a.user_id] = a.plan_id;
+    });
+    return m;
+  }, [orgAssignments]);
+  const groupPlanOf = useMemo(() => {
+    const m = {};
+    orgAssignments.forEach((a) => {
+      if (a.group_id) m[a.group_id] = a.plan_id;
+    });
+    return m;
+  }, [orgAssignments]);
+
+  const userRows = assignments.filter((a) => a.user_id);
+  const groupRows = assignments.filter((a) => a.group_id);
+
   const findUsers = async () => {
+    setSearching(true);
     try {
       const data = await searchUsers(userQuery, 8, 0);
       const list = Array.isArray(data) ? data : data?.users || data?.data || [];
       setUserResults(list);
-      if (!list.length) toast.info('No users matched');
     } catch (err) {
       toast.error(errMsg(err, 'User search failed'));
+      setUserResults([]);
+    } finally {
+      setSearching(false);
     }
   };
 
   const assign = async (payload, label) => {
     try {
       await createLlmPlanAssignment(plan.id, payload);
-      toast.success(`Assigned ${label} to "${plan.name}"`);
-      setUserResults([]);
+      toast.success(`${label} now on "${plan.name}"`);
+      setUserResults(null);
       setUserQuery('');
+      setGroupPick('');
       load();
       onChanged();
     } catch (err) {
@@ -554,100 +600,197 @@ function PlanAssignments({ plan, onChanged }) {
     }
   };
 
+  // One assigned-member row (user or group panel).
+  const memberRow = (a, icon, label) => (
+    <div key={a.id} className="flex items-center justify-between gap-2 px-3 py-2">
+      <div className="flex items-center gap-2 min-w-0">
+        {icon}
+        <span className="text-sm truncate">{label}</span>
+      </div>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
+        title="Remove from this plan"
+        onClick={() => unassign(a)}
+      >
+        <Trash2 className="h-3.5 w-3.5" />
+      </Button>
+    </div>
+  );
+
+  // Hint for a pickable target: where it lives today.
+  const currentPlanHint = (targetPlanId) => {
+    if (!targetPlanId) return null;
+    if (targetPlanId === plan.id) {
+      return <span className="text-xs text-muted-foreground shrink-0">on this plan</span>;
+    }
+    return (
+      <span className="text-xs text-amber-600 dark:text-amber-500 shrink-0">
+        on {planNameOf(targetPlanId)} → moves
+      </span>
+    );
+  };
+
   return (
     <div className="space-y-3">
-      <div>
+      <div className="flex items-center gap-2">
         <h4 className="font-medium">Assignments</h4>
-        <p className="text-xs text-muted-foreground">
-          Every request runs on the plan of its user (for agents/skills/flows: the owner). A user or
-          group holds exactly one plan; re-assigning moves them here.
-        </p>
+        <Badge variant="secondary">
+          {userRows.length} user{userRows.length === 1 ? '' : 's'} · {groupRows.length} group
+          {groupRows.length === 1 ? '' : 's'}
+        </Badge>
       </div>
+      <p className="text-xs text-muted-foreground -mt-2">
+        Every request runs on the plan of its user (for agents/skills/flows: the owner). A user or
+        group holds exactly one plan — assigning here moves it from its current plan.
+        {plan.is_default && ' As the org default, this plan also covers everyone unassigned.'}
+      </p>
 
-      <div className="flex flex-wrap gap-2">
-        {loading ? (
-          <span className="text-sm text-muted-foreground">Loading…</span>
-        ) : assignments.length === 0 ? (
-          <span className="text-sm text-muted-foreground">
-            No assignments — this plan applies only{' '}
-            {plan.is_default ? 'as the org default.' : 'if made default or assigned.'}
-          </span>
-        ) : (
-          assignments.map((a) => (
-            <Badge key={a.id} variant="outline" className="gap-1 py-1 px-2">
-              {a.user_id ? <UserPlus className="h-3 w-3" /> : <Users className="h-3 w-3" />}
-              {a.user_email || a.group_name || a.user_id || a.group_id}
-              <button
-                type="button"
-                className="ml-1 text-muted-foreground hover:text-destructive"
-                onClick={() => unassign(a)}
+      <div className="grid gap-4 md:grid-cols-2">
+        {/* Users panel */}
+        <div className="rounded-md border border-border/60">
+          <div className="flex items-center gap-2 border-b border-border/60 bg-muted/40 px-3 py-2">
+            <UserPlus className="h-4 w-4 text-muted-foreground" />
+            <span className="text-sm font-medium">Users</span>
+          </div>
+          <div className="divide-y divide-border/60">
+            {loading ? (
+              <p className="px-3 py-3 text-sm text-muted-foreground">Loading…</p>
+            ) : userRows.length === 0 ? (
+              <p className="px-3 py-3 text-sm text-muted-foreground">No users assigned.</p>
+            ) : (
+              userRows.map((a) =>
+                memberRow(
+                  a,
+                  <UserPlus className="h-3.5 w-3.5 text-muted-foreground shrink-0" />,
+                  a.user_email || a.user_id
+                )
+              )
+            )}
+          </div>
+          <div className="border-t border-border/60 p-3 space-y-2">
+            <div className="flex gap-1">
+              <Input
+                className="h-8"
+                placeholder="Search users by name or email…"
+                value={userQuery}
+                onChange={(e) => setUserQuery(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && findUsers()}
+              />
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 shrink-0"
+                disabled={searching}
+                onClick={findUsers}
               >
-                ×
-              </button>
-            </Badge>
-          ))
-        )}
-      </div>
-
-      <div className="flex flex-wrap items-end gap-2">
-        <div className="space-y-1">
-          <Label className="text-xs">Assign user</Label>
-          <div className="flex gap-1">
-            <Input
-              className="h-8 w-56"
-              placeholder="search by name or email"
-              value={userQuery}
-              onChange={(e) => setUserQuery(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && findUsers()}
-            />
-            <Button variant="outline" size="sm" className="h-8" onClick={findUsers}>
-              <Search className="h-4 w-4" />
-            </Button>
-          </div>
-        </div>
-        {groups.length > 0 && (
-          <div className="space-y-1">
-            <Label className="text-xs">Assign group</Label>
-            <div className="flex flex-wrap gap-1">
-              {groups.slice(0, 6).map((g) => (
-                <Button
-                  key={g.id}
-                  variant="outline"
-                  size="sm"
-                  className="h-8"
-                  onClick={() => assign({ group_id: g.id }, `group "${g.name}"`)}
-                >
-                  <Users className="h-3 w-3 mr-1" />
-                  {g.name}
-                </Button>
-              ))}
+                <Search className="h-4 w-4" />
+              </Button>
             </div>
+            {userResults !== null && (
+              <div className="rounded-md border border-border/60 divide-y divide-border/60 max-h-52 overflow-y-auto">
+                {userResults.length === 0 ? (
+                  <p className="px-3 py-2 text-xs text-muted-foreground">No users matched.</p>
+                ) : (
+                  userResults.map((u) => {
+                    const onThisPlan = userPlanOf[u.id] === plan.id;
+                    return (
+                      <div
+                        key={u.id}
+                        className="flex items-center justify-between gap-2 px-3 py-1.5"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm truncate">{u.name || u.email || u.id}</p>
+                          {u.email && u.name && (
+                            <p className="text-xs text-muted-foreground truncate">{u.email}</p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {currentPlanHint(userPlanOf[u.id])}
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7"
+                            disabled={onThisPlan}
+                            onClick={() => assign({ user_id: u.id }, u.email || u.name || 'User')}
+                          >
+                            <Plus className="h-3 w-3 mr-1" /> Add
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
           </div>
-        )}
-      </div>
-
-      {userResults.length > 0 && (
-        <div className="flex flex-wrap gap-1">
-          {userResults.map((u) => (
-            <Button
-              key={u.id}
-              variant="secondary"
-              size="sm"
-              className="h-8"
-              onClick={() => assign({ user_id: u.id }, u.email || u.name || 'user')}
-            >
-              <UserPlus className="h-3 w-3 mr-1" />
-              {u.email || u.name || u.id}
-            </Button>
-          ))}
         </div>
-      )}
+
+        {/* Groups panel */}
+        <div className="rounded-md border border-border/60">
+          <div className="flex items-center gap-2 border-b border-border/60 bg-muted/40 px-3 py-2">
+            <Users className="h-4 w-4 text-muted-foreground" />
+            <span className="text-sm font-medium">Groups</span>
+          </div>
+          <div className="divide-y divide-border/60">
+            {loading ? (
+              <p className="px-3 py-3 text-sm text-muted-foreground">Loading…</p>
+            ) : groupRows.length === 0 ? (
+              <p className="px-3 py-3 text-sm text-muted-foreground">No groups assigned.</p>
+            ) : (
+              groupRows.map((a) =>
+                memberRow(
+                  a,
+                  <Users className="h-3.5 w-3.5 text-muted-foreground shrink-0" />,
+                  a.group_name || a.group_id
+                )
+              )
+            )}
+          </div>
+          <div className="border-t border-border/60 p-3">
+            {groups.length === 0 ? (
+              <p className="text-xs text-muted-foreground">No groups in this org.</p>
+            ) : (
+              <Select
+                value={groupPick}
+                onValueChange={(gid) => {
+                  setGroupPick(gid);
+                  const g = groups.find((x) => x.id === gid);
+                  if (g) assign({ group_id: g.id }, `Group "${g.name}"`);
+                }}
+              >
+                <SelectTrigger className="h-8">
+                  <SelectValue placeholder="Add a group…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {groups.map((g) => {
+                    const onThisPlan = groupPlanOf[g.id] === plan.id;
+                    const elsewhere =
+                      groupPlanOf[g.id] && groupPlanOf[g.id] !== plan.id
+                        ? ` — on ${planNameOf(groupPlanOf[g.id])}, will move`
+                        : '';
+                    return (
+                      <SelectItem key={g.id} value={g.id} disabled={onThisPlan}>
+                        {g.name}
+                        {onThisPlan ? ' — on this plan' : elsewhere}
+                      </SelectItem>
+                    );
+                  })}
+                </SelectContent>
+              </Select>
+            )}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
 
 PlanAssignments.propTypes = {
   plan: PropTypes.object.isRequired,
+  plans: PropTypes.array,
+  orgId: PropTypes.string.isRequired,
   onChanged: PropTypes.func.isRequired,
 };
 

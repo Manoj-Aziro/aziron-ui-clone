@@ -79,6 +79,10 @@ export const setLlmPlanKeys = (planId, orders) => apiClient.put(P.KEYS(planId), 
 
 export const listLlmPlanAssignments = (planId) => apiClient.get(P.ASSIGNMENTS(planId));
 
+// All assignments across the org's plans — powers "currently on plan X" hints.
+export const listAllLlmPlanAssignments = (orgId) =>
+  apiClient.get(withOrg(P.ASSIGNMENTS_ALL, orgId));
+
 // data: { user_id } XOR { group_id }
 export const createLlmPlanAssignment = (planId, data) =>
   apiClient.post(P.ASSIGNMENTS(planId), data);
