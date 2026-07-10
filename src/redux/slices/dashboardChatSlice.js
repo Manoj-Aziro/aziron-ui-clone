@@ -346,6 +346,10 @@ const dispatchDashboardUserMessage = ({
   );
 };
 
+// Note: `max_iterations` was intentionally removed from this payload in PR #856 as part of a
+// skill-file refactor. The backend now manages iteration limits server-side with its own default.
+// If the backend default ever diverges from the previous client default of 5, this should be
+// revisited. Do not re-add `max_iterations` here without coordinating with a backend deploy.
 const createDashboardMessagePayload = ({
   conversationId,
   requestId,

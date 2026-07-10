@@ -60,5 +60,12 @@ export const filterSkillAttachmentFiles = (files) => {
   });
 };
 
+/**
+ * Normalizes and filters attachment files for a list of skills.
+ * Filtering (Aziron variant preference) is applied per-skill, not across
+ * the merged flat list, so each skill's file set is filtered independently.
+ * This ensures the SKILL.aziron.md preference logic is scoped to each skill's
+ * own file set rather than the combined output of all skills.
+ */
 export const buildSkillAttachmentFiles = (skills) =>
   Array.isArray(skills) ? skills.flatMap((skill) => filterSkillAttachmentFiles(skill?.files)) : [];
