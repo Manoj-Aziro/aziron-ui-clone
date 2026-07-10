@@ -561,19 +561,36 @@ function PlanAssignments({ plan, plans, orgId, onChanged }) {
   const userRows = assignments.filter((a) => a.user_id);
   const groupRows = assignments.filter((a) => a.group_id);
 
-  const findUsers = async () => {
-    setSearching(true);
-    try {
-      const data = await searchUsers(userQuery, 8, 0);
-      const list = Array.isArray(data) ? data : data?.users || data?.data || [];
-      setUserResults(list);
-    } catch (err) {
-      toast.error(errMsg(err, 'User search failed'));
-      setUserResults([]);
-    } finally {
+  // Auto-suggest: debounced type-ahead on the user search box. Two characters
+  // start a search; stale responses are dropped so fast typing never shows
+  // results for an earlier query.
+  useEffect(() => {
+    const q = userQuery.trim();
+    if (q.length < 2) {
+      setUserResults(null);
       setSearching(false);
+      return undefined;
     }
-  };
+    let cancelled = false;
+    setSearching(true);
+    const timer = setTimeout(() => {
+      searchUsers(q, 8, 0)
+        .then((data) => {
+          if (cancelled) return;
+          setUserResults(Array.isArray(data) ? data : data?.users || data?.data || []);
+        })
+        .catch(() => {
+          if (!cancelled) setUserResults([]);
+        })
+        .finally(() => {
+          if (!cancelled) setSearching(false);
+        });
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [userQuery]);
 
   const assign = async (payload, label) => {
     try {
@@ -670,28 +687,24 @@ function PlanAssignments({ plan, plans, orgId, onChanged }) {
             )}
           </div>
           <div className="border-t border-border/60 p-3 space-y-2">
-            <div className="flex gap-1">
+            <div className="relative">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
               <Input
-                className="h-8"
-                placeholder="Search users by name or email…"
+                className="h-8 pl-8"
+                placeholder="Type to search users by name or email…"
                 value={userQuery}
                 onChange={(e) => setUserQuery(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && findUsers()}
               />
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 shrink-0"
-                disabled={searching}
-                onClick={findUsers}
-              >
-                <Search className="h-4 w-4" />
-              </Button>
             </div>
+            {searching && userResults === null && (
+              <p className="px-1 text-xs text-muted-foreground">Searching…</p>
+            )}
             {userResults !== null && (
               <div className="rounded-md border border-border/60 divide-y divide-border/60 max-h-52 overflow-y-auto">
                 {userResults.length === 0 ? (
-                  <p className="px-3 py-2 text-xs text-muted-foreground">No users matched.</p>
+                  <p className="px-3 py-2 text-xs text-muted-foreground">
+                    No users matched “{userQuery.trim()}”.
+                  </p>
                 ) : (
                   userResults.map((u) => {
                     const onThisPlan = userPlanOf[u.id] === plan.id;
