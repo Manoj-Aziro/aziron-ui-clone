@@ -20,6 +20,7 @@ import KeysManager from './KeysManager';
 import ModelsRegistry from './ModelsRegistry';
 import FallbackChainEditor from './FallbackChainEditor';
 import StatusDashboard from './StatusDashboard';
+import PlansManager from './PlansManager';
 import { errMsg } from './utils';
 
 const orgIdOf = (user) =>
@@ -122,6 +123,16 @@ export default function LlmProvidersSection() {
           </Button>
           <Button
             size="sm"
+            variant={view === 'plans' ? 'default' : 'outline'}
+            onClick={() => {
+              setView('plans');
+              setSelected(null);
+            }}
+          >
+            Plans
+          </Button>
+          <Button
+            size="sm"
             variant={view === 'status' ? 'default' : 'outline'}
             onClick={() => {
               setView('status');
@@ -134,6 +145,8 @@ export default function LlmProvidersSection() {
 
         {view === 'status' ? (
           <StatusDashboard />
+        ) : view === 'plans' ? (
+          <PlansManager orgId={orgId} providers={providers} />
         ) : !selected ? (
           <ProvidersList
             providers={providers}

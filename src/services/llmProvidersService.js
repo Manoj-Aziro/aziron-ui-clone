@@ -60,3 +60,33 @@ export const setLlmFallbackChain = (id, data) => apiClient.put(E.FALLBACK(id), d
 export const getLlmCooldownStatus = () => apiClient.get(E.COOLDOWN_STATUS);
 
 export const getLlmProviderHealth = () => apiClient.get(E.HEALTH);
+
+// --- Plans (key-ladder overlays) ---
+const P = API_ENDPOINTS.LLM_PLANS;
+
+export const listLlmPlans = (orgId, signal) => apiClient.get(withOrg(P.LIST, orgId), { signal });
+
+export const createLlmPlan = (data) => apiClient.post(P.LIST, data);
+
+export const updateLlmPlan = (planId, data) => apiClient.put(P.GET_ONE(planId), data);
+
+export const deleteLlmPlan = (planId) => apiClient.delete(P.GET_ONE(planId));
+
+export const listLlmPlanKeys = (planId) => apiClient.get(P.KEYS(planId));
+
+// orders: [{ key_id, priority }] — full replace of the plan's key overlay.
+export const setLlmPlanKeys = (planId, orders) => apiClient.put(P.KEYS(planId), orders);
+
+export const listLlmPlanAssignments = (planId) => apiClient.get(P.ASSIGNMENTS(planId));
+
+// data: { user_id } XOR { group_id }
+export const createLlmPlanAssignment = (planId, data) =>
+  apiClient.post(P.ASSIGNMENTS(planId), data);
+
+export const deleteLlmPlanAssignment = (planId, assignmentId) =>
+  apiClient.delete(P.ASSIGNMENT(planId, assignmentId));
+
+export const resolveLlmPlan = (orgId, userId) =>
+  apiClient.get(
+    `${P.RESOLVE}?org_id=${encodeURIComponent(orgId)}&user_id=${encodeURIComponent(userId || '')}`
+  );
