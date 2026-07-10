@@ -150,7 +150,7 @@ export default function InsuranceHeroCard({
 }) {
   return (
     <div
-      className="relative flex flex-col overflow-hidden rounded-2xl border p-5 shadow-lg lg:w-1/3"
+      className="relative flex flex-col h-[100vh] lg:h-full overflow-hidden rounded-2xl border p-5 shadow-lg lg:w-1/3"
       style={{
         background: INSURANCE_HERO_GRADIENT,
         borderColor: GLASS_BORDER,

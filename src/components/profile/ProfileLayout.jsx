@@ -39,10 +39,10 @@ export default function ProfileLayout() {
   };
 
   return (
-    <div className="w-full flex flex-col h-full">
+    <div className="flex h-full w-full flex-col overflow-x-hidden">
       {/* Header banner with height transition */}
       <div
-        className={`transition-all duration-300 ease-in-out overflow-hidden ${isOverview ? 'max-h-56 opacity-100' : 'max-h-0 opacity-0'}`}
+        className={`flex-shrink-0 transition-all duration-300 ease-in-out overflow-hidden ${isOverview ? 'max-h-48 opacity-100 sm:max-h-56' : 'max-h-0 opacity-0'}`}
       >
         <ProfileHeader
           displayName={displayName}
@@ -56,9 +56,9 @@ export default function ProfileLayout() {
       {/* Avatar overlaps the tabs bar. Placed outside overflow-hidden so it is never clipped. */}
       <div className="relative">
         <div
-          className={`absolute -top-10 left-6 z-40 transition-opacity duration-300 ease-in-out sm:left-8 lg:left-10 ${isOverview ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'}`}
+          className={`absolute -top-7 left-4 z-40 transition-opacity duration-300 ease-in-out sm:-top-10 sm:left-8 lg:left-10 ${isOverview ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'}`}
         >
-          <Avatar className="size-20 ring-4 ring-background shadow-xl">
+          <Avatar className="size-14 ring-4 ring-background shadow-xl sm:size-20">
             <AvatarImage src={avatarUrl} alt={displayName} className="object-cover" />
             <AvatarFallback className="bg-muted text-sm font-bold text-muted-foreground">
               {initials}
@@ -75,7 +75,9 @@ export default function ProfileLayout() {
         showInsuranceTab={isPendingEnrollment}
       />
 
-      <Outlet />
+      <div className="flex-1 min-h-0">
+        <Outlet />
+      </div>
     </div>
   );
 }
