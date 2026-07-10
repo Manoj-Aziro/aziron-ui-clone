@@ -20,7 +20,7 @@ export default function SubmittedEnrollmentFetcher({ policyAgentId = '' }) {
 
   if (isLoading) {
     return (
-      <div className="flex w-full items-center justify-center h-full">
+      <div className="flex h-full w-full items-center justify-center">
         <div className="text-sm text-muted-foreground">Loading submitted enrollment...</div>
       </div>
     );

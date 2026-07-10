@@ -17,7 +17,7 @@ export default function ProfileLayout() {
   const { data: pendingEnrollmentStatus } = usePendingEnrollmentStatus();
   const { data: kekaData } = useKekaEmployee(authUser?.email);
 
-  const isInsurance = location.pathname === '/profile/insurance';
+  const isInsurance = location.pathname.startsWith('/profile/insurance');
   const isOverview = location.pathname === '/profile';
 
   const isPendingEnrollment = Boolean(pendingEnrollmentStatus?.pending_enrollment);
