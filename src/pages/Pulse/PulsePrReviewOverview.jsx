@@ -1,1346 +1,311 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import {
-  Activity,
   AlertTriangle,
-  BadgeCheck,
-  Bot,
-  ChevronRight,
-  Clock,
-  Coins,
+  ArrowRight,
+  Ban,
+  Check,
   Cpu,
-  FileDiff,
+  Flag,
+  FolderGit2,
   GitMerge,
-  GitPullRequest,
+  Hash,
+  Inbox,
+  LayoutDashboard,
+  Lock,
   MessageSquare,
+  PieChart,
   Radio,
   RefreshCcw,
-  ScanSearch,
+  Reply,
+  Route as RouteIcon,
   Search,
-  Sparkles,
-  TrendingDown,
+  Settings2,
+  ShieldCheck,
+  Timer,
   TrendingUp,
+  Unlock,
+  X,
+  XCircle,
 } from 'lucide-react';
+import { toast } from 'sonner';
 
 import SidebarCollapseToggle from '@/components/SidebarCollapseToggle';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useHeaderActions } from '@/components/app-layout';
-import { useViewportGate } from '@/components/pulse/dashboard/useViewportGate';
 import { cn } from '@/lib/utils';
-import { LiveDot, VerdictBadge } from '@/components/pulse/atoms';
+import { LiveDot } from '@/components/pulse/atoms';
 import PulseCommandPalette from '@/components/pulse/PulseCommandPalette';
-import { findingSeverityTone, relativeTime } from '@/lib/pulse/format';
-import { toast } from 'sonner';
+import { relativeTime } from '@/lib/pulse/format';
+import { pulseApi } from '@/services/pulseApiService';
+import TraceabilityGatePanel from '@/components/pulse/prreview/TraceabilityGatePanel';
+import ShiftLeftJourneyPanel from '@/components/pulse/prreview/ShiftLeftJourneyPanel';
 import {
+  DonutChart,
+  HBarRow,
+  MiniBarSpark,
+  RadialRing,
+  ThroughputChart,
+} from '@/components/pulse/prreview/workspaceCharts';
+import {
+  EMPTY_OVERVIEW,
+  EMPTY_TRACEABILITY,
   fmtCompact,
   formatMinutes,
-  rangeLabel,
-  RANGES,
-  usePulsePrReviewOverviewData,
-} from '@/pages/Pulse/hooks/usePulsePrReviewOverview';
+  RANGE_META,
+  usePrReviewOverview,
+  usePrReviewTraceability,
+  useWorkspaceRefresh,
+  WORKSPACE_RANGES,
+} from '@/pages/Pulse/hooks/usePulsePrReviewWorkspace';
 
 // ──────────────────────────────────────────────────────────────────────────────
-// PR Review overview
+// PR Review workspace (/pulse/pr-review)
 //
-// Metrics-first overview scoped to autonomous PR review. Values are derived from
-// the same live Pulse endpoints as the main Overview page, plus hydrated
-// pr-review outputs where the backend exposes verdicts/findings.
+// Three views over the autonomous PR review pipeline:
+//   dashboard — server-computed review metrics for the selected range
+//   trace     — the traceability merge-gate console (PR↔Jira guardrail)
+//   shift     — the shift-left journey: the same rule surfaced upstream
 // ──────────────────────────────────────────────────────────────────────────────
 
-const SEVERITY_META = [
-  { key: 'critical', label: 'Critical' },
-  { key: 'error', label: 'Error' },
-  { key: 'warning', label: 'Warning' },
-  { key: 'info', label: 'Info' },
-  { key: 'note', label: 'Note' },
+const RANGE_STORAGE_KEY = 'aziron-pulse-pr-review-range';
+const TABS = [
+  { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'trace', label: 'Traceability gate', icon: ShieldCheck },
+  { id: 'shift', label: 'Shift-left journey', icon: RouteIcon },
 ];
+const VERDICT_CHIP = {
+  approved: { tone: 'bg-success/12 text-success', icon: Check },
+  changes: { tone: 'bg-warning/12 text-warning', icon: Reply },
+  comment: { tone: 'bg-info/12 text-info', icon: MessageSquare },
+};
+const MODE_META = {
+  enforced: { label: 'Enforced', icon: Lock, tone: 'bg-primary/12 text-primary' },
+  advisory: { label: 'Advisory', icon: AlertTriangle, tone: 'bg-warning/12 text-warning' },
+  off: { label: 'Off', icon: Unlock, tone: 'bg-muted text-muted-foreground' },
+};
+const DORA_TONES = {
+  complete: 'bg-success/10 text-success',
+  degraded: 'bg-warning/10 text-warning',
+  at_risk: 'bg-destructive/10 text-destructive',
+};
 
-function pct(n) {
-  return Number.isFinite(n) ? `${Math.round(n * 100)}%` : 'n/a';
+function readStoredRange() {
+  try {
+    const stored = window.localStorage.getItem(RANGE_STORAGE_KEY);
+    return WORKSPACE_RANGES.some((r) => r.id === stored) ? stored : '7d';
+  } catch {
+    return '7d';
+  }
 }
 
-// ── small building blocks ───────────────────────────────────────────────────────
-function DeltaPill({ value, invert }) {
-  if (value == null) return null;
-  const up = value >= 0;
-  // For cost, a downward move is good — invert the tone.
-  const good = invert ? !up : up;
-  const Icon = up ? TrendingUp : TrendingDown;
+function compactAgo(iso) {
+  const t = iso ? new Date(iso).getTime() : NaN;
+  if (!Number.isFinite(t)) return '';
+  const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+  if (s < 60) return 'now';
+  if (s < 3600) return `${Math.round(s / 60)}m ago`;
+  if (s < 86400) return `${Math.round(s / 3600)}h ago`;
+  return `${Math.round(s / 86400)}d ago`;
+}
+
+// KPI delta line: "+12% vs prev 7d" tinted by whether the move helps.
+function kpiDelta(kpi, kind) {
+  if (!kpi) return null;
+  if (kind === 'median') {
+    const d = kpi.delta_minutes;
+    if (d == null) return null;
+    return { text: `${d > 0 ? '+' : d < 0 ? '−' : ''}${Math.abs(d).toFixed(1)}m`, good: d <= 0 };
+  }
+  if (kind === 'pct') {
+    const d = kpi.delta_pct;
+    if (d == null) return null;
+    return { text: `${d > 0 ? '+' : d < 0 ? '−' : ''}${Math.abs(d)}%`, good: d >= 0 };
+  }
+  const d = kpi.delta;
+  if (d == null) return null;
+  const good = kind === 'inverse' ? d <= 0 : d >= 0;
+  return { text: d > 0 ? `+${d}` : String(d), good };
+}
+
+function KpiCard({ label, value, delta, deltaSuffix, spark, toneClass }) {
   return (
-    <span
-      className={cn(
-        'inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold',
-        good ? 'bg-success/15 text-success' : 'bg-destructive/15 text-destructive'
-      )}
-    >
-      <Icon className="h-3 w-3" />
-      {Math.abs(value)}%
-    </span>
+    <div className="rounded-xl border border-border bg-card p-3.5">
+      <div className="text-[11px] text-muted-foreground">{label}</div>
+      <div className="mt-1 flex items-end justify-between gap-2">
+        <div>
+          <div className="font-mono text-2xl font-bold leading-none">{value}</div>
+          <div
+            className={cn(
+              'mt-1.5 text-[10.5px] font-medium',
+              delta ? (delta.good ? 'text-success' : 'text-warning') : 'text-muted-foreground'
+            )}
+          >
+            {delta ? delta.text : '—'}{' '}
+            <span className="font-normal text-muted-foreground">{deltaSuffix}</span>
+          </div>
+        </div>
+        <MiniBarSpark data={spark} toneClass={toneClass} />
+      </div>
+    </div>
   );
 }
 
-const SPARK_TONES = {
-  primary: 'bg-chart-3/60 last:bg-chart-4',
-  violet: 'bg-chart-4/50 last:bg-chart-4',
-  success: 'bg-success/40 last:bg-success',
-  warning: 'bg-warning/45 last:bg-warning',
-  info: 'bg-info/45 last:bg-info',
-};
-
-const ATTENTION_VIEW_META = {
-  blocking: {
-    icon: AlertTriangle,
-    tone: {
-      rail: 'bg-destructive',
-      chip: 'bg-destructive/15 text-destructive',
-      badge: 'bg-destructive/15 text-destructive',
-    },
-  },
-  changes: {
-    icon: FileDiff,
-    tone: {
-      rail: 'bg-warning',
-      chip: 'bg-warning/15 text-warning',
-      badge: 'bg-warning/15 text-warning',
-    },
-  },
-  failed: {
-    icon: AlertTriangle,
-    tone: {
-      rail: 'bg-destructive',
-      chip: 'bg-destructive/15 text-destructive',
-      badge: 'bg-destructive/15 text-destructive',
-    },
-  },
-  'open-prs': {
-    icon: Clock,
-    tone: {
-      rail: 'bg-info',
-      chip: 'bg-info/15 text-info',
-      badge: 'bg-info/15 text-info',
-    },
-  },
-  running: {
-    icon: Radio,
-    tone: {
-      rail: 'bg-info',
-      chip: 'bg-info/15 text-info',
-      badge: 'bg-info/15 text-info',
-    },
-  },
-};
-
-function SparkBars({ bars, tone = 'primary' }) {
+function PanelCard({ icon: Icon, title, right, className, children, bodyClass }) {
   return (
-    <div className="mt-auto flex h-6 items-end gap-[3px] pt-3" aria-hidden="true">
-      {bars.map((h, i) => (
-        <span
-          key={`${h}-${i}`}
-          className={cn('w-full rounded-sm', SPARK_TONES[tone])}
-          style={{ height: `${h}%` }}
-        />
+    <div className={cn('rounded-xl border border-border bg-card p-4', className)}>
+      <div className="mb-3 flex items-center gap-2">
+        <Icon className="h-4 w-4 text-primary" />
+        <h3 className="text-[13px] font-semibold">{title}</h3>
+        {right}
+      </div>
+      <div className={bodyClass}>{children}</div>
+    </div>
+  );
+}
+
+function AttentionRow({ chip, chipTone, icon: Icon, children, action, onAction, to }) {
+  const ActionEl = to ? Link : 'button';
+  return (
+    <div className="flex items-center gap-3 px-4 py-3">
+      <span
+        className={cn(
+          'inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 text-[10.5px] font-bold',
+          chipTone
+        )}
+      >
+        <Icon className="h-3 w-3" />
+        {chip}
+      </span>
+      <span className="flex-1 text-[12.5px]">{children}</span>
+      <ActionEl
+        {...(to ? { to } : { type: 'button', onClick: onAction })}
+        className="inline-flex shrink-0 items-center gap-1 rounded text-[12px] font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {action}
+        <ArrowRight className="h-3.5 w-3.5" />
+      </ActionEl>
+    </div>
+  );
+}
+
+function DashboardSkeleton() {
+  return (
+    <div className="space-y-4" aria-label="Loading PR review metrics">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        {Array.from({ length: 5 }).map((_, i) => (
+          <div key={i} className="rounded-xl border border-border bg-card p-3.5">
+            <Skeleton className="h-3 w-20" />
+            <div className="mt-2 flex items-end justify-between gap-2">
+              <div className="space-y-2">
+                <Skeleton className="h-7 w-16" />
+                <Skeleton className="h-3 w-24" />
+              </div>
+              <Skeleton className="h-8 w-20" />
+            </div>
+          </div>
+        ))}
+      </div>
+      {Array.from({ length: 3 }).map((_, i) => (
+        <div key={i} className="rounded-xl border border-border bg-card p-4">
+          <Skeleton className="h-4 w-40" />
+          <Skeleton className="mt-4 h-40 w-full" />
+        </div>
       ))}
     </div>
   );
 }
 
-function MetricTile({
-  icon: Icon,
-  label,
-  value,
-  valueClass,
-  detail,
-  status,
-  statusClass,
-  delta,
-  deltaInvert,
-  bars,
-  barTone,
-  progress,
-  to,
-}) {
-  const body = (
-    <>
-      <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-        <Icon className="h-3.5 w-3.5" />
-        {label}
-      </div>
-      <div className="mt-1.5 flex flex-wrap items-baseline gap-2">
-        <span className={cn('font-mono text-2xl font-bold', valueClass)}>{value}</span>
-        {detail ? (
-          <span className="font-mono text-[10px] text-muted-foreground">{detail}</span>
-        ) : null}
-        {status ? (
-          <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-medium', statusClass)}>
-            {status}
-          </span>
-        ) : null}
-        {delta != null ? <DeltaPill value={delta} invert={deltaInvert} /> : null}
-      </div>
-      {typeof progress === 'number' ? (
-        <div className="mt-auto h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-          <div className="h-full bg-success/70" style={{ width: `${progress}%` }} />
-        </div>
-      ) : (
-        <SparkBars bars={bars} tone={barTone} />
-      )}
-    </>
-  );
-  const className =
-    'group flex min-h-[9.5rem] flex-col border-b border-r border-border p-4 text-left transition-colors hover:bg-accent/40 md:last:border-r-0 xl:border-b-0 xl:last:border-r-0';
-  return to ? (
-    <Link to={to} className={className}>
-      {body}
-    </Link>
-  ) : (
-    <div className={className}>{body}</div>
-  );
-}
-
-function PanelHeader({ icon: Icon, title, count, right }) {
+function StreamRail({ stream, loading }) {
   return (
-    <div className="flex items-center justify-between border-b border-border px-4 py-3">
-      <div className="flex items-center gap-2.5">
-        <Icon className="h-4 w-4 text-primary" />
-        <h2 className="text-sm font-semibold">{title}</h2>
-        {count != null ? (
-          <span className="rounded bg-primary/15 px-1.5 py-0.5 font-mono text-[11px] text-primary">
-            {count}
-          </span>
-        ) : null}
-      </div>
-      {right}
-    </div>
-  );
-}
-
-function smoothPath(points) {
-  if (!points.length) return '';
-  if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
-  return points.reduce((path, point, index) => {
-    if (index === 0) return `M ${point.x} ${point.y}`;
-    const prev = points[index - 1];
-    const midX = (prev.x + point.x) / 2;
-    return `${path} Q ${prev.x} ${prev.y} ${midX} ${(prev.y + point.y) / 2} T ${point.x} ${point.y}`;
-  }, '');
-}
-
-function areaPath(points, baseline) {
-  if (!points.length) return '';
-  return `${smoothPath(points)} L ${points.at(-1).x} ${baseline} L ${points[0].x} ${baseline} Z`;
-}
-
-// ── review-throughput chart: line graph from live review buckets ──────────────
-function ThroughputChart({ series }) {
-  const [hoverIndex, setHoverIndex] = useState(null);
-  const width = 640;
-  const height = 220;
-  const pad = { left: 28, right: 24, top: 56, bottom: 34 };
-  const plotW = width - pad.left - pad.right;
-  const plotH = height - pad.top - pad.bottom;
-  const baseline = pad.top + plotH;
-  const max = Math.max(
-    ...series.map((d) => d.approve + d.comment + d.changes),
-    ...series.map((d) => d.completed || 0),
-    1
-  );
-  const allZero = series.every((d) => d.approve + d.comment + d.changes === 0);
-  const xFor = (index) =>
-    series.length <= 1 ? pad.left + plotW / 2 : pad.left + (plotW * index) / (series.length - 1);
-  const yFor = (value) => baseline - (value / max) * plotH;
-  const reviewPoints = series.map((d, index) => ({
-    x: xFor(index),
-    y: yFor(d.approve + d.comment + d.changes),
-    value: d.approve + d.comment + d.changes,
-    label: d.t,
-  }));
-  const completedPoints = series.map((d, index) => ({
-    x: xFor(index),
-    y: yFor(d.completed || 0),
-    value: d.completed || 0,
-    label: d.t,
-  }));
-  const activeIndex = hoverIndex ?? Math.max(series.length - 1, 0);
-  const active = series[activeIndex];
-  const activeX = xFor(activeIndex);
-  const activeTotal = active ? active.approve + active.comment + active.changes : 0;
-  const activeCompleted = active?.completed || 0;
-  const activeY = yFor(activeTotal);
-
-  return (
-    <div
-      className="relative h-72 overflow-hidden rounded-lg border border-border/70 bg-background"
-      onMouseLeave={() => setHoverIndex(null)}
-    >
-      <div
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            'linear-gradient(180deg, rgba(59, 130, 246, 0.04) 0%, rgba(59, 130, 246, 0) 58%)',
-        }}
-      />
-      <style>
-        {`
-          @keyframes pr-review-line-draw {
-            from { stroke-dashoffset: 1; opacity: .35; }
-            to { stroke-dashoffset: 0; opacity: 1; }
-          }
-          @keyframes pr-review-guide-glow {
-            0%, 100% { opacity: .35; }
-            50% { opacity: .75; }
-          }
-        `}
-      </style>
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        className="relative h-full w-full"
-        role="img"
-        aria-label="Reviews over time line chart"
-      >
-        <defs>
-          <linearGradient id="pr-review-blue-area" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.22" />
-            <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.02" />
-          </linearGradient>
-          <linearGradient id="pr-review-green-area" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor="#22c55e" stopOpacity="0.12" />
-            <stop offset="100%" stopColor="#22c55e" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-
-        <text x={pad.left} y={30} className="fill-foreground text-[13px] font-semibold">
-          Reviews Over Time
-        </text>
-        <text x={pad.left} y={50} className="fill-muted-foreground text-[11px]">
-          Daily review volume · last {series.length} buckets
-        </text>
-
-        <g className="text-[11px]">
-          <rect x={width - 150} y="22" width="7" height="7" rx="2" fill="#3b82f6" />
-          <text x={width - 138} y="29" className="fill-muted-foreground">
-            Reviews
-          </text>
-          <rect x={width - 88} y="22" width="7" height="7" rx="2" fill="#22c55e" />
-          <text x={width - 76} y="29" className="fill-muted-foreground">
-            Completed
-          </text>
-        </g>
-        <text
-          x={width - pad.right}
-          y={50}
-          textAnchor="end"
-          className="fill-muted-foreground font-mono text-[10px]"
-        >
-          {active?.t}: {activeTotal} reviews · {activeCompleted} completed
-        </text>
-
-        {[0.25, 0.5, 0.75, 1].map((tick) => (
-          <line
-            key={tick}
-            x1={pad.left}
-            x2={width - pad.right}
-            y1={baseline - plotH * tick}
-            y2={baseline - plotH * tick}
-            className="stroke-border/80"
-            strokeWidth="1"
-          />
-        ))}
-        <line
-          x1={pad.left}
-          x2={width - pad.right}
-          y1={baseline}
-          y2={baseline}
-          className="stroke-border"
-          strokeWidth="1"
-        />
-
-        <path d={areaPath(reviewPoints, baseline)} fill="url(#pr-review-blue-area)" />
-        <path d={areaPath(completedPoints, baseline)} fill="url(#pr-review-green-area)" />
-
-        <path
-          d={smoothPath(reviewPoints)}
-          fill="none"
-          pathLength="1"
-          stroke="#3b82f6"
-          strokeWidth="2.4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          style={{
-            strokeDasharray: 1,
-            animation: 'pr-review-line-draw 900ms ease-out both',
-          }}
-        />
-        <path
-          d={smoothPath(completedPoints)}
-          fill="none"
-          pathLength="1"
-          stroke="#22c55e"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          style={{
-            strokeDasharray: 1,
-            animation: 'pr-review-line-draw 900ms 80ms ease-out both',
-          }}
-        />
-
-        {allZero ? (
-          <g className="pointer-events-none">
-            <rect
-              x={pad.left + 12}
-              y={pad.top + 24}
-              width="220"
-              height="38"
-              rx="8"
-              className="fill-background/90 stroke-border"
-            />
-            <text x={pad.left + 26} y={pad.top + 46} className="fill-foreground text-[11px]">
-              No review throughput yet
-            </text>
-            <text
-              x={pad.left + 26}
-              y={pad.top + 60}
-              className="fill-muted-foreground font-mono text-[9px]"
-            >
-              Live review buckets will appear here.
-            </text>
-          </g>
-        ) : null}
-
-        {active ? (
-          <g className="pointer-events-none">
-            <line
-              x1={activeX}
-              x2={activeX}
-              y1={pad.top}
-              y2={baseline}
-              className="stroke-muted-foreground/60"
-              strokeDasharray="4 5"
-              style={{ animation: 'pr-review-guide-glow 1.4s ease-in-out infinite' }}
-            />
-            <circle
-              cx={activeX}
-              cy={activeY}
-              r="5"
-              fill="#3b82f6"
-              className="stroke-background"
-              strokeWidth="2"
-            />
-            <circle
-              cx={activeX}
-              cy={yFor(activeCompleted)}
-              r="4.5"
-              fill="#22c55e"
-              className="stroke-background"
-              strokeWidth="2"
-            />
-          </g>
-        ) : null}
-
-        {series.map((d, index) => {
-          const showLabel = series.length <= 7 || index === 0 || index === series.length - 1;
-          return (
-            <g key={d.t}>
-              <text
-                x={xFor(index)}
-                y={height - 18}
-                textAnchor="middle"
-                className={cn(
-                  'fill-muted-foreground font-mono text-[10px] transition-colors',
-                  activeIndex === index && 'fill-foreground'
-                )}
-              >
-                {showLabel ? d.t : ''}
-              </text>
-              <rect
-                x={index === 0 ? 0 : (xFor(index - 1) + xFor(index)) / 2}
-                y={0}
-                width={
-                  index === 0
-                    ? (xFor(0) + xFor(1)) / 2
-                    : index === series.length - 1
-                      ? width - (xFor(index - 1) + xFor(index)) / 2
-                      : (xFor(index + 1) - xFor(index - 1)) / 2
-                }
-                height={height}
-                fill="transparent"
-                onMouseEnter={() => setHoverIndex(index)}
-                onFocus={() => setHoverIndex(index)}
-                tabIndex={0}
-              />
-            </g>
-          );
-        })}
-      </svg>
-    </div>
-  );
-}
-
-function AnimatedMeter({ value, className }) {
-  return (
-    <div
-      className={cn('h-full rounded-full transition-[width] duration-700 ease-out', className)}
-      style={{ width: `${Math.max(0, Math.min(100, value))}%` }}
-    />
-  );
-}
-
-function VerdictDonut({ verdicts, total }) {
-  const safeTotal = total || 1;
-  const radius = 36;
-  const circumference = 2 * Math.PI * radius;
-  const segments = [
-    { key: 'approve', value: verdicts.approve, className: 'stroke-success' },
-    { key: 'comment', value: verdicts.comment, className: 'stroke-info' },
-    { key: 'request_changes', value: verdicts.request_changes, className: 'stroke-warning' },
-  ];
-  let offset = 0;
-
-  return (
-    <div className="flex items-center justify-center py-1">
-      <div className="relative h-28 w-28">
-        <svg viewBox="0 0 96 96" className="h-full w-full -rotate-90">
-          <circle cx="48" cy="48" r={radius} fill="none" className="stroke-muted" strokeWidth="9" />
-          {segments.map((segment) => {
-            const length = (segment.value / safeTotal) * circumference;
-            const strokeDasharray = `${length} ${circumference - length}`;
-            const strokeDashoffset = -offset;
-            offset += length;
-            return (
-              <circle
-                key={segment.key}
-                cx="48"
-                cy="48"
-                r={radius}
-                fill="none"
-                strokeWidth="9"
-                strokeLinecap="round"
-                className={cn(
-                  'transition-[stroke-dasharray,stroke-dashoffset] duration-700 ease-out',
-                  segment.className
-                )}
-                style={{ strokeDasharray, strokeDashoffset }}
-              />
-            );
-          })}
-        </svg>
-        <div className="absolute inset-0 grid place-items-center text-center">
-          <div>
-            <div className="font-mono text-xl font-bold">{total}</div>
-            <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
-              verdicts
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function StatRow({ label, value, sub, accent }) {
-  return (
-    <div className="flex items-center justify-between border-b border-border/60 py-2 last:border-0">
-      <span className="text-[12.5px] text-muted-foreground">{label}</span>
-      <span className="text-right">
-        <span className={cn('font-mono text-sm font-semibold', accent)}>{value}</span>
-        {sub ? (
-          <span className="ml-2 font-mono text-[10px] text-muted-foreground">{sub}</span>
-        ) : null}
-      </span>
-    </div>
-  );
-}
-
-function AttentionRow({ item }) {
-  const meta = ATTENTION_VIEW_META[item.key] || ATTENTION_VIEW_META['open-prs'];
-  const Icon = meta.icon;
-  const Action = item.to ? Link : 'button';
-  const actionProps = item.to ? { to: item.to } : { type: 'button' };
-  return (
-    <li className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-accent/40">
-      <span className={cn('w-1 self-stretch rounded-full', meta.tone.rail)} />
-      <span className={cn('grid h-8 w-8 shrink-0 place-items-center rounded-lg', meta.tone.chip)}>
-        <Icon className="h-4 w-4" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-center gap-2">
-          <span
-            className={cn(
-              'shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide',
-              meta.tone.badge
-            )}
+    <aside className="hidden min-w-0 xl:block" aria-label="Live review stream">
+      <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card xl:sticky xl:top-0 xl:h-[calc(100vh-8rem)]">
+        <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-4">
+          <LiveDot size="h-2 w-2" />
+          <h3 className="text-[13px] font-semibold">Live review stream</h3>
+          <button
+            type="button"
+            aria-label="Stream settings"
+            className="ml-auto text-muted-foreground transition-colors hover:text-foreground"
           >
-            {item.badge}
-          </span>
-          <span className="truncate text-sm font-medium">{item.title}</span>
+            <Settings2 className="h-4 w-4" />
+          </button>
         </div>
-        <div className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">
-          {item.detail}
-        </div>
-      </div>
-      <Action
-        {...actionProps}
-        className="hidden h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-medium transition-colors hover:bg-accent sm:inline-flex"
-      >
-        {item.action}
-        <ChevronRight className="h-3.5 w-3.5" />
-      </Action>
-    </li>
-  );
-}
-
-function StreamRow({ row, isLast }) {
-  return (
-    <li className="relative pl-6">
-      <span
-        className={cn(
-          'absolute left-0 top-1 grid h-4 w-4 place-items-center rounded-full',
-          row.verdict === 'approve'
-            ? 'bg-success/15 text-success'
-            : row.verdict === 'request_changes'
-              ? 'bg-warning/15 text-warning'
-              : 'bg-info/15 text-info'
-        )}
-      >
-        {row.live ? <Radio className="h-2.5 w-2.5" /> : <ScanSearch className="h-2.5 w-2.5" />}
-      </span>
-      {!isLast ? (
-        <span className="absolute bottom-[-16px] left-[7px] top-5 w-px bg-border" />
-      ) : null}
-      <div className="flex items-center gap-1.5">
-        <span className="font-mono text-[10px] text-muted-foreground">{row.pr}</span>
-        <VerdictBadge verdict={row.verdict} />
-        {row.live ? <LiveDot size="h-1.5 w-1.5" /> : null}
-      </div>
-      <div className="mt-1 truncate text-[13px] font-medium leading-snug">{row.title}</div>
-      <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono text-[10px] text-muted-foreground">
-        <span className="inline-flex items-center gap-1">
-          <Coins className="h-3 w-3" />
-          {row.tokens}
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <Clock className="h-3 w-3" />
-          {row.mins}
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <AlertTriangle className="h-3 w-3" />
-          {row.findings}
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <Cpu className="h-3 w-3" />
-          {row.model}
-        </span>
-        <span>· {row.ago}</span>
-      </div>
-    </li>
-  );
-}
-
-function SkeletonPanel({ className, rows = 4 }) {
-  return (
-    <section className={cn('overflow-hidden rounded-xl border border-border bg-card', className)}>
-      <div className="flex items-center justify-between border-b border-border px-4 py-3">
-        <div className="flex items-center gap-2.5">
-          <Skeleton className="h-4 w-4 rounded" />
-          <Skeleton className="h-4 w-36" />
-        </div>
-        <Skeleton className="h-4 w-14" />
-      </div>
-      <div className="space-y-3 p-4">
-        {Array.from({ length: rows }).map((_, index) => (
-          <div key={index} className="space-y-2">
-            <div className="flex items-center justify-between gap-4">
-              <Skeleton className="h-3 w-32" />
-              <Skeleton className="h-3 w-12" />
-            </div>
-            <Skeleton className="h-2 w-full rounded-full" />
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function PrReviewOverviewSkeleton() {
-  return (
-    <div
-      className="mx-auto grid w-full max-w-[1500px] grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_340px]"
-      aria-label="Loading PR review overview"
-    >
-      <div className="min-w-0 space-y-5">
-        <section aria-label="Loading review metrics">
-          <div className="grid overflow-hidden rounded-xl border border-border bg-card sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
-            {Array.from({ length: 5 }).map((_, index) => (
-              <div
-                key={index}
-                className="flex min-h-[9.5rem] flex-col border-b border-r border-border p-4 md:last:border-r-0 xl:border-b-0 xl:last:border-r-0"
-              >
-                <div className="flex items-center gap-1.5">
-                  <Skeleton className="h-3.5 w-3.5 rounded" />
+        <ul className="flex-1 space-y-0.5 overflow-y-auto p-2">
+          {loading ? (
+            Array.from({ length: 8 }).map((_, i) => (
+              <li key={i} className="flex items-start gap-2.5 px-2 py-2">
+                <Skeleton className="mt-0.5 h-6 w-6 rounded-md" />
+                <div className="flex-1 space-y-1.5">
                   <Skeleton className="h-3 w-24" />
-                </div>
-                <div className="mt-3 flex items-baseline gap-2">
-                  <Skeleton className="h-7 w-20" />
-                  <Skeleton className="h-3 w-16" />
-                </div>
-                <div className="mt-auto flex h-6 items-end gap-[3px] pt-3">
-                  {[45, 70, 55, 82, 48, 64].map((height, barIndex) => (
-                    <Skeleton
-                      key={barIndex}
-                      className="w-full rounded-sm"
-                      style={{ height: `${Math.max(18, height - index * 5)}%` }}
-                    />
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section className="overflow-hidden rounded-xl border border-border bg-card">
-          <div className="flex items-center justify-between border-b border-border px-4 py-3">
-            <div className="flex items-center gap-2.5">
-              <Skeleton className="h-4 w-4 rounded" />
-              <Skeleton className="h-4 w-32" />
-            </div>
-            <Skeleton className="h-4 w-8" />
-          </div>
-          <div className="divide-y divide-border">
-            {Array.from({ length: 3 }).map((_, index) => (
-              <div key={index} className="flex items-center gap-3 px-4 py-3">
-                <Skeleton className="h-10 w-1 rounded-full" />
-                <Skeleton className="h-8 w-8 rounded-lg" />
-                <div className="min-w-0 flex-1 space-y-2">
-                  <Skeleton className="h-3 w-3/4" />
-                  <Skeleton className="h-3 w-1/2" />
-                </div>
-                <Skeleton className="hidden h-8 w-24 rounded-lg sm:block" />
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section className="overflow-hidden rounded-xl border border-border bg-card">
-          <div className="flex items-center justify-between border-b border-border px-4 py-3">
-            <div className="flex items-center gap-2.5">
-              <Skeleton className="h-4 w-4 rounded" />
-              <Skeleton className="h-4 w-36" />
-            </div>
-            <Skeleton className="h-4 w-24" />
-          </div>
-          <div className="grid gap-5 p-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-            <div className="flex h-44 items-end gap-2">
-              {[40, 62, 78, 52, 86, 45, 68].map((height, index) => (
-                <div key={index} className="flex flex-1 flex-col items-center gap-2">
-                  <Skeleton
-                    className="w-full max-w-10 rounded-md"
-                    style={{ height: `${height}%` }}
-                  />
-                  <Skeleton className="h-2 w-8" />
-                </div>
-              ))}
-            </div>
-            <div className="space-y-3">
-              {Array.from({ length: 6 }).map((_, index) => (
-                <div key={index} className="flex items-center justify-between gap-4">
-                  <Skeleton className="h-3 w-32" />
-                  <Skeleton className="h-4 w-16" />
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <div className="grid gap-5 lg:grid-cols-2">
-          <SkeletonPanel rows={5} />
-          <SkeletonPanel rows={4} />
-        </div>
-
-        <div className="grid gap-5 lg:grid-cols-2">
-          <SkeletonPanel rows={3} />
-          <SkeletonPanel rows={5} />
-        </div>
-      </div>
-
-      <aside className="min-w-0">
-        <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card xl:sticky xl:top-0 xl:h-[calc(100vh-6rem)]">
-          <div className="flex items-center justify-between border-b border-border px-4 py-3">
-            <div className="flex items-center gap-2">
-              <Skeleton className="h-4 w-4 rounded" />
-              <Skeleton className="h-4 w-36" />
-            </div>
-            <Skeleton className="h-5 w-14 rounded-full" />
-          </div>
-          <div className="flex items-center gap-3 border-b border-border px-4 py-2.5">
-            <Skeleton className="h-3 w-20" />
-            <Skeleton className="h-3 w-20" />
-            <Skeleton className="ml-auto h-5 w-16" />
-          </div>
-          <div className="flex-1 space-y-5 overflow-hidden px-4 py-3">
-            {Array.from({ length: 7 }).map((_, index) => (
-              <div key={index} className="relative pl-6">
-                <Skeleton className="absolute left-0 top-1 h-4 w-4 rounded-full" />
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2">
-                    <Skeleton className="h-3 w-20" />
-                    <Skeleton className="h-4 w-16 rounded-full" />
-                  </div>
                   <Skeleton className="h-3 w-full" />
-                  <Skeleton className="h-3 w-4/5" />
+                  <Skeleton className="h-3 w-20" />
                 </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </aside>
-    </div>
-  );
-}
-
-function buildSurfaceAttention({ derived, inbox, range }) {
-  const items = [];
-  const openPrs = inbox.filter(
-    (item) => item.item_type === 'pull_request' && item.status !== 'completed'
-  );
-
-  if (derived.failed > 0) {
-    items.push({
-      key: 'failed',
-      badge: 'failed',
-      title: `${derived.failed} review sessions failed and need triage`,
-      detail: `${derived.completed} completed · ${derived.running} still running this ${rangeLabel(range)}`,
-      action: 'Open runs',
-      to: '/pulse/runs',
-    });
-  }
-
-  if (derived.running > 0) {
-    items.push({
-      key: 'running',
-      badge: 'live',
-      title: `${derived.running} reviews are still in progress`,
-      detail: 'Loaded from the live Pulse sessions endpoint',
-      action: 'Watch',
-      to: '/pulse/runs',
-    });
-  }
-
-  if (openPrs.length > 0) {
-    items.push({
-      key: 'open-prs',
-      badge: 'inbox',
-      title: `${openPrs.length} open PR inbox items can be reviewed`,
-      detail: 'Fetched only when this section enters the viewport',
-      action: 'Open inbox',
-      to: '/pulse',
-    });
-  }
-
-  return items.slice(0, 3);
-}
-
-function SummaryMetricsSection({ derived, loading, range }) {
-  if (loading) {
-    return (
-      <section aria-label="Loading review metrics">
-        <div className="grid overflow-hidden rounded-xl border border-border bg-card sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
-          {Array.from({ length: 5 }).map((_, index) => (
-            <div
-              key={index}
-              className="flex min-h-[9.5rem] flex-col border-b border-r border-border p-4 md:last:border-r-0 xl:border-b-0 xl:last:border-r-0"
-            >
-              <div className="flex items-center gap-1.5">
-                <Skeleton className="h-3.5 w-3.5 rounded" />
-                <Skeleton className="h-3 w-24" />
-              </div>
-              <div className="mt-3 flex items-baseline gap-2">
-                <Skeleton className="h-7 w-20" />
-                <Skeleton className="h-3 w-16" />
-              </div>
-              <div className="mt-auto flex h-6 items-end gap-[3px] pt-3">
-                {[45, 70, 55, 82, 48, 64].map((height, barIndex) => (
-                  <Skeleton
-                    key={barIndex}
-                    className="w-full rounded-sm"
-                    style={{ height: `${Math.max(18, height - index * 5)}%` }}
-                  />
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-    );
-  }
-
-  return (
-    <section aria-label="Review metrics">
-      <div className="grid overflow-hidden rounded-xl border border-border bg-card sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
-        <MetricTile
-          icon={GitPullRequest}
-          label="PRs reviewed"
-          value={derived.reviews?.toLocaleString?.() || '0'}
-          detail={`${derived.loadedReviews} loaded this ${rangeLabel(range)}`}
-          bars={derived.sparkBars.reviews}
-          barTone="primary"
-        />
-        <MetricTile
-          icon={GitMerge}
-          label="Completed reviews"
-          value={derived.completed.toLocaleString()}
-          detail={`${derived.running} running · ${derived.failed} failed`}
-          bars={derived.sparkBars.reviews}
-          barTone="success"
-        />
-        <MetricTile
-          icon={Clock}
-          label="Median review time"
-          value={formatMinutes(derived.medianMins)}
-          detail={`p90 ${formatMinutes(derived.p90Mins)}`}
-          bars={derived.sparkBars.reviewTime}
-          barTone="info"
-        />
-        <MetricTile
-          icon={Radio}
-          label="In flight"
-          value={derived.running.toLocaleString()}
-          detail="pending + running sessions"
-          bars={derived.sparkBars.reviews}
-          barTone="violet"
-        />
-        <MetricTile
-          icon={AlertTriangle}
-          label="Failed reviews"
-          value={derived.failed.toLocaleString()}
-          status={derived.failed === 0 ? 'clear' : 'watch'}
-          statusClass={
-            derived.failed === 0
-              ? 'bg-success/15 text-success'
-              : 'bg-destructive/15 text-destructive'
-          }
-          progress={derived.loadedReviews ? (derived.completed / derived.loadedReviews) * 100 : 0}
-        />
-      </div>
-    </section>
-  );
-}
-
-function AttentionSection({ attention, loading, viewportRef }) {
-  return (
-    <section
-      ref={viewportRef}
-      aria-label="Needs attention"
-      className="overflow-hidden rounded-xl border border-border bg-card"
-    >
-      <PanelHeader icon={Activity} title="Needs attention" count={attention.length || null} />
-      {loading ? (
-        <div className="divide-y divide-border">
-          {Array.from({ length: 3 }).map((_, index) => (
-            <div key={index} className="flex items-center gap-3 px-4 py-3">
-              <Skeleton className="h-10 w-1 rounded-full" />
-              <Skeleton className="h-8 w-8 rounded-lg" />
-              <div className="min-w-0 flex-1 space-y-2">
-                <Skeleton className="h-3 w-3/4" />
-                <Skeleton className="h-3 w-1/2" />
-              </div>
-              <Skeleton className="hidden h-8 w-24 rounded-lg sm:block" />
-            </div>
-          ))}
-        </div>
-      ) : (
-        <ul className="divide-y divide-border">
-          {attention.length ? (
-            attention.map((item) => <AttentionRow key={item.key} item={item} />)
+              </li>
+            ))
+          ) : stream.length ? (
+            stream.map((row) => {
+              const chip = VERDICT_CHIP[row.verdict];
+              const failed = row.status === 'failed';
+              const live = row.status === 'running' || row.status === 'pending';
+              const Icon = chip?.icon || (failed ? X : live ? Radio : MessageSquare);
+              const tone =
+                chip?.tone ||
+                (failed ? 'bg-destructive/12 text-destructive' : 'bg-info/12 text-info');
+              const label = chip ? row.verdict : failed ? 'failed' : live ? 'live' : 'review';
+              return (
+                <li key={row.session_id}>
+                  <Link
+                    to={`/pulse/sessions/${row.session_id}`}
+                    className="flex items-start gap-2.5 rounded-lg px-2 py-2 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <span
+                      className={cn(
+                        'mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-md',
+                        tone
+                      )}
+                    >
+                      <Icon className="h-3 w-3" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-mono text-[11px] text-muted-foreground">
+                        {row.repo_full_name || 'unknown repo'}
+                      </span>
+                      <span className="block text-[12px] leading-snug [display:-webkit-box] [WebkitBoxOrient:vertical] [WebkitLineClamp:2] overflow-hidden">
+                        {row.title || 'PR review'}
+                      </span>
+                      <span className="mt-1 flex items-center gap-2">
+                        <span
+                          className={cn(
+                            'inline-flex items-center rounded px-1.5 py-px text-[9.5px] font-semibold uppercase',
+                            tone
+                          )}
+                        >
+                          {label}
+                        </span>
+                        <span className="text-[10.5px] text-muted-foreground">
+                          {compactAgo(row.created_at)}
+                        </span>
+                      </span>
+                    </span>
+                  </Link>
+                </li>
+              );
+            })
           ) : (
-            <li className="px-4 py-6 text-sm text-muted-foreground">
-              No live PR review attention items in the loaded data.
+            <li className="px-3 py-8 text-center text-[12px] text-muted-foreground">
+              No review sessions in this range yet — new reviews stream in here automatically.
             </li>
           )}
         </ul>
-      )}
-    </section>
-  );
-}
-
-function DetailedAnalyticsSection({ derived, loading, viewportRef }) {
-  const tokensPerReview = derived.tokensPerReview;
-  const findingsTotal = derived.findingTotal;
-  const verdictTotal = derived.verdictTotal || 1;
-
-  return (
-    <div ref={viewportRef} className="space-y-5" aria-label="PR review analytics">
-      {loading ? (
-        <>
-          <section className="overflow-hidden rounded-xl border border-border bg-card">
-            <div className="flex items-center justify-between border-b border-border px-4 py-3">
-              <div className="flex items-center gap-2.5">
-                <Skeleton className="h-4 w-4 rounded" />
-                <Skeleton className="h-4 w-36" />
-              </div>
-              <Skeleton className="h-4 w-24" />
-            </div>
-            <div className="grid gap-5 p-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-              <div className="flex h-44 items-end gap-2">
-                {[40, 62, 78, 52, 86, 45, 68].map((height, index) => (
-                  <div key={index} className="flex flex-1 flex-col items-center gap-2">
-                    <Skeleton
-                      className="w-full max-w-10 rounded-md"
-                      style={{ height: `${height}%` }}
-                    />
-                    <Skeleton className="h-2 w-8" />
-                  </div>
-                ))}
-              </div>
-              <div className="space-y-3">
-                {Array.from({ length: 6 }).map((_, index) => (
-                  <div key={index} className="flex items-center justify-between gap-4">
-                    <Skeleton className="h-3 w-32" />
-                    <Skeleton className="h-4 w-16" />
-                  </div>
-                ))}
-              </div>
-            </div>
-          </section>
-          <div className="grid gap-5 lg:grid-cols-2">
-            <SkeletonPanel rows={5} />
-            <SkeletonPanel rows={4} />
-          </div>
-          <div className="grid gap-5 lg:grid-cols-2">
-            <SkeletonPanel rows={3} />
-            <SkeletonPanel rows={5} />
-          </div>
-        </>
-      ) : (
-        <>
-          <section
-            aria-label="Review throughput"
-            className="overflow-hidden rounded-xl border border-border bg-card"
-          >
-            <PanelHeader
-              icon={GitPullRequest}
-              title="Review throughput"
-              right={
-                <span className="font-mono text-[11px] text-muted-foreground">
-                  {derived.loadedReviews.toLocaleString()} loaded reviews
-                </span>
-              }
-            />
-            <div className="grid gap-5 p-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-              <ThroughputChart series={derived.prSeries} />
-              <div>
-                <StatRow
-                  label="Approve"
-                  value={derived.verdicts.approve.toLocaleString()}
-                  sub={pct(derived.verdicts.approve / verdictTotal)}
-                  accent="text-success"
-                />
-                <StatRow
-                  label="Changes requested"
-                  value={derived.verdicts.request_changes.toLocaleString()}
-                  sub={pct(derived.verdicts.request_changes / verdictTotal)}
-                  accent="text-warning"
-                />
-                <StatRow
-                  label="Comment-only"
-                  value={derived.verdicts.comment.toLocaleString()}
-                  sub={pct(derived.verdicts.comment / verdictTotal)}
-                  accent="text-info"
-                />
-                <StatRow
-                  label="Median time to review"
-                  value={formatMinutes(derived.medianMins)}
-                  sub={`p90 ${formatMinutes(derived.p90Mins)}`}
-                />
-                <StatRow
-                  label="Avg findings / PR"
-                  value={
-                    derived.loadedReviews ? (findingsTotal / derived.loadedReviews).toFixed(1) : '0'
-                  }
-                  sub={`${findingsTotal.toLocaleString()} total`}
-                  accent="text-foreground"
-                />
-                <StatRow
-                  label="LLM cost"
-                  value={derived.totalCost ? `$${derived.totalCost.toFixed(2)}` : 'n/a'}
-                  sub="from llm_usage.cost_usd"
-                />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-px border-t border-border bg-border sm:grid-cols-4">
-              {[
-                {
-                  icon: GitMerge,
-                  label: 'Completed reviews',
-                  value: derived.completed.toLocaleString(),
-                  tone: 'text-success',
-                },
-                {
-                  icon: MessageSquare,
-                  label: 'Inline comments',
-                  value: findingsTotal.toLocaleString(),
-                },
-                {
-                  icon: Clock,
-                  label: 'Median turnaround',
-                  value: formatMinutes(derived.medianMins),
-                },
-                {
-                  icon: Coins,
-                  label: 'Tokens / review',
-                  value: fmtCompact(Math.round(tokensPerReview)),
-                },
-              ].map((s) => (
-                <div key={s.label} className="bg-card px-4 py-3">
-                  <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                    <s.icon className="h-3.5 w-3.5" />
-                    {s.label}
-                  </div>
-                  <div className={cn('mt-1 font-mono text-lg font-bold', s.tone)}>{s.value}</div>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          <div className="grid gap-5 lg:grid-cols-2">
-            <section className="overflow-hidden rounded-xl border border-border bg-card">
-              <PanelHeader
-                icon={AlertTriangle}
-                title="Findings by severity"
-                count={findingsTotal}
-              />
-              <div className="space-y-3 p-4">
-                {SEVERITY_META.map((s) => {
-                  const v = derived.findings[s.key] || 0;
-                  return (
-                    <div key={s.key}>
-                      <div className="mb-1 flex items-center justify-between text-[12px]">
-                        <span
-                          className={cn(
-                            'rounded-md border px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide',
-                            findingSeverityTone[s.key]
-                          )}
-                        >
-                          {s.label}
-                        </span>
-                        <span className="font-mono text-muted-foreground">{v}</span>
-                      </div>
-                      <div className="h-2 overflow-hidden rounded-full bg-muted">
-                        <AnimatedMeter
-                          className={cn(
-                            s.key === 'critical'
-                              ? 'bg-destructive'
-                              : s.key === 'error'
-                                ? 'bg-orange-500'
-                                : s.key === 'warning'
-                                  ? 'bg-warning'
-                                  : s.key === 'info'
-                                    ? 'bg-info'
-                                    : 'bg-muted-foreground/50'
-                          )}
-                          value={findingsTotal ? (v / findingsTotal) * 100 : 0}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-
-            <section className="overflow-hidden rounded-xl border border-border bg-card">
-              <PanelHeader icon={GitMerge} title="Verdict mix" count={verdictTotal} />
-              <div className="p-4">
-                <VerdictDonut verdicts={derived.verdicts} total={derived.verdictTotal} />
-                <div className="flex h-3 overflow-hidden rounded-full">
-                  <span
-                    className="bg-success transition-[width] duration-700 ease-out"
-                    style={{ width: `${(derived.verdicts.approve / verdictTotal) * 100}%` }}
-                  />
-                  <span
-                    className="bg-info transition-[width] delay-75 duration-700 ease-out"
-                    style={{ width: `${(derived.verdicts.comment / verdictTotal) * 100}%` }}
-                  />
-                  <span
-                    className="bg-warning transition-[width] delay-100 duration-700 ease-out"
-                    style={{
-                      width: `${(derived.verdicts.request_changes / verdictTotal) * 100}%`,
-                    }}
-                  />
-                </div>
-                <div className="mt-4 space-y-1">
-                  <StatRow
-                    label="Approve"
-                    value={derived.verdicts.approve}
-                    sub={pct(derived.verdicts.approve / verdictTotal)}
-                    accent="text-success"
-                  />
-                  <StatRow
-                    label="Comment"
-                    value={derived.verdicts.comment}
-                    sub={pct(derived.verdicts.comment / verdictTotal)}
-                    accent="text-info"
-                  />
-                  <StatRow
-                    label="Request changes"
-                    value={derived.verdicts.request_changes}
-                    sub={pct(derived.verdicts.request_changes / verdictTotal)}
-                    accent="text-warning"
-                  />
-                </div>
-                <div className="mt-3 grid grid-cols-2 gap-3">
-                  <div className="rounded-lg border border-border bg-muted/30 px-3 py-2">
-                    <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                      <GitMerge className="h-3.5 w-3.5" />
-                      Approved
-                    </div>
-                    <div className="mt-0.5 font-mono text-lg font-bold text-success">
-                      {derived.verdicts.approve}
-                    </div>
-                  </div>
-                  <div className="rounded-lg border border-border bg-muted/30 px-3 py-2">
-                    <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                      <FileDiff className="h-3.5 w-3.5" />
-                      Changes req.
-                    </div>
-                    <div className="mt-0.5 font-mono text-lg font-bold text-warning">
-                      {derived.verdicts.request_changes}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </section>
-          </div>
-
-          <div className="grid gap-5 lg:grid-cols-2">
-            <section className="overflow-hidden rounded-xl border border-border bg-card">
-              <PanelHeader icon={Cpu} title="Model usage" />
-              <div className="space-y-4 p-4">
-                {derived.models.length ? (
-                  derived.models.map((m) => (
-                    <div key={m.name}>
-                      <div className="mb-1 flex items-center justify-between text-[12.5px]">
-                        <span className="inline-flex items-center gap-1.5 font-mono font-medium">
-                          <Sparkles className="h-3.5 w-3.5 text-chart-4" />
-                          {m.name}
-                        </span>
-                        <span className="font-mono text-muted-foreground">
-                          {fmtCompact(m.tokens)} · {m.reviews} PRs
-                        </span>
-                      </div>
-                      <div className="h-2 overflow-hidden rounded-full bg-muted">
-                        <AnimatedMeter className={m.tone} value={m.share * 100} />
-                      </div>
-                    </div>
-                  ))
-                ) : (
-                  <div className="rounded-lg border border-border bg-muted/30 px-3 py-4 text-sm text-muted-foreground">
-                    Model usage is not available in the loaded session metadata.
-                  </div>
-                )}
-                <p className="pt-1 text-[11px] leading-snug text-muted-foreground">
-                  Model mix is calculated from live session metadata llm_usage.model when present.
-                </p>
-              </div>
-            </section>
-
-            <section className="overflow-hidden rounded-xl border border-border bg-card">
-              <PanelHeader icon={Bot} title="Top repositories" count={derived.repos.length} />
-              <div className="divide-y divide-border">
-                {derived.repos.length ? (
-                  derived.repos.map((r) => (
-                    <div key={r.repo} className="flex items-center gap-3 px-4 py-2.5">
-                      <BadgeCheck className="h-4 w-4 shrink-0 text-muted-foreground" />
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-[13px] font-medium">{r.repo}</div>
-                        <div className="font-mono text-[10px] text-muted-foreground">
-                          {r.reviews} reviews · {fmtCompact(r.tokens)} tokens · {r.findings}{' '}
-                          findings
-                        </div>
-                      </div>
-                      <VerdictBadge verdict={r.verdict} />
-                    </div>
-                  ))
-                ) : (
-                  <div className="px-4 py-6 text-sm text-muted-foreground">
-                    Repository names are not available in the loaded PR review data.
-                  </div>
-                )}
-              </div>
-            </section>
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
-function LiveStreamSection({ derived, stream, loading, viewportRef }) {
-  return (
-    <aside ref={viewportRef} className="min-w-0" aria-label="Live review stream">
-      <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card xl:sticky xl:top-0 xl:h-[calc(100vh-6rem)]">
-        <div className="flex items-center justify-between border-b border-border px-4 py-3">
-          <div className="flex items-center gap-2">
-            <Radio className="h-4 w-4 text-muted-foreground" />
-            <h2 className="text-sm font-semibold">Live review stream</h2>
-          </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-300">
-            <LiveDot size="h-1.5 w-1.5" />
-            live
-          </span>
-        </div>
-        <div className="flex items-center gap-3 border-b border-border px-4 py-2.5 text-[11px] text-muted-foreground">
-          <span className="inline-flex items-center gap-1">
-            <GitMerge className="h-3.5 w-3.5" />
-            {derived.completed.toLocaleString()} complete
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <Radio className="h-3.5 w-3.5" />
-            {derived.running.toLocaleString()} live
-          </span>
-          <span className="ml-auto inline-flex items-center gap-1">
-            <Badge variant="secondary" className="h-5 px-1.5 font-mono text-[10px]">
-              {derived.loadedReviews}
-            </Badge>
-            reviews
-          </span>
-        </div>
-        {loading ? (
-          <div className="flex-1 space-y-5 overflow-hidden px-4 py-3">
-            {Array.from({ length: 7 }).map((_, index) => (
-              <div key={index} className="relative pl-6">
-                <Skeleton className="absolute left-0 top-1 h-4 w-4 rounded-full" />
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2">
-                    <Skeleton className="h-3 w-20" />
-                    <Skeleton className="h-4 w-16 rounded-full" />
-                  </div>
-                  <Skeleton className="h-3 w-full" />
-                  <Skeleton className="h-3 w-4/5" />
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <ol className="relative flex-1 space-y-4 overflow-y-auto px-4 py-3">
-            {stream.length ? (
-              stream.map((row, i) => (
-                <StreamRow key={row.id} row={row} isLast={i === stream.length - 1} />
-              ))
-            ) : (
-              <li className="px-1 py-6 text-sm text-muted-foreground">
-                No PR review sessions found in the loaded data.
-              </li>
-            )}
-          </ol>
-        )}
-        <div className="border-t border-border px-4 py-2.5">
+        <div className="shrink-0 border-t border-border p-2.5">
           <Link
             to="/pulse/runs"
-            className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg text-xs text-muted-foreground transition-colors hover:bg-accent"
+            className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-border text-[12px] font-medium transition-colors hover:bg-accent"
           >
             View all reviews
-            <ChevronRight className="h-3.5 w-3.5" />
+            <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </div>
       </div>
@@ -1348,45 +313,552 @@ function LiveStreamSection({ derived, stream, loading, viewportRef }) {
   );
 }
 
+function DashboardPanel({ range, onRangeChange, overview, loading, onOpenTab }) {
+  const meta = RANGE_META[range] || RANGE_META['7d'];
+  const kpis = overview.kpis || EMPTY_OVERVIEW.kpis;
+  const attention = overview.attention || EMPTY_OVERVIEW.attention;
+  const trace = overview.traceability || EMPTY_OVERVIEW.traceability;
+  const thru = overview.throughput || EMPTY_OVERVIEW.throughput;
+  const substats = overview.substats || EMPTY_OVERVIEW.substats;
+  const severity = overview.severity || EMPTY_OVERVIEW.severity;
+  const verdicts = overview.verdicts || EMPTY_OVERVIEW.verdicts;
+  const models = overview.models || [];
+  const repos = overview.repos || [];
+  const verdictTotal = verdicts.approve + verdicts.comment_only + verdicts.request_changes;
+  const severityMax = Math.max(severity.critical, severity.high, severity.info, severity.note, 1);
+  const severityTotal = severity.critical + severity.high + severity.info + severity.note;
+  const attentionEmpty = !attention.failed && !attention.inbox_open && !attention.gate_blocked;
+  const modeMeta = MODE_META[trace.mode] || MODE_META.enforced;
+  const ModeIcon = modeMeta.icon;
+
+  const verdictSegments = [
+    {
+      key: 'approve',
+      label: 'Approve',
+      value: verdicts.approve,
+      toneClass: 'text-success',
+      dot: 'bg-success',
+    },
+    {
+      key: 'comment_only',
+      label: 'Comment only',
+      value: verdicts.comment_only,
+      toneClass: 'text-info',
+      dot: 'bg-info',
+    },
+    {
+      key: 'request_changes',
+      label: 'Request changes',
+      value: verdicts.request_changes,
+      toneClass: 'text-warning',
+      dot: 'bg-warning',
+    },
+  ];
+  const thruStats = [
+    { label: 'Approve', value: thru.stats.approve, tone: 'text-success' },
+    { label: 'Changes requested', value: thru.stats.changes_requested, tone: 'text-warning' },
+    { label: 'Comment only', value: thru.stats.comment_only, tone: 'text-info' },
+    { label: 'Median time to review', value: formatMinutes(thru.stats.median_minutes) },
+    { label: 'Avg findings / PR', value: (thru.stats.avg_findings_per_pr ?? 0).toFixed(1) },
+    { label: 'LLM cost', value: `$${(thru.stats.llm_cost_usd ?? 0).toFixed(2)}` },
+  ];
+  const substatCards = [
+    { label: 'Completion reviews', value: String(substats.completed_reviews ?? 0), icon: GitMerge },
+    { label: 'Inline comments', value: String(substats.inline_comments ?? 0), icon: MessageSquare },
+    { label: 'Model minutes', value: formatMinutes(substats.model_minutes), icon: Timer },
+    { label: 'Tokens / note', value: fmtCompact(substats.tokens_per_note ?? 0), icon: Hash },
+  ];
+
+  return (
+    <div className="mx-auto grid w-full max-w-[1500px] grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="min-w-0 space-y-4">
+        <div className="flex items-center gap-3">
+          <span className="text-[11.5px] text-muted-foreground">Review metrics · {meta.label}</span>
+          <div className="ml-auto flex items-center gap-1 rounded-lg bg-muted p-0.5 text-[12px]">
+            {WORKSPACE_RANGES.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                aria-pressed={range === r.id}
+                onClick={() => onRangeChange(r.id)}
+                className={cn(
+                  'h-7 rounded-md px-2.5 font-medium transition-colors',
+                  range === r.id
+                    ? 'bg-background text-foreground shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground'
+                )}
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {loading ? (
+          <DashboardSkeleton />
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-5" aria-label="Review KPIs">
+              <KpiCard
+                label="PRs reviewed"
+                value={(kpis.reviews?.value ?? 0).toLocaleString()}
+                delta={kpiDelta(kpis.reviews, 'pct')}
+                deltaSuffix={meta.deltaSuffix}
+                spark={kpis.reviews?.spark || []}
+                toneClass="text-primary"
+              />
+              <KpiCard
+                label="Completed"
+                value={(kpis.completed?.value ?? 0).toLocaleString()}
+                delta={kpiDelta(kpis.completed, 'pct')}
+                deltaSuffix={meta.deltaSuffix}
+                spark={kpis.completed?.spark || []}
+                toneClass="text-success"
+              />
+              <KpiCard
+                label="Median review"
+                value={formatMinutes(kpis.median_review_minutes?.value)}
+                delta={kpiDelta(kpis.median_review_minutes, 'median')}
+                deltaSuffix={meta.deltaSuffix}
+                spark={kpis.median_review_minutes?.spark || []}
+                toneClass="text-info"
+              />
+              <KpiCard
+                label="Blocked"
+                value={(kpis.blocked?.value ?? 0).toLocaleString()}
+                delta={kpiDelta(kpis.blocked, 'inverse')}
+                deltaSuffix={meta.deltaSuffix}
+                spark={kpis.blocked?.spark || []}
+                toneClass="text-muted-foreground"
+              />
+              <KpiCard
+                label="Open queue"
+                value={(kpis.open_queue?.value ?? 0).toLocaleString()}
+                delta={kpiDelta(kpis.open_queue, 'inverse')}
+                deltaSuffix={meta.deltaSuffix}
+                spark={kpis.open_queue?.spark || []}
+                toneClass="text-warning"
+              />
+            </div>
+
+            <div className="rounded-xl border border-border bg-card">
+              <div className="flex items-center gap-2 border-b border-border px-4 py-2.5">
+                <AlertTriangle className="h-4 w-4 text-warning" />
+                <h3 className="text-[13px] font-semibold">Needs attention</h3>
+              </div>
+              <div className="divide-y divide-border">
+                {attention.failed > 0 ? (
+                  <AttentionRow
+                    chip="FAILED"
+                    chipTone="bg-destructive/12 text-destructive"
+                    icon={XCircle}
+                    action="Open runs"
+                    to="/pulse/runs"
+                  >
+                    <b>{attention.failed}</b> review session{attention.failed === 1 ? '' : 's'}{' '}
+                    failed and need{attention.failed === 1 ? 's' : ''} triage.
+                  </AttentionRow>
+                ) : null}
+                {attention.inbox_open > 0 ? (
+                  <AttentionRow
+                    chip="INBOX"
+                    chipTone="bg-info/12 text-info"
+                    icon={Inbox}
+                    action="Open inbox"
+                    to="/pulse"
+                  >
+                    <b>{attention.inbox_open}</b> open PR inbox item
+                    {attention.inbox_open === 1 ? '' : 's'} can be reviewed.
+                  </AttentionRow>
+                ) : null}
+                {attention.gate_blocked > 0 ? (
+                  <AttentionRow
+                    chip="BLOCKED"
+                    chipTone="bg-destructive/12 text-destructive"
+                    icon={Ban}
+                    action="Open guardrail"
+                    onAction={() => onOpenTab('trace')}
+                  >
+                    <b>{attention.gate_blocked}</b> PR{attention.gate_blocked === 1 ? '' : 's'}{' '}
+                    blocked at the merge gate — no Jira issue linked.
+                  </AttentionRow>
+                ) : null}
+                {attentionEmpty ? (
+                  <div className="flex items-center gap-3 px-4 py-4 text-[12.5px] text-muted-foreground">
+                    <span className="grid h-7 w-7 place-items-center rounded-lg bg-success/12 text-success">
+                      <Check className="h-4 w-4" />
+                    </span>
+                    All clear — no failed runs, waiting PRs, or gate blocks right now.
+                  </div>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+              <div className="rounded-xl border border-border bg-card p-4 lg:col-span-2">
+                <div className="mb-3 flex items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 text-primary" />
+                  <h3 className="text-[13px] font-semibold">Traceability guardrail</h3>
+                  <span
+                    className={cn(
+                      'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold',
+                      modeMeta.tone
+                    )}
+                  >
+                    <ModeIcon className="h-3 w-3" />
+                    {modeMeta.label}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onOpenTab('trace')}
+                    className="ml-auto inline-flex items-center gap-1 rounded text-[12px] font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    Open console
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                <div className="flex items-center gap-5">
+                  <RadialRing
+                    pct={trace.linked_pct}
+                    size={96}
+                    label={`${trace.linked_pct}% of gate PRs linked`}
+                  />
+                  <div className="grid flex-1 grid-cols-2 gap-3 sm:grid-cols-4">
+                    <div>
+                      <div className="font-mono text-lg font-bold leading-none">{trace.total}</div>
+                      <div className="mt-0.5 text-[11px] text-muted-foreground">Open at gate</div>
+                    </div>
+                    <div>
+                      <div className="font-mono text-lg font-bold leading-none text-success">
+                        {trace.linked}
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-muted-foreground">Linked</div>
+                    </div>
+                    <div>
+                      <div className="font-mono text-lg font-bold leading-none text-destructive">
+                        {trace.blocked}
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-muted-foreground">Blocked</div>
+                    </div>
+                    <div>
+                      <div className="leading-none">
+                        <span
+                          className={cn(
+                            'inline-flex items-center rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wide',
+                            DORA_TONES[trace.dora_status] || DORA_TONES.degraded
+                          )}
+                        >
+                          {String(trace.dora_status || 'degraded').replace('_', ' ')}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-muted-foreground">DORA data</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onOpenTab('shift')}
+                className="group flex flex-col rounded-xl border border-border bg-card p-4 text-left transition-colors hover:border-primary hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <div className="mb-2 flex items-center gap-2">
+                  <RouteIcon className="h-4 w-4 text-primary" />
+                  <h3 className="text-[13px] font-semibold">Shift-left linkage</h3>
+                </div>
+                <p className="flex-1 text-[12px] leading-relaxed text-muted-foreground">
+                  Enforced at the gate, resolved upstream — the linkage nudge appears at branch,
+                  commit, IDE and PR-open, where fixing it is nearly free.
+                </p>
+                <span className="mt-3 inline-flex items-center gap-1 text-[12px] font-medium text-primary">
+                  See the developer journey
+                  <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                </span>
+              </button>
+            </div>
+
+            <div className="rounded-xl border border-border bg-card p-4">
+              <div className="mb-1 flex flex-wrap items-center gap-2">
+                <TrendingUp className="h-4 w-4 text-primary" />
+                <h3 className="text-[13px] font-semibold">Review throughput</h3>
+                <span className="text-[11px] text-muted-foreground">
+                  reviews over time · {meta.label}
+                </span>
+                <div className="ml-auto flex items-center gap-3 text-[11px]">
+                  <span className="flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-primary" />
+                    Reviews
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-success" />
+                    Auto-cleared
+                  </span>
+                </div>
+              </div>
+              <div className="flex flex-col gap-4 lg:flex-row">
+                <div className="min-w-0 flex-1">
+                  <ThroughputChart
+                    categories={thru.categories}
+                    reviews={thru.reviews}
+                    cleared={thru.cleared}
+                  />
+                </div>
+                <div className="shrink-0 space-y-2.5 self-center border-border lg:w-40 lg:border-l lg:pl-4">
+                  {thruStats.map((s) => (
+                    <div
+                      key={s.label}
+                      className="flex items-center justify-between gap-2 text-[12px]"
+                    >
+                      <span className="truncate text-muted-foreground">{s.label}</span>
+                      <span className={cn('font-mono font-semibold', s.tone)}>{s.value}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Review substats">
+              {substatCards.map((s) => (
+                <div
+                  key={s.label}
+                  className="flex items-center gap-3 rounded-xl border border-border bg-card p-3.5"
+                >
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+                    <s.icon className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <div className="font-mono text-lg font-bold leading-none">{s.value}</div>
+                    <div className="mt-0.5 text-[11px] text-muted-foreground">{s.label}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <PanelCard
+                icon={Flag}
+                title="Findings by severity"
+                right={
+                  <span className="ml-auto font-mono text-[11px] text-muted-foreground">
+                    {severityTotal} total
+                  </span>
+                }
+                bodyClass="space-y-3"
+              >
+                <HBarRow
+                  label="Critical"
+                  value={severity.critical}
+                  pctOfMax={(severity.critical / severityMax) * 100}
+                  toneClass="text-destructive"
+                />
+                <HBarRow
+                  label="High"
+                  value={severity.high}
+                  pctOfMax={(severity.high / severityMax) * 100}
+                  toneClass="text-warning"
+                />
+                <HBarRow
+                  label="Info"
+                  value={severity.info}
+                  pctOfMax={(severity.info / severityMax) * 100}
+                  toneClass="text-info"
+                />
+                <HBarRow
+                  label="Note"
+                  value={severity.note}
+                  pctOfMax={(severity.note / severityMax) * 100}
+                  toneClass="text-muted-foreground"
+                />
+              </PanelCard>
+
+              <PanelCard
+                icon={PieChart}
+                title="Verdict mix"
+                right={
+                  <span className="ml-auto text-[11px] text-muted-foreground">{meta.label}</span>
+                }
+              >
+                <div className="flex items-center gap-5">
+                  <DonutChart segments={verdictSegments} total={verdictTotal} />
+                  <div className="flex-1 space-y-2.5">
+                    {verdictSegments.map((v) => (
+                      <div key={v.key} className="flex items-center gap-2 text-[12px]">
+                        <span className={cn('h-2.5 w-2.5 rounded-sm', v.dot)} />
+                        <span className="flex-1 whitespace-nowrap">{v.label}</span>
+                        <span className="font-mono font-semibold">{v.value}</span>
+                        <span className="w-9 text-right text-muted-foreground">
+                          {verdictTotal ? Math.round((v.value / verdictTotal) * 100) : 0}%
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </PanelCard>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <PanelCard
+                icon={Cpu}
+                title="Model usage"
+                right={
+                  <span className="ml-auto text-[11px] text-muted-foreground">
+                    this billing cycle
+                  </span>
+                }
+                bodyClass="space-y-3.5"
+              >
+                {models.length ? (
+                  models.map((m, i) => (
+                    <HBarRow
+                      key={m.name}
+                      label={m.name}
+                      value={m.share_pct}
+                      display={`${m.share_pct}%`}
+                      pctOfMax={m.share_pct}
+                      toneClass={
+                        [
+                          'text-primary',
+                          'text-info',
+                          'text-muted-foreground',
+                          'text-success',
+                          'text-warning',
+                        ][i % 5]
+                      }
+                    />
+                  ))
+                ) : (
+                  <div className="rounded-lg border border-dashed border-border px-3 py-4 text-[12px] text-muted-foreground">
+                    No model usage recorded for reviews in this range yet.
+                  </div>
+                )}
+                <div className="flex items-center justify-between border-t border-border pt-3 text-[12px]">
+                  <span className="text-muted-foreground">Total spend</span>
+                  <span className="font-mono font-semibold">
+                    ${(overview.total_spend_usd ?? 0).toFixed(2)}
+                  </span>
+                </div>
+              </PanelCard>
+
+              <PanelCard
+                icon={FolderGit2}
+                title="Top repositories"
+                right={
+                  <span className="ml-auto text-[11px] text-muted-foreground">
+                    by reviews / {range}
+                  </span>
+                }
+                bodyClass="space-y-1"
+              >
+                {repos.length ? (
+                  repos.map((r) => {
+                    const chip = VERDICT_CHIP[r.verdict];
+                    return (
+                      <div
+                        key={r.repo_full_name}
+                        className="flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-muted/50"
+                      >
+                        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground">
+                          <FolderGit2 className="h-3.5 w-3.5" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-[12.5px] font-medium">
+                            {r.repo_full_name}
+                          </div>
+                          <div className="font-mono text-[11px] text-muted-foreground">
+                            {r.reviews} reviews / {range}
+                          </div>
+                        </div>
+                        {chip ? (
+                          <span
+                            className={cn(
+                              'inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase',
+                              chip.tone
+                            )}
+                          >
+                            {r.verdict}
+                          </span>
+                        ) : null}
+                      </div>
+                    );
+                  })
+                ) : (
+                  <div className="rounded-lg border border-dashed border-border px-3 py-4 text-[12px] text-muted-foreground">
+                    No repository activity in this range yet.
+                  </div>
+                )}
+              </PanelCard>
+            </div>
+          </>
+        )}
+      </div>
+
+      <StreamRail stream={overview.stream || []} loading={loading} />
+    </div>
+  );
+}
+
 export default function PulsePrReviewOverview() {
   const navigate = useNavigate();
   const { setHideAppHeader } = useHeaderActions();
+  const [searchParams, setSearchParams] = useSearchParams();
   const loadErrorRef = useRef(new Set());
-  const [range, setRange] = useState('7d');
+  const [range, setRange] = useState(readStoredRange);
   const [cmdOpen, setCmdOpen] = useState(false);
-  const { ref: attentionGateRef, isActive: isAttentionActive } = useViewportGate();
-  const { ref: detailsGateRef, isActive: isDetailsActive } = useViewportGate();
-  const { ref: liveGateRef, isActive: isLiveActive } = useViewportGate();
 
-  const summaryData = usePulsePrReviewOverviewData({
-    range,
-    dashboardEnabled: true,
-    sessionsEnabled: true,
-  });
-  const attentionData = usePulsePrReviewOverviewData({
-    range,
-    dashboardEnabled: false,
-    sessionsEnabled: isAttentionActive,
-    inboxEnabled: isAttentionActive,
-  });
-  const detailsData = usePulsePrReviewOverviewData({
-    range,
-    dashboardEnabled: false,
-    sessionsEnabled: isDetailsActive,
-    reviewDetailsEnabled: isDetailsActive,
-  });
-  const liveData = usePulsePrReviewOverviewData({
-    range,
-    dashboardEnabled: false,
-    sessionsEnabled: isLiveActive,
-  });
-  const paletteData = usePulsePrReviewOverviewData({
-    range,
-    dashboardEnabled: false,
-    sessionsEnabled: cmdOpen,
-    inboxEnabled: cmdOpen,
-    connectionsEnabled: cmdOpen,
-  });
+  const tab = ['overview', 'trace', 'shift'].includes(searchParams.get('view'))
+    ? searchParams.get('view')
+    : 'overview';
+  const setTab = (next) => {
+    setSearchParams(
+      (params) => {
+        const p = new URLSearchParams(params);
+        if (next === 'overview') p.delete('view');
+        else p.set('view', next);
+        return p;
+      },
+      { replace: true }
+    );
+  };
+
+  const changeRange = (id) => {
+    setRange(id);
+    try {
+      window.localStorage.setItem(RANGE_STORAGE_KEY, id);
+    } catch {
+      // best-effort persistence
+    }
+  };
+
+  const overviewQuery = usePrReviewOverview(range);
+  const traceQuery = usePrReviewTraceability({ enabled: tab === 'trace' });
+  const refreshWorkspace = useWorkspaceRefresh();
+
+  const paletteQueries = {
+    inbox: useQuery({
+      queryKey: ['pulse', 'pr-review-workspace', 'palette-inbox'],
+      queryFn: () => pulseApi.inbox({ status: 'all', limit: 200 }),
+      enabled: cmdOpen,
+    }),
+    sessions: useQuery({
+      queryKey: ['pulse', 'pr-review-workspace', 'palette-sessions'],
+      queryFn: () => pulseApi.sessions({ metric: 'pr_reviews', limit: 200 }),
+      enabled: cmdOpen,
+    }),
+    connections: useQuery({
+      queryKey: ['pulse', 'pr-review-workspace', 'palette-connections'],
+      queryFn: () => pulseApi.gitConnections(),
+      enabled: cmdOpen,
+    }),
+  };
+
+  const overview = useMemo(
+    () => ({ ...EMPTY_OVERVIEW, ...(overviewQuery.data || {}) }),
+    [overviewQuery.data]
+  );
+  const traceability = useMemo(
+    () => ({ ...EMPTY_TRACEABILITY, ...(traceQuery.data || {}) }),
+    [traceQuery.data]
+  );
 
   useEffect(() => {
     setHideAppHeader(true);
@@ -1405,139 +877,106 @@ export default function PulsePrReviewOverview() {
   }, []);
 
   useEffect(() => {
-    [
-      summaryData.loadError,
-      attentionData.loadError,
-      detailsData.loadError,
-      liveData.loadError,
-      paletteData.loadError,
-    ]
-      .filter(Boolean)
-      .forEach((error) => {
-        const message = error?.message || 'Failed to load PR review overview';
-        if (loadErrorRef.current.has(message)) return;
-        loadErrorRef.current.add(message);
-        toast.error(message);
-      });
-  }, [
-    attentionData.loadError,
-    detailsData.loadError,
-    liveData.loadError,
-    paletteData.loadError,
-    summaryData.loadError,
-  ]);
+    [overviewQuery.error, traceQuery.error].filter(Boolean).forEach((error) => {
+      const message = error?.message || 'Failed to load the PR review workspace';
+      if (loadErrorRef.current.has(message)) return;
+      loadErrorRef.current.add(message);
+      toast.error(message);
+    });
+  }, [overviewQuery.error, traceQuery.error]);
 
-  const headerDerived = summaryData.derived;
-  const attention = buildSurfaceAttention({
-    derived: attentionData.derived,
-    inbox: attentionData.inbox,
-    range,
-  });
-  const detailsLoading =
-    isDetailsActive &&
-    (detailsData.initialLoading ||
-      (detailsData.refreshing && detailsData.derived.hydratedCount === 0));
-  const attentionLoading = !isAttentionActive || attentionData.initialLoading;
-  const analyticsLoading = !isDetailsActive || detailsLoading;
-  const liveLoading = isLiveActive && liveData.initialLoading;
-  const streamLoading = !isLiveActive || liveLoading;
+  const updatedAt = overviewQuery.dataUpdatedAt ? new Date(overviewQuery.dataUpdatedAt) : null;
+  const refreshing = overviewQuery.isFetching || traceQuery.isFetching;
 
   return (
-    <div className="pulse-root flex min-h-full flex-col bg-background text-foreground">
-      <header className="sticky top-0 z-30 border-b border-border bg-background/85 backdrop-blur">
-        <div className="flex min-h-16 items-center gap-1.5 px-2 py-2 sm:gap-2 sm:px-5 xl:h-16 xl:gap-3 xl:py-0">
-          <div className="order-1 flex min-w-[8.5rem] flex-1 items-center gap-2 sm:min-w-[10rem] sm:gap-2.5 lg:min-w-[12rem]">
-            <SidebarCollapseToggle />
-            <LiveDot size="h-2.5 w-2.5" />
-            <h1 className="shrink-0 whitespace-nowrap text-[15px] font-semibold">PR Review</h1>
-            <span className="hidden min-w-0 truncate whitespace-nowrap font-mono text-[11px] text-muted-foreground lg:inline">
-              · {headerDerived.loadedReviews} loaded reviews this {rangeLabel(range)}
-              {summaryData.lastUpdated ? ` · updated ${relativeTime(summaryData.lastUpdated)}` : ''}
-            </span>
+    <div className="pulse-root flex min-h-full flex-col bg-muted/40 text-foreground">
+      <header className="sticky top-0 z-30 border-b border-border bg-background">
+        <div className="flex h-14 items-center gap-3 px-5">
+          <SidebarCollapseToggle />
+          <div className="flex items-center gap-1.5 text-[13px]">
+            <span className="hidden text-muted-foreground sm:inline">Pulse</span>
+            <span className="hidden text-muted-foreground sm:inline">›</span>
+            <span className="font-semibold">PR Review</span>
           </div>
-
           <button
             type="button"
             onClick={() => setCmdOpen(true)}
             aria-label="Search reviews, repos, findings"
-            className="group order-2 grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-input bg-muted/50 p-0 text-sm text-muted-foreground transition-colors hover:border-ring/50 lg:flex lg:w-[min(18rem,24vw)] lg:max-w-xs lg:items-center lg:justify-start lg:gap-2 lg:px-3"
+            className="ml-2 flex h-9 max-w-[420px] flex-1 items-center gap-2 rounded-lg border border-border bg-muted/50 px-3 text-[12.5px] text-muted-foreground transition-colors hover:border-ring/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <Search className="h-4 w-4 shrink-0" />
-            <span className="hidden truncate lg:inline">Search reviews, repos, findings…</span>
-            <kbd className="ml-auto hidden rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[10px] xl:inline">
+            <Search className="h-3.5 w-3.5 shrink-0" />
+            <span className="hidden truncate sm:inline">Search reviews, repos, findings…</span>
+            <kbd className="ml-auto hidden shrink-0 rounded border border-border bg-background px-1 font-mono text-[10px] lg:inline">
               ⌘K
             </kbd>
           </button>
-
-          <div className="order-3 inline-flex shrink-0 gap-0.5 rounded-lg border border-border bg-muted/40 p-1 sm:gap-1">
-            {RANGES.map((r) => (
-              <button
-                key={r.id}
-                type="button"
-                onClick={() => setRange(r.id)}
-                className={cn(
-                  'rounded-md px-2 py-1 text-xs font-medium transition-colors sm:px-2.5',
-                  range === r.id
-                    ? 'bg-background text-foreground shadow-sm'
-                    : 'text-muted-foreground hover:text-foreground'
-                )}
-              >
-                {r.label}
-              </button>
-            ))}
+          <div className="ml-auto flex items-center gap-1.5">
+            <span className="mr-1 hidden text-[11.5px] text-muted-foreground lg:inline">
+              {updatedAt ? `updated ${relativeTime(updatedAt)}` : 'loading…'}
+            </span>
+            <button
+              type="button"
+              aria-label="Refresh data"
+              onClick={refreshWorkspace}
+              disabled={refreshing}
+              className="grid h-9 w-9 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-accent disabled:opacity-60"
+            >
+              <RefreshCcw className={cn('h-4 w-4', refreshing && 'animate-spin')} />
+            </button>
           </div>
-
-          <Button
-            variant="outline"
-            size="icon"
-            className="order-4 h-9 w-9 shrink-0"
-            aria-label="Refresh"
-            onClick={summaryData.refresh}
-            disabled={summaryData.refreshing}
-          >
-            <RefreshCcw className={cn('h-4 w-4', summaryData.refreshing && 'animate-spin')} />
-          </Button>
+        </div>
+        <div className="flex h-11 items-center gap-1 overflow-x-auto border-t border-border bg-background px-4">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              aria-pressed={tab === t.id}
+              onClick={() => setTab(t.id)}
+              className={cn(
+                'inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-medium transition-colors',
+                tab === t.id
+                  ? 'bg-primary/10 text-primary'
+                  : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+              )}
+            >
+              <t.icon className="h-3.5 w-3.5" />
+              {t.label}
+            </button>
+          ))}
         </div>
       </header>
 
-      <div className="pulse-grid flex-1 overflow-y-auto px-5 py-5">
-        {summaryData.initialLoading ? (
-          <PrReviewOverviewSkeleton />
-        ) : (
-          <div className="mx-auto grid w-full max-w-[1500px] grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
-            <div className="min-w-0 space-y-5">
-              <SummaryMetricsSection
-                derived={summaryData.derived}
-                loading={summaryData.initialLoading}
-                range={range}
-              />
-              <AttentionSection
-                attention={attention}
-                loading={attentionLoading}
-                viewportRef={attentionGateRef}
-              />
-              <DetailedAnalyticsSection
-                derived={detailsData.derived}
-                loading={analyticsLoading}
-                viewportRef={detailsGateRef}
-              />
-            </div>
-            <LiveStreamSection
-              derived={liveData.derived}
-              stream={liveData.stream}
-              loading={streamLoading}
-              viewportRef={liveGateRef}
+      <div className="flex-1">
+        {tab === 'overview' ? (
+          <div className="p-5">
+            <DashboardPanel
+              range={range}
+              onRangeChange={changeRange}
+              overview={overview}
+              loading={overviewQuery.isPending}
+              onOpenTab={setTab}
             />
           </div>
-        )}
+        ) : null}
+        {tab === 'trace' ? (
+          <div className="h-[calc(100vh-6.25rem)] min-h-[480px]">
+            <TraceabilityGatePanel traceability={traceability} loading={traceQuery.isPending} />
+          </div>
+        ) : null}
+        {tab === 'shift' ? (
+          <div className="h-[calc(100vh-6.25rem)] min-h-[480px]">
+            <ShiftLeftJourneyPanel onOpenGate={() => setTab('trace')} />
+          </div>
+        ) : null}
       </div>
+
       {cmdOpen ? (
         <PulseCommandPalette
           open
           onOpenChange={setCmdOpen}
-          inbox={paletteData.inbox}
-          sessions={paletteData.sessions}
-          connections={paletteData.connections}
+          inbox={paletteQueries.inbox.data?.items || []}
+          sessions={paletteQueries.sessions.data?.sessions || []}
+          connections={paletteQueries.connections.data?.connections || []}
           onOpenItem={(item) => {
             if (item.html_url) window.open(item.html_url, '_blank', 'noopener');
           }}

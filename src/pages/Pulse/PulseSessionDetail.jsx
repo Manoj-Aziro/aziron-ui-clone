@@ -63,6 +63,7 @@ const sessionDetailQueryKey = {
   session: (sessionId) => ['pulse', 'session-detail', sessionId, 'session'],
   events: (sessionId) => ['pulse', 'session-detail', sessionId, 'events'],
   output: (sessionId, sessionType) => ['pulse', 'session-detail', sessionId, 'output', sessionType],
+  feedback: (sessionId) => ['pulse', 'session-detail', sessionId, 'feedback'],
   context: (sessionId) => ['pulse', 'session-detail', sessionId, 'context'],
   evidence: (sessionId) => ['pulse', 'session-detail', sessionId, 'evidence'],
   flowRun: (flowRunId) => ['pulse', 'flow-run', flowRunId],
@@ -362,6 +363,23 @@ function PulseSessionDetailContent({ sessionId }) {
   });
   const output = outputQuery.data ?? null;
 
+  const feedbackQuery = useQuery({
+    queryKey: sessionDetailQueryKey.feedback(sessionId),
+    queryFn: async () => {
+      try {
+        return await pulseApi.sessionFeedback(sessionId);
+      } catch {
+        return { events: [] };
+      }
+    },
+    enabled: Boolean(sessionId && sessionType === 'pr_review'),
+    ...SESSION_DETAIL_LIVE_QUERY_OPTIONS,
+  });
+  const feedbackEvents = useMemo(
+    () => (Array.isArray(feedbackQuery.data?.events) ? feedbackQuery.data.events : []),
+    [feedbackQuery.data]
+  );
+
   const contextQuery = useQuery({
     queryKey: sessionDetailQueryKey.context(sessionId),
     queryFn: async () => {
@@ -596,6 +614,9 @@ function PulseSessionDetailContent({ sessionId }) {
           action,
           category: finding.category,
         });
+        queryClient.invalidateQueries({
+          queryKey: sessionDetailQueryKey.feedback(currentSessionId),
+        });
         toast.success(ack?.message || 'Feedback recorded');
         return ack;
       } catch (error) {
@@ -603,7 +624,7 @@ function PulseSessionDetailContent({ sessionId }) {
         throw error;
       }
     },
-    [currentSessionId, submitFindingFeedbackAsync]
+    [currentSessionId, queryClient, submitFindingFeedbackAsync]
   );
 
   const openWorkspace = useCallback((tab) => {
@@ -685,6 +706,7 @@ function PulseSessionDetailContent({ sessionId }) {
           events={events}
           output={output}
           contextBundles={contextBundles}
+          feedbackEvents={feedbackEvents}
           pipeline={pipeline}
           sessionActive={sessionActive}
           onGenerateFix={generateFindingFix}
@@ -891,6 +913,7 @@ function PulseSessionDetailContent({ sessionId }) {
           events={events}
           output={output}
           contextBundles={contextBundles}
+          feedbackEvents={feedbackEvents}
           pipeline={pipeline}
           sessionActive={sessionActive}
           onGenerateFix={generateFindingFix}

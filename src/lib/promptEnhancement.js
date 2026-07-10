@@ -81,5 +81,42 @@ export const databasePart = ({ databaseId = '', vectordbCollections = [] } = {})
   return part;
 };
 
+/**
+ * Context describing the attached agent / skills so the enhancer can tailor the
+ * rewritten prompt to how it will actually be used. It is emitted under the
+ * dedicated `enhancement_context` key, which `enhancePrompt` weaves into the
+ * instruction message (rather than forwarding it as a raw backend field).
+ * Returns `{}` when nothing is attached, so composing it is always safe.
+ */
+export const attachmentContextPart = ({ agent = null, skills = [] } = {}) => {
+  const trim = (value) => (typeof value === 'string' ? value.trim() : '');
+  const lines = [];
+
+  const agentName = trim(agent?.name);
+  if (agentName) {
+    const systemPrompt = trim(agent?.config?.system_prompt || agent?.system_prompt);
+    const fields = [agentName, trim(agent?.description), systemPrompt].filter(Boolean);
+    lines.push(`Selected agent context: ${fields.join(', ')}`);
+  }
+
+  const skillFields = (Array.isArray(skills) ? skills : [])
+    .map((skill) => {
+      const name = trim(skill?.name);
+      if (!name) return '';
+      const tags = Array.isArray(skill?.tags) ? skill.tags.filter(Boolean).join(', ') : '';
+      const category = trim(skill?.category) || tags;
+      return [name, trim(skill?.description), category].filter(Boolean).join(', ');
+    })
+    .filter(Boolean);
+  if (skillFields.length > 0) {
+    lines.push(`Selected skill(s) context: ${skillFields.join('; ')}`);
+  }
+
+  if (lines.length === 0) {
+    return {};
+  }
+  return { enhancement_context: lines.join('\n') };
+};
+
 /** Escape hatch for surface-specific fields that don't have a named part yet. */
 export const customPart = (fields = {}) => (isPlainObject(fields) ? fields : {});

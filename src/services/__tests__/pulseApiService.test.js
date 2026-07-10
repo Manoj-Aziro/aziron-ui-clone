@@ -1,9 +1,9 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
-const { apiClientMock, getValidAccessTokenMock, getBackendBaseUrlMock } = vi.hoisted(() => ({
+const { apiClientMock, getValidAccessTokenMock, getPulseBackendBaseUrlMock } = vi.hoisted(() => ({
   apiClientMock: vi.fn(),
   getValidAccessTokenMock: vi.fn(),
-  getBackendBaseUrlMock: vi.fn(),
+  getPulseBackendBaseUrlMock: vi.fn(),
 }));
 
 vi.mock('@/lib/apiClient', () => ({
@@ -12,7 +12,7 @@ vi.mock('@/lib/apiClient', () => ({
 }));
 
 vi.mock('@/lib/backendUrl', () => ({
-  getBackendBaseUrl: getBackendBaseUrlMock,
+  getPulseBackendBaseUrl: getPulseBackendBaseUrlMock,
 }));
 
 import {
@@ -41,14 +41,16 @@ describe('pulseApiService - request internals', () => {
   beforeEach(() => {
     apiClientMock.mockReset();
     getValidAccessTokenMock.mockReset();
-    getBackendBaseUrlMock.mockReset().mockReturnValue('https://pulse.test/');
+    getPulseBackendBaseUrlMock.mockReset().mockReturnValue('https://pulse.test/');
   });
 
-  it('uses the shared apiClient and sends JSON content-type', async () => {
+  it('uses the shared apiClient with the Pulse base URL and sends JSON content-type', async () => {
     apiClientMock.mockResolvedValue(okResponse({ ok: true }));
     await pulseApi.dashboard();
     expect(apiClientMock).toHaveBeenCalledWith(
       expect.objectContaining({
+        baseURL: 'https://pulse.test',
+        preserveBaseURL: true,
         url: '/api/v1/pulse/dashboard',
         method: 'GET',
         headers: expect.objectContaining({ 'Content-Type': 'application/json' }),
@@ -94,7 +96,7 @@ describe('pulseApiService - request internals', () => {
 describe('pulseApiService - endpoint mapping', () => {
   beforeEach(() => {
     apiClientMock.mockReset().mockResolvedValue(okResponse({}));
-    getBackendBaseUrlMock.mockReset().mockReturnValue('https://pulse.test');
+    getPulseBackendBaseUrlMock.mockReset().mockReturnValue('https://pulse.test');
   });
 
   const urlOf = () => apiClientMock.mock.calls[0][0].url;
@@ -120,6 +122,26 @@ describe('pulseApiService - endpoint mapping', () => {
     await pulseApi.prReview('s1');
     expect(urlOf()).toContain('/sessions/s1/pr-review');
     expect(optsOf().skipUnauthorizedLogout).toBe(true);
+    apiClientMock.mockClear();
+    await pulseApi.editorComments('s 1');
+    expect(urlOf()).toBe('/api/v1/pulse/sessions/s%201/editor-comments');
+    apiClientMock.mockClear();
+    await pulseApi.editorReviews({
+      repo_full_name: 'MsysTechnologiesllc/aziron-ui',
+      head_sha: 'abc',
+    });
+    expect(urlOf()).toBe(
+      '/api/v1/pulse/editor/reviews?repo_full_name=MsysTechnologiesllc%2Faziron-ui&head_sha=abc'
+    );
+    apiClientMock.mockClear();
+    await pulseApi.createEditorToken({ scopes: ['pulse:comments:read'] });
+    expect(urlOf()).toBe('/api/v1/pulse/editor/token');
+    expect(optsOf().method).toBe('POST');
+    expect(optsOf().data).toBe(JSON.stringify({ scopes: ['pulse:comments:read'] }));
+    apiClientMock.mockClear();
+    await pulseApi.resolveEditorComment('s 1', 'c/2');
+    expect(urlOf()).toBe('/api/v1/pulse/sessions/s%201/editor-comments/c%2F2/resolve');
+    expect(optsOf().method).toBe('POST');
     apiClientMock.mockClear();
     await pulseApi.rca('s1');
     expect(urlOf()).toContain('/sessions/s1/rca');
@@ -306,7 +328,7 @@ describe('pulseApiService - endpoint mapping', () => {
 
 describe('pulseApiService - SSE URL helpers', () => {
   beforeEach(() => {
-    getBackendBaseUrlMock.mockReset().mockReturnValue('https://pulse.test');
+    getPulseBackendBaseUrlMock.mockReset().mockReturnValue('https://pulse.test');
     getValidAccessTokenMock.mockReset().mockResolvedValue('tok-1');
   });
 

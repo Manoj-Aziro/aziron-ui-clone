@@ -12,6 +12,24 @@ const EDITOR_CLIENT_LABELS = {
 export const isVscodeRedirect = (candidate) =>
   EDITOR_REDIRECT_SCHEMES.some((scheme) => candidate?.startsWith(scheme));
 
+export const EDITOR_AUTH_REQUEST_STORAGE_KEY = 'aziron_editor_auth_request';
+const EDITOR_AUTH_REQUEST_MAX_AGE_MS = 10 * 60 * 1000; // 10 minutes
+
+export const hasPendingEditorAuthRequest = () => {
+  try {
+    const raw = window.sessionStorage.getItem(EDITOR_AUTH_REQUEST_STORAGE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    const redirectUri = typeof parsed?.redirectUri === 'string' ? parsed.redirectUri : '';
+    const createdAt = Number(parsed?.createdAt || 0);
+    if (!redirectUri || !createdAt || Number.isNaN(createdAt)) return false;
+    if (Date.now() - createdAt > EDITOR_AUTH_REQUEST_MAX_AGE_MS) return false;
+    return isVscodeRedirect(redirectUri);
+  } catch {
+    return false;
+  }
+};
+
 export const getVscodeCallbackUri = () =>
   import.meta.env?.VITE_VSCODE_CALLBACK_URI || DEFAULT_VSCODE_CALLBACK_URI;
 
@@ -73,6 +91,38 @@ export const isExplicitEditorAuthRequest = (search = '') => {
   return params.get(EDITOR_AUTH_QUERY_KEY) === '1' && Boolean(extractRedirectUriFromSearch(search));
 };
 
+export const isEditorAuthRequest = (search = '') =>
+  Boolean(extractRedirectUriFromSearch(search)) || isExplicitEditorAuthRequest(search);
+
+export const decodeOAuthStateParam = (stateParam = '') => {
+  if (!stateParam) {
+    return null;
+  }
+
+  try {
+    return JSON.parse(window.atob(stateParam));
+  } catch {
+    return null;
+  }
+};
+
+export function isVscodeOAuthState(stateParam = '') {
+  const decoded = decodeOAuthStateParam(stateParam);
+  return Boolean(decoded && decoded.vscode === true);
+}
+
+export const inferEditorClientFromRedirect = (redirectUri = '') => {
+  if (!redirectUri) {
+    return '';
+  }
+
+  if (/aziron-pulse-review/i.test(redirectUri)) {
+    return 'pulse';
+  }
+
+  return '';
+};
+
 export const buildVscodeCallbackUrl = (baseUri, token) => {
   // Never append the auth token to a non-editor target. Any other scheme
   // (e.g. https://) would exfiltrate the token to an arbitrary origin.
@@ -83,12 +133,16 @@ export const buildVscodeCallbackUrl = (baseUri, token) => {
     const url = new URL(resolvedBase);
     if (safeToken) {
       url.searchParams.set('token', safeToken);
+      url.searchParams.set('access_token', safeToken);
     }
     return url.toString();
   } catch {
     const separator = resolvedBase.includes('?') ? '&' : '?';
-    const tokenParam = safeToken ? `token=${encodeURIComponent(safeToken)}` : '';
-    return tokenParam ? `${resolvedBase}${separator}${tokenParam}` : resolvedBase;
+    if (!safeToken) {
+      return resolvedBase;
+    }
+    const encoded = encodeURIComponent(safeToken);
+    return `${resolvedBase}${separator}token=${encoded}&access_token=${encoded}`;
   }
 };
 

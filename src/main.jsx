@@ -22,6 +22,7 @@ import store from './redux/store';
 import { queryClient } from './lib/queryUtils';
 import './i18n/config'; // Initialize i18n
 import { ENV_VALUE } from './constants';
+import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 
 setApiClientStore(store);
 setInterviewApiClientStore(store);
@@ -77,7 +78,8 @@ ReactDOM.createRoot(document.getElementById('root')).render(
           <App />
         </ThemeProvider>
       </Provider>
-      {/* <ReactQueryDevtools initialIsOpen={false} buttonPosition="bottom-left" /> */}
+
+      {/*<ReactQueryDevtools initialIsOpen={false} buttonPosition="bottom-left" />*/}
     </QueryClientProvider>
   </React.StrictMode>
 );

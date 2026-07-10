@@ -1,7 +1,7 @@
 import apiClient, { getValidAccessToken } from '@/lib/apiClient';
-import { getBackendBaseUrl } from '@/lib/backendUrl';
+import { getPulseBackendBaseUrl } from '@/lib/backendUrl';
 
-const pulseBaseUrl = () => getBackendBaseUrl().replace(/\/+$/, '');
+const pulseBaseUrl = () => getPulseBackendBaseUrl().replace(/\/+$/, '');
 
 const pulseUrl = (path) => `${pulseBaseUrl()}${path.startsWith('/') ? path : `/${path}`}`;
 
@@ -23,6 +23,8 @@ async function request(path, options = {}) {
   try {
     const response = await apiClient({
       ...config,
+      baseURL: pulseBaseUrl(),
+      preserveBaseURL: true,
       url: path,
       method,
       data: body,
@@ -77,6 +79,20 @@ async function keepaliveRequest(path, options = {}) {
 
 export const pulseApi = {
   dashboard: () => request('/api/v1/pulse/dashboard'),
+  // PR Review workspace: server-computed dashboard payload + traceability guardrail console.
+  prReviewOverview: (range = '7d') =>
+    request(`/api/v1/pulse/pr-review/overview?range=${encodeURIComponent(range)}`),
+  prReviewTraceability: () => request('/api/v1/pulse/pr-review/traceability'),
+  updateTraceabilityMode: (mode) =>
+    request('/api/v1/pulse/pr-review/traceability/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ mode }),
+    }),
+  createTraceabilityLink: (data) =>
+    request('/api/v1/pulse/pr-review/traceability/links', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
   inbox: (params = {}) => request(`/api/v1/pulse/inbox?${new URLSearchParams(params)}`),
   createInboxItem: (data) =>
     request('/api/v1/pulse/inbox', { method: 'POST', body: JSON.stringify(data) }),
@@ -88,6 +104,21 @@ export const pulseApi = {
   sessionEvents: (id) => request(`/api/v1/pulse/sessions/${id}/events?limit=2000`),
   prReview: (id) =>
     request(`/api/v1/pulse/sessions/${id}/pr-review`, { skipUnauthorizedLogout: true }),
+  sessionFeedback: (id) =>
+    request(`/api/v1/pulse/sessions/${encodeURIComponent(id)}/feedback?limit=50`, {
+      skipUnauthorizedLogout: true,
+    }),
+  editorComments: (id) =>
+    request(`/api/v1/pulse/sessions/${encodeURIComponent(id)}/editor-comments`),
+  editorReviews: (params = {}) =>
+    request(`/api/v1/pulse/editor/reviews?${new URLSearchParams(params)}`),
+  createEditorToken: (data = {}) =>
+    request('/api/v1/pulse/editor/token', { method: 'POST', body: JSON.stringify(data) }),
+  resolveEditorComment: (sessionId, commentId) =>
+    request(
+      `/api/v1/pulse/sessions/${encodeURIComponent(sessionId)}/editor-comments/${encodeURIComponent(commentId)}/resolve`,
+      { method: 'POST' }
+    ),
   rca: (id) => request(`/api/v1/pulse/sessions/${id}/rca`),
   fix: (id) => request(`/api/v1/pulse/sessions/${id}/fix`),
   sessionContext: (id) => request(`/api/v1/pulse/sessions/${id}/context`),

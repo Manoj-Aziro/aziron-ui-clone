@@ -83,6 +83,7 @@ export default function PulseDashboard() {
     testControlSettings,
     testRuns,
   } = usePulseDashboardQueries({
+    inboxFilters: filters,
     isAttentionActive,
     isFleetActive,
     isInboxActive,

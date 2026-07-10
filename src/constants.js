@@ -316,6 +316,48 @@ export const API_ENDPOINTS = {
     ATS_SYNC: (provider) => `/api/v1/ta/ats/${encodeURIComponent(provider)}/sync`,
     EVALUATION_PUSH_ATS: (id) => `/api/v1/ta/evaluations/${id}/push-ats`,
   },
+  SIGNAL: {
+    // Overview
+    OVERVIEW: '/api/v1/signal/overview',
+    // Events
+    EVENTS: '/api/v1/signal/events',
+    EVENT: (id) => `/api/v1/signal/events/${id}`,
+    // Incidents
+    INCIDENTS: '/api/v1/signal/incidents',
+    INCIDENT: (id) => `/api/v1/signal/incidents/${id}`,
+    DECLARE: '/api/v1/signal/incidents/declare',
+    RESOLVE_INCIDENT: (id) => `/api/v1/signal/incidents/${id}/resolve`,
+    ACK_INCIDENT: (id) => `/api/v1/signal/incidents/${id}/ack`,
+    POSTMORTEM: (id) => `/api/v1/signal/incidents/${id}/postmortem`,
+    RUN_ACTION: (id, name) => `/api/v1/signal/incidents/${id}/actions/${name}`,
+    // Maintenance windows
+    MAINTENANCE: '/api/v1/signal/maintenance',
+    END_MAINTENANCE: (id) => `/api/v1/signal/maintenance/${id}/end`,
+    // Topology
+    TOPOLOGY: '/api/v1/signal/topology',
+    TOPOLOGY_EDGES: '/api/v1/signal/topology/edges',
+    // Correlation chains
+    CHAINS: '/api/v1/signal/chains',
+    CHAIN: (name) => `/api/v1/signal/chains/${name}`,
+    // Hygiene
+    HYGIENE: '/api/v1/signal/hygiene',
+    // Config
+    CONFIG: '/api/v1/signal/config',
+    // Incident-type catalog (?source=)
+    CATALOG: '/api/v1/signal/catalog',
+    // Integrations / sources
+    INTEGRATIONS: '/api/v1/signal/integrations',
+    INTEGRATION: (key) => `/api/v1/signal/integrations/${key}`,
+    INTEGRATION_SETUP: (key) => `/api/v1/signal/integrations/${key}/setup`,
+    INTEGRATION_TEST: (key) => `/api/v1/signal/integrations/${key}/test`,
+    // Delivery routing
+    DELIVERY: '/api/v1/signal/delivery',
+    // AWS onboarding stack
+    AWS_STACK: '/api/v1/signal/stacks/aws',
+    // Scenario fixtures
+    SCENARIOS: '/api/v1/signal/scenarios',
+    RUN_SCENARIO: (name) => `/api/v1/signal/scenarios/${name}/run`,
+  },
   FILES: {
     EXTRACT_TEXT: '/api/v1/files/extract',
   },
@@ -590,6 +632,10 @@ export const PWA_STORE_NAME = 'pwa-preferences';
 
 export const AGENT_UPLOADS_DB_NAME = 'aziron-agent-uploads';
 export const AGENT_UPLOADS_STORE = 'agentUploads';
+
+export const CHAT_SESSIONS_DB_NAME = 'aziron-chat-sessions';
+export const CHAT_SESSIONS_STORE = 'chatSessions';
+export const CHAT_SESSION_TTL_MS = 60 * 60 * 1000; // 1 hour
 
 export const K_HUB_ACTIONS_FILES = 'k-hub-actions-files';
 

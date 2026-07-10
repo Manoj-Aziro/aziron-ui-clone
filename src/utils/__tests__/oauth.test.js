@@ -7,8 +7,12 @@ import {
   getEditorClientFromSearch,
   getEditorClientLabel,
   buildVscodeCallbackUrl,
+  decodeOAuthStateParam,
   getExternalRedirectAllowlist,
+  inferEditorClientFromRedirect,
+  isEditorAuthRequest,
   isExplicitEditorAuthRequest,
+  isVscodeOAuthState,
   isAllowedExternalRedirect,
   buildExternalCallbackUrl,
 } from '../oauth';
@@ -53,13 +57,17 @@ describe('oauth — extractRedirectUriFromSearch', () => {
   });
 
   it('reads from alternate query keys', () => {
-    expect(extractRedirectUriFromSearch('?state=vscode%3A%2F%2Fx')).toBe('vscode://x');
     expect(extractRedirectUriFromSearch('?return_uri=vscode%3A%2F%2Fy')).toBe('vscode://y');
+  });
+
+  it('accepts legacy editor callbacks sent in OAuth state', () => {
+    expect(extractRedirectUriFromSearch('?state=vscode%3A%2F%2Fx')).toBe('vscode://x');
   });
 
   it('rejects non-vscode targets (open redirect guard)', () => {
     expect(extractRedirectUriFromSearch('?redirect_uri=https://evil.com')).toBe('');
     expect(extractRedirectUriFromSearch('?state=https%3A%2F%2Fevil.com')).toBe('');
+    expect(extractRedirectUriFromSearch('?state=random-oauth-state')).toBe('');
   });
 
   it('returns empty for malformed percent-encoding', () => {
@@ -95,6 +103,29 @@ describe('oauth — editor auth metadata', () => {
     expect(isExplicitEditorAuthRequest('?editor_auth=1&redirect_uri=https%3A%2F%2Fapp')).toBe(
       false
     );
+  });
+
+  it('detects editor auth from redirect_uri alone', () => {
+    const callback = 'vscode%3A%2F%2Faziron.aziron-pulse-review%2Fauth%2Fcallback%3Fstate%3Ds1';
+    expect(isEditorAuthRequest(`?redirect_uri=${callback}`)).toBe(true);
+    expect(isEditorAuthRequest('?redirect_uri=https%3A%2F%2Fevil.test')).toBe(false);
+  });
+
+  it('decodes vscode oauth state flags', () => {
+    const state = window.btoa(JSON.stringify({ vscode: true, redirectUri: 'vscode://app/cb' }));
+    expect(isVscodeOAuthState(state)).toBe(true);
+    expect(decodeOAuthStateParam(state)).toEqual({
+      vscode: true,
+      redirectUri: 'vscode://app/cb',
+    });
+    expect(isVscodeOAuthState('not-json')).toBe(false);
+  });
+
+  it('infers pulse as the editor client from the callback authority', () => {
+    expect(
+      inferEditorClientFromRedirect('vscode://aziron.aziron-pulse-review/auth/callback?state=s1')
+    ).toBe('pulse');
+    expect(inferEditorClientFromRedirect('vscode://other/auth/callback')).toBe('');
   });
 
   it('maps known editor clients to user-facing labels', () => {
@@ -133,11 +164,11 @@ describe('oauth — buildVscodeCallbackUrl', () => {
     });
     // base is vscode:// (passes isVscodeRedirect, string-based) → resolvedBase used in catch.
     const withToken = buildVscodeCallbackUrl('vscode://abc/cb', 'tokX');
-    expect(withToken).toBe('vscode://abc/cb?token=tokX');
+    expect(withToken).toBe('vscode://abc/cb?token=tokX&access_token=tokX');
 
     // existing query string → uses '&' separator.
     const withQuery = buildVscodeCallbackUrl('vscode://abc/cb?x=1', 'tokY');
-    expect(withQuery).toBe('vscode://abc/cb?x=1&token=tokY');
+    expect(withQuery).toBe('vscode://abc/cb?x=1&token=tokY&access_token=tokY');
 
     // no token → returns the base unchanged.
     const noToken = buildVscodeCallbackUrl('vscode://abc/cb', '');

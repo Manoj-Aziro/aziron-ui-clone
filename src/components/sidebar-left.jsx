@@ -23,6 +23,7 @@ import {
   Database,
   BrainCircuit,
   Filter,
+  FlaskConical,
   GitFork,
   GitPullRequest,
   History,
@@ -33,6 +34,11 @@ import {
   Target,
   Tickets,
   Wrench,
+  Activity,
+  AlertTriangle,
+  Bell,
+  ShieldCheck,
+  Plug,
 } from 'lucide-react';
 
 import { StorageIcon } from '@/components/icons/sidebar-icons';
@@ -66,6 +72,7 @@ import {
   isStakeholdersUser,
   isInterviewAdminUser,
   isPulseUser,
+  isSignalUser,
   useAuthActions,
   useAuthUser,
 } from '@/hooks/use-auth';
@@ -112,6 +119,21 @@ export function SidebarLeft({ data, ...props }) {
   const canAccessPulse =
     pulseEnabledByEnv ||
     (Boolean(pulseApp) && (pulseApp.access_mode === 'all_users' || isPulseUser(user)));
+  const signalApp = registeredApps.find(
+    (app) =>
+      app?.status === 'active' &&
+      (app?.slug === 'signal-service' ||
+        app?.slug === 'aziron-signal' ||
+        app?.route_prefix === '/signal')
+  );
+  // VITE_ENABLE_SIGNAL=true force-enables the Signal nav item (local/dev override) even when
+  // the Signal app is not registered or the user lacks a Signal role. Signal is registered with
+  // access_mode='groups_only', so in production visibility relies on the az_signal_* groups
+  // (isSignalUser) — the all_users branch below never trips for Signal but mirrors Pulse.
+  const signalEnabledByEnv = import.meta.env.VITE_ENABLE_SIGNAL === 'true';
+  const canAccessSignal =
+    signalEnabledByEnv ||
+    (Boolean(signalApp) && (signalApp.access_mode === 'all_users' || isSignalUser(user)));
 
   useEffect(() => {
     let mounted = true;
@@ -260,6 +282,9 @@ export function SidebarLeft({ data, ...props }) {
             pulseOnly: true,
             items: [
               { title: 'Overview', url: '/pulse', icon: LayoutDashboard, exact: true },
+              // Draft-first consolidated dashboard (implementation-plan.md · Phase 3).
+              // Parallel to the live Overview; removed only via decommission-tracker.md.
+              { title: 'Overview [draft]', url: '/pulse/overview-draft', icon: FlaskConical },
               { title: 'PR Review', url: '/pulse/pr-review', icon: GitPullRequest },
               { title: 'Runs', url: '/pulse/runs', icon: RadioTower },
               { title: 'SignalChain', url: '/pulse/signalchain', icon: GitFork },
@@ -274,6 +299,23 @@ export function SidebarLeft({ data, ...props }) {
               { title: 'Settings', url: '/pulse/settings', icon: SlidersHorizontal },
               { title: 'Tickets', url: '/pulse/tickets', icon: Tickets },
               { title: 'Flows', url: '/pulse/flows', icon: FlowTileIcon },
+            ],
+          },
+          {
+            title: 'Signal · AIOps',
+            url: '/signal',
+            icon: Activity,
+            description: 'Intelligent incident correlation, noise reduction, RCA, and runbooks.',
+            signalOnly: true,
+            items: [
+              { title: 'Overview', url: '/signal', icon: LayoutDashboard, exact: true },
+              { title: 'Incidents', url: '/signal/incidents', icon: AlertTriangle },
+              { title: 'Events', url: '/signal/events', icon: Bell },
+              { title: 'Topology', url: '/signal/topology', icon: Network },
+              { title: 'Correlation', url: '/signal/correlation', icon: GitFork },
+              { title: 'Hygiene', url: '/signal/hygiene', icon: ShieldCheck },
+              { title: 'Integrations', url: '/signal/integrations', icon: Plug },
+              { title: 'Settings', url: '/signal/settings', icon: SlidersHorizontal },
             ],
           },
           {
@@ -518,6 +560,7 @@ export function SidebarLeft({ data, ...props }) {
     if (entry.invoiceAccessOnly) return canAccessInvoiceManagement;
     if (entry.interviewAccessOnly) return canAccessInterviewManagement;
     if (entry.pulseOnly) return canAccessPulse;
+    if (entry.signalOnly) return canAccessSignal;
     if (entry.canvasOnly) return canAccessPulse;
     return true;
   };
@@ -542,12 +585,12 @@ export function SidebarLeft({ data, ...props }) {
 
   return (
     <>
-      <Sidebar collapsible="icon" className="border-r-0 p-2 bg-sidebar z-29" {...props}>
-        <SidebarHeader className="px-0 py-0">
+      <Sidebar collapsible="icon" className="border-r-0 bg-sidebar z-29" {...props}>
+        <SidebarHeader>
           <TeamSwitcher />
         </SidebarHeader>
 
-        <SidebarContent style={{ scrollbarGutter: 'stable' }}>
+        <SidebarContent className="px-2 pb-2" style={{ scrollbarGutter: 'stable' }}>
           <NavMain items={filteredNavMain} />
         </SidebarContent>
 
@@ -556,7 +599,7 @@ export function SidebarLeft({ data, ...props }) {
             <SidebarMenuItem>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <SidebarMenuButton className="h-auto py-2 -ml-2 px-2">
+                  <SidebarMenuButton className="h-auto py-2 px-2 m-auto">
                     <User2 />
 
                     {(!isCollapsed || sidebar?.isMobile) && (

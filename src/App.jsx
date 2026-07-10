@@ -18,12 +18,19 @@ import {
   isFinanceUser,
   isStakeholdersUser,
   isInterviewAdminUser,
+  isSignalUser,
 } from '@/hooks/use-auth';
 import { LoadingScreen } from '@/components/LoadingScreen';
 import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
 import { recoverFromChunkLoadError } from '@/utils/chunkLoadRecovery';
 import { recordPageLoad, recordPageView } from '@/lib/rumClient';
 import { ENV_VALUE, DISABLE_FEATURES, ROOT_PAGES } from '@/constants';
+import {
+  extractRedirectUriFromSearch,
+  hasPendingEditorAuthRequest,
+  isEditorAuthRequest,
+  isVscodeOAuthState,
+} from '@/utils/oauth';
 import InsuranceLayout from './components/insurance/common/InsuranceLayout';
 import { INSURANCE_PAGES } from './components/insurance/common/constants';
 
@@ -63,6 +70,7 @@ const ProfileInsuranceSubmittedPage = lazy(() => import('@/pages/ProfileInsuranc
 const MarketplacePage = lazy(() => import('@/pages/Marketplace'));
 const PulseLayout = lazy(() => import('@/pages/Pulse/PulseLayout'));
 const PulseDashboardPage = lazy(() => import('@/pages/Pulse/PulseDashboard'));
+const PulseOverviewDraftPage = lazy(() => import('@/pages/Pulse/PulseOverviewDraft'));
 const PulsePrReviewOverviewPage = lazy(() => import('@/pages/Pulse/PulsePrReviewOverview'));
 const PulseSessionDetailPage = lazy(() => import('@/pages/Pulse/PulseSessionDetail'));
 const PulseTicketsPage = lazy(() => import('@/pages/Pulse/PulseTickets'));
@@ -76,6 +84,16 @@ const PulseRunDetailPage = lazy(() => import('@/pages/Pulse/PulseRunDetail'));
 const PulseTestControlPage = lazy(() => import('@/pages/Pulse/PulseTestControlPage'));
 const PulseFleetPage = lazy(() => import('@/pages/Pulse/PulseFleet'));
 const PulseSettingsPage = lazy(() => import('@/pages/Pulse/PulseSettings'));
+const SignalLayout = lazy(() => import('@/pages/Signal/SignalLayout'));
+const SignalOverviewPage = lazy(() => import('@/pages/Signal/SignalOverview'));
+const SignalIncidentsPage = lazy(() => import('@/pages/Signal/SignalIncidents'));
+const SignalIncidentDetailPage = lazy(() => import('@/pages/Signal/SignalIncidentDetail'));
+const SignalEventsPage = lazy(() => import('@/pages/Signal/SignalEvents'));
+const SignalTopologyPage = lazy(() => import('@/pages/Signal/SignalTopology'));
+const SignalCorrelationPage = lazy(() => import('@/pages/Signal/SignalCorrelation'));
+const SignalHygienePage = lazy(() => import('@/pages/Signal/SignalHygiene'));
+const SignalIntegrationsPage = lazy(() => import('@/pages/Signal/SignalIntegrations'));
+const SignalSettingsPage = lazy(() => import('@/pages/Signal/SignalSettings'));
 const CanvasProjectsPage = lazy(() => import('@/pages/Canvas/CanvasProjects'));
 const CanvasBuilderPage = lazy(() => import('@/pages/Canvas/CanvasBuilder'));
 const CanvasStudioPage = lazy(() => import('@/pages/Canvas/CanvasStudio'));
@@ -246,6 +264,21 @@ function RequireInterviewAdmin() {
   return <Outlet />;
 }
 
+function RequireSignal() {
+  const { isAuthenticated, user } = useAuth();
+  const location = useLocation();
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace state={{ from: location }} />;
+  }
+
+  if (!isSignalUser(user)) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  return <Outlet />;
+}
+
 function RequireAdmin() {
   const { isAuthenticated, user } = useAuth();
   const location = useLocation();
@@ -264,11 +297,13 @@ function RequireAdmin() {
 function RequireGuest() {
   const { isAuthenticated } = useAuth();
   const location = useLocation();
+  const hasEditorRedirect = Boolean(extractRedirectUriFromSearch(location.search));
 
-  // Decode from state like Login page
   const params = new URLSearchParams(location.search);
   const stateParam = params.get('state');
-  let isVscodeFlow = false;
+  let isVscodeFlow = isVscodeOAuthState(stateParam);
+  const isEditorAuthFlow = isEditorAuthRequest(location.search);
+  const isEditorAuthHandoff = Boolean(location.state?.editorAuthHandoff);
 
   if (stateParam) {
     try {
@@ -279,8 +314,17 @@ function RequireGuest() {
     }
   }
 
-  if (isVscodeFlow) {
-    // Always allow showing login page
+  if (
+    isVscodeFlow ||
+    isEditorAuthFlow ||
+    hasEditorRedirect ||
+    hasPendingEditorAuthRequest() ||
+    isEditorAuthHandoff
+  ) {
+    // Always allow showing login page for editor sign-in handoffs, including
+    // the moment after login when the URL has been cleaned but the handoff
+    // token is still being handed back to the editor (stored in sessionStorage
+    // or signalled via navigation state when sessionStorage is unavailable).
     return <Outlet />;
   }
 
@@ -341,6 +385,10 @@ function AuthCallbackRedirect() {
 
   // Normal SSO flow
   if (isAuthenticated) {
+    const params = new URLSearchParams(location.search);
+    if (isVscodeOAuthState(params.get('state'))) {
+      return <Navigate to={`/login${location.search}`} replace />;
+    }
     return <Navigate to="/dashboard" replace />;
   }
 
@@ -410,6 +458,8 @@ function App() {
                 <Route path="marketplace" element={<MarketplacePage />} />
                 <Route path="pulse" element={<PulseLayout />}>
                   <Route index element={<PulseDashboardPage />} />
+                  {/* Draft-first consolidated dashboard — parallel to the live Overview. */}
+                  <Route path="overview-draft" element={<PulseOverviewDraftPage />} />
                   <Route path="pr-review" element={<PulsePrReviewOverviewPage />} />
                   <Route path="tickets" element={<PulseTicketsPage />} />
                   <Route path="tickets/:ticketId" element={<PulseTicketDetailPage />} />
@@ -558,6 +608,23 @@ function App() {
                   <Route path="scorecards/:id" element={<ScorecardDetailPage />} />
                   <Route path="audit" element={<InterviewAuditPage />} />
                   <Route path="settings" element={<InterviewSettingsPage />} />
+                </Route>
+              </Route>
+            </Route>
+
+            {/* Signal AIOps Routes (admin and az_signal_* groups) */}
+            <Route element={<RequireSignal />}>
+              <Route path="/" element={<AppLayout />}>
+                <Route path="signal" element={<SignalLayout />}>
+                  <Route index element={<SignalOverviewPage />} />
+                  <Route path="incidents" element={<SignalIncidentsPage />} />
+                  <Route path="incidents/:id" element={<SignalIncidentDetailPage />} />
+                  <Route path="events" element={<SignalEventsPage />} />
+                  <Route path="topology" element={<SignalTopologyPage />} />
+                  <Route path="correlation" element={<SignalCorrelationPage />} />
+                  <Route path="hygiene" element={<SignalHygienePage />} />
+                  <Route path="integrations" element={<SignalIntegrationsPage />} />
+                  <Route path="settings" element={<SignalSettingsPage />} />
                 </Route>
               </Route>
             </Route>

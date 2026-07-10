@@ -9,18 +9,21 @@ const mocks = vi.hoisted(() => ({
   buildFlowExecuteStreamUrl: vi.fn(() => '/flow/execute'),
   buildGenerateFlowDynamicUrl: vi.fn(() => '/flow/generate'),
   getFlowGenerationErrorDetails: vi.fn(() => null),
-  resolveFlowEventType: vi.fn((event = {}) => {
-    const payload = event?.event && typeof event.event === 'object' ? event.event : {};
-    return String(
-      payload.event_type || payload.type || event.event_type || event.type || ''
-    ).trim();
-  }),
-  buildAwaitingApprovalState: vi.fn(() => ({ awaiting: true })),
-  recordFlowExecutionEvent: vi.fn((payload) => ({ type: 'recordFlowExecutionEvent', payload })),
-  upsertFlowProgressEvent: vi.fn((payload) => ({
-    type: 'flowChat/upsertFlowProgressEvent',
-    payload,
-  })),
+  prepareFlowStream: vi.fn(() =>
+    Promise.resolve({
+      endpoint: '/flow/execute',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ variables: {} }),
+      streamType: 'flow',
+    })
+  ),
+  registerStreamController: vi.fn(),
+  unregisterStreamController: vi.fn(),
+  getStreamController: vi.fn(),
+  buildDocumentPreviewPayload: vi.fn((x) => x),
+  generateId: vi.fn(() => 'gid-flow'),
+  joinBackendUrl: vi.fn((p) => p),
 }));
 
 vi.mock('@/utils/vault-mentions', () => ({
@@ -34,310 +37,524 @@ vi.mock('@/lib/live-voice-config', () => ({
   buildVoiceModeRequestMessage: (...args) => mocks.buildVoiceModeRequestMessage(...args),
 }));
 vi.mock('@/utils/flow-util', () => ({
-  buildAwaitingApprovalState: (...args) => mocks.buildAwaitingApprovalState(...args),
   buildFlowExecuteStreamUrl: (...args) => mocks.buildFlowExecuteStreamUrl(...args),
   buildGenerateFlowDynamicUrl: (...args) => mocks.buildGenerateFlowDynamicUrl(...args),
   getFlowGenerationErrorDetails: (...args) => mocks.getFlowGenerationErrorDetails(...args),
-  resolveFlowEventType: (...args) => mocks.resolveFlowEventType(...args),
 }));
-vi.mock('../slices/flowChatSlice', () => ({
-  addAgentMessage: vi.fn((payload) => ({ type: 'addAgentMessage', payload })),
-  addFlowNotification: vi.fn((payload) => ({ type: 'addFlowNotification', payload })),
-  addFlowNodeResult: vi.fn((payload) => ({ type: 'addFlowNodeResult', payload })),
-  appendNodePanel: vi.fn((payload) => ({ type: 'appendNodePanel', payload })),
-  recordFlowExecutionEvent: (...args) => mocks.recordFlowExecutionEvent(...args),
-  recordFlowGenerationEvent: vi.fn((payload) => ({ type: 'recordFlowGenerationEvent', payload })),
-  setVoiceSummary: vi.fn((payload) => ({ type: 'setVoiceSummary', payload })),
-  upsertFlowProgressEvent: (...args) => mocks.upsertFlowProgressEvent(...args),
+vi.mock('@/utils/flow-stream-request', () => ({
+  prepareFlowStream: (...args) => mocks.prepareFlowStream(...args),
+}));
+vi.mock('@/lib/activeStreamRegistry', () => ({
+  registerStreamController: (...args) => mocks.registerStreamController(...args),
+  unregisterStreamController: (...args) => mocks.unregisterStreamController(...args),
+  getStreamController: (...args) => mocks.getStreamController(...args),
 }));
 vi.mock('@/utils', () => ({ sanitizeFileName: (x) => x }));
-vi.mock('../slices/chat/preview-utils', () => ({
-  buildDocumentPreviewPayload: vi.fn((x) => x),
-  normalizePreviewContent: vi.fn((content) => ({ documentData: null, cleanedContent: content })),
+vi.mock('@/redux/slices/chat/preview-utils', () => ({
+  buildDocumentPreviewPayload: (...args) => mocks.buildDocumentPreviewPayload(...args),
 }));
-vi.mock('@/components/flow-builder/utils', () => ({ generateId: () => 'gid-flow' }));
+vi.mock('@/components/flow-builder/utils', () => ({ generateId: () => mocks.generateId() }));
+vi.mock('@/lib/backendUrl', () => ({ joinBackendUrl: (...args) => mocks.joinBackendUrl(...args) }));
 
-import { sendFlowMessage } from '../flowChatThunk';
+import {
+  sendFlowMessage,
+  resumeFlowExecution,
+  watchExecutionConversationStream,
+} from '../flowChatThunk';
+
+const makeState = (conversationId = null) => () => ({
+  auth: { token: 'tok' },
+  chat: { chat: { conversationId } },
+});
+
+const makeReader = (chunks) => {
+  let i = 0;
+  return {
+    read: vi.fn().mockImplementation(() => {
+      if (i < chunks.length) {
+        return Promise.resolve({ done: false, value: chunks[i++] });
+      }
+      return Promise.resolve({ done: true });
+    }),
+    cancel: vi.fn().mockResolvedValue(undefined),
+  };
+};
+
+const encode = (lines) => new TextEncoder().encode(lines.join('\n'));
 
 describe('flowChatThunk', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-  });
-
-  it('returns rejected payload when non-abort error is thrown', async () => {
-    global.fetch = vi.fn().mockRejectedValue(new Error('broken'));
-
-    const action = await sendFlowMessage({ agentId: 'f1', message: 'go', agent: {} })(
-      vi.fn(),
-      () => ({ auth: { token: 'tok' }, flowChat: { chats: { f1: {} } } }),
-      undefined
-    );
-
-    expect(action.type).toBe('flowChat/sendFlowMessage/rejected');
-    expect(action.payload).toEqual({ agentId: 'f1', error: 'flow-error' });
-  });
-
-  it('returns aborted reject payload with null error', async () => {
-    mocks.isAbortError.mockReturnValue(true);
-    global.fetch = vi.fn().mockRejectedValue(new Error('aborted'));
-
-    const action = await sendFlowMessage({ agentId: 'f2', message: 'go', agent: {} })(
-      vi.fn(),
-      () => ({ auth: { token: 'tok' }, flowChat: { chats: { f2: {} } } }),
-      undefined
-    );
-
-    expect(action.type).toBe('flowChat/sendFlowMessage/rejected');
-    expect(action.payload).toEqual({ agentId: 'f2', error: null });
-  });
-
-  it('create mode rejects when response body is unreadable', async () => {
-    global.fetch = vi.fn().mockResolvedValue({ statusText: 'Bad request', body: null });
-
-    const action = await sendFlowMessage({
-      agentId: 'f3',
-      message: 'build flow',
-      agent: { flowChatMode: 'create' },
-    })(vi.fn(), () => ({ auth: { token: 'tok' }, flowChat: { chats: { f3: {} } } }), undefined);
-
-    expect(action.type).toBe('flowChat/sendFlowMessage/rejected');
-    expect(action.payload).toEqual({
-      agentId: 'f3',
-      error: 'Flow generation failed: Bad request',
+    mocks.isAbortError.mockReturnValue(false);
+    mocks.prepareFlowStream.mockResolvedValue({
+      endpoint: '/flow/execute',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ variables: {} }),
+      streamType: 'flow',
     });
+    mocks.generateId.mockReturnValue('gid-flow');
+    mocks.getStreamController.mockReturnValue(undefined);
   });
 
-  it('sends submitted flow variable values while preserving user prompt and node', async () => {
-    const read = vi.fn().mockResolvedValueOnce({ done: true });
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      body: {
-        getReader: () => ({ read }),
-      },
+  describe('sendFlowMessage', () => {
+    it('rejects when create-mode fetch throws', async () => {
+      global.fetch = vi.fn().mockRejectedValue(new Error('broken'));
+
+      const action = await sendFlowMessage({
+        agentId: 'f1',
+        message: 'go',
+        agent: { flowChatMode: 'create' },
+      })(vi.fn(), makeState(), undefined);
+
+      expect(action.type).toBe('chat/sendFlowMessage/rejected');
+      expect(action.error.message).toContain('broken');
     });
 
-    const action = await sendFlowMessage({
-      agentId: 'f4',
-      message: 'run now',
-      agent: { isFlow: true },
-      selectedNode: { data: { label: 'Fetch Employees' } },
-      flowVariables: [
-        { name: 'mail_subject', default_value: 'Old subject', value: 'Happy birthday' },
-        { name: 'celebration_card_enabled', value: true },
-        { name: 'user_prompt', default_value: 'reserved value' },
-      ],
-    })(vi.fn(), () => ({ auth: { token: 'tok' }, flowChat: { chats: { f4: {} } } }), undefined);
+    it('rejects when prepareFlowStream throws a non-abort error', async () => {
+      mocks.prepareFlowStream.mockRejectedValue(new Error('prep failed'));
 
-    expect(action.type).toBe('flowChat/sendFlowMessage/fulfilled');
-    const body = JSON.parse(global.fetch.mock.calls[0][1].body);
-    expect(body.variables).toEqual({
-      mail_subject: 'Happy birthday',
-      celebration_card_enabled: true,
-      user_prompt: 'run now',
-      node: { label: 'Fetch Employees' },
-    });
-  });
+      const action = await sendFlowMessage({
+        agentId: 'f2',
+        message: 'go',
+        agent: { isFlow: true },
+      })(vi.fn(), makeState(), undefined);
 
-  it('passes web search and vector overrides into flow execution variables', async () => {
-    const read = vi.fn().mockResolvedValueOnce({ done: true });
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      body: {
-        getReader: () => ({ read }),
-      },
+      expect(action.type).toBe('chat/sendFlowMessage/rejected');
+      expect(action.payload).toEqual({ agentId: 'f2', error: 'flow-error' });
     });
 
-    const action = await sendFlowMessage({
-      agentId: 'f4b',
-      message: 'run with knowledge',
-      agent: { isFlow: true },
-      webSearchEnabled: true,
-      databaseIds: ['db-1', 'db-2'],
-      vectordbCollections: ['col-1'],
-    })(vi.fn(), () => ({ auth: { token: 'tok' }, flowChat: { chats: { f4b: {} } } }), undefined);
+    it('rejects with null error when prepareFlowStream throws an abort error', async () => {
+      mocks.isAbortError.mockReturnValue(true);
+      mocks.prepareFlowStream.mockRejectedValue(new Error('aborted'));
 
-    expect(action.type).toBe('flowChat/sendFlowMessage/fulfilled');
-    const body = JSON.parse(global.fetch.mock.calls[0][1].body);
-    expect(body.variables).toMatchObject({
-      user_prompt: 'run with knowledge',
-      web_search_enabled: true,
-      database_ids: ['db-1', 'db-2'],
-      vectordb_collections: ['col-1'],
+      const action = await sendFlowMessage({
+        agentId: 'f2b',
+        message: 'go',
+        agent: { isFlow: true },
+      })(vi.fn(), makeState(), undefined);
+
+      expect(action.type).toBe('chat/sendFlowMessage/rejected');
+      expect(action.payload).toEqual({ aborted: true });
     });
-  });
 
-  it('hydrates flow vectordb_collections from selected database ids when UI sends none', async () => {
-    const read = vi.fn().mockResolvedValueOnce({ done: true });
-    global.fetch = vi
-      .fn()
-      .mockResolvedValueOnce({
+    it('dispatches setActiveAgent at the start', async () => {
+      const dispatch = vi.fn();
+      global.fetch = vi.fn().mockResolvedValue({
         ok: true,
-        json: async () => ({
-          data: {
-            collections: [{ id: 'col-a' }, { id: 'col-b' }],
-          },
-        }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        body: {
-          getReader: () => ({ read }),
-        },
+        body: { getReader: () => ({ read: vi.fn().mockResolvedValue({ done: true }) }) },
       });
 
-    const action = await sendFlowMessage({
-      agentId: 'f4c',
-      message: 'run with db only',
-      agent: { isFlow: true },
-      databaseIds: ['db-1'],
-      vectordbCollections: [],
-    })(vi.fn(), () => ({ auth: { token: 'tok' }, flowChat: { chats: { f4c: {} } } }), undefined);
+      await sendFlowMessage({ agentId: 'f1', message: 'go', agent: { id: 'a1' } })(
+        dispatch,
+        makeState(),
+        undefined
+      );
 
-    expect(action.type).toBe('flowChat/sendFlowMessage/fulfilled');
-    expect(global.fetch.mock.calls[0][0]).toContain('/api/v1/vectordb/db-1/collections');
+      expect(dispatch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'chat/setActiveAgent',
+          payload: { agent: { id: 'a1' } },
+        })
+      );
+    });
 
-    const body = JSON.parse(global.fetch.mock.calls[1][1].body);
-    expect(body.variables).toMatchObject({
-      user_prompt: 'run with db only',
-      database_ids: ['db-1'],
-      vectordb_collections: ['col-a', 'col-b'],
+    describe('create mode (flow generation)', () => {
+      it('returns the created flow id and name', async () => {
+        const reader = makeReader([
+          encode(['data: {"event":{"details":{"flow_id":"flow-99","name":"My Flow"}}}', '']),
+        ]);
+        global.fetch = vi.fn().mockResolvedValue({
+          ok: true,
+          statusText: 'OK',
+          body: { getReader: () => reader },
+        });
+
+        const action = await sendFlowMessage({
+          agentId: 'f3',
+          message: 'build flow',
+          agent: { flowChatMode: 'create' },
+        })(vi.fn(), makeState('conv-existing'), undefined);
+
+        expect(action.type).toBe('chat/sendFlowMessage/fulfilled');
+        expect(action.payload.response).toMatchObject({
+          model: 'flow-generation-done',
+          flowId: 'flow-99',
+          flowName: 'My Flow',
+        });
+        expect(action.payload.conversationId).toBe('conv-existing');
+      });
+
+      it('rejects when the response body is unreadable', async () => {
+        global.fetch = vi.fn().mockResolvedValue({ statusText: 'Bad request', body: null });
+
+        const action = await sendFlowMessage({
+          agentId: 'f3',
+          message: 'build flow',
+          agent: { flowChatMode: 'create' },
+        })(vi.fn(), makeState(), undefined);
+
+        expect(action.type).toBe('chat/sendFlowMessage/rejected');
+        expect(action.payload).toEqual({
+          agentId: 'f3',
+          error: 'Flow generation failed: Bad request',
+        });
+      });
+
+      it('rejects with flow generation error details when present', async () => {
+        mocks.getFlowGenerationErrorDetails.mockReturnValue({
+          message: 'generation blew up',
+          code: 'GEN_ERR',
+          retryable: true,
+        });
+        const reader = makeReader([encode(['data: {"error":"x"}', ''])]);
+        global.fetch = vi.fn().mockResolvedValue({
+          ok: true,
+          statusText: 'OK',
+          body: { getReader: () => reader },
+        });
+
+        const action = await sendFlowMessage({
+          agentId: 'f3',
+          message: 'build',
+          agent: { flowChatMode: 'create' },
+        })(vi.fn(), makeState(), undefined);
+
+        expect(action.type).toBe('chat/sendFlowMessage/rejected');
+        expect(action.payload).toMatchObject({
+          error: 'generation blew up',
+          code: 'GEN_ERR',
+          retryable: true,
+          isFlowGenerationError: true,
+        });
+      });
+
+      it('rejects with HTTP status fallback when response is not ok', async () => {
+        const reader = makeReader([new TextEncoder().encode('{"message":"server says no"}')]);
+        global.fetch = vi.fn().mockResolvedValue({
+          ok: false,
+          statusText: 'Internal Error',
+          body: { getReader: () => reader },
+        });
+
+        const action = await sendFlowMessage({
+          agentId: 'f3',
+          message: 'build',
+          agent: { flowChatMode: 'create' },
+        })(vi.fn(), makeState(), undefined);
+
+        expect(action.type).toBe('chat/sendFlowMessage/rejected');
+        expect(action.payload.error).toBe('Flow generation failed: server says no');
+      });
+    });
+
+    describe('file upload (XHR) branch', () => {
+      const RealXHR = global.XMLHttpRequest;
+
+      const installXHR = ({ status = 200, responseText = '', loadOnly = false }) => {
+        const listeners = {};
+        const xhrInstance = {
+          responseText,
+          status,
+          addEventListener: vi.fn((type, fn) => {
+            listeners[type] = fn;
+          }),
+          open: vi.fn(),
+          setRequestHeader: vi.fn(),
+          send: vi.fn(() => {
+            queueMicrotask(() => {
+              if (!loadOnly) listeners.progress?.();
+              listeners.load?.();
+            });
+          }),
+          abort: vi.fn(),
+        };
+        function FakeXHR() {
+          return xhrInstance;
+        }
+        global.XMLHttpRequest = FakeXHR;
+        return xhrInstance;
+      };
+
+      const restoreXHR = () => {
+        global.XMLHttpRequest = RealXHR;
+      };
+
+      it('builds a document preview payload from a successful upload stream', async () => {
+        const docContent = JSON.stringify({ metadata: { title: 'Doc' }, rows: [1, 2] });
+        installXHR({
+          status: 200,
+          responseText: [
+            `data: {"event":{"type":"resume_json_preview"},"message":{"content":${JSON.stringify(
+              docContent
+            )}}}`,
+            'data: [DONE]',
+            '',
+          ].join('\n'),
+        });
+
+        const file = new File(['pdf-bytes'], 'report.pdf', { type: 'application/pdf' });
+        const action = await sendFlowMessage({
+          agentId: 'f4',
+          message: 'process this',
+          agent: { isFlow: true },
+          files: [file],
+        })(vi.fn(), makeState(), undefined);
+
+        restoreXHR();
+        expect(action.type).toBe('chat/sendFlowMessage/fulfilled');
+        expect(action.payload.response.model).toBe('document-processor');
+        expect(typeof action.payload.response.content).toBe('string');
+      });
+
+      it('returns a processing-failed message when the upload stream yields no document', async () => {
+        installXHR({
+          status: 200,
+          responseText: ['data: {"type":"notification","priority":"low"}', ''].join('\n'),
+        });
+
+        const file = new File(['x'], 'broken.pdf', { type: 'application/pdf' });
+        const action = await sendFlowMessage({
+          agentId: 'f4',
+          message: 'process',
+          agent: { isFlow: true },
+          files: [file],
+        })(vi.fn(), makeState(), undefined);
+
+        restoreXHR();
+        expect(action.type).toBe('chat/sendFlowMessage/fulfilled');
+        expect(action.payload.response.model).toBe('document-processor-error');
+        expect(action.payload.response.content).toContain('Document Processing Failed');
+      });
+
+      it('returns a status-code error message when the upload returns a non-2xx status', async () => {
+        installXHR({ status: 500, responseText: '', loadOnly: true });
+
+        const file = new File(['y'], 'x.pdf', { type: 'application/pdf' });
+        const action = await sendFlowMessage({
+          agentId: 'f4',
+          message: 'process',
+          agent: { isFlow: true },
+          files: [file],
+        })(vi.fn(), makeState(), undefined);
+
+        restoreXHR();
+        expect(action.type).toBe('chat/sendFlowMessage/fulfilled');
+        expect(action.payload.response.model).toBe('document-processor-error');
+        expect(action.payload.response.content).toContain('Failed to process');
+      });
+    });
+
+    describe('regular SSE execution branch', () => {
+      it('prepares the stream, registers a controller, and dispatches setActiveStream', async () => {
+        const dispatch = vi.fn();
+        global.fetch = vi.fn().mockResolvedValue({
+          ok: true,
+          body: { getReader: () => ({ read: vi.fn().mockResolvedValue({ done: true }) }) },
+        });
+
+        const action = await sendFlowMessage({
+          agentId: 'f5',
+          message: 'run flow',
+          agent: { isFlow: true },
+        })(dispatch, makeState('conv-5'), undefined);
+
+        expect(action.type).toBe('chat/sendFlowMessage/fulfilled');
+        expect(action.payload).toMatchObject({ requestId: 'gid-flow', conversationId: 'conv-5' });
+        expect(mocks.registerStreamController).toHaveBeenCalledWith(
+          'gid-flow',
+          expect.any(AbortController)
+        );
+        expect(dispatch).toHaveBeenCalledWith(
+          expect.objectContaining({
+            type: 'chat/setActiveStream',
+            payload: expect.objectContaining({
+              requestId: 'gid-flow',
+              streamType: 'flow',
+              descriptor: expect.objectContaining({ streamType: 'flow' }),
+            }),
+          })
+        );
+      });
+
+      it('adds a user message before starting the stream', async () => {
+        const dispatch = vi.fn();
+        global.fetch = vi.fn().mockResolvedValue({
+          ok: true,
+          body: { getReader: () => ({ read: vi.fn().mockResolvedValue({ done: true }) }) },
+        });
+
+        await sendFlowMessage({
+          agentId: 'f5',
+          message: 'run flow',
+          agent: { isFlow: true },
+        })(dispatch, makeState(), undefined);
+
+        expect(dispatch).toHaveBeenCalledWith(
+          expect.objectContaining({
+            type: 'chat/addUserMessage',
+            payload: expect.objectContaining({ message: 'run flow' }),
+          })
+        );
+      });
+
+      it('passes web search and vector overrides into prepareFlowStream', async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+          ok: true,
+          body: { getReader: () => ({ read: vi.fn().mockResolvedValue({ done: true }) }) },
+        });
+
+        await sendFlowMessage({
+          agentId: 'f5b',
+          message: 'run with knowledge',
+          agent: { isFlow: true },
+          webSearchEnabled: true,
+          databaseIds: ['db-1', 'db-2'],
+          vectordbCollections: ['col-1'],
+        })(vi.fn(), makeState(), undefined);
+
+        expect(mocks.prepareFlowStream).toHaveBeenCalledWith(
+          expect.objectContaining({
+            agentId: 'f5b',
+            message: 'run with knowledge',
+            webSearchEnabled: true,
+            databaseIds: ['db-1', 'db-2'],
+            vectordbCollections: ['col-1'],
+          })
+        );
+      });
+
+      it('applies voice-mode transformation to the prompt', async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+          ok: true,
+          body: { getReader: () => ({ read: vi.fn().mockResolvedValue({ done: true }) }) },
+        });
+
+        await sendFlowMessage({
+          agentId: 'f5c',
+          message: 'speak this',
+          agent: { isFlow: true },
+          voiceMode: true,
+        })(vi.fn(), makeState(), undefined);
+
+        expect(mocks.prepareFlowStream).toHaveBeenCalledWith(
+          expect.objectContaining({
+            message: 'voice:speak this',
+          })
+        );
+      });
+
+      it('rejects when prepareFlowStream throws a non-abort error', async () => {
+        mocks.prepareFlowStream.mockRejectedValue(new Error('prep failed'));
+
+        const action = await sendFlowMessage({
+          agentId: 'f5d',
+          message: 'run',
+          agent: { isFlow: true },
+        })(vi.fn(), makeState(), undefined);
+
+        expect(action.type).toBe('chat/sendFlowMessage/rejected');
+      });
     });
   });
 
-  it('renders top-level agent_response_complete content from flow streams', async () => {
-    const encoded = new TextEncoder().encode(
-      [
-        'data: {"id":"resp-1","content":"Odoo authentication failed.\\n\\n<FINAL_RESPONSE>STOP_TOOL_CALLS</FINAL_RESPONSE>","model":"claude-sonnet","usage":{"total_tokens":10},"conversation_id":"conv-flow","event_type":"agent_response_complete","done":true}',
-        'data: {"content":"Stream completed successfully","conversation_id":"conv-flow","event_type":"stream_complete","done":true}',
-        '',
-      ].join('\n')
-    );
-    const read = vi.fn().mockResolvedValueOnce({ done: false, value: encoded });
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      body: {
-        getReader: () => ({ read }),
-      },
-    });
+  describe('resumeFlowExecution', () => {
+    it('registers a controller and dispatches setActiveStream', async () => {
+      const dispatch = vi.fn();
 
-    const action = await sendFlowMessage({
-      agentId: 'f5',
-      message: 'Show AP aging',
-      agent: { isFlow: true },
-    })(vi.fn(), () => ({ auth: { token: 'tok' }, flowChat: { chats: { f5: {} } } }), undefined);
+      const action = await resumeFlowExecution({
+        agentId: 'f6',
+        executionId: 'exec-1',
+        nodeId: 'node-1',
+        inputValue: 'yes',
+      })(dispatch, makeState(), undefined);
 
-    expect(action.type).toBe('flowChat/sendFlowMessage/fulfilled');
-    expect(action.payload).toEqual({
-      agentId: 'f5',
-      response: {
-        id: 'resp-1',
-        content: 'Odoo authentication failed.',
-        model: 'claude-sonnet',
-        usage: { total_tokens: 10 },
-      },
-      conversationId: 'conv-flow',
-    });
-  });
-
-  it('dispatches normalized flow progress events from execute streams', async () => {
-    const encoded = new TextEncoder().encode(
-      [
-        'data: {"event":{"event_type":"node_started","node_id":"parse_user_input","node_name":"Parse User Input","node_type":"agent_call","node_input":{"node_config":{"message":"Parse alert"}}},"event_id":"evt-node-start","execution_id":"exec-1","flow_id":"flow-1","status":{"flow_status":"running","progress":{"completed_nodes":0,"total_nodes":2,"percentage":0}},"timestamp":"2026-06-03T09:53:38Z","type":"event"}',
-        'data: {"event":{"event_type":"flow_completed","priority":"info"},"event_id":"evt-flow-done","execution_id":"exec-1","flow_id":"flow-1","status":{"flow_status":"completed","progress":{"completed_nodes":2,"total_nodes":2,"percentage":100}},"timestamp":"2026-06-03T09:53:40Z","type":"event"}',
-        '',
-      ].join('\n')
-    );
-    const read = vi.fn().mockResolvedValueOnce({ done: false, value: encoded });
-    const dispatch = vi.fn();
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      body: {
-        getReader: () => ({ read, cancel: vi.fn() }),
-      },
-    });
-
-    const action = await sendFlowMessage({
-      agentId: 'f6',
-      message: 'run flow',
-      agent: { isFlow: true },
-    })(dispatch, () => ({ auth: { token: 'tok' }, flowChat: { chats: { f6: {} } } }), undefined);
-
-    expect(action.type).toBe('flowChat/sendFlowMessage/fulfilled');
-    expect(action.payload.response.content).toBe('Flow execution completed');
-    expect(action.payload.response.metadata).toMatchObject({ flowStatus: 'completed' });
-    const progressActions = dispatch.mock.calls
-      .map(([dispatched]) => dispatched)
-      .filter((dispatched) => dispatched.type === 'flowChat/upsertFlowProgressEvent');
-    expect(progressActions).toHaveLength(2);
-    expect(progressActions[0].payload).toMatchObject({
-      agentId: 'f6',
-      executionId: 'exec-1',
-      displayEvent: {
-        id: 'evt-node-start',
-        eventType: 'node_started',
-        title: 'Started: Parse User Input (Agent Call)',
-        nodeType: 'agent_call',
-      },
-    });
-    expect(progressActions[1].payload).toMatchObject({
-      flowStatus: 'completed',
-      displayEvent: { eventType: 'flow_completed', status: 'completed' },
+      expect(action.type).toBe('chat/resumeFlowExecution/fulfilled');
+      expect(action.payload).toMatchObject({
+        requestId: 'gid-flow',
+        executionId: 'exec-1',
+        nodeId: 'node-1',
+      });
+      expect(mocks.registerStreamController).toHaveBeenCalledWith(
+        'gid-flow',
+        expect.any(AbortController)
+      );
+      expect(dispatch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'chat/setActiveStream',
+          payload: expect.objectContaining({
+            requestId: 'gid-flow',
+            streamType: 'flow',
+            descriptor: expect.objectContaining({
+              endpoint: '/api/v1/executions/exec-1/resume/node-1/stream',
+              method: 'POST',
+              body: JSON.stringify({ input_value: 'yes' }),
+            }),
+          }),
+        })
+      );
     });
   });
 
-  it('captures human approval from event_type based input_required streams', async () => {
-    const awaitingApproval = {
-      executionId: 'exec-approval',
-      nodeId: 'approve_scaling',
-      nodeType: 'human_approval',
-      nodeName: 'Approve Scaling',
-      inputRequest: {
-        prompt: 'Approve scaling?',
-        input_type: 'choice',
-        options: ['approve', 'reject'],
-      },
-    };
-    mocks.buildAwaitingApprovalState.mockReturnValueOnce(awaitingApproval);
-    const encoded = new TextEncoder().encode(
-      [
-        'data: {"event":{"event_type":"input_required","node_id":"approve_scaling","node_name":"Approve Scaling","node_type":"human_approval","input_request":{"prompt":"Approve scaling?","input_type":"choice","options":["approve","reject"]}},"event_id":"evt-approval","execution_id":"exec-approval","flow_id":"flow-approval","status":{"flow_status":"pending"},"timestamp":"2026-06-03T09:53:39Z","type":"event"}',
-        '',
-      ].join('\n')
-    );
-    const read = vi
-      .fn()
-      .mockResolvedValueOnce({ done: false, value: encoded })
-      .mockResolvedValueOnce({ done: true });
-    const dispatch = vi.fn();
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      body: {
-        getReader: () => ({ read, cancel: vi.fn() }),
-      },
+  describe('watchExecutionConversationStream', () => {
+    it('returns reused when a controller already exists', async () => {
+      mocks.getStreamController.mockReturnValue(new AbortController());
+
+      const action = await watchExecutionConversationStream({
+        agentId: 'f7',
+        executionId: 'exec-2',
+      })(vi.fn(), makeState(), undefined);
+
+      expect(action.type).toBe('chat/watchExecutionConversationStream/fulfilled');
+      expect(action.payload.reused).toBe(true);
     });
 
-    const action = await sendFlowMessage({
-      agentId: 'f7',
-      message: 'run flow',
-      agent: { isFlow: true },
-    })(dispatch, () => ({ auth: { token: 'tok' }, flowChat: { chats: { f7: {} } } }), undefined);
+    it('dispatches addExecutionConversationMessage and complete stream on done', async () => {
+      const reader = makeReader([
+        encode([
+          'event: message',
+          'data: {"id":"m1","content":"hello","event_type":"agent_message"}',
+          'event: done',
+          'data: {"status":"completed"}',
+          '',
+        ]),
+      ]);
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        body: { getReader: () => reader },
+      });
+      const dispatch = vi.fn();
 
-    expect(action.type).toBe('flowChat/sendFlowMessage/fulfilled');
-    expect(action.payload.response).toMatchObject({
-      content: null,
-      awaitingApproval,
-      model: 'flow-pending',
+      const action = await watchExecutionConversationStream({
+        agentId: 'f7',
+        executionId: 'exec-3',
+      })(dispatch, makeState(), undefined);
+
+      expect(action.type).toBe('chat/watchExecutionConversationStream/fulfilled');
+      expect(action.payload.aborted).toBeUndefined();
+      expect(dispatch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'chat/addExecutionConversationMessage',
+          payload: expect.objectContaining({ message: expect.objectContaining({ id: 'm1' }) }),
+        })
+      );
+      expect(dispatch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'chat/completeExecutionConversationStream',
+          payload: expect.objectContaining({ executionId: 'exec-3', status: 'completed' }),
+        })
+      );
     });
-    expect(mocks.buildAwaitingApprovalState).toHaveBeenCalledWith(
-      expect.objectContaining({
-        parsedEvent: expect.objectContaining({
-          event_type: 'input_required',
-          node_type: 'human_approval',
-        }),
-        executionId: 'exec-approval',
-        fallbackNodeId: 'approve_scaling',
-        inputRequest: expect.objectContaining({ prompt: 'Approve scaling?' }),
-      })
-    );
+
+    it('rejects when the fetch response is not ok', async () => {
+      global.fetch = vi.fn().mockResolvedValue({ ok: false, statusText: 'Not Found' });
+
+      const action = await watchExecutionConversationStream({
+        agentId: 'f7',
+        executionId: 'exec-4',
+      })(vi.fn(), makeState(), undefined);
+
+      expect(action.type).toBe('chat/watchExecutionConversationStream/rejected');
+    });
   });
 });

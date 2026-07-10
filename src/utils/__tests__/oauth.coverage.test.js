@@ -47,7 +47,7 @@ describe('oauth vscode helpers (complementary branches)', () => {
     expect(extractRedirectUriFromSearch('?return_uri=vscode%3A%2F%2Fxyz')).toBe('vscode://xyz');
     // already-decoded vscode value that is not URI-encoded still passes the
     // post-decode branch (decodeURIComponent leaves it unchanged).
-    expect(extractRedirectUriFromSearch('?state=vscode://plain')).toBe('vscode://plain');
+    expect(extractRedirectUriFromSearch('?state=vscode://plain')).toBe('');
   });
 
   it('buildVscodeCallbackUrl appends / omits token via URL path', () => {

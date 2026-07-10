@@ -26,6 +26,7 @@ export const LIVE_QUERY_OPTIONS = {
 export const PULSE_QUERY_KEYS = {
   dashboard: ['pulse', 'dashboard'],
   inboxAll: ['pulse', 'inbox', 'all', 200],
+  inboxScoped: (repos = []) => ['pulse', 'inbox', 'all', 200, repos],
   sessionsOverview: ['pulse', 'sessions', 'overview', 50],
   gitConnections: ['pulse', 'git-connections'],
   repoIntelligence: ['pulse', 'repo-intelligence'],

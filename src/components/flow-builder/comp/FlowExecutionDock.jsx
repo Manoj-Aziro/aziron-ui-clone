@@ -26,9 +26,7 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
   // data on fast flow navigation.
   const flowBuilderCtx = useFlowBuilderContext();
   const flowId = flowBuilderCtx?.flowId || null;
-  const flowExecution = useAppSelector((state) =>
-    flowId ? state.flowChat?.chats?.[String(flowId)]?.flowExecution || null : null
-  );
+  const flowExecution = useAppSelector((state) => state.flowExecution || null);
 
   const historyHook = useFlowExecutionHistory({
     flowId,
