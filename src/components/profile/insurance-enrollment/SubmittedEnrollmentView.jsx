@@ -62,7 +62,7 @@ export default function SubmittedEnrollmentView({ submission, policyAgentId = ''
       />
       <dialog
         open
-        className="absolute z-10 m-0 flex flex-col overflow-hidden rounded-2xl border border-white/20 p-5 shadow-2xl inset-x-4 bottom-4 top-auto max-h-[min(85vh,720px)] h-[min(72vh,640px)] sm:inset-x-auto sm:right-6 sm:bottom-6 sm:left-auto sm:top-auto sm:h-[min(80vh,680px)] sm:w-[min(420px,calc(100vw-2rem))]"
+        className="absolute z-10 m-0 flex flex-col overflow-hidden rounded-2xl border border-white/20 p-5 shadow-2xl inset-x-4 bottom-4 top-auto h-[95%] w-[95%] lg:max-h-[min(85vh,720px)] sm:inset-x-auto sm:right-6 sm:bottom-6 sm:left-auto sm:top-auto sm:h-[min(80vh,680px)] sm:w-[min(420px,calc(100vw-2rem))]"
         style={{
           background: 'linear-gradient(127.24deg, var(--primary) 0%, var(--destructive) 100%)',
           boxShadow: '0px 24px 48px -12px rgba(15,23,42,0.35)',
