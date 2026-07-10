@@ -1,9 +1,9 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
-const { apiClientMock, getValidAccessTokenMock, getBackendBaseUrlMock } = vi.hoisted(() => ({
+const { apiClientMock, getValidAccessTokenMock, getPulseBackendBaseUrlMock } = vi.hoisted(() => ({
   apiClientMock: vi.fn(),
   getValidAccessTokenMock: vi.fn(),
-  getBackendBaseUrlMock: vi.fn(),
+  getPulseBackendBaseUrlMock: vi.fn(),
 }));
 
 vi.mock('@/lib/apiClient', () => ({
@@ -12,7 +12,7 @@ vi.mock('@/lib/apiClient', () => ({
 }));
 
 vi.mock('@/lib/backendUrl', () => ({
-  getBackendBaseUrl: getBackendBaseUrlMock,
+  getPulseBackendBaseUrl: getPulseBackendBaseUrlMock,
 }));
 
 import {
@@ -42,14 +42,16 @@ describe('pulseApiService - request internals', () => {
   beforeEach(() => {
     apiClientMock.mockReset();
     getValidAccessTokenMock.mockReset();
-    getBackendBaseUrlMock.mockReset().mockReturnValue('https://pulse.test/');
+    getPulseBackendBaseUrlMock.mockReset().mockReturnValue('https://pulse.test/');
   });
 
-  it('uses the shared apiClient and sends JSON content-type', async () => {
+  it('uses the shared apiClient with the Pulse base URL and sends JSON content-type', async () => {
     apiClientMock.mockResolvedValue(okResponse({ ok: true }));
     await pulseApi.dashboard();
     expect(apiClientMock).toHaveBeenCalledWith(
       expect.objectContaining({
+        baseURL: 'https://pulse.test',
+        preserveBaseURL: true,
         url: '/api/v1/pulse/dashboard',
         method: 'GET',
         headers: expect.objectContaining({ 'Content-Type': 'application/json' }),
@@ -95,7 +97,7 @@ describe('pulseApiService - request internals', () => {
 describe('pulseApiService - endpoint mapping', () => {
   beforeEach(() => {
     apiClientMock.mockReset().mockResolvedValue(okResponse({}));
-    getBackendBaseUrlMock.mockReset().mockReturnValue('https://pulse.test');
+    getPulseBackendBaseUrlMock.mockReset().mockReturnValue('https://pulse.test');
   });
 
   const urlOf = () => apiClientMock.mock.calls[0][0].url;
@@ -369,7 +371,7 @@ describe('pulseApiService - endpoint mapping', () => {
 
 describe('pulseApiService - SSE URL helpers', () => {
   beforeEach(() => {
-    getBackendBaseUrlMock.mockReset().mockReturnValue('https://pulse.test');
+    getPulseBackendBaseUrlMock.mockReset().mockReturnValue('https://pulse.test');
     getValidAccessTokenMock.mockReset().mockResolvedValue('tok-1');
   });
 

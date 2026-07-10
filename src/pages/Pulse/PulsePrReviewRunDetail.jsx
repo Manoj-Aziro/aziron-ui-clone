@@ -125,6 +125,139 @@ const FINDING_FEEDBACK_ACTIONS = [
   { action: 'always_flag', label: 'Always flag', icon: Pin },
   { action: 'require_evidence', label: 'Needs evidence', icon: SearchCheck },
 ];
+const FINDING_FEEDBACK_ACTION_LABELS = Object.fromEntries(
+  FINDING_FEEDBACK_ACTIONS.map(({ action, label }) => [action, label])
+);
+
+function feedbackActionLabel(action) {
+  return FINDING_FEEDBACK_ACTION_LABELS[action] || String(action || 'Feedback');
+}
+
+function normalizeFeedbackEntry(action, value = {}) {
+  const resolvedAction = value.action || action;
+  return {
+    status: value.status || 'recorded',
+    action: resolvedAction,
+    message: value.message || 'Feedback recorded',
+    category: value.category,
+    recorded_at: value.recorded_at,
+    event_id: value.event_id,
+    rule_id: value.rule_id,
+    actor: value.actor || value.actor_id || value.user_id,
+  };
+}
+
+function recordedHistoryFromState(action, value) {
+  if (!value || typeof value !== 'object') return [];
+  if (Array.isArray(value.history)) {
+    return value.history
+      .filter((entry) => entry && typeof entry === 'object')
+      .map((entry) => normalizeFeedbackEntry(entry.action || action, entry))
+      .filter((entry) => entry.status === 'recorded' || entry.event_id || entry.recorded_at);
+  }
+  if (value.status === 'recorded' || value.event_id || value.recorded_at) {
+    return [normalizeFeedbackEntry(action, value)];
+  }
+  return [];
+}
+
+function normalizeCapturedFeedback(feedback) {
+  if (!feedback || typeof feedback !== 'object') return {};
+  return Object.entries(feedback).reduce((acc, [action, value]) => {
+    if (!value || typeof value !== 'object') return acc;
+    const latest = normalizeFeedbackEntry(action, value);
+    const history = recordedHistoryFromState(latest.action, value);
+    const effectiveLatest = history[history.length - 1] || latest;
+    acc[effectiveLatest.action] = {
+      ...latest,
+      ...effectiveLatest,
+      status: 'recorded',
+      history: history.length ? history : [effectiveLatest],
+      count: Number(value.count) > 0 ? Number(value.count) : Math.max(history.length, 1),
+    };
+    return acc;
+  }, {});
+}
+
+function appendFeedbackState(current, entry) {
+  const history = [...recordedHistoryFromState(entry.action, current), entry];
+  return {
+    ...entry,
+    status: 'recorded',
+    history,
+    count: history.length,
+  };
+}
+
+function feedbackEntriesFromState(feedbackState) {
+  return Object.entries(feedbackState || {}).flatMap(([action, state]) => {
+    const normalized = normalizeCapturedFeedback({ [action]: state });
+    const item = normalized[state?.action || action];
+    return item?.history || [];
+  });
+}
+
+function formatFeedbackRecordedAt(value) {
+  const match = String(value || '').match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/);
+  return match ? `${match[1]} ${match[2]}` : '';
+}
+
+function shortFeedbackActor(actor) {
+  const text = String(actor || '').trim();
+  if (!text) return '';
+  return text.length > 24 ? `${text.slice(0, 8)}...${text.slice(-4)}` : text;
+}
+
+function shortFeedbackSessionID(sessionID) {
+  const text = String(sessionID || '').trim();
+  if (!text) return '';
+  return text.length > 12 ? `${text.slice(0, 8)}...${text.slice(-4)}` : text;
+}
+
+function feedbackOutcomeTone(value) {
+  const text = String(value || '').toLowerCase();
+  if (text === 'accept' || text === 'positive') return 'ok';
+  if (text === 'reject' || text === 'modify' || text === 'negative') return 'warn';
+  return 'muted';
+}
+
+function normalizeRecordedFeedbackEvents(events) {
+  if (!Array.isArray(events)) return [];
+  return events
+    .filter((event) => event && typeof event === 'object')
+    .filter((event) => String(event.feedback_kind || 'feedback').toLowerCase() !== 'non_feedback')
+    .filter((event) => String(event.reply_text || '').trim())
+    .sort((a, b) => Date.parse(b.created_at || 0) - Date.parse(a.created_at || 0));
+}
+
+function feedbackStateFromFindings(findings) {
+  return findings.reduce((acc, finding) => {
+    if (!finding?.finding_id) return acc;
+    const captured = normalizeCapturedFeedback(finding.feedback);
+    if (Object.keys(captured).length) {
+      acc[finding.finding_id] = captured;
+    }
+    return acc;
+  }, {});
+}
+
+function mergeFeedbackState(previous, captured) {
+  let changed = false;
+  const next = { ...previous };
+  for (const [findingID, byAction] of Object.entries(captured)) {
+    const current = next[findingID] || {};
+    const merged = { ...current };
+    for (const [action, state] of Object.entries(byAction)) {
+      if (current[action]?.status === 'recording') continue;
+      if (JSON.stringify(current[action]) !== JSON.stringify(state)) {
+        merged[action] = state;
+        changed = true;
+      }
+    }
+    next[findingID] = merged;
+  }
+  return changed ? next : previous;
+}
 
 // formatElapsed(ms) → "Xm Ys" / "Ys". Returns '' for non-positive/invalid input.
 function formatElapsed(ms) {
@@ -1538,7 +1671,8 @@ function InlineFindingCard({
     f.finding_id && (f.fix_mode === 'fix_session' || f.fix_mode === 'suggestion') && onGenerateFix;
   const hasSuggestion = f.fix_mode === 'suggestion' && isNonEmptyString(f.suggested_change);
   const canSubmitFeedback = f.finding_id && onSubmitFeedback;
-  const recordedFeedback = Object.values(feedbackState).find((item) => item?.status === 'recorded');
+  const feedbackEntries = feedbackEntriesFromState(feedbackState);
+  const visibleFeedbackEntries = feedbackEntries.slice(-4);
 
   return (
     <div className="overflow-hidden rounded-xl border bg-background shadow-sm">
@@ -1567,23 +1701,25 @@ function InlineFindingCard({
           {canSubmitFeedback
             ? FINDING_FEEDBACK_ACTIONS.map(({ action, label, icon: Icon }) => {
                 const state = feedbackState[action];
-                const recorded = state?.status === 'recorded';
+                const recorded =
+                  state?.status === 'recorded' ||
+                  recordedHistoryFromState(action, state).length > 0;
                 const recording = state?.status === 'recording';
                 return (
                   <button
                     key={action}
                     type="button"
                     onClick={() => onSubmitFeedback(f, action)}
-                    disabled={recorded || recording}
+                    disabled={recording}
                     className={cn(
                       'inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-bold text-muted-foreground hover:bg-muted/40 disabled:opacity-60',
                       recorded &&
                         'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                     )}
-                    title={label}
+                    title={recorded ? `Add another ${label} feedback` : label}
                   >
                     {recorded ? <Check className="h-3 w-3" /> : <Icon className="h-3 w-3" />}
-                    {recording ? 'Recording...' : recorded ? 'Recorded' : label}
+                    {recording ? 'Recording...' : recorded ? 'Add again' : label}
                   </button>
                 );
               })
@@ -1603,10 +1739,38 @@ function InlineFindingCard({
       </div>
 
       <div className="px-4 py-3">
-        {recordedFeedback ? (
-          <div className="mb-2 inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-            <Check className="h-3 w-3" />
-            {recordedFeedback.message || 'Feedback recorded'}
+        {feedbackEntries.length ? (
+          <div className="mb-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-1.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+            <div className="flex items-center gap-1">
+              <Check className="h-3 w-3" />
+              Captured feedback · {feedbackEntries.length}{' '}
+              {feedbackEntries.length === 1 ? 'entry' : 'entries'}
+            </div>
+            <div className="mt-1 space-y-0.5 font-medium text-emerald-800 dark:text-emerald-200">
+              {visibleFeedbackEntries.map((entry, index) => {
+                const actor = shortFeedbackActor(entry.actor);
+                const recordedAt = formatFeedbackRecordedAt(entry.recorded_at);
+                return (
+                  <div
+                    key={`${entry.event_id || entry.recorded_at || entry.action}-${index}`}
+                    className="flex flex-wrap items-center gap-x-1 gap-y-0"
+                  >
+                    <span>{feedbackActionLabel(entry.action)}</span>
+                    {actor ? <span>· {actor}</span> : null}
+                    {recordedAt ? <span>· {recordedAt}</span> : null}
+                    {entry.message ? <span>- {entry.message}</span> : null}
+                  </div>
+                );
+              })}
+              {feedbackEntries.length > visibleFeedbackEntries.length ? (
+                <div>
+                  +{feedbackEntries.length - visibleFeedbackEntries.length} earlier{' '}
+                  {feedbackEntries.length - visibleFeedbackEntries.length === 1
+                    ? 'entry'
+                    : 'entries'}
+                </div>
+              ) : null}
+            </div>
           </div>
         ) : null}
         <p className="m-0 whitespace-pre-wrap text-[12.5px] leading-relaxed text-foreground/90">
@@ -1865,6 +2029,84 @@ function NarrativeBlock({ icon: Icon, label, text, tone }) {
   );
 }
 
+function RecordedFeedbackSection({ events = [] }) {
+  const feedbackEvents = normalizeRecordedFeedbackEvents(events);
+  if (!feedbackEvents.length) return null;
+  return (
+    <section className="min-w-0 overflow-hidden rounded-2xl border bg-background shadow-sm dark:border-white/10 dark:bg-[#0b1118] dark:shadow-2xl dark:shadow-black/25">
+      <div className="flex flex-wrap items-center gap-3 border-b px-4 py-4 dark:border-white/10">
+        <MessageSquareText className="h-4 w-4 text-muted-foreground" />
+        <div className="min-w-0">
+          <h2 className="m-0 text-lg font-black leading-tight">Recorded feedback</h2>
+          <p className="m-0 text-[11px] text-muted-foreground">
+            {feedbackEvents.length} {feedbackEvents.length === 1 ? 'reply' : 'replies'}
+          </p>
+        </div>
+      </div>
+      <div className="divide-y dark:divide-white/10">
+        {feedbackEvents.map((event) => {
+          const recordedAt = formatFeedbackRecordedAt(event.created_at);
+          const actor = shortFeedbackActor(event.actor);
+          const sourceSession = shortFeedbackSessionID(event.source_session_id);
+          const sourcePR =
+            Number(event.source_pr_number) > 0 ? `PR #${event.source_pr_number}` : '';
+          const commentID =
+            Number(event.in_reply_to_comment_id) > 0
+              ? `comment ${event.in_reply_to_comment_id}`
+              : '';
+          const meta = [
+            event.finding_id,
+            sourcePR,
+            sourceSession ? `session ${sourceSession}` : '',
+            commentID,
+            recordedAt,
+          ].filter(Boolean);
+          return (
+            <article key={event.id} className="min-w-0 px-4 py-3">
+              <div className="mb-2 flex flex-wrap items-center gap-1.5">
+                <OutcomeChip tone={feedbackOutcomeTone(event.classification)}>
+                  {event.classification || event.action || 'feedback'}
+                </OutcomeChip>
+                {event.sentiment ? (
+                  <OutcomeChip tone={feedbackOutcomeTone(event.sentiment)}>
+                    {event.sentiment}
+                  </OutcomeChip>
+                ) : null}
+                {event.action ? (
+                  <OutcomeChip>{feedbackActionLabel(event.action)}</OutcomeChip>
+                ) : null}
+                {actor ? (
+                  <span className="text-[10px] font-semibold text-muted-foreground">
+                    by {actor}
+                  </span>
+                ) : null}
+              </div>
+              <p
+                className={cn(
+                  'm-0 whitespace-pre-line text-[12.5px] leading-relaxed text-foreground/90',
+                  WRAPPED_PROSE_CLASS
+                )}
+              >
+                {event.reply_text}
+              </p>
+              {meta.length ? (
+                <div
+                  className={cn(
+                    'mt-2 font-mono text-[10px] leading-relaxed text-muted-foreground',
+                    WRAPPED_PROSE_CLASS
+                  )}
+                >
+                  {meta.join(' · ')}
+                </div>
+              ) : null}
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 // PR-review run page body, per prototypes/aziron-pulse-pr-review-v2. Honest single-repo
 // surface — NO fabricated cross-repo blast radius. Every value binds to a real field on
 // the GET /pr-review `output` or session.metadata.llm_usage.
@@ -1874,6 +2116,7 @@ export default function PulsePrReviewRunDetail({
   events,
   output,
   contextBundles = [],
+  feedbackEvents = [],
   sessionActive,
   onGenerateFix,
   fixingFindingID,
@@ -1899,6 +2142,12 @@ export default function PulsePrReviewRunDetail({
     list.sort((a, b) => (SEVERITY_ORDER[a.severity] ?? 9) - (SEVERITY_ORDER[b.severity] ?? 9));
     return list;
   }, [output]);
+
+  useEffect(() => {
+    const captured = feedbackStateFromFindings(findings);
+    if (!Object.keys(captured).length) return;
+    setFeedbackByFinding((prev) => mergeFeedbackState(prev, captured));
+  }, [findings]);
 
   const severityCounts = useMemo(() => {
     const counts = {};
@@ -1955,16 +2204,26 @@ export default function PulsePrReviewRunDetail({
         ...prev,
         [findingID]: {
           ...(prev[findingID] || {}),
-          [action]: { status: 'recording' },
+          [action]: { ...(prev[findingID]?.[action] || {}), status: 'recording' },
         },
       }));
       try {
         const ack = await onSubmitFeedback(finding, action);
+        const entry = normalizeFeedbackEntry(action, {
+          status: 'recorded',
+          action: ack?.action || action,
+          message: ack?.message || 'Feedback recorded',
+          category: ack?.category || finding.category,
+          recorded_at: ack?.recorded_at,
+          event_id: ack?.event_id,
+          rule_id: ack?.rule_id,
+          actor: ack?.actor,
+        });
         setFeedbackByFinding((prev) => ({
           ...prev,
           [findingID]: {
             ...(prev[findingID] || {}),
-            [action]: { status: 'recorded', message: ack?.message || 'Feedback recorded' },
+            [action]: appendFeedbackState(prev[findingID]?.[action], entry),
           },
         }));
       } catch (error) {
@@ -1972,7 +2231,11 @@ export default function PulsePrReviewRunDetail({
           ...prev,
           [findingID]: {
             ...(prev[findingID] || {}),
-            [action]: { status: 'error', message: error?.message || 'Feedback failed' },
+            [action]: {
+              ...(prev[findingID]?.[action] || {}),
+              status: 'error',
+              message: error?.message || 'Feedback failed',
+            },
           },
         }));
       }
@@ -2302,6 +2565,8 @@ export default function PulsePrReviewRunDetail({
 
         {/* ── cross-repo blast radius (full width; visible while running) ── */}
         <PulseCrossRepoImpact output={output} sessionActive={sessionActive} events={events} />
+
+        <RecordedFeedbackSection events={feedbackEvents} />
 
         {/* ── inline GitHub findings (bottom, gated on output) ── */}
         {output ? (

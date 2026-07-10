@@ -10,6 +10,7 @@ import { login, ssoLogin } from '@/redux/slices/authSlice';
 import { setUserBackendUrl } from '@/lib/backendUrl';
 import {
   buildVscodeCallbackUrl,
+  EDITOR_AUTH_REQUEST_STORAGE_KEY,
   extractRedirectUriFromSearch,
   getEditorClientFromSearch,
   getEditorClientLabel,
@@ -24,7 +25,6 @@ import { MS_OAUTH_STATE_STORAGE_KEY, VS_CODE_REDIRECT_DELAY_MS } from '@/constan
 
 const isElectron = /electron/i.test(navigator?.userAgent ?? '');
 const AUTH_STORAGE_KEY = 'aziron-auth';
-const EDITOR_AUTH_REQUEST_STORAGE_KEY = 'aziron_editor_auth_request';
 const EDITOR_AUTH_REQUEST_MAX_AGE_MS = 10 * 60 * 1000;
 
 const normalizeEditorClient = (client = '') =>
@@ -187,13 +187,13 @@ export default function Login() {
   const editorProductName = getEditorClientLabel(editorClient);
   const hasProcessedRef = useRef(false);
   const vscodeTimerRef = useRef(null);
-  const editorRedirectRef = useRef('');
+  const [persistedEditorRedirectUri, setPersistedEditorRedirectUri] = useState('');
   const [editorReturn, setEditorReturn] = useState(null);
   const authenticatedToken = isAuthenticated && token ? token : '';
 
   const resolvedEditorRedirectUri =
     effectiveEditorRedirectUri ||
-    editorRedirectRef.current ||
+    persistedEditorRedirectUri ||
     readStoredEditorAuthRequest()?.redirectUri ||
     '';
   const isEditorConnectRequest =
@@ -206,7 +206,7 @@ export default function Login() {
 
   useEffect(() => {
     if (effectiveEditorRedirectUri) {
-      editorRedirectRef.current = effectiveEditorRedirectUri;
+      setPersistedEditorRedirectUri(effectiveEditorRedirectUri);
     }
   }, [effectiveEditorRedirectUri]);
 
@@ -262,7 +262,7 @@ export default function Login() {
     if (!editorReturn || authCode) return;
     if (!locationSearch.includes('redirect_uri=')) return;
 
-    navigate('/login', { replace: true });
+    navigate('/login', { replace: true, state: { editorAuthHandoff: true } });
   }, [editorReturn, authCode, locationSearch, navigate]);
 
   const loginPathWithEditorRedirect = useCallback(() => {
@@ -332,7 +332,7 @@ export default function Login() {
 
         if (isVscodeFlow && finalToken) {
           startEditorReturn(vscodeRedirectUri, finalToken);
-          navigate('/login', { replace: true });
+          navigate('/login', { replace: true, state: { editorAuthHandoff: true } });
         } else {
           navigate(getPostAuthSuccessTarget(), { replace: true });
         }
@@ -467,7 +467,7 @@ export default function Login() {
         const finalToken = result.payload?.token;
         if (effectiveEditorRedirectUri && finalToken) {
           startEditorReturn(effectiveEditorRedirectUri, finalToken);
-          navigate('/login', { replace: true });
+          navigate('/login', { replace: true, state: { editorAuthHandoff: true } });
           return;
         }
         navigate(getPostAuthSuccessTarget(), { replace: true });
