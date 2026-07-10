@@ -83,4 +83,23 @@ describe('skill-attachment-files', () => {
       { file_path: 'SKILL.md', content: '# Generic two' },
     ]);
   });
+  it('normalizes file objects keyed by "path" property', () => {
+    expect(normalizeSkillAttachmentFile({ path: 'skills/demo/SKILL.aziron.md', content: '# Aziron' })).toEqual({
+      file_path: 'skills/demo/SKILL.aziron.md',
+      content: '# Aziron',
+    });
+  });
+
+  it('normalizes file objects keyed by "name" property as fallback', () => {
+    expect(normalizeSkillAttachmentFile({ name: 'SKILL.md', content: '# Generic' })).toEqual({
+      file_path: 'SKILL.md',
+      content: '# Generic',
+    });
+  });
+
+  it('recognizes Windows-style backslash paths as Aziron skill markdown', () => {
+    expect(isAzironSkillMarkdownPath('skills\\demo\\SKILL.aziron.md')).toBe(true);
+    expect(isSkillMarkdownVariantPath('skills\\demo\\SKILL.md')).toBe(true);
+    expect(isSkillMarkdownVariantPath('skills\\demo\\README.md')).toBe(false);
+  });
 });
