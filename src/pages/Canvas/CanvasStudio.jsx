@@ -23,7 +23,7 @@ import ModelSelector from '@/components/canvas/ModelSelector';
 import { visualFor } from '@/components/pulse/PulseFlowTimeline';
 import { parseFlowMemory, sectionHeadline } from '@/lib/pulse/flowMemory';
 import { pulseApi } from '@/services/pulseApiService';
-import { canvasApi } from '@/services/canvasApiService';
+import { canvasApi, studioServedAppUrl } from '@/services/canvasApiService';
 import {
   STUDIO_LAYOUT,
   canvasImageAttachmentsStorageKey,
@@ -284,6 +284,26 @@ export default function CanvasStudio() {
   // before this resolves — otherwise it can't read active_session_id and would spin up
   // a duplicate session, orphaning the live one (MAJOR-6).
   const projectReady = currentProject?.id === projectId;
+
+  // Durable served-app URL: the finished build served by the shared Canvas runtime
+  // (/api/v1/canvas/<owner>/<project>/). StudioPreview shows this when no build is live, so reopening
+  // a built project renders it immediately instead of spawning a rebuild. Resolved async (token).
+  const [servedAppUrl, setServedAppUrl] = useState(null);
+  const servedOwnerId = currentProject?.user_id || null;
+  useEffect(() => {
+    if (!projectReady || !servedOwnerId) {
+      setServedAppUrl(null);
+      return undefined;
+    }
+    let cancelled = false;
+    studioServedAppUrl(servedOwnerId, projectId).then((url) => {
+      if (!cancelled) setServedAppUrl(url);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [projectReady, servedOwnerId, projectId]);
+
   // Layout choice rules: a persisted/explicit choice wins; otherwise auto-switch
   // chat→split the FIRST time the app flips ready.
   const userChoseLayoutRef = useRef(false);
@@ -938,6 +958,7 @@ export default function CanvasStudio() {
               onResume={handleResume}
               resuming={starting}
               buildStatus={buildStatus}
+              servedAppUrl={servedAppUrl}
             />
           </div>
         ) : null}
