@@ -48,6 +48,7 @@ vi.mock('@/lib/pulse/flowStats', () => ({
   computeStageStats: () => ({}),
   flowTokenTotals: () => ({}),
   flowContextPeak: () => ({}),
+  flowUsageStatsByStage: () => ({}),
 }));
 
 vi.mock('@/services/canvasApiService', () => ({

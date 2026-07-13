@@ -4,7 +4,7 @@
 // Pure data helpers shared by the flow-run page (stage header meta, Workspace / Tokens / Context
 // rail panels) and the per-stage conversation.
 
-import { buildPipeline } from '@/lib/pulseTimeline';
+import { buildPipeline, partitionEventsByStageNode } from '@/lib/pulseTimeline';
 
 export function computeStageStats(events = []) {
   const { steps, filesRead, filesEdited, commands } = buildPipeline(events);
@@ -46,6 +46,40 @@ export function computeStageStats(events = []) {
     cost,
     peakContext,
   };
+}
+
+// Per-stage usage stats for the Tokens & Context rail panels (feed flowTokenTotals /
+// flowContextPeak). Canvas one-runner mode streams EVERY stage of a run on ONE pinned session, so
+// session-keyed stats collapse a multi-stage flow into a single entry — the Usage panel read
+// "1 stage" (and one context row) for an 8-stage build. Mirror the nested timeline's fix: when ≥2
+// stage rows share a session_id, slice that session's events at the agent.flowStage boundaries and
+// key each stage's stats by node_id (loopback repeats of a node merge into its slice, as in the
+// timeline). Legacy one-session-per-stage runs keep session-keyed stats — totals are unchanged.
+// Falls back to one whole-session entry when a shared session has no boundary events yet.
+export function flowUsageStatsByStage(stages = [], eventsByStage = {}) {
+  const rowsBySession = new Map(); // session_id -> stage rows in start order
+  const sorted = [...stages]
+    .filter((s) => s?.session_id)
+    .sort((a, b) => {
+      const ta = new Date(a.started_at || a.created_at || 0).getTime();
+      const tb = new Date(b.started_at || b.created_at || 0).getTime();
+      return ta - tb;
+    });
+  for (const s of sorted) {
+    if (!rowsBySession.has(s.session_id)) rowsBySession.set(s.session_id, []);
+    rowsBySession.get(s.session_id).push(s);
+  }
+  const out = {};
+  for (const [sid, events] of Object.entries(eventsByStage)) {
+    const rows = rowsBySession.get(sid) || [];
+    if (rows.length >= 2) {
+      const sliced = partitionEventsByStageNode(events, rows[0].node_id);
+      for (const [nodeId, slice] of Object.entries(sliced)) out[nodeId] = computeStageStats(slice);
+    } else {
+      out[sid] = computeStageStats(events);
+    }
+  }
+  return out;
 }
 
 // Sum the per-stage maxima into the flow totals for the Tokens & Cost rail panel.

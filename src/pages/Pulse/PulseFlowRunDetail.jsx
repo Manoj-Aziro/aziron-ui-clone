@@ -41,6 +41,7 @@ import {
   computeStageStats,
   flowContextPeak,
   flowTokenTotals,
+  flowUsageStatsByStage,
   rcaEvidenceRefs,
 } from '@/lib/pulse/flowStats';
 import { mergeTimelineEvents, eventTimeLabel } from '@/lib/pulseTimeline';
@@ -1776,7 +1777,7 @@ export default function PulseFlowRunDetail() {
   const [railTab, setRailTab] = useState('fix-run');
   const [obsTab, setObsTab] = useState('pipeline');
   const [sumOpen, setSumOpen] = useState(false);
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => Date.now());
   const timer = useRef(null);
   const loadSeq = useRef(0);
   // The tab panes share one scroll container — without a reset, a scrolled Memory tab leaves the
@@ -2032,8 +2033,15 @@ export default function PulseFlowRunDetail() {
     return merged;
   }, [eventsByStage]);
 
-  const totals = useMemo(() => flowTokenTotals(statsByStage), [statsByStage]);
-  const contextPeak = useMemo(() => flowContextPeak(statsByStage), [statsByStage]);
+  // Usage metrics use the per-stage sliced stats, NOT the session-keyed statsByStage: in one-runner
+  // mode all stages share one session, so session-keyed stats collapse the run into "1 stage" (see
+  // flowUsageStatsByStage). Legacy per-stage-session runs pass through unchanged.
+  const usageByStage = useMemo(
+    () => flowUsageStatsByStage(stages, eventsByStage),
+    [stages, eventsByStage]
+  );
+  const totals = useMemo(() => flowTokenTotals(usageByStage), [usageByStage]);
+  const contextPeak = useMemo(() => flowContextPeak(usageByStage), [usageByStage]);
   const contextFiles = useMemo(() => {
     const set = new Set();
     for (const s of Object.values(statsByStage)) (s?.filesRead || []).forEach((f) => set.add(f));

@@ -21,7 +21,12 @@ import PulseFlowTimeline, {
 import PulsePipelineStepper from '@/components/pulse/PulsePipelineStepper';
 import StageEventsLoader from '@/components/pulse/StageEventsLoader';
 import { parseFlowMemory } from '@/lib/pulse/flowMemory';
-import { computeStageStats, flowTokenTotals, flowContextPeak } from '@/lib/pulse/flowStats';
+import {
+  computeStageStats,
+  flowTokenTotals,
+  flowContextPeak,
+  flowUsageStatsByStage,
+} from '@/lib/pulse/flowStats';
 import { pulseApi, pulseEventsUrl } from '@/services/pulseApiService';
 import { canvasApi } from '@/services/canvasApiService';
 
@@ -55,6 +60,17 @@ const eventMs = (e) => {
   const raw = e?.occurred_at || e?.created_at;
   const t = raw ? Date.parse(raw) : NaN;
   return Number.isNaN(t) ? 0 : t;
+};
+
+// Queued-but-not-yet-steered notes persist per flow run so a reload doesn't lose them.
+const readQueuedSteers = (key) => {
+  if (!key) return [];
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(key) || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
 };
 
 // A turn is considered finished once a completion-flavoured event lands after its user
@@ -122,10 +138,15 @@ function parseXMLQuestion(text) {
   // <follow_up>/<option> for other shapes.
   const matchAll = (re) =>
     [...text.matchAll(re)]
-      .map((m) => unescapeBasic(m[1]).replace(/^\s*[-*]\s*/, '').trim())
+      .map((m) =>
+        unescapeBasic(m[1])
+          .replace(/^\s*[-*]\s*/, '')
+          .trim()
+      )
       .filter(Boolean);
   let options = matchAll(/<suggest[^>]*>([\s\S]*?)<\/suggest>/gi);
-  if (!options.length) options = matchAll(/<(?:follow_up|option)[^>]*>([\s\S]*?)<\/(?:follow_up|option)>/gi);
+  if (!options.length)
+    options = matchAll(/<(?:follow_up|option)[^>]*>([\s\S]*?)<\/(?:follow_up|option)>/gi);
   options = options.slice(0, 4);
   return question ? { question, options } : null;
 }
@@ -164,7 +185,9 @@ function isPlaceholderQuestion(question) {
     /^[{[]/.test(clean) ||
     /"(apiprotocol|tokensin|tokensout|cachereads|cachewrites|cost|totalcost)"/.test(clean) ||
     /^[0-9a-f]{16,}$/.test(clean.replace(/\s+/g, '')) ||
-    /^(#+\s*)?(\*+\s*)?(intent|datasource|data|layout|builder|coder|qa|reviewer|review)\b[^?]*\bstage\s+complete/.test(clean)
+    /^(#+\s*)?(\*+\s*)?(intent|datasource|data|layout|builder|coder|qa|reviewer|review)\b[^?]*\bstage\s+complete/.test(
+      clean
+    )
   );
 }
 
@@ -334,10 +357,14 @@ function QuestionPrompt({ question, onAnswer, disabled }) {
     },
     [disabled, draft, onAnswer]
   );
-  useEffect(() => {
-    if (!hasQuestion) return;
-    setSecondsLeft(QUESTION_TIMEOUT_SECONDS);
-  }, [hasQuestion, question?.id]);
+  // Restart the countdown when a new question lands — adjusted during render (prev-prop
+  // comparison, same pattern as prevSessionId below) so the fresh value paints in one commit.
+  const questionId = hasQuestion ? question?.id : null;
+  const [prevQuestionId, setPrevQuestionId] = useState(questionId);
+  if (prevQuestionId !== questionId) {
+    setPrevQuestionId(questionId);
+    if (questionId !== null) setSecondsLeft(QUESTION_TIMEOUT_SECONDS);
+  }
   useEffect(() => {
     if (!hasQuestion || disabled || !recommended) return undefined;
     const tick = window.setInterval(() => {
@@ -654,8 +681,17 @@ function FlowTurnCard({
   // rendered in the Studio's right-rail "Usage" tab, not inline — so we lift them up via onMetrics
   // instead of drawing a panel in the chat card. Reporting a callback (vs the rail re-streaming) avoids
   // a second SSE connection per stage.
-  const totals = useMemo(() => flowTokenTotals(statsByStage), [statsByStage]);
-  const contextPeak = useMemo(() => flowContextPeak(statsByStage), [statsByStage]);
+  // statsByStage (session-keyed, above) stays as the timeline's legacy fallback, but the Usage
+  // metrics must NOT be keyed by session: in one-runner mode the whole run shares one pinned
+  // session, so session-keyed stats collapse 8+ stages into one entry and the rail read "1 stage".
+  // flowUsageStatsByStage re-buckets the usage markers at the agent.flowStage node boundaries —
+  // the same per-stage slicing the nested timeline applies via ev.sliced.
+  const usageByStage = useMemo(
+    () => flowUsageStatsByStage(stages, eventsByStage),
+    [stages, eventsByStage]
+  );
+  const totals = useMemo(() => flowTokenTotals(usageByStage), [usageByStage]);
+  const contextPeak = useMemo(() => flowContextPeak(usageByStage), [usageByStage]);
   useEffect(() => {
     onMetrics?.({ totals, contextPeak });
   }, [totals, contextPeak, onMetrics]);
@@ -794,14 +830,10 @@ export default function ChatSlice({
   // the agent-state report + empty-state the same way the flat session path does.
   const [flowStatusLocal, setFlowStatusLocal] = useState(null);
   const [agentQuestion, setAgentQuestion] = useState(null);
-  const [queuedSteers, setQueuedSteers] = useState([]);
+  const queuedSteersKey = flowRunId ? `aziron-canvas-queued-steers:${flowRunId}` : null;
+  const [queuedSteers, setQueuedSteers] = useState(() => readQueuedSteers(queuedSteersKey));
   const [activeFlowStageSessionId, setActiveFlowStageSessionId] = useState(null);
   const scrollRef = useRef(null);
-  const queuedSteersKey = useMemo(
-    () => (flowRunId ? `aziron-canvas-queued-steers:${flowRunId}` : null),
-    [flowRunId]
-  );
-  const queuedSteersKeyRef = useRef(null);
   const persistedUserMessages = useMemo(
     () =>
       (Array.isArray(projectMessages) ? projectMessages : [])
@@ -864,21 +896,16 @@ export default function ChatSlice({
     setAgentQuestion(null);
     setActiveFlowStageSessionId(null);
   }
+  // Reload the persisted steers when the flow run (and so the storage key) changes — a render-phase
+  // swap keeps the list and its key in the SAME commit, so the persist effect below can never write
+  // the old run's list under the new run's key (the ref pairing guard this replaces).
+  const [prevQueuedSteersKey, setPrevQueuedSteersKey] = useState(queuedSteersKey);
+  if (prevQueuedSteersKey !== queuedSteersKey) {
+    setPrevQueuedSteersKey(queuedSteersKey);
+    setQueuedSteers(readQueuedSteers(queuedSteersKey));
+  }
   useEffect(() => {
-    queuedSteersKeyRef.current = queuedSteersKey;
-    if (!queuedSteersKey) {
-      setQueuedSteers([]);
-      return;
-    }
-    try {
-      const parsed = JSON.parse(window.localStorage.getItem(queuedSteersKey) || '[]');
-      setQueuedSteers(Array.isArray(parsed) ? parsed : []);
-    } catch {
-      setQueuedSteers([]);
-    }
-  }, [queuedSteersKey]);
-  useEffect(() => {
-    if (!queuedSteersKey || queuedSteersKeyRef.current !== queuedSteersKey) return;
+    if (!queuedSteersKey) return;
     try {
       window.localStorage.setItem(queuedSteersKey, JSON.stringify(queuedSteers));
     } catch {
@@ -1208,7 +1235,9 @@ export default function ChatSlice({
         id: `flow-${flowRunId}`,
         text: latestPrompt,
         flowRunId,
-        at: Date.now(),
+        // The live run always sorts after persisted history; a wall-clock stamp here would make
+        // this memo impure (its value would change on unrelated re-renders).
+        at: Number.MAX_SAFE_INTEGER,
       });
     }
     return [...merged.values()].sort((a, b) => (a.at || 0) - (b.at || 0));
@@ -1228,7 +1257,7 @@ export default function ChatSlice({
     const cardPrompts = new Set(
       flowCards
         .map((t) => String(t.text || flowPromptByRun[t.flowRunId] || '').trim())
-        .filter(Boolean),
+        .filter(Boolean)
     );
     return persistedUserMessages.filter((m, index) => {
       const isLatest = index === persistedUserMessages.length - 1;

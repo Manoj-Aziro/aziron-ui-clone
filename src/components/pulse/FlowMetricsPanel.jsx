@@ -65,7 +65,13 @@ export function FlowContextPane({ contextPeak }) {
       <div className="mt-2.5 border-t pt-2.5">
         {contextPeak.perStage.map((s) => (
           <div key={s.stage} className="flex items-baseline justify-between text-[12.5px]">
-            <span className="capitalize text-muted-foreground">{s.stage}</span>
+            {/* One-runner stats are keyed by node_id (canvas_coder) — render it as a readable stage
+                name. Legacy session-id keys have no canvas_ prefix/underscores and pass through. */}
+            <span className="capitalize text-muted-foreground">
+              {String(s.stage)
+                .replace(/^canvas_/, '')
+                .replace(/_/g, ' ')}
+            </span>
             <b className="font-mono">{s.peakContext.toLocaleString()} tok</b>
           </div>
         ))}
