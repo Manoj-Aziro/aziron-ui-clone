@@ -212,11 +212,18 @@ export function buildAccordionSteps(events, sessionActive, sessionStatus) {
       Array.isArray(step.metaFiles) && step.metaFiles.length ? step.metaFiles : undefined;
     const pulseMetaDetails =
       Array.isArray(step.metaDetails) && step.metaDetails.length ? step.metaDetails : undefined;
+    // A repeated-event group (groupRepeatedSteps): ×N badge on the row, and the expand shows
+    // each occurrence's own timestamp + message instead of the (identical) content once.
+    const pulseRepeat = Number(step.repeatCount) > 1 ? step.repeatCount : undefined;
+    const pulseOccurrences =
+      pulseRepeat && Array.isArray(step.occurrences) && step.occurrences.length
+        ? step.occurrences.map((o) => ({ time: o.time || '', text: o.text || step.title || '' }))
+        : undefined;
     return {
       id: step.id || step._id || `pulse-step-${i}`,
       title: step.title || 'Step',
       content:
-        pulseTodos || pulseFiles || pulseEdits || pulseRaw || pulseThoughts
+        pulseTodos || pulseFiles || pulseEdits || pulseRaw || pulseThoughts || pulseOccurrences
           ? ''
           : getPulseStepContent(step),
       status: resolvePulseStepStatus(step, isLast, sessionActive, sessionStatus),
@@ -236,6 +243,8 @@ export function buildAccordionSteps(events, sessionActive, sessionStatus) {
         ? step.metaFilesTotal || pulseMetaFiles.length
         : undefined,
       pulseMetaDetails,
+      pulseRepeat,
+      pulseOccurrences,
     };
   });
 }

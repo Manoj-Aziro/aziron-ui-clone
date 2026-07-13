@@ -175,6 +175,44 @@ describe('ChatStatusAccordion - Pulse Timeline', () => {
     expect(screen.getByText('todo item')).toBeInTheDocument();
   });
 
+  it('shows a ×N badge on a repeated-event group and expands to per-occurrence rows', () => {
+    renderPulse({
+      steps: [
+        {
+          id: 'g1',
+          title: 'Feedback memory hub nodes suppressed',
+          content: '',
+          status: 'completed',
+          pulseKind: 'milestone',
+          pulseRepeat: 3,
+          pulseOccurrences: [
+            { time: '10:00:01', text: 'suppressed 38 hub nodes' },
+            { time: '10:00:02', text: 'suppressed 12 hub nodes' },
+            { time: '10:00:03', text: 'suppressed 5 hub nodes' },
+          ],
+        },
+      ],
+      isStreaming: false,
+      pulseStatus: 'completed',
+      defaultOpen: true,
+    });
+    advancePulseItems(1);
+
+    expect(screen.getByTestId('chat-status-pulse-step-repeat-0')).toHaveTextContent('×3');
+    // Occurrences stay behind the toggle.
+    expect(screen.queryByTestId('chat-status-pulse-step-occurrences-0')).toBeNull();
+
+    const trigger = screen.getByTestId('chat-status-pulse-step-trigger-0');
+    fireEvent.click(trigger);
+    expect(screen.getByTestId('chat-status-pulse-step-occurrences-0')).toBeInTheDocument();
+    expect(screen.getByText('10:00:01')).toBeInTheDocument();
+    expect(screen.getByText('suppressed 38 hub nodes')).toBeInTheDocument();
+    expect(screen.getByText('suppressed 5 hub nodes')).toBeInTheDocument();
+
+    fireEvent.click(trigger);
+    expect(screen.queryByTestId('chat-status-pulse-step-occurrences-0')).toBeNull();
+  });
+
   it('collapses the whole block when the header is clicked', () => {
     renderPulse({
       steps: [{ id: 'p1', title: 'Visible', content: 'body', status: 'running' }],

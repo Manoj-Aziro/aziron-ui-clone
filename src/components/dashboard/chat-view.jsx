@@ -19,6 +19,8 @@ import { handleFilePreview, MAX_FILES_PER_UPLOAD } from '@/components/agent/util
 import { isDashboardToolSelectorEnabled } from '@/config/featureFlags';
 
 import ChatMessage from './chat-message';
+import { getAgentDatabaseIds } from './agent-config-utils';
+import { ComposerTriggerLegend } from './composer-trigger-legend';
 import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
 import { conversationPropType, databaseOptionPropType, toolCategoryPropType } from './prop-types';
@@ -271,10 +273,12 @@ function ChatView({
   agentOptions,
   isAgentLoading,
   onAgentSelect,
+  attachedAgent,
   skillOptions,
   isSkillLoading,
   onSkillSelect,
   onSkillsSelect,
+  mentionRestore,
   onEditMessage,
   onRetryMessage,
   onShareMessage,
@@ -327,6 +331,11 @@ function ChatView({
   const isVoiceFocusMode = isVoiceActive;
   const hasReadyFiles = uploadedFiles.some((file) => file.status === 'completed');
   const hasUploadingFiles = uploadedFiles.some((file) => file.status === 'uploading');
+  // When an agent is attached, the model/database selectors are locked and reflect
+  // the agent's own configuration instead of the dashboard selections.
+  const isAgentSelected = Boolean(attachedAgent);
+  const agentModel = attachedAgent?.model || '';
+  const agentDatabaseIds = getAgentDatabaseIds(attachedAgent);
   const downloadConversationIcon = isDownloadingConversation ? (
     <Loader2 className="h-4 w-4 animate-spin" />
   ) : (
@@ -502,6 +511,7 @@ function ChatView({
 
         <div className="sticky bottom-0 px-4 py-4 backdrop-blur supports-[backdrop-filter]:bg-background/60">
           <div
+            data-composer-surface
             className={cn(
               'mx-auto w-full rounded-2xl border border-border bg-background/50 p-4 backdrop-blur-sm @container',
               previewData ? 'max-w-4xl' : 'max-w-5xl'
@@ -540,6 +550,7 @@ function ChatView({
                       skillOptionsLoading={isSkillLoading}
                       onSkillSelect={onSkillSelect}
                       onSkillsSelect={onSkillsSelect}
+                      mentionRestore={mentionRestore}
                       menuHeader={t('chatVaultVariables')}
                       onVaultCreated={onVaultCreated}
                     />
@@ -552,6 +563,8 @@ function ChatView({
                         onSelectModel={onSelectModel}
                         modelSections={modelSections}
                         isLoading={isModelLoading}
+                        readOnly={isAgentSelected}
+                        readOnlyModel={agentModel}
                       />
 
                       <DatabaseSelector
@@ -559,6 +572,8 @@ function ChatView({
                         onSelectDatabase={onSelectDatabase}
                         options={databaseOptions}
                         isLoading={isDatabaseLoading}
+                        readOnly={isAgentSelected}
+                        readOnlyDatabaseIds={agentDatabaseIds}
                       />
 
                       {isDashboardToolSelectorEnabled ? (
@@ -567,6 +582,7 @@ function ChatView({
                           onSelectTool={onSelectTool}
                           categories={toolCategories}
                           isLoading={isToolLoading}
+                          readOnly={isAgentSelected}
                         />
                       ) : null}
                     </div>
@@ -730,6 +746,7 @@ function ChatView({
               />
             )}
           </div>
+          {!isVoiceActive && <ComposerTriggerLegend className="mx-auto max-w-5xl justify-center" />}
         </div>
       </div>
     </div>
@@ -774,10 +791,12 @@ ChatView.propTypes = {
   agentOptions: PropTypes.arrayOf(PropTypes.object),
   isAgentLoading: PropTypes.bool,
   onAgentSelect: PropTypes.func,
+  attachedAgent: PropTypes.object,
   skillOptions: PropTypes.arrayOf(PropTypes.object),
   isSkillLoading: PropTypes.bool,
   onSkillSelect: PropTypes.func,
   onSkillsSelect: PropTypes.func,
+  mentionRestore: PropTypes.object,
   onEditMessage: PropTypes.func,
   onRetryMessage: PropTypes.func,
   onShareMessage: PropTypes.func,
@@ -816,6 +835,7 @@ ChatView.defaultProps = {
   agentOptions: [],
   isAgentLoading: false,
   onAgentSelect: undefined,
+  attachedAgent: null,
   skillOptions: [],
   isSkillLoading: false,
   onSkillSelect: undefined,

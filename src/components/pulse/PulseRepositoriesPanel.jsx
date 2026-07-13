@@ -79,6 +79,7 @@ const FLOW_MODEL_OPTIONS = [
 // Sentinel select values — never valid model ids.
 const INHERIT_GLOBAL = '__inherit__';
 const PULSE_DEFAULT = '__default__';
+const FLOW_MODEL_MAX_LENGTH = 120;
 
 // flowModelValue extracts a repo/global llm_models entry, tolerating a missing map.
 function flowModelValue(llmModels, key) {
@@ -95,6 +96,66 @@ function stringMapFromLLMModels(llmModels) {
     if (v) out[key] = v;
   }
   return out;
+}
+
+function flowModelOptions(...values) {
+  const seen = new Set(FLOW_MODEL_OPTIONS);
+  const custom = values
+    .map((v) => (typeof v === 'string' ? v.trim() : ''))
+    .filter((v) => v && !seen.has(v));
+  for (const value of custom) seen.add(value);
+  return [...FLOW_MODEL_OPTIONS, ...custom];
+}
+
+function normalizeCustomFlowModel(value) {
+  const model = String(value || '').trim();
+  if (!model) return { model: '', error: 'Enter a model id' };
+  if (model.length > FLOW_MODEL_MAX_LENGTH) {
+    return { model: '', error: `Model id must be ${FLOW_MODEL_MAX_LENGTH} characters or less` };
+  }
+  return { model, error: '' };
+}
+
+function CustomFlowModelEntry({ seed = '', disabled, onSubmit }) {
+  const [value, setValue] = useState(seed);
+
+  useEffect(() => {
+    setValue(seed);
+  }, [seed]);
+
+  const submit = (event) => {
+    event.preventDefault();
+    const { model, error } = normalizeCustomFlowModel(value);
+    if (error) {
+      toast.error(error);
+      return;
+    }
+    onSubmit(model);
+  };
+
+  return (
+    <form onSubmit={submit} className="border-t p-2" onKeyDown={(event) => event.stopPropagation()}>
+      <div className="flex items-center gap-1.5">
+        <Input
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+          placeholder="Custom model id"
+          disabled={disabled}
+          maxLength={FLOW_MODEL_MAX_LENGTH}
+          className="h-7 text-xs"
+        />
+        <Button
+          type="submit"
+          size="sm"
+          variant="secondary"
+          disabled={disabled}
+          className="h-7 px-2 text-xs"
+        >
+          Set
+        </Button>
+      </div>
+    </form>
+  );
 }
 
 // Flow roles a repo agent skill can be auto-mapped to, with the flows each role powers. Mirrors
@@ -300,9 +361,9 @@ function FlowModelSelect({ connection, flow, globalModels, onSaved }) {
   const current = flowModelValue(connection.llm_models, flow.key);
   const globalDefault = flowModelValue(globalModels, flow.key);
   const overridden = current !== '';
+  const options = flowModelOptions(current, globalDefault);
 
-  const handleChange = async (value) => {
-    const nextValue = value === INHERIT_GLOBAL ? '' : value;
+  const saveModel = async (nextValue) => {
     if (nextValue === current) return;
     const next = stringMapFromLLMModels(connection.llm_models);
     if (nextValue) next[flow.key] = nextValue;
@@ -321,6 +382,10 @@ function FlowModelSelect({ connection, flow, globalModels, onSaved }) {
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleChange = (value) => {
+    saveModel(value === INHERIT_GLOBAL ? '' : value);
   };
 
   const inheritLabel = globalDefault ? `Global (${globalDefault})` : 'Global (Pulse default)';
@@ -351,11 +416,16 @@ function FlowModelSelect({ connection, flow, globalModels, onSaved }) {
       </SelectTrigger>
       <SelectContent className="w-64" onOpenAutoFocus={(e) => e.preventDefault()}>
         <SelectItem value={INHERIT_GLOBAL}>{inheritLabel}</SelectItem>
-        {FLOW_MODEL_OPTIONS.map((model) => (
+        {options.map((model) => (
           <SelectItem key={model} value={model}>
             {model}
           </SelectItem>
         ))}
+        <CustomFlowModelEntry
+          seed={current || globalDefault}
+          disabled={saving}
+          onSubmit={saveModel}
+        />
       </SelectContent>
     </Select>
   );
@@ -408,6 +478,7 @@ function GlobalFlowModelsCard({ globalModels, onSaved }) {
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
           {FLOW_MODEL_KEYS.map(({ key, label, title }) => {
             const value = flowModelValue(globalModels, key);
+            const options = flowModelOptions(value);
             return (
               <label
                 key={key}
@@ -440,11 +511,16 @@ function GlobalFlowModelsCard({ globalModels, onSaved }) {
                   </SelectTrigger>
                   <SelectContent className="w-56" onOpenAutoFocus={(e) => e.preventDefault()}>
                     <SelectItem value={PULSE_DEFAULT}>Pulse default</SelectItem>
-                    {FLOW_MODEL_OPTIONS.map((model) => (
+                    {options.map((model) => (
                       <SelectItem key={model} value={model}>
                         {model}
                       </SelectItem>
                     ))}
+                    <CustomFlowModelEntry
+                      seed={value}
+                      disabled={savingKey === key}
+                      onSubmit={(model) => handleChange(key, model)}
+                    />
                   </SelectContent>
                 </Select>
               </label>
@@ -843,6 +919,12 @@ function LinkedRepoRow({ repo, intel, indexEvent, busy, actions, isAdmin, global
               connection={repo}
               capKey="fix_enabled"
               label="fix"
+              onToggled={actions.updateConnectionToggle}
+            />
+            <CapabilityChip
+              connection={repo}
+              capKey="security_enabled"
+              label="security"
               onToggled={actions.updateConnectionToggle}
             />
             <CapabilityChip

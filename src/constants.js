@@ -45,6 +45,21 @@ export const API_ENDPOINTS = {
     COOLDOWN_STATUS: '/api/admin/llm-providers/cooldown-status', // GET
     HEALTH: '/api/admin/llm-providers/health', // GET breaker snapshot (P2)
   },
+  // Plans: named key-ladder overlays assigned to users/groups; the org default
+  // plan applies to everyone unassigned. Super-admin only.
+  LLM_PLANS: {
+    LIST: '/api/admin/llm-plans', // GET ?org_id= / POST create
+    GET_ONE: (planId) => `/api/admin/llm-plans/${planId}`, // GET / PUT / DELETE
+    KEYS: (planId) => `/api/admin/llm-plans/${planId}/keys`, // GET / PUT full replace [{key_id, priority}]
+    ASSIGNMENTS: (planId) => `/api/admin/llm-plans/${planId}/assignments`, // GET / POST {user_id|group_id}
+    ASSIGNMENT: (planId, assignmentId) =>
+      `/api/admin/llm-plans/${planId}/assignments/${assignmentId}`, // DELETE
+    ASSIGNMENTS_ALL: '/api/admin/llm-plans/assignments', // GET ?org_id= — all plans' assignments
+    RESOLVE: '/api/admin/llm-plans/resolve', // GET ?org_id=&user_id=
+  },
+  ORG: {
+    ADMINISTERED: '/api/v1/org/administered', // GET orgs the caller may administer (super user: all)
+  },
   USERS: {
     GET_ONE: (userId) => `/api/v1/users/${userId}`,
     GET_OVERVIEW: (userId) => `/api/v1/users/${userId}/overview`,
@@ -315,6 +330,48 @@ export const API_ENDPOINTS = {
     ATS_VALIDATE: (provider) => `/api/v1/ta/ats/${encodeURIComponent(provider)}/validate`,
     ATS_SYNC: (provider) => `/api/v1/ta/ats/${encodeURIComponent(provider)}/sync`,
     EVALUATION_PUSH_ATS: (id) => `/api/v1/ta/evaluations/${id}/push-ats`,
+  },
+  SIGNAL: {
+    // Overview
+    OVERVIEW: '/api/v1/signal/overview',
+    // Events
+    EVENTS: '/api/v1/signal/events',
+    EVENT: (id) => `/api/v1/signal/events/${id}`,
+    // Incidents
+    INCIDENTS: '/api/v1/signal/incidents',
+    INCIDENT: (id) => `/api/v1/signal/incidents/${id}`,
+    DECLARE: '/api/v1/signal/incidents/declare',
+    RESOLVE_INCIDENT: (id) => `/api/v1/signal/incidents/${id}/resolve`,
+    ACK_INCIDENT: (id) => `/api/v1/signal/incidents/${id}/ack`,
+    POSTMORTEM: (id) => `/api/v1/signal/incidents/${id}/postmortem`,
+    RUN_ACTION: (id, name) => `/api/v1/signal/incidents/${id}/actions/${name}`,
+    // Maintenance windows
+    MAINTENANCE: '/api/v1/signal/maintenance',
+    END_MAINTENANCE: (id) => `/api/v1/signal/maintenance/${id}/end`,
+    // Topology
+    TOPOLOGY: '/api/v1/signal/topology',
+    TOPOLOGY_EDGES: '/api/v1/signal/topology/edges',
+    // Correlation chains
+    CHAINS: '/api/v1/signal/chains',
+    CHAIN: (name) => `/api/v1/signal/chains/${name}`,
+    // Hygiene
+    HYGIENE: '/api/v1/signal/hygiene',
+    // Config
+    CONFIG: '/api/v1/signal/config',
+    // Incident-type catalog (?source=)
+    CATALOG: '/api/v1/signal/catalog',
+    // Integrations / sources
+    INTEGRATIONS: '/api/v1/signal/integrations',
+    INTEGRATION: (key) => `/api/v1/signal/integrations/${key}`,
+    INTEGRATION_SETUP: (key) => `/api/v1/signal/integrations/${key}/setup`,
+    INTEGRATION_TEST: (key) => `/api/v1/signal/integrations/${key}/test`,
+    // Delivery routing
+    DELIVERY: '/api/v1/signal/delivery',
+    // AWS onboarding stack
+    AWS_STACK: '/api/v1/signal/stacks/aws',
+    // Scenario fixtures
+    SCENARIOS: '/api/v1/signal/scenarios',
+    RUN_SCENARIO: (name) => `/api/v1/signal/scenarios/${name}/run`,
   },
   FILES: {
     EXTRACT_TEXT: '/api/v1/files/extract',

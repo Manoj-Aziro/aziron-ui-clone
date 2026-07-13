@@ -6,50 +6,81 @@ import crossRepo from '@/pages/Pulse/__tests__/fixtures/crossRepoReview.json';
 import pr686 from '@/pages/Pulse/__tests__/fixtures/pr686Review.json';
 
 describe('PulseCrossRepoImpact', () => {
-  // ── (b) real 3-lane graph derived from findings.cross_repo ──
-  it('renders the multi-lane graph with consumer repos + downstream call-site count from data', () => {
+  // ── (b) graph + list layout derived from findings.cross_repo (issue #815) ──
+  it('renders the graph+list layout with one connected repo per consumer, sorted by risk', () => {
     const { container } = render(<PulseCrossRepoImpact output={crossRepo} sessionActive={false} />);
 
-    // header + Pulse-only chip
+    // header: title + real repo-dep count pill, no legacy tab strip
     expect(screen.getByText('Cross-repo blast radius')).toBeInTheDocument();
-    expect(screen.getByText('Pulse only')).toBeInTheDocument();
+    expect(screen.getByText('2 repo deps')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'All repos' })).not.toBeInTheDocument();
 
-    // per-repo tab strip: All repos + one tab per real consumer_repo (short name)
-    expect(screen.getByRole('button', { name: 'All repos' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'aziron-server' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'aziron-mcp' })).toBeInTheDocument();
+    // list rail: risk-sorted rows with real payload facts
+    expect(screen.getByText(/connected repos/)).toBeInTheDocument();
+    const rows = screen.getAllByTestId('cross-repo-repo-row');
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain('aziron-server');
+    expect(rows[0].textContent).toContain('high');
+    expect(rows[0].textContent).toContain('7 tests');
+    expect(rows[0].textContent).toContain('2 call-sites');
+    expect(rows[1].textContent).toContain('aziron-mcp');
+    expect(rows[1].textContent).toContain('med');
+    expect(rows[1].textContent).toContain('3 tests');
 
-    // readout rail: repos = 1 + 2 impacts = 3 (big number)
-    const repoBig = container.querySelector('.text-\\[40px\\]');
-    expect(repoBig).toBeTruthy();
-    expect(repoBig.textContent).toBe('3');
-    // call-sites = sum of calling_files = 2 + 1 = 3 downstream rows
-    const railList = container.querySelectorAll('ul li');
-    expect(railList.length).toBe(3);
+    // fan graph: one typed edge per connected repo
+    const edges = container.querySelectorAll('[data-testid="cross-repo-flow-edge"]');
+    expect(edges).toHaveLength(2);
+    expect(edges[0].getAttribute('data-via')).toBe('sdk');
+    expect(edges[1].getAttribute('data-via')).toBe('sdk');
 
-    // the multi-lane impact svg exists (wide viewBox, not a 24x24 lucide icon)
-    const graphSvg = Array.from(container.querySelectorAll('svg')).find(
-      (s) => s.getAttribute('viewBox') !== '0 0 24 24'
-    );
-    expect(graphSvg).toBeTruthy();
+    // source node carries the real changed repo + PR number from the payload
+    const graphSvg = screen.getByRole('img', { name: /cross-repo blast radius graph/i });
+    expect(graphSvg.textContent).toContain('aziron-ui');
+    expect(graphSvg.textContent).toContain('#692');
 
-    // seed symbol from changed_symbols is drawn in the source lane
-    expect(within(graphSvg).getByText('generateProjectCode')).toBeInTheDocument();
+    // legend only shows dependency types actually present
+    expect(screen.getAllByText('SDK call').length).toBeGreaterThan(0);
+    expect(screen.queryByText('shared trace')).not.toBeInTheDocument();
   });
 
-  it('click-to-trace on the seed symbol updates the readout and Reset clears it', () => {
+  it('syncs hover and click between the list rows and the graph nodes/edges', () => {
     const { container } = render(<PulseCrossRepoImpact output={crossRepo} sessionActive={false} />);
-    const graphSvg = Array.from(container.querySelectorAll('svg')).find(
-      (s) => s.getAttribute('viewBox') !== '0 0 24 24'
+    const rows = screen.getAllByTestId('cross-repo-repo-row');
+    const nodes = container.querySelectorAll('[data-testid="cross-repo-repo-node"]');
+    expect(nodes).toHaveLength(2);
+    expect(
+      container.querySelector('[data-testid="cross-repo-repo-node"][data-active="true"]')
+    ).toBeNull();
+
+    // row hover → node + edge light up
+    fireEvent.mouseEnter(rows[0]);
+    const activeNode = container.querySelector(
+      '[data-testid="cross-repo-repo-node"][data-active="true"]'
     );
-    const seed = within(graphSvg).getByText('generateProjectCode');
+    expect(activeNode).toBeTruthy();
+    expect(activeNode.textContent).toContain('aziron-server');
+    expect(
+      container.querySelector('[data-testid="cross-repo-flow-edge"][stroke-width="3.2"]')
+    ).toBeTruthy();
+    fireEvent.mouseLeave(rows[0]);
+    expect(
+      container.querySelector('[data-testid="cross-repo-repo-node"][data-active="true"]')
+    ).toBeNull();
 
-    expect(screen.queryByText(/Blast radius traced/i)).not.toBeInTheDocument();
-    fireEvent.click(seed.closest('g'));
-    expect(screen.getByText(/Blast radius traced/i)).toBeInTheDocument();
+    // node hover → its list row highlights (reverse sync)
+    fireEvent.mouseEnter(nodes[1]);
+    expect(rows[1].className).toContain('bg-violet-500/5');
+    fireEvent.mouseLeave(nodes[1]);
 
-    fireEvent.click(screen.getByRole('button', { name: /Reset trace/i }));
-    expect(screen.queryByText(/Blast radius traced/i)).not.toBeInTheDocument();
+    // click pins the selection
+    fireEvent.click(rows[1]);
+    expect(rows[1]).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      container.querySelector('[data-testid="cross-repo-repo-node"][data-active="true"]')
+        .textContent
+    ).toContain('aziron-mcp');
+    fireEvent.click(rows[1]);
+    expect(rows[1]).toHaveAttribute('aria-pressed', 'false');
   });
 
   // ── (c) honest single-repo degrade for a payload without cross_repo consumers ──
@@ -165,6 +196,7 @@ describe('PulseCrossRepoImpact', () => {
             {
               repo_full_name: 'MsysTechnologiesllc/Aziron',
               pr_number: 375,
+              pr_url: 'https://github.com/MsysTechnologiesllc/Aziron/pull/375',
               title: '[codex] Add multi-repo review demo manifest',
             },
             {
@@ -189,25 +221,35 @@ describe('PulseCrossRepoImpact', () => {
     expect(screen.getByText('Cross-repo blast radius')).toBeInTheDocument();
     expect(screen.getByText('PR set')).toBeInTheDocument();
     expect(screen.getByText(/pulse-multi-repo-review-demo-20260622/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'All repos' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Aziron' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'aziron-ui' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'aziron-pulse' })).toBeInTheDocument();
-    expect(screen.getByText('Related pull requests')).toBeInTheDocument();
+    expect(screen.getByText('3 repo deps')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'All repos' })).not.toBeInTheDocument();
     expect(screen.queryByText(/Single-repo change/i)).not.toBeInTheDocument();
 
-    const repoBig = container.querySelector('.text-\\[40px\\]');
-    expect(repoBig).toBeTruthy();
-    expect(repoBig.textContent).toBe('4');
-    expect(screen.getAllByText('PR #375').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('PR #694').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('PR #14').length).toBeGreaterThan(0);
+    // one row + one shared-trace edge per sibling PR, with real PR numbers
+    const rows = screen.getAllByTestId('cross-repo-repo-row');
+    expect(rows).toHaveLength(3);
+    expect(screen.getAllByText('#375').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('#694').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('#14').length).toBeGreaterThan(0);
     expect(container.querySelectorAll('[data-testid="cross-repo-flow-edge"] animate')).toHaveLength(
       3
     );
+    container
+      .querySelectorAll('[data-testid="cross-repo-flow-edge"]')
+      .forEach((edge) => expect(edge.getAttribute('data-via')).toBe('trace'));
+
+    // only siblings with an explicit payload URL link out — no constructed/guessed URLs
+    const hrefs = screen.getAllByRole('link').map((link) => link.getAttribute('href'));
+    expect(hrefs).toEqual(['https://github.com/MsysTechnologiesllc/Aziron/pull/375']);
+
+    // shared-trace rows carry no fabricated risk badge
+    rows.forEach((row) => {
+      expect(row.textContent).toContain('shared trace');
+      expect(within(row).queryByText(/^(high|med|low)$/)).toBeNull();
+    });
   });
 
-  it('wraps and truncates long PR-set node titles inside SVG nodes', () => {
+  it('truncates long PR-set titles in SVG nodes but keeps the full title accessible', () => {
     const correlated = {
       ...pr686,
       findings: {
@@ -237,20 +279,20 @@ describe('PulseCrossRepoImpact', () => {
       },
     };
 
-    const { container } = render(
-      <PulseCrossRepoImpact output={correlated} sessionActive={false} />
-    );
-    const graphSvg = Array.from(container.querySelectorAll('svg')).find(
-      (s) => s.getAttribute('viewBox') !== '0 0 24 24'
-    );
-    expect(graphSvg).toBeTruthy();
+    render(<PulseCrossRepoImpact output={correlated} sessionActive={false} />);
+    const graphSvg = screen.getByRole('img', { name: /cross-repo blast radius graph/i });
 
-    const subtitleRows = Array.from(graphSvg.querySelectorAll('text tspan')).map(
+    const textNodes = Array.from(graphSvg.querySelectorAll('text')).map(
       (node) => node.textContent || ''
     );
-    expect(subtitleRows.length).toBeGreaterThan(0);
-    expect(subtitleRows.every((row) => row.length <= 31)).toBe(true);
-    expect(subtitleRows.join(' ')).not.toContain('click to trace');
+    expect(textNodes.length).toBeGreaterThan(0);
+    expect(textNodes.every((text) => text.length <= 48)).toBe(true);
+
+    // the untruncated title stays available as an SVG <title> tooltip
+    const tooltips = Array.from(graphSvg.querySelectorAll('g title')).map(
+      (node) => node.textContent || ''
+    );
+    expect(tooltips.some((tip) => tip.includes('with a very long API title'))).toBe(true);
   });
 
   it('renders provider API contract impacts for UI REST calls to Aziron backend routes', () => {
@@ -295,18 +337,19 @@ describe('PulseCrossRepoImpact', () => {
     );
 
     expect(screen.getByText('Cross-repo blast radius')).toBeInTheDocument();
-    expect(screen.getByText(/API contract graph/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Aziron' })).toBeInTheDocument();
-    expect(screen.getByText('Provider API contracts')).toBeInTheDocument();
+    expect(screen.getByText('1 repo dep')).toBeInTheDocument();
     expect(screen.queryByText(/Single-repo change/i)).not.toBeInTheDocument();
 
-    const graphSvg = Array.from(container.querySelectorAll('svg')).find(
-      (s) => s.getAttribute('viewBox') !== '0 0 24 24'
-    );
-    expect(graphSvg).toBeTruthy();
-    expect(graphSvg.textContent).toContain('loadPulseSession');
+    const rows = screen.getAllByTestId('cross-repo-repo-row');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].textContent).toContain('Aziron');
+    expect(rows[0].textContent).toContain('API route');
+    expect(rows[0].textContent).toContain('high');
+
+    const graphSvg = screen.getByRole('img', { name: /cross-repo blast radius graph/i });
     expect(graphSvg.textContent).toContain('GET /api/v1/pulse/sessions');
-    expect(container.textContent).toContain('src/services/pulseApiService.js');
+    const edge = container.querySelector('[data-testid="cross-repo-flow-edge"]');
+    expect(edge.getAttribute('data-via')).toBe('route');
   });
 
   it('shows unavailable instead of claiming single-repo when the cross-repo step failed', () => {
@@ -333,7 +376,6 @@ describe('PulseCrossRepoImpact', () => {
   it('stays hidden while running with no output', () => {
     const { container } = render(<PulseCrossRepoImpact output={null} sessionActive />);
     expect(container).toBeEmptyDOMElement();
-    expect(screen.queryByRole('button', { name: 'All repos' })).not.toBeInTheDocument();
   });
 
   it('renders the animated PR-set graph while running once correlation event metadata arrives', () => {
@@ -381,7 +423,7 @@ describe('PulseCrossRepoImpact', () => {
 
     expect(screen.getByText('Cross-repo blast radius')).toBeInTheDocument();
     expect(screen.getByText('PR set')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'aziron-pulse' })).toBeInTheDocument();
+    expect(screen.getAllByText('aziron-pulse').length).toBeGreaterThan(0);
     expect(container.querySelectorAll('[data-testid="cross-repo-flow-edge"] animate')).toHaveLength(
       3
     );

@@ -6,7 +6,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { useAuth } from '@/hooks/use-auth';
-import { getBackendBaseUrl } from '@/lib/backendUrl';
+import { getPulseBackendBaseUrl } from '@/lib/backendUrl';
 import { AlertCircle, RefreshCw, Info } from 'lucide-react';
 
 /**
@@ -43,7 +43,7 @@ export function PulseIDE({
   // target the warm-pool session IDE (/api/v1/pulse/sessions/{id}/ide/) which has no pulse_id.
   const idLabel = label || pulseId || 'session';
   const ready = Boolean(pulseId || workspacePathProp);
-  const pulseBaseUrl = getBackendBaseUrl().replace(/\/+$/, '');
+  const pulseBaseUrl = getPulseBackendBaseUrl().replace(/\/+$/, '');
   const workspacePath =
     workspacePathProp || `/api/v1/pulse/workspaces/${encodeURIComponent(pulseId)}/ide/`;
   const iframeUrl = token

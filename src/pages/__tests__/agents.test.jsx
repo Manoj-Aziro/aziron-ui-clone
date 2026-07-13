@@ -111,7 +111,7 @@ vi.mock('@/lib/conv-hist-utils', () => ({
   resolveHistorySelection: (...args) => mocks.resolveHistorySelection(...args),
 }));
 
-vi.mock('@/redux/slices/agentChatSlice', () => ({
+vi.mock('@/redux/slices/chatSlice', () => ({
   setAgentConversationHistory: (payload) => mocks.setAgentConversationHistory(payload),
 }));
 

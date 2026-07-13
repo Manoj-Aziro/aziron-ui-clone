@@ -10,6 +10,7 @@ import { login, ssoLogin } from '@/redux/slices/authSlice';
 import { setUserBackendUrl } from '@/lib/backendUrl';
 import {
   buildVscodeCallbackUrl,
+  EDITOR_AUTH_REQUEST_STORAGE_KEY,
   extractRedirectUriFromSearch,
   getEditorClientFromSearch,
   getEditorClientLabel,
@@ -23,7 +24,7 @@ import azironGroupedLogo from '@/assets/gif/aziron-logo.gif';
 import { MS_OAUTH_STATE_STORAGE_KEY, VS_CODE_REDIRECT_DELAY_MS } from '@/constants';
 
 const isElectron = /electron/i.test(navigator?.userAgent ?? '');
-const EDITOR_AUTH_REQUEST_STORAGE_KEY = 'aziron_editor_auth_request';
+const AUTH_STORAGE_KEY = 'aziron-auth';
 const EDITOR_AUTH_REQUEST_MAX_AGE_MS = 10 * 60 * 1000;
 
 const normalizeEditorClient = (client = '') =>
@@ -81,6 +82,18 @@ const clearStoredEditorAuthRequest = () => {
   window.sessionStorage.removeItem(EDITOR_AUTH_REQUEST_STORAGE_KEY);
 };
 
+const readPersistedAuthToken = () => {
+  try {
+    const raw = window.localStorage.getItem(AUTH_STORAGE_KEY);
+    if (!raw) return '';
+
+    const parsed = JSON.parse(raw);
+    return typeof parsed?.token === 'string' ? parsed.token : '';
+  } catch {
+    return '';
+  }
+};
+
 const EDITOR_AUTH_HANDOFF_PREFIX = 'aziron_editor_handoff:';
 
 const getEditorHandoffState = (redirectUri = '') => {
@@ -124,14 +137,12 @@ export default function Login() {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const { isAuthenticated, token } = useAuth();
-  const locationKey = typeof location.key === 'string' ? location.key : '';
-  const locationPathname = location.pathname || '';
-  const locationHash = location.hash || '';
 
   const locationSearch = location.search || '';
+  const locationStateFrom = location.state?.from;
   const locationStateTarget = useMemo(
-    () => getLocationStateTarget(location.state?.from),
-    [locationHash, locationKey, locationPathname, locationSearch]
+    () => getLocationStateTarget(locationStateFrom),
+    [locationStateFrom]
   );
   const params = new window.URLSearchParams(locationSearch);
   const authCode = params.get('code');
@@ -176,20 +187,26 @@ export default function Login() {
   const editorProductName = getEditorClientLabel(editorClient);
   const hasProcessedRef = useRef(false);
   const vscodeTimerRef = useRef(null);
-  const editorRedirectRef = useRef('');
+  const [persistedEditorRedirectUri, setPersistedEditorRedirectUri] = useState('');
   const [editorReturn, setEditorReturn] = useState(null);
+  const authenticatedToken = isAuthenticated && token ? token : '';
 
   const resolvedEditorRedirectUri =
     effectiveEditorRedirectUri ||
-    editorRedirectRef.current ||
+    persistedEditorRedirectUri ||
     readStoredEditorAuthRequest()?.redirectUri ||
     '';
   const isEditorConnectRequest =
     Boolean(resolvedEditorRedirectUri) || isExplicitEditorAuthRequest(locationSearch);
+  const persistedEditorAuthToken = useMemo(() => {
+    if (authCode || authenticatedToken || !resolvedEditorRedirectUri) return '';
+    return readPersistedAuthToken();
+  }, [authCode, authenticatedToken, resolvedEditorRedirectUri]);
+  const editorAuthToken = authenticatedToken || persistedEditorAuthToken;
 
   useEffect(() => {
     if (effectiveEditorRedirectUri) {
-      editorRedirectRef.current = effectiveEditorRedirectUri;
+      setPersistedEditorRedirectUri(effectiveEditorRedirectUri);
     }
   }, [effectiveEditorRedirectUri]);
 
@@ -200,13 +217,13 @@ export default function Login() {
   }, [locationStateTarget]);
 
   const authenticatedEditorReturn = useMemo(() => {
-    if (authCode || !isAuthenticated || !token || !resolvedEditorRedirectUri) return null;
+    if (authCode || !editorAuthToken || !resolvedEditorRedirectUri) return null;
     return {
       redirectUri: resolvedEditorRedirectUri,
-      token,
+      token: editorAuthToken,
       productName: editorProductName,
     };
-  }, [authCode, editorProductName, isAuthenticated, resolvedEditorRedirectUri, token]);
+  }, [authCode, editorAuthToken, editorProductName, resolvedEditorRedirectUri]);
   const activeEditorReturn = editorReturn || authenticatedEditorReturn;
   const activeEditorReturnRedirectUri = activeEditorReturn?.redirectUri;
   const activeEditorReturnToken = activeEditorReturn?.token;
@@ -234,25 +251,18 @@ export default function Login() {
   }, [queryEditorClient, vscodeCandidate]);
 
   useEffect(() => {
-    if (authCode || !isAuthenticated || !token || !resolvedEditorRedirectUri || editorReturn) {
+    if (authCode || !editorAuthToken || !resolvedEditorRedirectUri || editorReturn) {
       return;
     }
 
-    startEditorReturn(resolvedEditorRedirectUri, token);
-  }, [
-    authCode,
-    editorReturn,
-    isAuthenticated,
-    resolvedEditorRedirectUri,
-    startEditorReturn,
-    token,
-  ]);
+    startEditorReturn(resolvedEditorRedirectUri, editorAuthToken);
+  }, [authCode, editorAuthToken, editorReturn, resolvedEditorRedirectUri, startEditorReturn]);
 
   useEffect(() => {
     if (!editorReturn || authCode) return;
     if (!locationSearch.includes('redirect_uri=')) return;
 
-    navigate('/login', { replace: true });
+    navigate('/login', { replace: true, state: { editorAuthHandoff: true } });
   }, [editorReturn, authCode, locationSearch, navigate]);
 
   const loginPathWithEditorRedirect = useCallback(() => {
@@ -322,7 +332,7 @@ export default function Login() {
 
         if (isVscodeFlow && finalToken) {
           startEditorReturn(vscodeRedirectUri, finalToken);
-          navigate('/login', { replace: true });
+          navigate('/login', { replace: true, state: { editorAuthHandoff: true } });
         } else {
           navigate(getPostAuthSuccessTarget(), { replace: true });
         }
@@ -457,7 +467,7 @@ export default function Login() {
         const finalToken = result.payload?.token;
         if (effectiveEditorRedirectUri && finalToken) {
           startEditorReturn(effectiveEditorRedirectUri, finalToken);
-          navigate('/login', { replace: true });
+          navigate('/login', { replace: true, state: { editorAuthHandoff: true } });
           return;
         }
         navigate(getPostAuthSuccessTarget(), { replace: true });

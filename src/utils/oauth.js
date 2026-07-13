@@ -1,6 +1,6 @@
 const DEFAULT_VSCODE_CALLBACK_URI = 'vscode://aziron.aziron-pulse-review/auth/callback';
 
-const REDIRECT_QUERY_KEYS = ['redirect_uri', 'redirectUri', 'return_uri'];
+const REDIRECT_QUERY_KEYS = ['redirect_uri', 'redirectUri', 'return_uri', 'state'];
 const EDITOR_REDIRECT_SCHEMES = ['vscode://', 'vscode-insiders://', 'cursor://'];
 const EDITOR_AUTH_QUERY_KEY = 'editor_auth';
 const EDITOR_CLIENT_QUERY_KEY = 'editor_client';
@@ -11,6 +11,24 @@ const EDITOR_CLIENT_LABELS = {
 
 export const isVscodeRedirect = (candidate) =>
   EDITOR_REDIRECT_SCHEMES.some((scheme) => candidate?.startsWith(scheme));
+
+export const EDITOR_AUTH_REQUEST_STORAGE_KEY = 'aziron_editor_auth_request';
+const EDITOR_AUTH_REQUEST_MAX_AGE_MS = 10 * 60 * 1000; // 10 minutes
+
+export const hasPendingEditorAuthRequest = () => {
+  try {
+    const raw = window.sessionStorage.getItem(EDITOR_AUTH_REQUEST_STORAGE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    const redirectUri = typeof parsed?.redirectUri === 'string' ? parsed.redirectUri : '';
+    const createdAt = Number(parsed?.createdAt || 0);
+    if (!redirectUri || !createdAt || Number.isNaN(createdAt)) return false;
+    if (Date.now() - createdAt > EDITOR_AUTH_REQUEST_MAX_AGE_MS) return false;
+    return isVscodeRedirect(redirectUri);
+  } catch {
+    return false;
+  }
+};
 
 export const getVscodeCallbackUri = () =>
   import.meta.env?.VITE_VSCODE_CALLBACK_URI || DEFAULT_VSCODE_CALLBACK_URI;

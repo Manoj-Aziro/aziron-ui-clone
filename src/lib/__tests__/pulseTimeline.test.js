@@ -5,7 +5,9 @@ import {
   parseToolPayload,
   summarizeEvent,
   coalesceSteps,
+  groupRepeatedSteps,
   buildPipeline,
+  mergeTimelineEvents,
   partitionEventsByStageNode,
   stageBoundaryNodeId,
 } from '../pulseTimeline';
@@ -294,6 +296,81 @@ describe('pulseTimeline — coalesceSteps', () => {
   });
 });
 
+describe('pulseTimeline — groupRepeatedSteps', () => {
+  // The hub-suppression flood shape: same event type + title back-to-back, each with its
+  // own timestamp/message.
+  const mile = (i, over = {}) => ({
+    kind: 'milestone',
+    eventType: 'memory.hubSuppressed',
+    title: 'Feedback memory hub nodes suppressed',
+    detail: `suppressed ${i} hub nodes`,
+    time: `t${i}`,
+    id: `e${i}`,
+    ...over,
+  });
+
+  it('collapses consecutive same type+title steps into one row with count + occurrences', () => {
+    const out = groupRepeatedSteps([mile(1), mile(2), mile(3)]);
+    expect(out).toHaveLength(1);
+    expect(out[0].repeatCount).toBe(3);
+    expect(out[0].occurrences.map((o) => o.time)).toEqual(['t1', 't2', 't3']);
+    expect(out[0].occurrences.map((o) => o.text)).toEqual([
+      'suppressed 1 hub nodes',
+      'suppressed 2 hub nodes',
+      'suppressed 3 hub nodes',
+    ]);
+    // The collapsed row keeps the first event's id (stable React key) but reflects the
+    // latest occurrence's time.
+    expect(out[0].id).toBe('e1');
+    expect(out[0].time).toBe('t3');
+    expect(out[0].title).toBe('Feedback memory hub nodes suppressed');
+  });
+
+  it('leaves single steps untouched — no repeat fields', () => {
+    const out = groupRepeatedSteps([mile(1)]);
+    expect(out).toHaveLength(1);
+    expect(out[0].repeatCount).toBeUndefined();
+    expect(out[0].occurrences).toBeUndefined();
+  });
+
+  it('only groups CONSECUTIVE repeats — an intervening step breaks the run', () => {
+    const other = { kind: 'milestone', eventType: 'session.x', title: 'Other', time: 'tX' };
+    const out = groupRepeatedSteps([mile(1), other, mile(2)]);
+    expect(out).toHaveLength(3);
+    expect(out.every((s) => s.repeatCount === undefined)).toBe(true);
+  });
+
+  it('does not fold different event types that share a title', () => {
+    const out = groupRepeatedSteps([mile(1), mile(2, { eventType: 'memory.other' })]);
+    expect(out).toHaveLength(2);
+  });
+
+  it('does not fold different kinds that share type+title (warn stays separate)', () => {
+    const out = groupRepeatedSteps([mile(1), mile(2, { kind: 'warn' })]);
+    expect(out).toHaveLength(2);
+  });
+
+  it('never touches kinds coalesceSteps already groups', () => {
+    const read = { kind: 'read', eventType: 'agent.message', title: 'Read a.js', time: 't' };
+    const out = groupRepeatedSteps([read, { ...read }]);
+    expect(out).toHaveLength(2);
+  });
+
+  it('does not mutate the input steps', () => {
+    const a = mile(1);
+    const b = mile(2);
+    groupRepeatedSteps([a, b]);
+    expect(a.repeatCount).toBeUndefined();
+    expect(a.occurrences).toBeUndefined();
+    expect(a.time).toBe('t1');
+  });
+
+  it('reflects the latest occurrence status on the group', () => {
+    const out = groupRepeatedSteps([mile(1, { status: 'info' }), mile(2, { status: 'success' })]);
+    expect(out[0].status).toBe('success');
+  });
+});
+
 describe('pulseTimeline — buildPipeline', () => {
   it('returns empty structures for no events', () => {
     expect(buildPipeline()).toEqual({
@@ -328,6 +405,51 @@ describe('pulseTimeline — buildPipeline', () => {
     expect(pipeline.filesEdited).toContain('b.js');
     expect(pipeline.commands).toEqual([{ command: 'npm test', time: '' }]);
     expect(pipeline.steps.length).toBeGreaterThan(0);
+  });
+
+  it('collapses a burst of identical lifecycle events into one grouped step', () => {
+    // Run 204b0537's shape: the same lifecycle event emitted ~10× back-to-back.
+    const burst = Array.from({ length: 10 }, (_, i) => ({
+      id: `s${i}`,
+      event_type: 'memory.hubSuppressed',
+      title: 'Feedback memory hub nodes suppressed',
+      message: `suppressed ${38 - i} hub nodes`,
+      occurred_at: `2026-06-15T10:00:${String(i).padStart(2, '0')}Z`,
+    }));
+    const done = {
+      id: 'done',
+      event_type: 'task.completed',
+      title: 'Agent completed',
+      occurred_at: '2026-06-15T10:01:00Z',
+    };
+    const { steps } = buildPipeline([...burst, done]);
+    expect(steps).toHaveLength(2);
+    expect(steps[0].repeatCount).toBe(10);
+    expect(steps[0].occurrences).toHaveLength(10);
+    expect(steps[0].occurrences[0].text).toBe('suppressed 38 hub nodes');
+    expect(steps[0].occurrences.every((o) => o.time)).toBe(true);
+    expect(steps[1].title).toBe('Agent completed');
+    expect(steps[1].repeatCount).toBeUndefined();
+  });
+
+  it('keeps the group stable as an SSE batch merges more repeats in (streaming path)', () => {
+    const ev = (i) => ({
+      id: `s${i}`,
+      event_type: 'memory.hubSuppressed',
+      title: 'Feedback memory hub nodes suppressed',
+      message: `pass ${i}`,
+      occurred_at: `2026-06-15T10:00:${String(i).padStart(2, '0')}Z`,
+    });
+    const first = buildPipeline([ev(0), ev(1)]).steps;
+    expect(first).toHaveLength(1);
+    expect(first[0].repeatCount).toBe(2);
+    // A later SSE frame merged by id (mergeTimelineEvents) re-runs the same pure pipeline:
+    // the group grows in place instead of new rows appearing.
+    const merged = mergeTimelineEvents([ev(0), ev(1)], [ev(1), ev(2), ev(3)]);
+    const next = buildPipeline(merged).steps;
+    expect(next).toHaveLength(1);
+    expect(next[0].repeatCount).toBe(4);
+    expect(next[0].id).toBe('s0');
   });
 });
 

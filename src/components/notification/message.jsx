@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Streamdown } from 'streamdown';
 import { code } from '@streamdown/code';
 import { useTheme } from 'next-themes';
+import PropTypes from 'prop-types';
 import { cn } from '@/lib/utils';
 
 const COLLAPSED_LINE_COUNT = 3;
@@ -14,13 +15,14 @@ export function NotificationMessage({ message, className }) {
 
   useEffect(() => {
     const element = messageRef.current;
+    const browserWindow = globalThis.window;
 
-    if (!element) {
+    if (!element || !browserWindow) {
       return undefined;
     }
 
     const measureOverflow = () => {
-      const styles = window.getComputedStyle(element);
+      const styles = browserWindow.getComputedStyle(element);
       const lineHeight = Number.parseFloat(styles.lineHeight);
 
       if (!Number.isFinite(lineHeight) || lineHeight <= 0) {
@@ -38,11 +40,11 @@ export function NotificationMessage({ message, className }) {
     });
 
     resizeObserver.observe(element);
-    window.addEventListener('resize', measureOverflow);
+    browserWindow.addEventListener('resize', measureOverflow);
 
     return () => {
       resizeObserver.disconnect();
-      window.removeEventListener('resize', measureOverflow);
+      browserWindow.removeEventListener('resize', measureOverflow);
     };
   }, [message]);
 
@@ -73,3 +75,8 @@ export function NotificationMessage({ message, className }) {
     </div>
   );
 }
+
+NotificationMessage.propTypes = {
+  message: PropTypes.string.isRequired,
+  className: PropTypes.string,
+};

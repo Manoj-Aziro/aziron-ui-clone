@@ -22,9 +22,9 @@ export default async function professionalDlTemplate({ documentData }) {
 
   // Load logo image as Uint8Array (required by docx library).
   // aziroSymbol is a data: URI in production builds (?inline) and a URL in
-  // Vite dev-server builds. window.fetch() handles both forms correctly in
+  // Vite dev-server builds. globalThis.fetch() handles both forms correctly in
   // all modern browsers, returning the raw PNG bytes either way.
-  const response = await window.fetch(aziroSymbol);
+  const response = await globalThis.fetch(aziroSymbol);
   const arrayBuffer = await response.arrayBuffer();
   const imageData = new Uint8Array(arrayBuffer);
 
@@ -92,7 +92,7 @@ professionalDlTemplate.propTypes = {
 export const convertDataToDocxParagraphs = (documentData) => {
   const paragraphs = [];
 
-  if (!documentData || !documentData.sections) {
+  if (!documentData?.sections) {
     return [new Paragraph({ text: 'No content available' })];
   }
 
@@ -177,8 +177,12 @@ export const convertDataToDocxParagraphs = (documentData) => {
   return paragraphs;
 };
 
-const createTextParagraph = (text, spacing = { after: 150 }) =>
-  new Paragraph({
+const createDefaultTextSpacing = () => ({ after: 150 });
+
+const createTextParagraph = (text, spacing) => {
+  const paragraphSpacing = spacing ?? createDefaultTextSpacing();
+
+  return new Paragraph({
     children: [
       new TextRun({
         text,
@@ -186,8 +190,9 @@ const createTextParagraph = (text, spacing = { after: 150 }) =>
         font: 'Calibri',
       }),
     ],
-    spacing,
+    spacing: paragraphSpacing,
   });
+};
 
 const createKeyValueParagraphs = (data) => {
   if (!data || typeof data !== 'object') {

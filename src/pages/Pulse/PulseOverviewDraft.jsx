@@ -500,8 +500,8 @@ export default function PulseOverviewDraft() {
               <Tile
                 metric="cost_per_review_usd"
                 label="Cost / review"
-                value={fmt(s.cost_per_review_usd)}
-                hint="pending: llm.call cost"
+                value={s.cost_per_review_usd != null ? `$${s.cost_per_review_usd}` : null}
+                hint="avg over priced reviews"
               />
               <Tile
                 metric="gate_blocks"
@@ -585,8 +585,8 @@ export default function PulseOverviewDraft() {
             icon={ShieldCheck}
             blurb="Are reviews catching real issues (metrics/quality)."
           >
-            <div className="grid gap-4 lg:grid-cols-2">
-              <div className="grid grid-cols-3 gap-3">
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <Tile
                   metric="findings_per_pr_q"
                   label="Findings / PR"
@@ -605,6 +605,12 @@ export default function PulseOverviewDraft() {
                   label="Acceptance rate"
                   value={fmt(q.acceptance_pct, '%')}
                   hint="pending: dismissal reasons"
+                />
+                <Tile
+                  metric="recurring_findings"
+                  label="Recurring findings"
+                  value={qt.recurring ?? null}
+                  hint="categories seen across ≥2 PRs"
                 />
               </div>
               <div className="space-y-3">
@@ -625,20 +631,6 @@ export default function PulseOverviewDraft() {
                 <div>
                   <div className="mb-1 text-xs text-muted-foreground">Severity over time</div>
                   <StackedBar buckets={qt.buckets || []} seriesKeys={qt.severity_keys} />
-                </div>
-                <div
-                  className="mt-2 flex items-center justify-between rounded-lg border bg-card p-3"
-                  data-metric="recurring_findings"
-                >
-                  <div>
-                    <div className="text-xs text-muted-foreground">Recurring findings</div>
-                    <div className="value mt-1 text-2xl font-semibold tabular-nums">
-                      {qt.recurring ?? '—'}
-                    </div>
-                    <div className="text-[11px] text-muted-foreground/70">
-                      categories seen across ≥2 PRs
-                    </div>
-                  </div>
                 </div>
                 <div data-graph="severity-mix">
                   <div className="mb-1 text-xs text-muted-foreground">Findings by severity</div>
@@ -1046,14 +1038,14 @@ export default function PulseOverviewDraft() {
             <Tile
               metric="total_spend_usd"
               label="Total spend"
-              value={fmt(co.total_spend_usd)}
-              hint="pending: llm.call cost ingest"
+              value={co.total_spend_usd != null ? `$${co.total_spend_usd}` : null}
+              hint="LLM spend this period"
             />
             <Tile
               metric="cost_per_review_usd"
               label="Cost / review"
-              value={fmt(co.cost_per_review_usd)}
-              hint="pending: llm.call cost ingest"
+              value={co.cost_per_review_usd != null ? `$${co.cost_per_review_usd}` : null}
+              hint="total spend ÷ priced reviews"
             />
           </TileGrid>
           <p className="mt-3 text-xs text-muted-foreground/70">
@@ -1174,14 +1166,18 @@ export default function PulseOverviewDraft() {
             <Tile
               metric="queue_wait_p50_minutes"
               label="Queue wait p50"
-              value={fmt(op.queue_wait_p50_minutes)}
-              hint="pending: queued_ms"
+              value={op.queue_wait_p50_minutes != null ? `${op.queue_wait_p50_minutes}m` : null}
+              hint="created → first work-event"
             />
             <Tile
               metric="llm_latency_p95_ms"
               label="Model latency p95"
-              value={fmt(op.llm_latency_p95_ms)}
-              hint="pending: llm.call latency"
+              value={
+                op.llm_latency_p95_ms != null
+                  ? `${(op.llm_latency_p95_ms / 1000).toFixed(1)}s`
+                  : null
+              }
+              hint="llm.started → llm.completed"
             />
             <Tile
               metric="webhook_delivery_pct"
@@ -1216,7 +1212,7 @@ export default function PulseOverviewDraft() {
                   ['Review success', 'sessions (completed ÷ attempts)', 'live'],
                   ['Runs today / standing red', 'sessions · test_runs', 'live'],
                   ['Quality Index', 'test_run.completed', 'pending'],
-                  ['Cost per review', 'llm.call.cost_usd', 'pending'],
+                  ['Cost per review', 'sessions.llm_usage.cost_usd', 'live'],
                   ['Exemption ledger', 'gate.exemption_granted', 'pending'],
                 ].map(([name, src, status]) => (
                   <tr key={name} className="border-b">

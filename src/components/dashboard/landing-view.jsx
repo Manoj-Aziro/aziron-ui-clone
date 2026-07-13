@@ -14,6 +14,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { MAX_FILES_PER_UPLOAD } from '@/components/agent/utils';
 import { isDashboardToolSelectorEnabled } from '@/config/featureFlags';
 
+import { getAgentDatabaseIds } from './agent-config-utils';
+import { ComposerTriggerLegend } from './composer-trigger-legend';
 import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
 import { databaseOptionPropType, toolCategoryPropType } from './prop-types';
@@ -68,6 +70,7 @@ function LandingView({
   agentOptions,
   isAgentLoading,
   onAgentSelect,
+  attachedAgent,
   skillOptions,
   isSkillLoading,
   onSkillSelect,
@@ -107,6 +110,11 @@ function LandingView({
   const [voiceOptionsOpen, setVoiceOptionsOpen] = useState(false);
   const hasReadyFiles = uploadedFiles.some((file) => file.status === 'completed');
   const hasUploadingFiles = uploadedFiles.some((file) => file.status === 'uploading');
+  // When an agent is attached, the model/database selectors are locked and reflect
+  // the agent's own configuration instead of the dashboard selections.
+  const isAgentSelected = Boolean(attachedAgent);
+  const agentModel = attachedAgent?.model || '';
+  const agentDatabaseIds = getAgentDatabaseIds(attachedAgent);
 
   const handleKeyDown = (event) => {
     if (isEnhancing && event.key === 'Enter' && !event.shiftKey) {
@@ -141,7 +149,7 @@ function LandingView({
         <div className="rounded-2xl gradient-border-ring bg-background/50 w-full max-w-2xl backdrop-blur-sm focus-within:ring-1 focus-within:ring-ring">
           {!isVoiceActive && (
             <form onSubmit={onSubmit} className="w-full max-w-2xl">
-              <div className="relative p-4">
+              <div data-composer-surface className="relative p-4">
                 {uploadError && (
                   <div className="mb-3 rounded-lg border border-destructive bg-destructive/10 px-3 py-2 text-left text-xs text-destructive">
                     {uploadError}
@@ -184,6 +192,8 @@ function LandingView({
                       onSelectModel={onSelectModel}
                       modelSections={modelSections}
                       isLoading={isModelLoading}
+                      readOnly={isAgentSelected}
+                      readOnlyModel={agentModel}
                     />
 
                     <DatabaseSelector
@@ -191,6 +201,8 @@ function LandingView({
                       onSelectDatabase={onSelectDatabase}
                       options={databaseOptions}
                       isLoading={isDatabaseLoading}
+                      readOnly={isAgentSelected}
+                      readOnlyDatabaseIds={agentDatabaseIds}
                     />
 
                     {isDashboardToolSelectorEnabled ? (
@@ -199,6 +211,7 @@ function LandingView({
                         onSelectTool={onSelectTool}
                         categories={toolCategories}
                         isLoading={isToolLoading}
+                        readOnly={isAgentSelected}
                       />
                     ) : null}
                   </div>
@@ -318,6 +331,7 @@ function LandingView({
             </div>
           )}
         </div>
+        {!isVoiceActive && <ComposerTriggerLegend className="justify-center" />}
       </div>
 
       <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-0 flex w-full justify-center overflow-hidden">
@@ -388,6 +402,7 @@ LandingView.propTypes = {
   agentOptions: PropTypes.arrayOf(PropTypes.object),
   isAgentLoading: PropTypes.bool,
   onAgentSelect: PropTypes.func,
+  attachedAgent: PropTypes.object,
   skillOptions: PropTypes.arrayOf(PropTypes.object),
   isSkillLoading: PropTypes.bool,
   onSkillSelect: PropTypes.func,
@@ -408,6 +423,7 @@ LandingView.defaultProps = {
   agentOptions: [],
   isAgentLoading: false,
   onAgentSelect: undefined,
+  attachedAgent: null,
   skillOptions: [],
   isSkillLoading: false,
   onSkillSelect: undefined,

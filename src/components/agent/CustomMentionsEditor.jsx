@@ -1,6 +1,8 @@
 import {
+  createContext,
   forwardRef,
   useCallback,
+  useContext,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -9,6 +11,7 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { useQuery } from '@tanstack/react-query';
 import PropTypes from 'prop-types';
 import { LexicalComposer } from '@lexical/react/LexicalComposer';
 import { ContentEditable } from '@lexical/react/LexicalContentEditable';
@@ -23,6 +26,14 @@ import {
   createBeautifulMentionNode,
 } from 'lexical-beautiful-mentions';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Badge } from '@/components/ui/badge';
 import {
   $getRoot,
   $createTextNode,
@@ -39,7 +50,20 @@ import {
   DecoratorNode,
   $nodesOfType,
 } from 'lexical';
-import { Bot, Info, Loader2, Wand } from 'lucide-react';
+import {
+  Bot,
+  Calendar,
+  Clock,
+  Cpu,
+  Database,
+  FileText,
+  Hash,
+  Info,
+  Layers,
+  Loader2,
+  Search,
+  Wrench,
+} from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 // Local imports
@@ -48,8 +72,378 @@ import { useVaultValue } from '@/hooks/use-vault-value';
 import { debounce } from './utils';
 import UserPickerDropdown from '@/components/agent/UserPickerDropdown';
 import { searchUsers } from '@/services/userService';
+import { getAgent, getSkill } from '@/services/apiService';
 import { useUserSearch } from '@/hooks/useUserSearch';
+import { normalizeSkill } from '@/components/skills/utils/skillNormalizers';
+import { SkillFilesPreview } from '@/components/skills/SkillFilesPreview';
 import VaultMentionConvertPlugin from './VaultMentionConvertPlugin';
+
+// ---------------------------------------------------------------------------
+// Mention detail modal — clicking a selected agent/skill chip opens a dialog
+// with the full details of that item.
+// ---------------------------------------------------------------------------
+const MentionDetailContext = createContext(null);
+
+const formatDetailDate = (value) => {
+  if (!value) return '';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return '';
+  return parsed.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+};
+
+function CapabilityPill({ icon: Icon, label, active }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium',
+        active
+          ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300'
+          : 'border-border/60 bg-muted/40 text-muted-foreground'
+      )}
+    >
+      <Icon className="h-3 w-3" aria-hidden />
+      {label}
+    </span>
+  );
+}
+
+CapabilityPill.propTypes = {
+  icon: PropTypes.elementType.isRequired,
+  label: PropTypes.node.isRequired,
+  active: PropTypes.bool,
+};
+
+function DetailStat({ icon: Icon, label, children }) {
+  return (
+    <div className="flex items-start gap-2 rounded-lg border border-border/60 bg-muted/30 p-2.5">
+      {Icon && <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />}
+      <div className="min-w-0">
+        <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+          {label}
+        </div>
+        <div
+          className="truncate text-sm font-medium text-foreground"
+          title={typeof children === 'string' ? children : undefined}
+        >
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+DetailStat.propTypes = {
+  icon: PropTypes.elementType,
+  label: PropTypes.node.isRequired,
+  children: PropTypes.node,
+};
+
+function DetailSection({ title, action, children }) {
+  return (
+    <section className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <h4 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          {title}
+        </h4>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+DetailSection.propTypes = {
+  title: PropTypes.node.isRequired,
+  action: PropTypes.node,
+  children: PropTypes.node,
+};
+
+// An agent's tools live in config.tool_categories / config.allowed_tools (or the
+// per-category `category_configurations`), NOT just the mcp_tools_enabled toggle
+// (which defaults to true and doesn't indicate whether tools are configured).
+const getAgentTools = (agent) => {
+  const config = agent?.config || {};
+  const categoryConfigs = agent?.category_configurations || config.category_configurations || {};
+
+  const categories =
+    Array.isArray(config.tool_categories) && config.tool_categories.length > 0
+      ? config.tool_categories
+      : Object.keys(categoryConfigs).filter(
+          (key) => (categoryConfigs[key]?.selectedToolIds?.length ?? 0) > 0
+        );
+
+  const allowedTools =
+    Array.isArray(config.allowed_tools) && config.allowed_tools.length > 0
+      ? config.allowed_tools
+      : Object.values(categoryConfigs).flatMap((entry) =>
+          Array.isArray(entry?.selectedToolIds) ? entry.selectedToolIds : []
+        );
+
+  // De-duplicate: a tool assigned to multiple categories would otherwise be
+  // counted more than once when falling back to category_configurations.
+  const uniqueTools = new Set(allowedTools.map(String).filter(Boolean));
+  return { categories: categories.map(String).filter(Boolean), toolCount: uniqueTools.size };
+};
+
+function AgentDetailBody({ agent }) {
+  const agentId = agent?.id ?? agent?.agent_id ?? agent?.uuid;
+
+  // The attached agent from the picker is lightweight; fetch the full detail so its
+  // config (tools, databases, system prompt) is available for display.
+  const { data: hydrated } = useQuery({
+    queryKey: ['mention-agent-detail', agentId],
+    queryFn: () => getAgent(agentId),
+    enabled: Boolean(agentId),
+    select: (res) => res?.data?.data ?? res?.data ?? null,
+    staleTime: 30_000,
+  });
+  const fullAgent = hydrated && typeof hydrated === 'object' ? { ...agent, ...hydrated } : agent;
+
+  const collections = Array.isArray(fullAgent.vectordb_collections)
+    ? fullAgent.vectordb_collections
+    : [];
+  const hasRag = collections.length > 0;
+  const { categories: toolCategories, toolCount } = getAgentTools(fullAgent);
+  const hasTools = toolCategories.length > 0 || toolCount > 0;
+  const created = formatDetailDate(fullAgent.created_at ?? fullAgent.createdAt);
+  const updated = formatDetailDate(fullAgent.updated_at ?? fullAgent.updatedAt);
+
+  return (
+    <div className="flex flex-col gap-4">
+      {fullAgent.description && (
+        <p className="text-sm leading-relaxed text-muted-foreground">{fullAgent.description}</p>
+      )}
+
+      <div className="flex flex-wrap gap-1.5">
+        <CapabilityPill
+          icon={Database}
+          active={hasRag}
+          label={
+            hasRag
+              ? `RAG · ${collections.length} source${collections.length === 1 ? '' : 's'}`
+              : 'No RAG'
+          }
+        />
+        <CapabilityPill
+          icon={Wrench}
+          active={hasTools}
+          label={
+            hasTools
+              ? toolCount > 0
+                ? `${toolCount} tool${toolCount === 1 ? '' : 's'}`
+                : 'Tools enabled'
+              : 'No tools'
+          }
+        />
+      </div>
+
+      <DetailSection title="Configuration">
+        <div className="grid grid-cols-2 gap-2">
+          {fullAgent.model && (
+            <DetailStat icon={Cpu} label="Model">
+              {fullAgent.model}
+            </DetailStat>
+          )}
+          {fullAgent.provider && <DetailStat label="Provider">{fullAgent.provider}</DetailStat>}
+        </div>
+      </DetailSection>
+
+      {toolCategories.length > 0 && (
+        <DetailSection title="Tools">
+          <div className="flex flex-wrap gap-1.5">
+            {toolCategories.map((category) => (
+              <Badge key={category} variant="outline" className="capitalize">
+                {category.replace(/[_-]+/g, ' ')}
+              </Badge>
+            ))}
+          </div>
+        </DetailSection>
+      )}
+
+      {(created || updated) && (
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          {created && (
+            <span className="inline-flex items-center gap-1">
+              <Calendar className="h-3 w-3" aria-hidden /> Created {created}
+            </span>
+          )}
+          {updated && (
+            <span className="inline-flex items-center gap-1">
+              <Clock className="h-3 w-3" aria-hidden /> Updated {updated}
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+AgentDetailBody.propTypes = {
+  agent: PropTypes.object.isRequired,
+};
+
+function SkillDetailBody({ skill }) {
+  const skillId = skill?.id ?? skill?.skill_id ?? skill?.uuid ?? skill?.slug;
+
+  // The attached skill from the picker is lightweight; fetch the full detail so the
+  // file tree is populated (mirrors the marketplace skill detail sheet).
+  const { data: hydrated, isLoading } = useQuery({
+    queryKey: ['mention-skill-detail', skillId],
+    queryFn: () => getSkill(skillId),
+    enabled: Boolean(skillId),
+    select: (res) => normalizeSkill(res),
+    staleTime: 30_000,
+  });
+
+  const files = Array.isArray(hydrated?.files)
+    ? hydrated.files
+    : Array.isArray(skill.files)
+      ? skill.files
+      : [];
+  const description = hydrated?.description || skill.description || '';
+  const category = hydrated?.category || skill.category || '';
+  const version =
+    hydrated?.latest_version || hydrated?.version || skill.latest_version || skill.version || '';
+  const rootName = skill.slug || skill.name || 'skill';
+  // Keep the loader up until hydration settles so the file browser mounts once with
+  // the final file set (avoids a flash of the partial/lightweight files and a stale
+  // "select a file" state when the hydrated paths differ).
+  const loadingFiles = isLoading;
+
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-3">
+      {description && (
+        <p className="max-h-40 shrink-0 overflow-y-auto text-sm leading-relaxed text-muted-foreground">
+          {description}
+        </p>
+      )}
+
+      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+        {category && (
+          <Badge variant="secondary" className="gap-1">
+            <Hash className="h-3 w-3" aria-hidden />
+            {category}
+          </Badge>
+        )}
+        {version && (
+          <Badge variant="outline" className="gap-1">
+            v{String(version).replace(/^v/i, '')}
+          </Badge>
+        )}
+        <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+          <FileText className="h-3 w-3" aria-hidden />
+          {files.length} {files.length === 1 ? 'file' : 'files'}
+        </span>
+      </div>
+
+      <div className="min-h-0 flex-1">
+        {loadingFiles ? (
+          <div className="flex h-full items-center justify-center gap-2 rounded-lg border border-border text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Loading files…
+          </div>
+        ) : (
+          <SkillFilesPreview files={files} rootName={rootName} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+SkillDetailBody.propTypes = {
+  skill: PropTypes.object.isRequired,
+};
+
+function MentionDetailDialog({ detail, onClose }) {
+  const open = Boolean(detail);
+  const isSkill = detail?.type === 'skill';
+  const data = detail?.data ?? {};
+  const status = String(data.status || data.visibility || '').trim();
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent
+        className={cn('p-0', isSkill ? 'h-[80vh] max-w-4xl' : 'max-w-lg')}
+        bodyClassName="flex min-h-0 flex-col"
+        onOpenAutoFocus={(event) => event.preventDefault()}
+      >
+        <DialogHeader className="shrink-0 space-y-0 border-b border-border p-5 pr-10">
+          <div className="flex items-center gap-3">
+            <span
+              className={cn(
+                'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl',
+                isSkill
+                  ? 'bg-violet-500/10 text-violet-600 dark:text-violet-300'
+                  : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-300'
+              )}
+            >
+              {isSkill ? (
+                <Wrench className="h-5 w-5" aria-hidden />
+              ) : (
+                <Bot className="h-5 w-5" aria-hidden />
+              )}
+            </span>
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+              <DialogTitle className="min-w-0 truncate text-base">{data.name}</DialogTitle>
+              <Badge variant={isSkill ? 'secondary' : 'default'} className="shrink-0">
+                {isSkill ? 'Skill' : 'Agent'}
+              </Badge>
+              {status && (
+                <Badge variant="outline" className="shrink-0 capitalize">
+                  {status}
+                </Badge>
+              )}
+              <DialogDescription className="sr-only">
+                {data.name} {isSkill ? 'skill' : 'agent'} details
+              </DialogDescription>
+            </div>
+          </div>
+        </DialogHeader>
+        <div
+          className={cn(
+            'min-h-0 flex-1 p-5',
+            isSkill ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'
+          )}
+        >
+          {detail &&
+            (isSkill ? <SkillDetailBody skill={data} /> : <AgentDetailBody agent={data} />)}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+MentionDetailDialog.propTypes = {
+  detail: PropTypes.shape({
+    type: PropTypes.oneOf(['agent', 'skill']),
+    data: PropTypes.object,
+  }),
+  onClose: PropTypes.func.isRequired,
+};
+
+function MentionDetailProvider({ children }) {
+  const [detail, setDetail] = useState(null);
+  const openDetail = useCallback((next) => {
+    if (next?.data) {
+      setDetail(next);
+    }
+  }, []);
+  const closeDetail = useCallback(() => setDetail(null), []);
+  const contextValue = useMemo(
+    () => ({ openDetail, isDetailOpen: Boolean(detail) }),
+    [openDetail, detail]
+  );
+
+  return (
+    <MentionDetailContext.Provider value={contextValue}>
+      {children}
+      <MentionDetailDialog detail={detail} onClose={closeDetail} />
+    </MentionDetailContext.Provider>
+  );
+}
+
+MentionDetailProvider.propTypes = {
+  children: PropTypes.node,
+};
 
 /**
  * Custom Mention Component with hover tooltip showing vault value
@@ -395,17 +789,33 @@ function $createUserMentionNode(name, email) {
   return new UserMentionNode(name, email);
 }
 
-function AgentMentionChip({ name }) {
+function AgentMentionChip({ name, agent }) {
+  const detail = useContext(MentionDetailContext);
   return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-xs font-medium text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300">
-      <Bot className="h-3 w-3" aria-hidden />
-      <span>{name}</span>
-    </span>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            detail?.openDetail({ type: 'agent', data: agent });
+          }}
+          className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-xs font-medium text-emerald-700 transition-colors hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300 dark:hover:bg-emerald-900/40"
+        >
+          <Bot className="h-3 w-3" aria-hidden />
+          <span>{name}</span>
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="top">View {name} details</TooltipContent>
+    </Tooltip>
   );
 }
 
 AgentMentionChip.propTypes = {
   name: PropTypes.string.isRequired,
+  agent: PropTypes.object,
 };
 
 class AgentMentionNode extends DecoratorNode {
@@ -414,17 +824,18 @@ class AgentMentionNode extends DecoratorNode {
   }
 
   static clone(node) {
-    return new AgentMentionNode(node.__id, node.__name, node.__key);
+    return new AgentMentionNode(node.__id, node.__name, node.__agent, node.__key);
   }
 
   static isInline() {
     return true;
   }
 
-  constructor(id, name, key) {
+  constructor(id, name, agent = {}, key) {
     super(key);
     this.__id = id;
     this.__name = name;
+    this.__agent = agent;
   }
 
   createDOM() {
@@ -446,8 +857,16 @@ class AgentMentionNode extends DecoratorNode {
     };
   }
 
+  getAgentDetail() {
+    return {
+      ...(this.__agent || {}),
+      id: this.__id,
+      name: this.__name,
+    };
+  }
+
   static importJSON(serializedNode) {
-    return new AgentMentionNode(serializedNode.id, serializedNode.name);
+    return new AgentMentionNode(serializedNode.id, serializedNode.name, serializedNode.agent || {});
   }
 
   exportJSON() {
@@ -457,29 +876,46 @@ class AgentMentionNode extends DecoratorNode {
       version: 1,
       id: this.__id,
       name: this.__name,
+      agent: this.__agent,
     };
   }
 
   decorate() {
-    return <AgentMentionChip name={this.__name} />;
+    return <AgentMentionChip name={this.__name} agent={this.getAgentDetail()} />;
   }
 }
 
 function $createAgentMentionNode(agent) {
-  return new AgentMentionNode(agent.id, agent.name);
+  return new AgentMentionNode(agent.id, agent.name, agent);
 }
 
-function SkillMentionChip({ name }) {
+function SkillMentionChip({ name, skill }) {
+  const detail = useContext(MentionDetailContext);
   return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-xs font-medium text-violet-700 dark:border-violet-900 dark:bg-violet-950/30 dark:text-violet-300">
-      <Wand className="h-3 w-3" aria-hidden />
-      <span>{name}</span>
-    </span>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            detail?.openDetail({ type: 'skill', data: skill });
+          }}
+          className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-xs font-medium text-violet-700 transition-colors hover:bg-violet-100 dark:border-violet-900 dark:bg-violet-950/30 dark:text-violet-300 dark:hover:bg-violet-900/40"
+        >
+          <Wrench className="h-3 w-3" aria-hidden />
+          <span>{name}</span>
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="top">View {name} details</TooltipContent>
+    </Tooltip>
   );
 }
 
 SkillMentionChip.propTypes = {
   name: PropTypes.string.isRequired,
+  skill: PropTypes.object,
 };
 
 class SkillMentionNode extends DecoratorNode {
@@ -538,7 +974,7 @@ class SkillMentionNode extends DecoratorNode {
   }
 
   decorate() {
-    return <SkillMentionChip name={this.__name} />;
+    return <SkillMentionChip name={this.__name} skill={this.getSkill()} />;
   }
 }
 
@@ -571,6 +1007,19 @@ export const getBoundedPickerIndex = (currentIndex, delta, optionCount) => {
 
   const nextIndex = Number.isFinite(currentIndex) ? currentIndex + delta : 0;
   return Math.min(Math.max(nextIndex, 0), optionCount - 1);
+};
+
+// Order of the picker's All / Agents / Skills filter tabs. Left/right arrow keys
+// step through these; the movement is clamped (non-cyclic) at both ends.
+export const PICKER_FILTER_ORDER = ['all', 'agents', 'skills'];
+
+export const getAdjacentPickerFilter = (currentFilter, delta) => {
+  const index = PICKER_FILTER_ORDER.indexOf(currentFilter);
+  if (index < 0) {
+    return PICKER_FILTER_ORDER[0];
+  }
+  const nextIndex = Math.min(Math.max(index + delta, 0), PICKER_FILTER_ORDER.length - 1);
+  return PICKER_FILTER_ORDER[nextIndex];
 };
 
 const comparePickerOptions = (left, right) =>
@@ -665,6 +1114,297 @@ function normalizeSkillPickerOption(skill) {
   };
 }
 
+// Number of characters of surrounding context kept on each side of a keyword hit
+// when building a snippet from a long body of text.
+const SNIPPET_CONTEXT_RADIUS = 48;
+
+// Case-insensitive count of how many times `query` occurs in `text`.
+export const countKeywordOccurrences = (text, query) => {
+  const haystack = String(text ?? '').toLowerCase();
+  const needle = String(query ?? '').toLowerCase();
+  if (!haystack || !needle) {
+    return 0;
+  }
+
+  let count = 0;
+  let index = haystack.indexOf(needle);
+  while (index !== -1) {
+    count += 1;
+    index = haystack.indexOf(needle, index + needle.length);
+  }
+  return count;
+};
+
+const getSkillFileEntries = (option) => (Array.isArray(option?.files) ? option.files : []);
+const getSkillFileText = (file) => String(file?.content ?? file?.body ?? '');
+const getSkillFilePath = (file) =>
+  String(file?.file_path ?? file?.filePath ?? file?.path ?? file?.name ?? '');
+
+// All strings a picker option can be matched against. For skills this includes
+// the text and path of every attached skill file so a keyword that only lives
+// inside a file still surfaces the skill.
+export const getPickerOptionSearchValues = (option) => {
+  const values = [
+    option?.name,
+    option?.id,
+    option?.slug,
+    option?.description,
+    option?.provider,
+    option?.model,
+  ];
+
+  if (option?.optionType === 'skill') {
+    for (const file of getSkillFileEntries(option)) {
+      values.push(getSkillFilePath(file));
+      values.push(getSkillFileText(file));
+    }
+  }
+
+  return values.filter(Boolean).map((value) => String(value));
+};
+
+export const getPickerOptionMatchCount = (option, query) => {
+  if (!query) {
+    return 0;
+  }
+  return getPickerOptionSearchValues(option).reduce(
+    (total, value) => total + countKeywordOccurrences(value, query),
+    0
+  );
+};
+
+// Build highlight segments for a window of `text` centered on the first match of
+// `query`. Returns `leadingEllipsis` / `trailingEllipsis` flags so the caller can
+// render `…` when the window is clipped from a longer body of text.
+export const buildKeywordSnippet = (text, query, radius = SNIPPET_CONTEXT_RADIUS) => {
+  const source = String(text ?? '');
+  const needle = String(query ?? '').toLowerCase();
+  const plainResult = {
+    segments: source ? [{ text: source, match: false }] : [],
+    leadingEllipsis: false,
+    trailingEllipsis: false,
+  };
+
+  if (!needle) {
+    return plainResult;
+  }
+
+  const lower = source.toLowerCase();
+  const firstMatch = lower.indexOf(needle);
+  if (firstMatch === -1) {
+    return plainResult;
+  }
+
+  const windowStart = Math.max(0, firstMatch - radius);
+  const windowEnd = Math.min(source.length, firstMatch + needle.length + radius);
+
+  const segments = [];
+  let cursor = windowStart;
+  let matchIndex = lower.indexOf(needle, windowStart);
+  while (matchIndex !== -1 && matchIndex < windowEnd) {
+    if (matchIndex > cursor) {
+      segments.push({ text: source.slice(cursor, matchIndex), match: false });
+    }
+    const matchEnd = Math.min(matchIndex + needle.length, windowEnd);
+    segments.push({ text: source.slice(matchIndex, matchEnd), match: true });
+    cursor = matchEnd;
+    matchIndex = lower.indexOf(needle, cursor);
+  }
+  if (cursor < windowEnd) {
+    segments.push({ text: source.slice(cursor, windowEnd), match: false });
+  }
+
+  return {
+    segments,
+    leadingEllipsis: windowStart > 0,
+    trailingEllipsis: windowEnd < source.length,
+  };
+};
+
+// Highlight every occurrence of `query` across the whole string (no windowing) —
+// used for short fields like the option name.
+const highlightWholeText = (text, query) =>
+  buildKeywordSnippet(text, query, Number.POSITIVE_INFINITY);
+
+// Choose the most relevant supporting text for a skill row: the description when
+// it contains the keyword, otherwise the first skill-file text/path that matches,
+// falling back to the plain description.
+export const getSkillPickerSnippet = (skill, query) => {
+  const description = String(skill?.description ?? '');
+  const needle = String(query ?? '').toLowerCase();
+
+  if (!needle || description.toLowerCase().includes(needle)) {
+    return { source: 'description', filePath: '', ...buildKeywordSnippet(description, query) };
+  }
+
+  for (const file of getSkillFileEntries(skill)) {
+    const content = getSkillFileText(file);
+    if (content.toLowerCase().includes(needle)) {
+      return {
+        source: 'file',
+        filePath: getSkillFilePath(file),
+        ...buildKeywordSnippet(content, query),
+      };
+    }
+    const filePath = getSkillFilePath(file);
+    if (filePath.toLowerCase().includes(needle)) {
+      return { source: 'file', filePath, ...buildKeywordSnippet(filePath, query) };
+    }
+  }
+
+  return { source: 'description', filePath: '', ...buildKeywordSnippet(description, '') };
+};
+
+const getSnippetBasename = (filePath) =>
+  String(filePath ?? '')
+    .split('/')
+    .pop() ?? '';
+
+// Inline renderer for the highlight segments produced by buildKeywordSnippet.
+function KeywordSnippet({ snippet }) {
+  if (!snippet || !Array.isArray(snippet.segments) || snippet.segments.length === 0) {
+    return null;
+  }
+
+  return (
+    <>
+      {snippet.leadingEllipsis && '…'}
+      {snippet.segments.map((segment, index) =>
+        segment.match ? (
+          <mark
+            key={index}
+            className="rounded-[3px] bg-amber-200/80 px-0.5 text-inherit dark:bg-amber-400/30"
+          >
+            {segment.text}
+          </mark>
+        ) : (
+          <span key={index}>{segment.text}</span>
+        )
+      )}
+      {snippet.trailingEllipsis && '…'}
+    </>
+  );
+}
+
+KeywordSnippet.propTypes = {
+  snippet: PropTypes.shape({
+    segments: PropTypes.array,
+    leadingEllipsis: PropTypes.bool,
+    trailingEllipsis: PropTypes.bool,
+  }),
+};
+
+function PickerMetaChip({ icon: Icon, children }) {
+  return (
+    <span className="inline-flex max-w-[150px] items-center gap-1 rounded-md border border-border/60 bg-muted/40 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+      {Icon && <Icon className="h-2.5 w-2.5 shrink-0" aria-hidden />}
+      <span className="truncate">{children}</span>
+    </span>
+  );
+}
+
+PickerMetaChip.propTypes = {
+  icon: PropTypes.elementType,
+  children: PropTypes.node,
+};
+
+// Capability meta chips for an agent (model / provider / RAG / tools). Skills
+// intentionally render no meta chips — only the name + matched snippet.
+function PickerOptionMeta({ option }) {
+  if (option.optionType === 'skill') {
+    return null;
+  }
+
+  const chips = [];
+
+  if (option.model) {
+    chips.push(
+      <PickerMetaChip key="model" icon={Cpu}>
+        {option.model}
+      </PickerMetaChip>
+    );
+  }
+  if (option.provider) {
+    chips.push(<PickerMetaChip key="provider">{option.provider}</PickerMetaChip>);
+  }
+  const hasRag =
+    Array.isArray(option.vectordb_collections) && option.vectordb_collections.length > 0;
+  if (hasRag) {
+    chips.push(
+      <PickerMetaChip key="rag" icon={Database}>
+        RAG
+      </PickerMetaChip>
+    );
+  }
+  const { categories: toolCategories, toolCount } = getAgentTools(option);
+  if (toolCategories.length > 0 || toolCount > 0) {
+    chips.push(
+      <PickerMetaChip key="tools" icon={Wrench}>
+        {toolCount > 0 ? `${toolCount} tool${toolCount === 1 ? '' : 's'}` : 'Tools'}
+      </PickerMetaChip>
+    );
+  }
+
+  if (chips.length === 0) {
+    return null;
+  }
+
+  return <span className="mt-1.5 flex flex-wrap items-center gap-1">{chips}</span>;
+}
+
+PickerOptionMeta.propTypes = {
+  option: PropTypes.object.isRequired,
+};
+
+// Filter tab chip (All / Agents / Skills) shown at the top of the "/" picker.
+function PickerFilterChip({ id, label, icon: Icon, count, active, focused, tone, onSelect }) {
+  const activeClass =
+    tone === 'agent'
+      ? 'border-transparent bg-emerald-500 text-white'
+      : tone === 'skill'
+        ? 'border-transparent bg-violet-500 text-white'
+        : 'border-transparent bg-primary text-primary-foreground';
+
+  return (
+    <button
+      type="button"
+      // These are single-select filter tabs (see the role="tablist" wrapper). Focus
+      // stays in the editor and the tabs are driven by arrow keys / clicks via a
+      // custom model, so they are intentionally not in the tab order (no tabIndex).
+      role="tab"
+      aria-selected={active}
+      onMouseDown={(event) => {
+        event.preventDefault();
+        onSelect(id);
+      }}
+      className={cn(
+        'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors',
+        active
+          ? activeClass
+          : 'border-border text-muted-foreground hover:bg-muted hover:text-foreground',
+        // Keyboard focus is on the tab row: ring the active tab so it's clear the
+        // arrow keys now move between tabs.
+        focused && 'ring-2 ring-ring ring-offset-1 ring-offset-popover'
+      )}
+    >
+      <Icon className="h-3.5 w-3.5" aria-hidden />
+      <span>{label}</span>
+      <span className="tabular-nums opacity-70">{count}</span>
+    </button>
+  );
+}
+
+PickerFilterChip.propTypes = {
+  id: PropTypes.oneOf(['all', 'agents', 'skills']).isRequired,
+  label: PropTypes.string.isRequired,
+  icon: PropTypes.elementType.isRequired,
+  count: PropTypes.number.isRequired,
+  active: PropTypes.bool,
+  focused: PropTypes.bool,
+  tone: PropTypes.oneOf(['all', 'agent', 'skill']),
+  onSelect: PropTypes.func.isRequired,
+};
+
 export function SlashPickerDropdown({
   options,
   activeIndex,
@@ -672,9 +1412,17 @@ export function SlashPickerDropdown({
   isLoading,
   showRestrictionBanner,
   trigger = '/',
+  query = '',
+  filter = 'all',
+  onFilterChange,
+  tabsFocused = false,
+  agentCount = 0,
+  skillCount = 0,
 }) {
   const activeOptionRef = useRef(null);
   const isSkillOnlyPicker = trigger === '$';
+  const hasQuery = Boolean(String(query).trim());
+  const showFilterTabs = !isSkillOnlyPicker && typeof onFilterChange === 'function';
   const optionSections = options.reduce((sections, option, optionIndex) => {
     const currentSection = sections[sections.length - 1];
     if (!currentSection || currentSection.optionType !== option.optionType) {
@@ -693,7 +1441,7 @@ export function SlashPickerDropdown({
   }, [activeIndex]);
 
   return (
-    <div className="w-80 overflow-hidden rounded-lg border border-border bg-popover shadow-lg">
+    <div className="w-full overflow-hidden rounded-lg border border-border bg-popover shadow-lg">
       {showRestrictionBanner && !isSkillOnlyPicker && (
         <div className="border-b border-border">
           <div className="flex items-start gap-2 rounded-t-md border border-blue-200 bg-blue-50 px-3 py-2 dark:border-blue-800 dark:bg-blue-950/30">
@@ -704,7 +1452,56 @@ export function SlashPickerDropdown({
           </div>
         </div>
       )}
-      <div className="max-h-[220px] overflow-y-auto pb-1">
+      {showFilterTabs && (
+        <div className="flex items-center gap-1.5 border-b border-border px-3 py-2">
+          <div
+            role="tablist"
+            aria-label="Filter agents and skills"
+            className="flex items-center gap-1.5"
+          >
+            <PickerFilterChip
+              id="all"
+              label="All"
+              icon={Layers}
+              count={agentCount + skillCount}
+              active={filter === 'all'}
+              focused={tabsFocused && filter === 'all'}
+              tone="all"
+              onSelect={onFilterChange}
+            />
+            <PickerFilterChip
+              id="agents"
+              label="Agents"
+              icon={Bot}
+              count={agentCount}
+              active={filter === 'agents'}
+              focused={tabsFocused && filter === 'agents'}
+              tone="agent"
+              onSelect={onFilterChange}
+            />
+            <PickerFilterChip
+              id="skills"
+              label="Skills"
+              icon={Wrench}
+              count={skillCount}
+              active={filter === 'skills'}
+              focused={tabsFocused && filter === 'skills'}
+              tone="skill"
+              onSelect={onFilterChange}
+            />
+          </div>
+          <span className="ml-auto truncate text-[11px] text-muted-foreground">
+            {hasQuery ? (
+              <span className="font-mono text-foreground">/{query}</span>
+            ) : (
+              <>
+                <kbd className="font-mono text-foreground">/</kbd> to search
+              </>
+            )}
+          </span>
+        </div>
+      )}
+      <div data-picker-scroll className="max-h-[340px] overflow-y-auto px-1 pb-1">
         {isLoading && (
           <div className="flex items-center gap-2 px-3 py-2.5 text-sm text-muted-foreground">
             <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
@@ -720,20 +1517,36 @@ export function SlashPickerDropdown({
           const isSkillSection = section.optionType === 'skill';
           return (
             <div key={`${section.optionType}-${sectionIndex}`}>
-              <div className="sticky top-0 z-10 border-b border-border/60 bg-popover px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <div className="sticky top-0 z-10 flex items-center gap-1.5 bg-popover px-2 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                {isSkillSection ? (
+                  <Wrench className="h-3 w-3" aria-hidden />
+                ) : (
+                  <Bot className="h-3 w-3" aria-hidden />
+                )}
                 {isSkillSection ? 'Skills' : 'Agents'}
               </div>
               {section.items.map(({ option, optionIndex }) => {
                 const isActive = optionIndex === activeIndex;
                 const status = String(option.status || option.visibility || '').toLowerCase();
                 const isSkill = option.optionType === 'skill';
+                const matchCount = hasQuery ? getPickerOptionMatchCount(option, query) : 0;
+                const nameSnippet = highlightWholeText(option.name, hasQuery ? query : '');
+                const snippet = isSkill
+                  ? getSkillPickerSnippet(option, hasQuery ? query : '')
+                  : {
+                      source: 'description',
+                      filePath: '',
+                      ...buildKeywordSnippet(option.description, hasQuery ? query : ''),
+                    };
+                const hasSnippetText =
+                  Array.isArray(snippet.segments) && snippet.segments.length > 0;
                 return (
                   <button
                     key={option.optionKey || `${option.optionType}:${option.id}`}
                     ref={isActive ? activeOptionRef : null}
                     type="button"
                     className={cn(
-                      'flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors',
+                      'flex w-full items-start gap-3 rounded-lg px-2.5 py-2 text-left transition-colors',
                       'hover:bg-accent hover:text-accent-foreground',
                       'focus:bg-accent focus:text-accent-foreground focus:outline-none',
                       isActive && 'bg-accent text-accent-foreground'
@@ -745,31 +1558,59 @@ export function SlashPickerDropdown({
                   >
                     <span
                       className={cn(
-                        'flex h-7 w-7 shrink-0 items-center justify-center rounded-full',
-                        isSkill ? 'bg-violet-500/10 text-violet-600' : 'bg-primary/10 text-primary'
+                        'mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg',
+                        isSkill
+                          ? 'bg-violet-500/10 text-violet-600 dark:text-violet-300'
+                          : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-300'
                       )}
                     >
                       {isSkill ? (
-                        <Wand className="h-3.5 w-3.5" aria-hidden />
+                        <Wrench className="h-4 w-4" aria-hidden />
                       ) : (
-                        <Bot className="h-3.5 w-3.5" aria-hidden />
+                        <Bot className="h-4 w-4" aria-hidden />
                       )}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">{option.name}</span>
-                      <span className="block truncate text-xs text-muted-foreground">
-                        {option.description ||
-                          option.model ||
-                          option.provider ||
-                          option.slug ||
-                          option.id}
+                      <span className="flex items-center gap-1.5">
+                        <span
+                          className={cn(
+                            'min-w-0 truncate text-sm font-medium',
+                            isSkill && 'font-mono text-[13px]'
+                          )}
+                        >
+                          <KeywordSnippet snippet={nameSnippet} />
+                        </span>
+                        {!isSkill && status && (
+                          <span
+                            className={cn(
+                              'h-1.5 w-1.5 shrink-0 rounded-full',
+                              status === 'active' ? 'bg-emerald-500' : 'bg-muted-foreground/40'
+                            )}
+                            title={status}
+                          />
+                        )}
+                        {hasQuery && matchCount > 0 && (
+                          <span
+                            className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary"
+                            title={`${matchCount} ${matchCount === 1 ? 'occurrence' : 'occurrences'} of “${query}”`}
+                          >
+                            <Search className="h-2.5 w-2.5" aria-hidden />
+                            {matchCount}
+                          </span>
+                        )}
                       </span>
+                      {hasSnippetText && (
+                        <span className="mt-0.5 block overflow-hidden text-xs leading-snug text-muted-foreground line-clamp-2">
+                          {isSkill && snippet.source === 'file' && snippet.filePath && (
+                            <span className="mr-1 font-mono text-[10px] text-muted-foreground/80">
+                              {getSnippetBasename(snippet.filePath)}:
+                            </span>
+                          )}
+                          <KeywordSnippet snippet={snippet} />
+                        </span>
+                      )}
+                      <PickerOptionMeta option={option} />
                     </span>
-                    {status && (
-                      <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase text-muted-foreground">
-                        {status}
-                      </span>
-                    )}
                   </button>
                 );
               })}
@@ -799,6 +1640,12 @@ SlashPickerDropdown.propTypes = {
   isLoading: PropTypes.bool,
   showRestrictionBanner: PropTypes.bool,
   trigger: PropTypes.oneOf(['/', '$']),
+  query: PropTypes.string,
+  filter: PropTypes.oneOf(['all', 'agents', 'skills']),
+  onFilterChange: PropTypes.func,
+  tabsFocused: PropTypes.bool,
+  agentCount: PropTypes.number,
+  skillCount: PropTypes.number,
 };
 
 function AgentSlashPickerPlugin({
@@ -814,17 +1661,29 @@ function AgentSlashPickerPlugin({
   isMentionMenuOpenRef,
 }) {
   const [editor] = useLexicalComposerContext();
+  const detailContext = useContext(MentionDetailContext);
+  const isDetailOpen = Boolean(detailContext?.isDetailOpen);
   const [pickerState, setPickerState] = useState(null);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [pickerFilter, setPickerFilter] = useState('all');
+  // Which zone the keyboard is navigating: the results list, or the filter tab row
+  // (All / Agents / Skills). Up from the first list item jumps to the tabs; Down
+  // returns to the list.
+  const [pickerZone, setPickerZone] = useState('list');
   const dropdownRef = useRef(null);
   const filteredOptionsRef = useRef([]);
   const activeIndexRef = useRef(0);
+  const pickerZoneRef = useRef('list');
   const selectedOptionKeyRef = useRef(null);
   const selectedSkillOptionKeysRef = useRef('');
   const pickerQueryRef = useRef(null);
 
   const applyPickerState = useCallback((nextPickerState) => {
     setPickerState(nextPickerState);
+    // Reset the tab filter each time the picker closes so it reopens on "All".
+    if (!nextPickerState) {
+      setPickerFilter('all');
+    }
     const nextPickerQuery = nextPickerState
       ? `${nextPickerState.trigger}:${nextPickerState.query}`
       : null;
@@ -832,6 +1691,9 @@ function AgentSlashPickerPlugin({
       pickerQueryRef.current = nextPickerQuery;
       if (nextPickerQuery !== null) {
         setActiveIndex(0);
+        // Opening or re-querying starts keyboard focus back on the results list.
+        pickerZoneRef.current = 'list';
+        setPickerZone('list');
       }
     }
   }, []);
@@ -905,7 +1767,8 @@ function AgentSlashPickerPlugin({
   const combinedPickerLoading = Boolean(isLoading || isAgentLoading || isSkillLoading);
   const pickerLoading =
     pickerState?.trigger === '$' ? Boolean(isSkillLoading ?? isLoading) : combinedPickerLoading;
-  const filteredOptions = useMemo(() => {
+  // Options that match the current query (both types), before the tab filter.
+  const queryMatchedOptions = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
     const allOptions =
       pickerState?.trigger === '$' ? skillOptions : [...agentOptions, ...skillOptions];
@@ -914,20 +1777,52 @@ function AgentSlashPickerPlugin({
     }
 
     return allOptions.filter((option) =>
-      [option.name, option.id, option.slug, option.description, option.provider, option.model]
-        .filter(Boolean)
-        .some((value) => String(value).toLowerCase().includes(normalizedQuery))
+      getPickerOptionSearchValues(option).some((value) =>
+        value.toLowerCase().includes(normalizedQuery)
+      )
     );
   }, [agentOptions, pickerState?.trigger, skillOptions, query]);
+
+  const agentMatchCount = useMemo(
+    () => queryMatchedOptions.filter((option) => option.optionType === 'agent').length,
+    [queryMatchedOptions]
+  );
+  const skillMatchCount = useMemo(
+    () => queryMatchedOptions.filter((option) => option.optionType === 'skill').length,
+    [queryMatchedOptions]
+  );
+
+  // Apply the All / Agents / Skills tab filter (ignored for the skill-only "$" trigger).
+  const filteredOptions = useMemo(() => {
+    if (pickerState?.trigger === '$' || pickerFilter === 'all') {
+      return queryMatchedOptions;
+    }
+    const wantedType = pickerFilter === 'agents' ? 'agent' : 'skill';
+    return queryMatchedOptions.filter((option) => option.optionType === wantedType);
+  }, [queryMatchedOptions, pickerFilter, pickerState?.trigger]);
 
   useLayoutEffect(() => {
     filteredOptionsRef.current = filteredOptions;
     activeIndexRef.current = activeIndex;
+    pickerZoneRef.current = pickerZone;
   });
 
   useEffect(() => {
     setActiveIndex((current) => getBoundedPickerIndex(current, 0, filteredOptions.length));
   }, [filteredOptions.length]);
+
+  // Reset the highlighted row to the top whenever the tab filter changes.
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [pickerFilter]);
+
+  // Dismiss the picker whenever the mention detail modal opens — clicking an
+  // existing agent/skill chip opens the modal, and the two shouldn't coexist.
+  useEffect(() => {
+    if (isDetailOpen) {
+      setPickerState(null);
+    }
+  }, [isDetailOpen]);
 
   useEffect(() => {
     if (isMentionMenuOpenRef) {
@@ -944,22 +1839,54 @@ function AgentSlashPickerPlugin({
     const el = dropdownRef.current;
     if (!el || !pickerState) return;
 
-    const { x, y } = pickerState;
-    const vpWidth = window.innerWidth;
-    const elH = el.offsetHeight;
-    const elW = el.offsetWidth;
     const gap = 6;
+    const margin = 8;
     const lineHeight = 22;
-    const top = y - elH - gap >= 0 ? y - elH - gap : y + lineHeight + gap;
-    let left = x;
+    const vpWidth = window.innerWidth;
+    const vpHeight = window.innerHeight;
 
-    if (left + elW > vpWidth - 8) left = vpWidth - elW - 8;
-    left = Math.max(8, left);
+    // Width + horizontal position: span the full composer section. Prefer the
+    // composer surface (the padded input container) so the picker matches its full
+    // width; fall back to the editor root, then a fixed width at the caret. Vertical
+    // anchoring still uses the editor root (rootRect) below.
+    const editorRoot = editor.getRootElement?.();
+    const rootRect = editorRoot?.getBoundingClientRect();
+    const surfaceRect = editorRoot?.closest?.('[data-composer-surface]')?.getBoundingClientRect();
+    const widthRect = surfaceRect && surfaceRect.width > 0 ? surfaceRect : rootRect;
+    if (widthRect && widthRect.width > 0) {
+      el.style.width = `${widthRect.width}px`;
+      el.style.left = `${widthRect.left}px`;
+    } else {
+      const fallbackWidth = Math.min(420, vpWidth - 16);
+      el.style.width = `${fallbackWidth}px`;
+      el.style.left = `${Math.max(margin, Math.min(pickerState.x, vpWidth - margin - fallbackWidth))}px`;
+    }
 
-    el.style.top = `${top}px`;
-    el.style.left = `${left}px`;
+    // Vertical position — STABLE placement that never covers the input:
+    // The side (above vs below the input) is chosen from where the input sits in the
+    // viewport, NOT from the dropdown height, so it never flips as the list length
+    // changes while typing. The scrollable list is then capped to the space available on
+    // that side, so the whole dropdown always fits beside the input without overlapping
+    // it. The edge nearest the input is pinned; the dropdown grows away from it.
+    const anchorTop = rootRect ? rootRect.top : pickerState.y;
+    const anchorBottom = rootRect ? rootRect.bottom : pickerState.y + lineHeight;
+    const placeAbove = anchorTop > vpHeight / 2;
+    const availableSpace = placeAbove
+      ? anchorTop - gap - margin
+      : vpHeight - margin - (anchorBottom + gap);
+
+    const scroll = el.querySelector('[data-picker-scroll]');
+    if (scroll) {
+      const fixedPartsHeight = el.offsetHeight - scroll.offsetHeight;
+      const listMax = Math.max(80, Math.min(340, availableSpace - fixedPartsHeight));
+      scroll.style.maxHeight = `${listMax}px`;
+    }
+
+    const elH = el.offsetHeight;
+    const top = placeAbove ? anchorTop - gap - elH : anchorBottom + gap;
+    el.style.top = `${Math.max(margin, top)}px`;
     el.style.visibility = 'visible';
-  }, [pickerState, filteredOptions.length, pickerLoading]);
+  }, [editor, pickerState, filteredOptions.length, pickerLoading]);
 
   useEffect(() => {
     return editor.registerUpdateListener(({ editorState }) => {
@@ -1056,20 +1983,25 @@ function AgentSlashPickerPlugin({
 
   const handleSelect = useCallback(
     (option) => {
-      if (!option || !pickerState) {
+      if (!option) {
         return;
       }
 
       editor.update(() => {
         const selection = $getSelection();
-        if (!$isRangeSelection(selection)) return;
+        if (!$isRangeSelection(selection) || !selection.isCollapsed()) return;
 
         const anchor = selection.anchor;
+        if (anchor.type !== 'text') return;
         const node = anchor.getNode();
-        if (node.getKey() !== pickerState.nodeKey) return;
+        // Re-derive the trigger from the live selection instead of a captured
+        // pickerState snapshot — this keeps click/Enter selection reliable even if
+        // the picker state briefly lagged behind (the cause of dropped selections).
+        const triggerMatch = getPickerTriggerMatch(node.getTextContent().slice(0, anchor.offset));
+        if (!triggerMatch) return;
 
         const fullText = node.getTextContent();
-        const before = fullText.slice(0, pickerState.triggerIndex);
+        const before = fullText.slice(0, triggerMatch.triggerIndex);
         const after = fullText.slice(anchor.offset);
         const mentionNode =
           option.optionType === 'skill'
@@ -1140,59 +2072,95 @@ function AgentSlashPickerPlugin({
       }
       setPickerState(null);
     },
-    [editor, onAgentSelect, onSkillSelect, onSkillsSelect, pickerState]
+    [editor, onAgentSelect, onSkillSelect, onSkillsSelect]
   );
 
   useEffect(() => {
     if (!pickerState) return undefined;
-    const removeDown = editor.registerCommand(
-      KEY_ARROW_DOWN_COMMAND,
-      (event) => {
+    // All picker navigation is handled by a single native capture-phase listener on
+    // document. It runs before the editor's own key handling, so it reliably pre-empts
+    // caret movement and newline insertion (a Lexical command can't do this consistently
+    // for the arrow keys here). Two zones: the results list and the filter tab row.
+    const rootEl = editor.getRootElement?.();
+    const hasTabs = pickerState.trigger !== '$';
+
+    const goToZone = (zone) => {
+      pickerZoneRef.current = zone;
+      setPickerZone(zone);
+    };
+
+    const handlePickerKeys = (event) => {
+      // Only act while focus is inside this editor.
+      if (rootEl && event.target !== rootEl && !rootEl.contains(event.target)) return;
+      const { key } = event;
+
+      if (key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        setPickerState(null);
+        return;
+      }
+
+      if (key === 'ArrowDown') {
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (pickerZoneRef.current === 'tabs') {
+          // Drop from the tab row back into the results list.
+          goToZone('list');
+          setActiveIndex(0);
+          return;
+        }
         const len = filteredOptionsRef.current.length;
-        if (len === 0) return false;
-        event?.preventDefault();
-        setActiveIndex((current) => getBoundedPickerIndex(current, 1, len));
-        return true;
-      },
-      COMMAND_PRIORITY_HIGH
-    );
-    const removeUp = editor.registerCommand(
-      KEY_ARROW_UP_COMMAND,
-      (event) => {
+        if (len > 0) setActiveIndex((current) => getBoundedPickerIndex(current, 1, len));
+        return;
+      }
+
+      if (key === 'ArrowUp') {
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (pickerZoneRef.current === 'tabs') return; // nothing above the tabs
+        if (activeIndexRef.current <= 0) {
+          // At the first item — jump up to the filter tabs (when this picker has them).
+          if (hasTabs) goToZone('tabs');
+          return;
+        }
         const len = filteredOptionsRef.current.length;
-        if (len === 0) return false;
-        event?.preventDefault();
-        setActiveIndex((current) => getBoundedPickerIndex(current, -1, len));
-        return true;
-      },
-      COMMAND_PRIORITY_HIGH
-    );
-    const removeEnter = editor.registerCommand(
-      KEY_ENTER_COMMAND,
-      (event) => {
+        if (len > 0) setActiveIndex((current) => getBoundedPickerIndex(current, -1, len));
+        return;
+      }
+
+      if (key === 'ArrowLeft' || key === 'ArrowRight') {
+        // Left/right only navigate the filter tabs, and only while focus is on them.
+        if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+        if (pickerZoneRef.current !== 'tabs') return;
+        event.preventDefault();
+        event.stopPropagation();
+        const delta = key === 'ArrowRight' ? 1 : -1;
+        setPickerFilter((current) => getAdjacentPickerFilter(current, delta));
+        return;
+      }
+
+      if (key === 'Enter') {
+        if (event.shiftKey) return; // shift+enter inserts a newline
+        event.preventDefault();
+        event.stopPropagation();
+        if (pickerZoneRef.current === 'tabs') {
+          // Enter on the tab row drops into the results list.
+          goToZone('list');
+          setActiveIndex(0);
+          return;
+        }
         const option =
           filteredOptionsRef.current[activeIndexRef.current] ?? filteredOptionsRef.current[0];
-        if (!option) return false;
-        event?.preventDefault();
-        handleSelect(option);
-        return true;
-      },
-      COMMAND_PRIORITY_CRITICAL
-    );
-    const removeEscape = editor.registerCommand(
-      KEY_ESCAPE_COMMAND,
-      () => {
-        setPickerState(null);
-        return true;
-      },
-      COMMAND_PRIORITY_HIGH
-    );
+        if (option) handleSelect(option);
+      }
+    };
 
+    document.addEventListener('keydown', handlePickerKeys, true);
     return () => {
-      removeDown();
-      removeUp();
-      removeEnter();
-      removeEscape();
+      document.removeEventListener('keydown', handlePickerKeys, true);
     };
   }, [editor, handleSelect, pickerState]);
 
@@ -1206,11 +2174,17 @@ function AgentSlashPickerPlugin({
     >
       <SlashPickerDropdown
         options={filteredOptions}
-        activeIndex={activeIndex}
+        activeIndex={pickerZone === 'tabs' ? -1 : activeIndex}
         onSelect={handleSelect}
         isLoading={pickerLoading}
         showRestrictionBanner={showRestrictionBanner}
         trigger={pickerState.trigger}
+        query={query}
+        filter={pickerFilter}
+        onFilterChange={setPickerFilter}
+        tabsFocused={pickerZone === 'tabs'}
+        agentCount={agentMatchCount}
+        skillCount={skillMatchCount}
       />
     </div>,
     document.body
@@ -1723,10 +2697,17 @@ CustomEditorRefPlugin.propTypes = {
  * Plugin to sync external value changes to the editor
  */
 
-function CustomValueSyncPlugin({ value, mentionData, mentionTriggers = [] }) {
+function CustomValueSyncPlugin({ value, mentionData, mentionTriggers = [], restore }) {
   const [editor] = useLexicalComposerContext();
+  const appliedRestoreTokenRef = useRef(null);
 
   useEffect(() => {
+    // A restore (editing a previously sent message that carried mentions) seeds the
+    // agent/skill chips from the request instead of the live editor, and forces a
+    // rebuild even when the text is unchanged/empty.
+    const restoreToken = restore?.token ?? null;
+    const isRestore = restoreToken !== null && restoreToken !== appliedRestoreTokenRef.current;
+
     const timeoutId = setTimeout(() => {
       editor.update(() => {
         const root = $getRoot();
@@ -1737,7 +2718,7 @@ function CustomValueSyncPlugin({ value, mentionData, mentionTriggers = [] }) {
         const validMentionKeys = new Set(mentionData?.map((item) => item.value) || []);
         const allowSlashMentions = Array.isArray(mentionTriggers) && mentionTriggers.includes('/');
 
-        if (currentText === normalizedValue) {
+        if (!isRestore && currentText === normalizedValue) {
           // Even when text matches, pasted {{VAR}} tokens may still be
           // plain text nodes rather than mention nodes.  Check both patterns.
           const pendingMentions =
@@ -1781,9 +2762,43 @@ function CustomValueSyncPlugin({ value, mentionData, mentionTriggers = [] }) {
           // Otherwise fall through and re-parse so plain text becomes mention nodes
         }
 
+        // Preserve agent/skill mention chips across an external text replacement
+        // (e.g. prompt enhancement) — they carry no text, so the naive rebuild below
+        // would drop them. On an explicit clear (empty value, e.g. after sending) they
+        // are intentionally not preserved so the composer fully resets.
+        // On a restore (editing a sent message that had mentions) the chips are seeded
+        // from the request instead, so they reappear even with empty/changed text.
+        let preservedAgent;
+        let preservedSkills;
+        if (isRestore) {
+          appliedRestoreTokenRef.current = restoreToken;
+          preservedAgent = restore?.agent ?? null;
+          preservedSkills = dedupeSkills(Array.isArray(restore?.skills) ? restore.skills : []);
+        } else {
+          preservedAgent =
+            normalizedValue.length > 0
+              ? ($nodesOfType(AgentMentionNode)[0]?.getAgentDetail?.() ?? null)
+              : null;
+          preservedSkills =
+            normalizedValue.length > 0
+              ? dedupeSkills(
+                  $nodesOfType(SkillMentionNode)
+                    .map((node) => node?.getSkill?.())
+                    .filter(Boolean)
+                )
+              : [];
+        }
+
         root.clear();
 
         const paragraph = $createParagraphNode();
+
+        if (preservedAgent) {
+          paragraph.append($createAgentMentionNode(preservedAgent));
+        }
+        for (const preservedSkill of preservedSkills) {
+          paragraph.append($createSkillMentionNode(preservedSkill));
+        }
 
         if (normalizedValue.length > 0) {
           // Parse the text for configured vault mentions and create appropriate nodes.
@@ -1864,7 +2879,7 @@ function CustomValueSyncPlugin({ value, mentionData, mentionTriggers = [] }) {
     return () => {
       clearTimeout(timeoutId);
     };
-  }, [editor, value, mentionData, mentionTriggers]);
+  }, [editor, value, mentionData, mentionTriggers, restore]);
 
   return null;
 }
@@ -1873,6 +2888,11 @@ CustomValueSyncPlugin.propTypes = {
   value: PropTypes.string,
   mentionData: PropTypes.array,
   mentionTriggers: PropTypes.arrayOf(PropTypes.string),
+  restore: PropTypes.shape({
+    token: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+    agent: PropTypes.object,
+    skills: PropTypes.array,
+  }),
 };
 
 /**
@@ -1967,6 +2987,7 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
     onSkillsSelect,
     menuHeader = 'List',
     onVaultCreated,
+    mentionRestore,
     testId,
     id,
   },
@@ -2187,75 +3208,81 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
   return (
     <TooltipProvider delayDuration={300}>
       <LexicalComposer initialConfig={initialConfig}>
-        <div className="relative h-full max-h-full overflow-hidden">
-          <PlainTextPlugin
-            contentEditable={
-              <ContentEditable
-                className={cn(
-                  'outline-none h-full max-h-full overflow-y-auto p-2 px-3 pb-2 text-sm',
-                  disabled && 'cursor-not-allowed opacity-60',
-                  className
-                )}
-                aria-placeholder={placeholder}
-                aria-disabled={disabled}
-                contentEditable={!disabled}
-                tabIndex={disabled ? -1 : 0}
-                data-testid={testId}
-                id={id}
-              />
-            }
-            placeholder={
-              <div className="absolute top-2 left-3 text-muted-foreground pointer-events-none select-none text-sm text-left">
-                {placeholder}
-              </div>
-            }
-            ErrorBoundary={LexicalErrorBoundary}
-          />
-
-          <HistoryPlugin />
-          <OnChangePlugin onChange={handleChange} ignoreSelectionChange />
-          <CustomKeyboardPlugin onKeyDown={onKeyDown} isMentionMenuOpen={isMentionMenuOpen} />
-          {mentionData.length > 0 && (
-            <CustomTriggerTrackerPlugin hasTriggerRef={hasTriggerRef} mentionTriggers={triggers} />
-          )}
-          <CustomEditorRefPlugin editorRef={ref} editorInstanceRef={editorInstanceRef} />
-          <CustomValueSyncPlugin
-            value={value}
-            mentionData={mentionData}
-            mentionTriggers={triggers}
-          />
-          <VaultMentionConvertPlugin mentionData={mentionData} mentionTriggers={triggers} />
-          <SelectionActionPlugin onAddToVault={handleAddToVault} />
-          <ClipboardPlugin onFilePaste={onFilePaste} />
-          <AtMentionPlugin />
-          {(agentOptions.length > 0 ||
-            agentOptionsLoading ||
-            skillOptions.length > 0 ||
-            skillOptionsLoading) && (
-            <AgentSlashPickerPlugin
-              agents={agentOptions}
-              skills={skillOptions}
-              isLoading={agentOptionsLoading || skillOptionsLoading}
-              isAgentLoading={agentOptionsLoading}
-              isSkillLoading={skillOptionsLoading}
-              showRestrictionBanner={!agentOptionsLoading || !skillOptionsLoading}
-              onAgentSelect={onAgentSelect}
-              onSkillSelect={onSkillSelect}
-              onSkillsSelect={onSkillsSelect}
-              isMentionMenuOpenRef={isMentionMenuOpen}
+        <MentionDetailProvider>
+          <div className="relative h-full max-h-full overflow-hidden">
+            <PlainTextPlugin
+              contentEditable={
+                <ContentEditable
+                  className={cn(
+                    'outline-none h-full max-h-full overflow-y-auto p-2 px-3 pb-2 text-sm',
+                    disabled && 'cursor-not-allowed opacity-60',
+                    className
+                  )}
+                  aria-placeholder={placeholder}
+                  aria-disabled={disabled}
+                  contentEditable={!disabled}
+                  tabIndex={disabled ? -1 : 0}
+                  data-testid={testId}
+                  id={id}
+                />
+              }
+              placeholder={
+                <div className="absolute top-2 left-3 text-muted-foreground pointer-events-none select-none text-sm text-left">
+                  {placeholder}
+                </div>
+              }
+              ErrorBoundary={LexicalErrorBoundary}
             />
-          )}
 
-          {/* Beautiful Mentions Plugin for slash commands - always render to support dynamic updates */}
-          <BeautifulMentionsPlugin
-            items={mentionItems}
-            menuComponent={MenuComponent}
-            menuItemComponent={MenuItemComponent}
-            menuItemLimit={false}
-            insertOnBlur={false}
-            showMentionsOnDelete={false}
-          />
-        </div>
+            <HistoryPlugin />
+            <OnChangePlugin onChange={handleChange} ignoreSelectionChange />
+            <CustomKeyboardPlugin onKeyDown={onKeyDown} isMentionMenuOpen={isMentionMenuOpen} />
+            {mentionData.length > 0 && (
+              <CustomTriggerTrackerPlugin
+                hasTriggerRef={hasTriggerRef}
+                mentionTriggers={triggers}
+              />
+            )}
+            <CustomEditorRefPlugin editorRef={ref} editorInstanceRef={editorInstanceRef} />
+            <CustomValueSyncPlugin
+              value={value}
+              mentionData={mentionData}
+              mentionTriggers={triggers}
+              restore={mentionRestore}
+            />
+            <VaultMentionConvertPlugin mentionData={mentionData} mentionTriggers={triggers} />
+            <SelectionActionPlugin onAddToVault={handleAddToVault} />
+            <ClipboardPlugin onFilePaste={onFilePaste} />
+            <AtMentionPlugin />
+            {(agentOptions.length > 0 ||
+              agentOptionsLoading ||
+              skillOptions.length > 0 ||
+              skillOptionsLoading) && (
+              <AgentSlashPickerPlugin
+                agents={agentOptions}
+                skills={skillOptions}
+                isLoading={agentOptionsLoading || skillOptionsLoading}
+                isAgentLoading={agentOptionsLoading}
+                isSkillLoading={skillOptionsLoading}
+                showRestrictionBanner={!agentOptionsLoading || !skillOptionsLoading}
+                onAgentSelect={onAgentSelect}
+                onSkillSelect={onSkillSelect}
+                onSkillsSelect={onSkillsSelect}
+                isMentionMenuOpenRef={isMentionMenuOpen}
+              />
+            )}
+
+            {/* Beautiful Mentions Plugin for slash commands - always render to support dynamic updates */}
+            <BeautifulMentionsPlugin
+              items={mentionItems}
+              menuComponent={MenuComponent}
+              menuItemComponent={MenuItemComponent}
+              menuItemLimit={false}
+              insertOnBlur={false}
+              showMentionsOnDelete={false}
+            />
+          </div>
+        </MentionDetailProvider>
 
         {/* Vault Creation Dialog */}
         <CreateVaultDialog
@@ -2296,6 +3323,11 @@ CustomMentionsEditor.propTypes = {
   onSkillsSelect: PropTypes.func,
   menuHeader: PropTypes.string,
   onVaultCreated: PropTypes.func,
+  mentionRestore: PropTypes.shape({
+    token: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+    agent: PropTypes.object,
+    skills: PropTypes.array,
+  }),
   id: PropTypes.string,
 };
 

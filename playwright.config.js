@@ -68,6 +68,7 @@ export default defineConfig({
         /pulse-demo-verify-live\.spec\.js/,
         /canvas-.*\.spec\.js/,
         /ta-.*\.spec\.js/,
+        /signal-(overview|incidents)\.spec\.js/,
       ],
     },
 
@@ -105,6 +106,17 @@ export default defineConfig({
       name: 'skill-mock',
       use: { ...devices['Desktop Chrome'] },
       testMatch: /skill-marketplace\.spec\.js/,
+    },
+
+    // Signal (AIOps) specs: fully API-mocked + auth-self-seeded (az_signal_admin
+    // group, or admin role, in localStorage), like ta-mock/skill-mock. Signal is
+    // registered access_mode=groups_only, so the default chromium session's live
+    // test user has no guaranteed az_signal_* membership — self-seeding keeps
+    // these deterministic and independent of a live aziron-signal backend.
+    {
+      name: 'signal-mock',
+      use: { ...devices['Desktop Chrome'] },
+      testMatch: /signal-(overview|incidents)\.spec\.js/,
     },
 
     // PR Review workspace specs: fully API-mocked + auth-self-seeded, like

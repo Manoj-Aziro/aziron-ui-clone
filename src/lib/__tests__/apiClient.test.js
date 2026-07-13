@@ -89,6 +89,33 @@ describe('apiClient token refresh', () => {
     expect(config.headers.Authorization).toBe('Bearer new-access-token');
   });
 
+  it('preserves an explicit baseURL when requested', async () => {
+    const store = {
+      getState: vi.fn(() => ({
+        auth: {
+          token: 'valid-access-token',
+          refreshToken: 'refresh-token-1',
+          expiresAt: '2099-01-01T00:00:00.000Z',
+        },
+      })),
+      dispatch: vi.fn(),
+    };
+
+    const { setApiClientStore } = await import('../apiClient');
+
+    setApiClientStore(store);
+
+    const config = await requestInterceptors[0].onFulfilled({
+      baseURL: 'http://pulse.test',
+      preserveBaseURL: true,
+      url: '/api/v1/pulse/sessions/s1',
+      method: 'get',
+    });
+
+    expect(config.baseURL).toBe('http://pulse.test');
+    expect(config.headers.Authorization).toBe('Bearer valid-access-token');
+  });
+
   it('retries a 401 response once after refreshing the session', async () => {
     const refreshedSession = {
       user: { id: '1', username: 'admin' },

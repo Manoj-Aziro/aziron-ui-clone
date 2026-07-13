@@ -147,7 +147,7 @@ export function FileUploadPreview({
 
     // Update local state with last file for backward compatibility
     if (validFiles.length > 0) {
-      const lastFile = validFiles[validFiles.length - 1];
+      const lastFile = validFiles.at(-1);
       updateSelectedFilePreview(lastFile);
     }
   };
@@ -261,6 +261,7 @@ export function FileUploadPreview({
 }
 
 FileUploadPreview.propTypes = {
+  uploadedFiles: PropTypes.arrayOf(PropTypes.object),
   onFileSelect: PropTypes.func,
   onFileRemove: PropTypes.func,
   onValidationError: PropTypes.func,
