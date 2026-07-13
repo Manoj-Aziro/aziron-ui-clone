@@ -22,6 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 
 import {
   FAMILY_MEMBER_TYPES,
@@ -463,6 +464,15 @@ export function FamilySection({
   const isDraftValid = familyDraft.fullName.trim() && familyDraft.dob;
   const canCalculatePremium = isDraftValid && selectedCoverage && enrollmentId;
 
+  const [prevCanCalculatePremium, setPrevCanCalculatePremium] = useState(canCalculatePremium);
+  if (canCalculatePremium !== prevCanCalculatePremium) {
+    setPrevCanCalculatePremium(canCalculatePremium);
+    if (!canCalculatePremium) {
+      setMemberPremium(null);
+      setMemberPremiumError('');
+    }
+  }
+
   const calculateMemberPremium = async () => {
     if (!canCalculatePremium) {
       setMemberPremium(null);
@@ -516,13 +526,9 @@ export function FamilySection({
   };
 
   useEffect(() => {
-    if (!canCalculatePremium) {
-      setMemberPremium(null);
-      setMemberPremiumError('');
-      return;
+    if (canCalculatePremium) {
+      calculateMemberPremium();
     }
-
-    calculateMemberPremium();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedRelation, selectedCoverage, enrollmentId]);
 
@@ -851,8 +857,8 @@ export function FamilySection({
                   </button>
                 </div>
               </div>
-              <dl className="grid grid-cols-1 gap-3 sm:grid-cols-[2fr_1fr_1fr_1fr_1fr]">
-                <div className="min-w-0">
+              <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-[2fr_1fr_1fr_1fr_1fr]">
+                <div className="min-w-0 col-span-2 sm:col-span-3 lg:col-span-1">
                   <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                     Name
                   </dt>
@@ -860,21 +866,21 @@ export function FamilySection({
                     {member.name}
                   </dd>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                     Date of Birth
                   </dt>
-                  <dd className="mt-1 text-sm font-medium text-foreground">
+                  <dd className="mt-1 break-words text-sm font-medium text-foreground">
                     {formatDobDisplay(member.dob)}
                   </dd>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                     Age
                   </dt>
                   <dd className="mt-1 text-sm font-medium text-foreground">{member.age || '-'}</dd>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                     Premium
                   </dt>
@@ -889,11 +895,11 @@ export function FamilySection({
                     )}
                   </dd>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                     Relationship
                   </dt>
-                  <dd className="mt-1 text-sm font-medium text-foreground">
+                  <dd className="mt-1 break-words text-sm font-medium text-foreground">
                     {getDisplayRelation(member.relation)}
                   </dd>
                 </div>
@@ -1134,7 +1140,7 @@ ConsentAndActions.propTypes = {
   onSubmit: PropTypes.func,
 };
 
-export function StickySummary({
+function SummaryPanelBody({
   familyMembers: rawFamilyMembers,
   selfSummaryRows = SELF_SUMMARY_ROWS,
   totalPremium: apiTotalPremium,
@@ -1200,178 +1206,204 @@ export function StickySummary({
   };
 
   return (
-    <aside className="hidden lg:sticky lg:top-4 lg:flex lg:flex-col lg:min-h-0 lg:self-start overflow-hidden max-h-[calc(100dvh-2rem)]">
-      <div className="flex h-full min-h-0 flex-col gap-3 rounded-2xl border border-border/90 bg-gradient-to-b from-card to-muted/50 p-4 shadow-xl shadow-border/25">
-        {/* Premium Summary */}
-        <div
-          className="rounded-xl border border-primary/20 px-4 py-3"
-          style={{
-            background:
-              'linear-gradient(135deg, color-mix(in srgb, var(--primary) 6%, var(--card)) 0%, color-mix(in srgb, var(--primary) 12%, var(--card)) 100%)',
-          }}
-        >
-          <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-primary/70">
-            Total premium
-          </p>
-          <div className="flex items-end justify-between gap-2">
-            <div className="flex items-baseline gap-0.5">
-              <IndianRupee className="mb-0.5 size-[18px] text-primary" strokeWidth={2.5} />
-              <span className="text-2xl font-bold leading-none tabular-nums text-primary">
-                {totalPremium.toLocaleString()}
-              </span>
-            </div>
-          </div>
-
-          <div className="mt-2.5 flex items-center justify-between border-t border-primary/10 pt-2.5 text-primary/90">
-            <p className="text-[10px]">
-              {rawFamilyMembers?.length || 0} member{rawFamilyMembers?.length !== 1 ? 's' : ''}
-            </p>
-            <p className="text-[10px] font-extrabold">
-              Sum Insured:{' '}
-              {Number.isFinite(Number(selectedCoverageAmount))
-                ? `₹${(Number(selectedCoverageAmount) / 100000).toFixed(1)}L`
-                : '-'}
-            </p>
+    <div className="flex h-full min-h-0 flex-col gap-3 rounded-2xl border border-border/90 bg-gradient-to-b from-card to-muted/50 p-4 shadow-xl shadow-border/25">
+      {/* Premium Summary */}
+      <div
+        className="rounded-xl border border-primary/20 px-4 py-3"
+        style={{
+          background:
+            'linear-gradient(135deg, color-mix(in srgb, var(--primary) 6%, var(--card)) 0%, color-mix(in srgb, var(--primary) 12%, var(--card)) 100%)',
+        }}
+      >
+        <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-primary/70">
+          Total premium
+        </p>
+        <div className="flex items-end justify-between gap-2">
+          <div className="flex items-baseline gap-0.5">
+            <IndianRupee className="mb-0.5 size-[18px] text-primary" strokeWidth={2.5} />
+            <span className="text-2xl font-bold leading-none tabular-nums text-primary">
+              {totalPremium.toLocaleString()}
+            </span>
           </div>
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1 [scrollbar-gutter:stable]">
+        <div className="mt-2.5 flex items-center justify-between border-t border-primary/10 pt-2.5 text-primary/90">
+          <p className="text-[10px]">
+            {rawFamilyMembers?.length || 0} member{rawFamilyMembers?.length !== 1 ? 's' : ''}
+          </p>
+          <p className="text-[10px] font-extrabold">
+            Sum Insured:{' '}
+            {Number.isFinite(Number(selectedCoverageAmount))
+              ? `₹${(Number(selectedCoverageAmount) / 100000).toFixed(1)}L`
+              : '-'}
+          </p>
+        </div>
+      </div>
+
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1 [scrollbar-gutter:stable]">
+        <div className="rounded-xl border border-border/80 bg-muted/30 transition-all duration-200">
+          <button
+            type="button"
+            onClick={() => toggleSection('self')}
+            aria-expanded={openSections.self}
+            className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left"
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground">
+                <Stethoscope className="size-[15px]" aria-hidden="true" />
+              </div>
+              <span className="truncate text-xs font-bold uppercase tracking-wide text-foreground/80">
+                Self insurance
+              </span>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <CircleCheck className="size-[14px] text-success" aria-hidden="true" />
+              <ChevronDown
+                className={`size-[14px] text-muted-foreground transition-transform ${
+                  openSections.self ? 'rotate-180' : ''
+                }`}
+                aria-hidden="true"
+              />
+            </div>
+          </button>
+          {openSections.self ? (
+            <div className="border-t border-border/60 px-3 pb-3 pt-1">
+              <SummaryRows rows={selfSummaryRows} />
+            </div>
+          ) : null}
+        </div>
+
+        {/* Family Members Section */}
+        {hasFamilyMembers ? (
           <div className="rounded-xl border border-border/80 bg-muted/30 transition-all duration-200">
             <button
               type="button"
-              onClick={() => toggleSection('self')}
-              aria-expanded={openSections.self}
+              onClick={() => toggleSection('family')}
+              aria-expanded={openSections.family}
               className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left"
             >
               <div className="flex min-w-0 items-center gap-2">
                 <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground">
-                  <Stethoscope className="size-[15px]" aria-hidden="true" />
+                  <Shield className="size-[15px]" aria-hidden="true" />
                 </div>
                 <span className="truncate text-xs font-bold uppercase tracking-wide text-foreground/80">
-                  Self insurance
+                  Family Members ({rawFamilyMembers.length})
                 </span>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
                 <CircleCheck className="size-[14px] text-success" aria-hidden="true" />
                 <ChevronDown
                   className={`size-[14px] text-muted-foreground transition-transform ${
-                    openSections.self ? 'rotate-180' : ''
+                    openSections.family ? 'rotate-180' : ''
                   }`}
                   aria-hidden="true"
                 />
               </div>
             </button>
-            {openSections.self ? (
+            {openSections.family ? (
               <div className="border-t border-border/60 px-3 pb-3 pt-1">
-                <SummaryRows rows={selfSummaryRows} />
+                <div className="space-y-2">
+                  {rawFamilyMembers.map((member, index) => (
+                    <div
+                      key={member.id || `${member.relation}-${index}`}
+                      className="rounded-lg border border-border/70 bg-card/50 px-3 py-2"
+                    >
+                      <p className="text-[11px] font-bold uppercase tracking-wide text-foreground/80">
+                        {getDisplayRelation(member.relation)}
+                      </p>
+
+                      <div className="mt-2 divide-y divide-border/40 text-[11px]">
+                        <div className="flex items-center justify-between py-1.5">
+                          <span className="font-semibold text-muted-foreground">Name</span>
+                          <span className="font-semibold text-foreground">
+                            {member.name || '-'}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between py-1.5">
+                          <span className="font-semibold text-muted-foreground">DOB</span>
+                          <span className="font-semibold text-foreground">
+                            {formatSummaryDob(member.dob)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between py-1.5">
+                          <span className="font-semibold text-muted-foreground">Age</span>
+                          <span className="font-semibold text-foreground">
+                            {getSummaryAge(member)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between py-1.5">
+                          <span className="font-semibold text-muted-foreground">Premium</span>
+                          <span className="flex items-center gap-1 font-semibold text-foreground">
+                            {Number.isFinite(member.premium) ? (
+                              <>
+                                <IndianRupee
+                                  className="size-3 text-foreground"
+                                  aria-hidden="true"
+                                />
+                                {member.premium.toLocaleString('en-IN')}
+                              </>
+                            ) : (
+                              '-'
+                            )}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             ) : null}
           </div>
-
-          {/* Family Members Section */}
-          {hasFamilyMembers ? (
-            <div className="rounded-xl border border-border/80 bg-muted/30 transition-all duration-200">
-              <button
-                type="button"
-                onClick={() => toggleSection('family')}
-                aria-expanded={openSections.family}
-                className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left"
-              >
-                <div className="flex min-w-0 items-center gap-2">
-                  <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground">
-                    <Shield className="size-[15px]" aria-hidden="true" />
-                  </div>
-                  <span className="truncate text-xs font-bold uppercase tracking-wide text-foreground/80">
-                    Family Members ({rawFamilyMembers.length})
-                  </span>
-                </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <CircleCheck className="size-[14px] text-success" aria-hidden="true" />
-                  <ChevronDown
-                    className={`size-[14px] text-muted-foreground transition-transform ${
-                      openSections.family ? 'rotate-180' : ''
-                    }`}
-                    aria-hidden="true"
-                  />
-                </div>
-              </button>
-              {openSections.family ? (
-                <div className="border-t border-border/60 px-3 pb-3 pt-1">
-                  <div className="space-y-2">
-                    {rawFamilyMembers.map((member, index) => (
-                      <div
-                        key={member.id || `${member.relation}-${index}`}
-                        className="rounded-lg border border-border/70 bg-card/50 px-3 py-2"
-                      >
-                        <p className="text-[11px] font-bold uppercase tracking-wide text-foreground/80">
-                          {getDisplayRelation(member.relation)}
-                        </p>
-
-                        <div className="mt-2 divide-y divide-border/40 text-[11px]">
-                          <div className="flex items-center justify-between py-1.5">
-                            <span className="font-semibold text-muted-foreground">Name</span>
-                            <span className="font-semibold text-foreground">
-                              {member.name || '-'}
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between py-1.5">
-                            <span className="font-semibold text-muted-foreground">DOB</span>
-                            <span className="font-semibold text-foreground">
-                              {formatSummaryDob(member.dob)}
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between py-1.5">
-                            <span className="font-semibold text-muted-foreground">Age</span>
-                            <span className="font-semibold text-foreground">
-                              {getSummaryAge(member)}
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between py-1.5">
-                            <span className="font-semibold text-muted-foreground">Premium</span>
-                            <span className="flex items-center gap-1 font-semibold text-foreground">
-                              {Number.isFinite(member.premium) ? (
-                                <>
-                                  <IndianRupee
-                                    className="size-3 text-foreground"
-                                    aria-hidden="true"
-                                  />
-                                  {member.premium.toLocaleString('en-IN')}
-                                </>
-                              ) : (
-                                '-'
-                              )}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
+        ) : null}
       </div>
-    </aside>
+    </div>
   );
 }
 
-StickySummary.propTypes = {
+const summaryPanelPropTypes = {
   familyMembers: PropTypes.arrayOf(familyMemberPropType),
   selfSummaryRows: PropTypes.arrayOf(summaryRowPropType),
   totalPremium: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   selectedCoverageAmount: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
 };
 
-export function MobileSummaryButton() {
+SummaryPanelBody.propTypes = summaryPanelPropTypes;
+
+export function StickySummary(props) {
   return (
-    <button
-      type="button"
-      className="fixed left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-border/30 bg-foreground px-5 py-3 text-sm font-semibold text-background shadow-lg shadow-foreground/25 transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background lg:hidden"
-      style={{ bottom: '16.3334px' }}
-    >
-      <PanelRightOpen className="size-4" aria-hidden="true" />
-      View live summary
-    </button>
+    <aside className="hidden lg:sticky lg:top-4 lg:flex lg:flex-col lg:min-h-0 lg:self-start overflow-hidden max-h-[calc(100dvh-2rem)]">
+      <SummaryPanelBody {...props} />
+    </aside>
   );
 }
+
+StickySummary.propTypes = summaryPanelPropTypes;
+
+export function MobileSummaryButton(props) {
+  return (
+    <Sheet>
+      <SheetTrigger asChild>
+        <button
+          type="button"
+          className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-border/30 bg-foreground px-5 py-3 text-sm font-semibold text-background shadow-lg shadow-foreground/25 transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background lg:hidden"
+        >
+          <PanelRightOpen className="size-4" aria-hidden="true" />
+          View live summary
+        </button>
+      </SheetTrigger>
+      <SheetContent
+        side="bottom"
+        className="flex max-h-[85dvh] flex-col gap-3 rounded-t-2xl border-border bg-background p-4 lg:hidden"
+      >
+        <SheetHeader className="text-left">
+          <SheetTitle className="text-base">Live summary</SheetTitle>
+        </SheetHeader>
+        <div className="min-h-0 flex-1 overflow-hidden">
+          <SummaryPanelBody {...props} />
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+MobileSummaryButton.propTypes = summaryPanelPropTypes;
