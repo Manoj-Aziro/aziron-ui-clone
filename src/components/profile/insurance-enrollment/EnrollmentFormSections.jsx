@@ -1045,7 +1045,7 @@ export function CoverageSection({
           Insurance coverage selection
         </h2>
         <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-          Choose the coverage amount for{' '}
+          Please choose the sum insured amount for{' '}
           <strong className="font-medium text-muted-foreground">{policyName}</strong>. The same
           limit covers{' '}
           <strong className="font-medium text-muted-foreground">you and every dependent</strong> you
