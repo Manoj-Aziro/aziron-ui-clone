@@ -804,6 +804,8 @@ export default function PulsePrReviewOverview() {
   const loadErrorRef = useRef(new Set());
   const [range, setRange] = useState(readStoredRange);
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [paletteQuery, setPaletteQuery] = useState('');
+  const [debouncedPaletteQuery, setDebouncedPaletteQuery] = useState('');
 
   const tab = ['overview', 'trace', 'shift'].includes(searchParams.get('view'))
     ? searchParams.get('view')
@@ -849,7 +851,27 @@ export default function PulsePrReviewOverview() {
       queryFn: () => pulseApi.gitConnections(),
       enabled: cmdOpen,
     }),
+    search: useQuery({
+      queryKey: ['pulse', 'pr-review-workspace', 'palette-search', debouncedPaletteQuery],
+      queryFn: () => pulseApi.search({ q: debouncedPaletteQuery }),
+      enabled: cmdOpen && Boolean(debouncedPaletteQuery),
+    }),
   };
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedPaletteQuery(paletteQuery.trim());
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [paletteQuery]);
+
+  const paletteSearchResults = paletteQueries.search.data?.results || [];
+  const paletteInbox = debouncedPaletteQuery
+    ? paletteSearchResults.map((result) => result.inbox_item).filter(Boolean)
+    : paletteQueries.inbox.data?.items || [];
+  const paletteSessions = debouncedPaletteQuery
+    ? paletteSearchResults.flatMap((result) => result.sessions || [])
+    : paletteQueries.sessions.data?.sessions || [];
 
   const overview = useMemo(
     () => ({ ...EMPTY_OVERVIEW, ...(overviewQuery.data || {}) }),
@@ -973,10 +995,21 @@ export default function PulsePrReviewOverview() {
       {cmdOpen ? (
         <PulseCommandPalette
           open
-          onOpenChange={setCmdOpen}
-          inbox={paletteQueries.inbox.data?.items || []}
-          sessions={paletteQueries.sessions.data?.sessions || []}
+          onOpenChange={(nextOpen) => {
+            setCmdOpen(nextOpen);
+            if (!nextOpen) {
+              setPaletteQuery('');
+              setDebouncedPaletteQuery('');
+            }
+          }}
+          inbox={paletteInbox}
+          sessions={paletteSessions}
           connections={paletteQueries.connections.data?.connections || []}
+          onQueryChange={setPaletteQuery}
+          searching={
+            Boolean(paletteQuery.trim()) &&
+            (paletteQuery.trim() !== debouncedPaletteQuery || paletteQueries.search.isFetching)
+          }
           onOpenItem={(item) => {
             if (item.html_url) window.open(item.html_url, '_blank', 'noopener');
           }}

@@ -94,6 +94,7 @@ export const pulseApi = {
       body: JSON.stringify(data),
     }),
   inbox: (params = {}) => request(`/api/v1/pulse/inbox?${new URLSearchParams(params)}`),
+  search: (params = {}) => request(`/api/v1/pulse/search?${new URLSearchParams(params)}`),
   createInboxItem: (data) =>
     request('/api/v1/pulse/inbox', { method: 'POST', body: JSON.stringify(data) }),
   sessions: (params = {}) => request(`/api/v1/pulse/sessions?${new URLSearchParams(params)}`),
