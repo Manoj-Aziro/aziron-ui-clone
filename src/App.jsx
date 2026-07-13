@@ -68,6 +68,7 @@ const ProfileInsuranceOverviewPage = lazy(() => import('@/pages/ProfileInsurance
 const ProfileInsuranceEnrollmentPage = lazy(() => import('@/pages/ProfileInsuranceEnrollment'));
 const ProfileInsuranceSubmittedPage = lazy(() => import('@/pages/ProfileInsuranceSubmitted'));
 const MarketplacePage = lazy(() => import('@/pages/Marketplace'));
+const PulseFixConfirmPage = lazy(() => import('@/pages/PulseFixConfirm'));
 const PulseLayout = lazy(() => import('@/pages/Pulse/PulseLayout'));
 const PulseDashboardPage = lazy(() => import('@/pages/Pulse/PulseDashboard'));
 const PulseOverviewDraftPage = lazy(() => import('@/pages/Pulse/PulseOverviewDraft'));
@@ -433,6 +434,7 @@ function App() {
             <Route path="/interview/room/:sessionId" element={<CandidateRoomPage />} />
 
             <Route element={<RequireAuth />}>
+              <Route path="/pulse/fix/confirm" element={<PulseFixConfirmPage />} />
               <Route path="/" element={<AppLayout />}>
                 <Route index element={<Navigate to="/dashboard" replace />} />
                 <Route path="dashboard">
