@@ -144,10 +144,15 @@ precacheAndRoute(self.__WB_MANIFEST);
 // Remove outdated precache entries left by previous SW versions.
 cleanupOutdatedCaches();
 
-// SPA navigation fallback — serve index.html for all document requests so
-// that deep links work even when the asset hasn't been separately cached.
+// SPA navigation fallback — serve index.html for application document requests
+// so that deep links work even when the asset hasn't been separately cached.
+// API navigations must reach the server (for example, signed redirect links).
 const navigationHandler = createHandlerBoundToURL('/index.html');
-registerRoute(new NavigationRoute(navigationHandler));
+registerRoute(
+  new NavigationRoute(navigationHandler, {
+    denylist: [/^\/api(?:\/|\?|$)/],
+  })
+);
 
 // ── Background Sync for agent file uploads ────────────────────────────────
 //

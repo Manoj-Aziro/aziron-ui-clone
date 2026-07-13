@@ -1,11 +1,11 @@
 import './polyfills'; // must be first — sets globalThis.Buffer before other modules initialise
 
-import { registerSW } from 'virtual:pwa-register';
 import { ThemeProvider } from '@/components/theme-provider';
 import { setApiClientStore } from '@/lib/apiClient';
 import { setInterviewApiClientStore } from '@/lib/interviewApiClient';
 import { setRumAccessTokenProvider, setupRumTelemetry } from '@/lib/rumClient';
 import { getAppReleaseInfo } from '@/utils/appVersion';
+import { registerReleaseServiceWorker } from '@/registerServiceWorker';
 import { THEME_STORAGE_KEY } from '@/constants';
 import {
   installChunkLoadRecoveryListeners,
@@ -41,7 +41,10 @@ if (typeof browserWindow !== 'undefined') {
 }
 
 if (import.meta.env.PROD) {
-  registerSW({ immediate: true });
+  void registerReleaseServiceWorker({
+    buildNumber: releaseInfo.buildNumber,
+    browserWindow,
+  });
 }
 
 async function initializeTelemetry() {
