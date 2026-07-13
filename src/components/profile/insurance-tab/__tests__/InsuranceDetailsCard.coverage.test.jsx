@@ -10,7 +10,6 @@ const baseProps = {
   displayName: 'Jane Doe',
   showDeadlineInfo: false,
   setShowDeadlineInfo: vi.fn(),
-  setPolicyOpen: vi.fn(),
   onContinueEnrollment: vi.fn(),
   enrollmentDeadline: '2026-12-31',
   batchName: 'batch_one',

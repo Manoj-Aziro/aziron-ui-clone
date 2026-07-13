@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Navigate, useNavigate, useOutletContext } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 
 import InsuranceHeroCard from '@/components/profile/insurance-tab/InsuranceHeroCard';
 import InsuranceDetailsCard from '@/components/profile/insurance-tab/InsuranceDetailsCard';
@@ -13,7 +13,6 @@ import { getDisplayName } from '@/utils/profile.utils';
 
 export default function ProfileInsuranceOverview() {
   const navigate = useNavigate();
-  const { setPolicyOpen } = useOutletContext();
   const authUser = useAuthUser();
   const { data: prefillData, isPending: isPrefillLoading } = useEnrollmentPrefill();
   const {
@@ -66,7 +65,6 @@ export default function ProfileInsuranceOverview() {
           displayName={displayName}
           showDeadlineInfo={showDeadlineInfo}
           setShowDeadlineInfo={setShowDeadlineInfo}
-          setPolicyOpen={setPolicyOpen}
           onContinueEnrollment={() => navigate('/profile/insurance/enrollment')}
           enrollmentDeadline={enrollmentDeadline}
           batchName={batchName}

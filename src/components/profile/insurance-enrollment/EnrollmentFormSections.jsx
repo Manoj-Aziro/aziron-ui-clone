@@ -34,6 +34,8 @@ import { SummaryRows } from './common';
 import { calculatePremiumFromApi } from '@/services/insuranceGmiService';
 import { formatCreatedDate } from '@/utils/agent-util.js';
 
+const PREMIUM_CALC_DEBOUNCE_MS = 300;
+
 const userDataPropType = PropTypes.shape({
   employee_number: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   designation: PropTypes.string,
@@ -69,10 +71,8 @@ const coverageOptionPropType = PropTypes.shape({
   amount: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
 });
 
-const summaryRowPropType = PropTypes.shape({
-  label: PropTypes.string,
-  value: PropTypes.node,
-});
+// SummaryRows renders `[label, value]` tuples, not objects.
+const summaryRowPropType = PropTypes.arrayOf(PropTypes.node);
 
 const formatUserDate = (value) => {
   if (!value) {
@@ -432,9 +432,9 @@ export function FamilySection({
     dob: '',
     age: '',
   });
-  const [memberPremium, setMemberPremium] = useState(null);
-  const [isCalculatingMemberPremium, setIsCalculatingMemberPremium] = useState(false);
-  const [memberPremiumError, setMemberPremiumError] = useState('');
+  // Holds the last settled premium along with the draft it was calculated for, so a result
+  // can never be shown against inputs it does not belong to.
+  const [premiumResult, setPremiumResult] = useState({ key: '', premium: null, error: '' });
   const [draftError, setDraftError] = useState('');
   const [isSavingDraft, setIsSavingDraft] = useState(false);
 
@@ -464,28 +464,35 @@ export function FamilySection({
   const isDraftValid = familyDraft.fullName.trim() && familyDraft.dob;
   const canCalculatePremium = isDraftValid && selectedCoverage && enrollmentId;
 
-  const [prevCanCalculatePremium, setPrevCanCalculatePremium] = useState(canCalculatePremium);
-  if (canCalculatePremium !== prevCanCalculatePremium) {
-    setPrevCanCalculatePremium(canCalculatePremium);
+  // Identifies the exact draft a premium belongs to. Empty while the draft cannot be priced.
+  const premiumKey = canCalculatePremium
+    ? JSON.stringify([
+        selectedRelation,
+        selectedCoverage,
+        enrollmentId,
+        familyDraft.fullName.trim(),
+        familyDraft.dob,
+      ])
+    : '';
+
+  // Everything shown for the premium is derived from `premiumKey`, so a result for an older
+  // draft is never displayed or saved: it is simply no longer current.
+  const hasCurrentPremium = Boolean(premiumKey) && premiumResult.key === premiumKey;
+  const memberPremium = hasCurrentPremium ? premiumResult.premium : null;
+  const memberPremiumError = hasCurrentPremium ? premiumResult.error : '';
+  const isCalculatingMemberPremium = Boolean(canCalculatePremium) && !hasCurrentPremium;
+
+  // The premium depends on every field in the request payload, so it is recalculated whenever
+  // any of them changes rather than on a single field's blur. Debounced because `fullName`
+  // changes on each keystroke; the cleanup drops responses whose inputs are already stale.
+  useEffect(() => {
     if (!canCalculatePremium) {
-      setMemberPremium(null);
-      setMemberPremiumError('');
-    }
-  }
-
-  const calculateMemberPremium = async () => {
-    if (!canCalculatePremium) {
-      setMemberPremium(null);
-      setMemberPremiumError('');
-      return;
+      return undefined;
     }
 
-    const isCancelled = false;
+    let isCancelled = false;
 
-    try {
-      setIsCalculatingMemberPremium(true);
-      setMemberPremiumError('');
-
+    const timerId = setTimeout(async () => {
       const memberType = FAMILY_MEMBER_TYPES.find(
         (t) => normalizeRelation(t.label) === normalizeRelation(selectedRelation)
       );
@@ -503,40 +510,51 @@ export function FamilySection({
         ],
       };
 
-      const response = await calculatePremiumFromApi(payload);
-      const data = response?.data || response || null;
+      try {
+        const response = await calculatePremiumFromApi(payload);
+        if (isCancelled) {
+          return;
+        }
 
-      if (!isCancelled) {
+        const data = response?.data || response || null;
         const dependents = Array.isArray(data) ? data : data?.dependents || [];
-        const firstDependent = dependents[0];
-        const rawPremium = Number(firstDependent?.premium);
-        const premium = Number.isFinite(rawPremium) ? Math.round(rawPremium) : null;
-        setMemberPremium(premium);
-      }
-    } catch {
-      if (!isCancelled) {
-        setMemberPremium(null);
-        setMemberPremiumError('Unable to calculate premium.');
-      }
-    } finally {
-      if (!isCancelled) {
-        setIsCalculatingMemberPremium(false);
-      }
-    }
-  };
+        const rawPremium = Number(dependents[0]?.premium);
 
-  useEffect(() => {
-    if (canCalculatePremium) {
-      calculateMemberPremium();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedRelation, selectedCoverage, enrollmentId]);
+        setPremiumResult({
+          key: premiumKey,
+          premium: Number.isFinite(rawPremium) ? Math.round(rawPremium) : null,
+          error: '',
+        });
+      } catch {
+        if (isCancelled) {
+          return;
+        }
+
+        setPremiumResult({
+          key: premiumKey,
+          premium: null,
+          error: 'Unable to calculate premium.',
+        });
+      }
+    }, PREMIUM_CALC_DEBOUNCE_MS);
+
+    return () => {
+      isCancelled = true;
+      clearTimeout(timerId);
+    };
+  }, [
+    canCalculatePremium,
+    premiumKey,
+    selectedRelation,
+    selectedCoverage,
+    enrollmentId,
+    familyDraft.fullName,
+    familyDraft.dob,
+  ]);
 
   const handleSelectRelation = (relation) => {
     setShowFamilyMenu(false);
     setValidationAttempted(false);
-    setMemberPremium(null);
-    setMemberPremiumError('');
     setDraftError('');
     setSelectedRelation(relation);
     setFamilyDraft({
@@ -550,8 +568,6 @@ export function FamilySection({
     setValidationAttempted(false);
     setEditingMemberId('');
     setSelectedRelation('');
-    setMemberPremium(null);
-    setMemberPremiumError('');
     setDraftError('');
     setIsSavingDraft(false);
     setFamilyDraft({
@@ -601,7 +617,7 @@ export function FamilySection({
 
   const handleSaveFamilyMember = async () => {
     setValidationAttempted(true);
-    if (!isDraftValid) {
+    if (!isDraftValid || isCalculatingMemberPremium) {
       return;
     }
 
@@ -651,8 +667,6 @@ export function FamilySection({
     setValidationAttempted(false);
     setEditingMemberId(member?.id || '');
     setSelectedRelation(member?.relation || '');
-    setMemberPremium(member?.premium ?? null);
-    setMemberPremiumError('');
     setDraftError('');
     setFamilyDraft({
       fullName: member?.name || '',
@@ -753,7 +767,6 @@ export function FamilySection({
               age: getAgeFromDob(dob),
             }));
           }}
-          onBlur={calculateMemberPremium}
           className={`h-12 w-full rounded-xl border bg-background px-4 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/10 disabled:cursor-not-allowed disabled:opacity-50 ${
             validationAttempted && !familyDraft.dob ? 'border-destructive/70' : 'border-border'
           }`}
@@ -822,7 +835,7 @@ export function FamilySection({
               <button
                 type="button"
                 onClick={handleSaveFamilyMember}
-                disabled={!isDraftValid || isSavingDraft}
+                disabled={!isDraftValid || isSavingDraft || isCalculatingMemberPremium}
                 className="mt-5 inline-flex h-12 min-w-[220px] items-center justify-center rounded-2xl bg-primary px-6 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isSavingDraft ? (
@@ -930,7 +943,7 @@ export function FamilySection({
           <button
             type="button"
             onClick={handleSaveFamilyMember}
-            disabled={!isDraftValid || isSavingDraft}
+            disabled={!isDraftValid || isSavingDraft || isCalculatingMemberPremium}
             className="mt-5 inline-flex h-12 min-w-[220px] items-center justify-center rounded-2xl bg-primary px-6 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isSavingDraft ? (
