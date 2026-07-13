@@ -23,30 +23,15 @@ function AgentListRowComponent({ agent, isSelected = false, onSelect }) {
 
   const handleSelect = () => onSelect?.(agent);
 
-  const handleKeyDown = (event) => {
-    if (!onSelect) return;
-    if (event.currentTarget !== event.target) return;
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      onSelect(agent);
-    }
-  };
+  const rowClassName = cn(
+    'group flex items-center gap-3 rounded-lg border border-border/70 bg-card p-3 shadow-sm transition-all',
+    onSelect &&
+      'cursor-pointer hover:border-border hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+    isSelected && 'border-ring/40 bg-sidebar ring-1 ring-ring'
+  );
 
-  return (
-    <div
-      role={onSelect ? 'button' : undefined}
-      tabIndex={onSelect ? 0 : undefined}
-      aria-pressed={onSelect ? isSelected : undefined}
-      onClick={onSelect ? handleSelect : undefined}
-      onKeyDown={onSelect ? handleKeyDown : undefined}
-      data-testid={`agent-row-${agent.id}`}
-      className={cn(
-        'group flex items-center gap-3 rounded-lg border border-border/70 bg-card p-3 shadow-sm transition-all',
-        onSelect &&
-          'cursor-pointer hover:border-border hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-        isSelected && 'border-ring/40 bg-sidebar ring-1 ring-ring'
-      )}
-    >
+  const rowContent = (
+    <>
       <div className="relative shrink-0">
         <AgentIcon avatar={avatar} />
         <span
@@ -90,6 +75,33 @@ function AgentListRowComponent({ agent, isSelected = false, onSelect }) {
           {createdDate}
         </span>
       )}
+    </>
+  );
+
+  if (onSelect) {
+    return (
+      <div className="relative">
+        <button
+          type="button"
+          aria-pressed={isSelected}
+          aria-label={agentName}
+          onClick={handleSelect}
+          data-testid={`agent-row-${agent.id}`}
+          className={cn(rowClassName, 'w-full appearance-none pr-12 text-left font-[inherit]')}
+        >
+          {rowContent}
+        </button>
+
+        <div className="absolute right-3 top-1/2 -translate-y-1/2">
+          <AgentActions agent={agent} isSelected={isSelected} />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div data-testid={`agent-row-${agent.id}`} className={rowClassName}>
+      {rowContent}
 
       <AgentActions agent={agent} isSelected={isSelected} />
     </div>

@@ -96,10 +96,10 @@ export function useExecutionAutoCenter({
     const currentZoom = reactFlowInstance.getViewport?.()?.zoom || 1;
 
     if (autoCenterTimeoutRef.current) {
-      window.clearTimeout(autoCenterTimeoutRef.current);
+      globalThis.clearTimeout(autoCenterTimeoutRef.current);
     }
 
-    autoCenterTimeoutRef.current = window.setTimeout(() => {
+    autoCenterTimeoutRef.current = globalThis.setTimeout(() => {
       if (typeof reactFlowInstance.setCenter === 'function') {
         reactFlowInstance.setCenter(centerX, centerY, {
           duration: 520,
@@ -120,7 +120,7 @@ export function useExecutionAutoCenter({
 
     return () => {
       if (autoCenterTimeoutRef.current) {
-        window.clearTimeout(autoCenterTimeoutRef.current);
+        globalThis.clearTimeout(autoCenterTimeoutRef.current);
         autoCenterTimeoutRef.current = null;
       }
     };

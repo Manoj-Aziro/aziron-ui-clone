@@ -1,3 +1,4 @@
+import PropTypes from 'prop-types';
 import { Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
@@ -32,3 +33,10 @@ export function SearchBar({ value, onChange, showClearButton, onClear }) {
     </div>
   );
 }
+
+SearchBar.propTypes = {
+  value: PropTypes.string.isRequired,
+  onChange: PropTypes.func.isRequired,
+  showClearButton: PropTypes.bool,
+  onClear: PropTypes.func,
+};

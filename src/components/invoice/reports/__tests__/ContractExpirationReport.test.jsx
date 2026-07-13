@@ -77,6 +77,11 @@ const projectRows = [
   },
 ];
 
+const getFilterTriggerButtons = () =>
+  screen
+    .getAllByRole('button')
+    .filter((button) => button.getAttribute('aria-haspopup') === 'dialog');
+
 describe('ContractExpirationReport', () => {
   beforeEach(() => {
     mocks.dispatch.mockReset();
@@ -132,7 +137,12 @@ describe('ContractExpirationReport', () => {
   it('renders all expiry-label variants (overdue, today, remaining singular/plural)', () => {
     mocks.reportState.msaExpirationReport = {
       data: [
-        { customer_id: 'o1', customer_name: 'OneDayOverdue', days_to_expiry: -1, status: 'expired' },
+        {
+          customer_id: 'o1',
+          customer_name: 'OneDayOverdue',
+          days_to_expiry: -1,
+          status: 'expired',
+        },
         { customer_id: 'o2', customer_name: 'ManyOverdue', days_to_expiry: -10, status: 'expired' },
         { customer_id: 't1', customer_name: 'Today', days_to_expiry: 0, status: 'expiring_soon' },
         { customer_id: 'r1', customer_name: 'OneDayLeft', days_to_expiry: 1, status: 'active' },
@@ -159,8 +169,8 @@ describe('ContractExpirationReport', () => {
     mocks.reportState.msaExpirationReport = { data: customerRows };
     render(<ContractExpirationReport reportType="customer" title="MSA" description="desc" />);
 
-    const comboboxes = screen.getAllByRole('combobox');
-    fireEvent.click(comboboxes[0]);
+    const filterTriggers = getFilterTriggerButtons();
+    fireEvent.click(filterTriggers[0]);
 
     await waitFor(() => {
       expect(screen.getByText('reports.expiration.filters.selectAll')).toBeInTheDocument();
@@ -178,9 +188,11 @@ describe('ContractExpirationReport', () => {
     mocks.reportState.msaExpirationReport = { data: customerRows };
     render(<ContractExpirationReport reportType="customer" title="MSA" description="desc" />);
 
-    fireEvent.click(screen.getAllByRole('combobox')[0]);
+    fireEvent.click(getFilterTriggerButtons()[0]);
     await waitFor(() => {
-      expect(screen.getByPlaceholderText('reports.expiration.filters.searchCustomers')).toBeInTheDocument();
+      expect(
+        screen.getByPlaceholderText('reports.expiration.filters.searchCustomers')
+      ).toBeInTheDocument();
     });
 
     const search = screen.getByPlaceholderText('reports.expiration.filters.searchCustomers');
@@ -192,7 +204,7 @@ describe('ContractExpirationReport', () => {
     mocks.reportState.msaExpirationReport = { data: customerRows };
     render(<ContractExpirationReport reportType="customer" title="MSA" description="desc" />);
 
-    fireEvent.click(screen.getAllByRole('combobox')[0]);
+    fireEvent.click(getFilterTriggerButtons()[0]);
     await waitFor(() => {
       expect(screen.getByText('reports.expiration.filters.selectAll')).toBeInTheDocument();
     });
@@ -208,7 +220,7 @@ describe('ContractExpirationReport', () => {
     mocks.reportState.msaExpirationReport = { data: customerRows };
     render(<ContractExpirationReport reportType="customer" title="MSA" description="desc" />);
 
-    fireEvent.click(screen.getAllByRole('combobox')[0]);
+    fireEvent.click(getFilterTriggerButtons()[0]);
     await waitFor(() => {
       expect(screen.getByText('reports.expiration.filters.selectAll')).toBeInTheDocument();
     });
@@ -240,12 +252,12 @@ describe('ContractExpirationReport', () => {
     expect(screen.getByText('Migration')).toBeInTheDocument();
     expect(screen.getByText('Build')).toBeInTheDocument();
 
-    // There are 3 comboboxes for project reports (customer, project, status)
-    const comboboxes = screen.getAllByRole('combobox');
-    expect(comboboxes.length).toBe(3);
+    // There are 3 filter triggers for project reports (customer, project, status)
+    const filterTriggers = getFilterTriggerButtons();
+    expect(filterTriggers.length).toBe(3);
 
-    // Open the project filter (second combobox) and pick a single project
-    fireEvent.click(comboboxes[1]);
+    // Open the project filter (second trigger) and pick a single project
+    fireEvent.click(filterTriggers[1]);
     await waitFor(() => {
       expect(screen.getByText('reports.expiration.filters.selectAll')).toBeInTheDocument();
     });
@@ -261,9 +273,9 @@ describe('ContractExpirationReport', () => {
     mocks.reportState.sowExpirationReport = { data: projectRows };
     render(<ContractExpirationReport reportType="project" title="SOW" description="desc" />);
 
-    const comboboxes = screen.getAllByRole('combobox');
-    // status filter is the last combobox
-    fireEvent.click(comboboxes[comboboxes.length - 1]);
+    const filterTriggers = getFilterTriggerButtons();
+    // status filter is the last trigger
+    fireEvent.click(filterTriggers[filterTriggers.length - 1]);
     await waitFor(() => {
       expect(screen.getByText('reports.expiration.filters.selectAll')).toBeInTheDocument();
     });

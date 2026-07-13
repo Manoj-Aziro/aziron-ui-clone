@@ -134,6 +134,38 @@ const styles = StyleSheet.create({
   },
 });
 
+function createUniqueKey() {
+  const keyCounts = new Map();
+
+  return (prefix, value) => {
+    const baseKey = `${prefix}-${stringifyKeyPart(value)}`;
+    const count = keyCounts.get(baseKey) || 0;
+    keyCounts.set(baseKey, count + 1);
+
+    return count === 0 ? baseKey : `${baseKey}-${count + 1}`;
+  };
+}
+
+function stringifyKeyPart(value) {
+  if (value === null || value === undefined) {
+    return String(value);
+  }
+
+  if (typeof value !== 'object') {
+    return String(value);
+  }
+
+  if (value.id) {
+    return String(value.id);
+  }
+
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+}
+
 // Component to render key-value section
 const KeyValueSection = ({ data }) => {
   if (!data || typeof data !== 'object') return null;
@@ -171,10 +203,13 @@ ParagraphSection.propTypes = {
 const TimelineSection = ({ data }) => {
   if (!Array.isArray(data)) return null;
 
+  const timelineItemKey = createUniqueKey();
+  const highlightKey = createUniqueKey();
+
   return (
     <View>
-      {data.map((item, index) => (
-        <View key={index} style={styles.timelineItem}>
+      {data.map((item) => (
+        <View key={timelineItemKey('timeline', item)} style={styles.timelineItem}>
           {/* Title with organization and date on same line - matching HTML preview */}
           <Text style={styles.timelineTitle}>
             {item.title}
@@ -196,8 +231,8 @@ const TimelineSection = ({ data }) => {
           {item.description && <Text style={styles.timelineDescription}>{item.description}</Text>}
           {item.highlights && item.highlights.length > 0 && (
             <View>
-              {item.highlights.map((highlight, idx) => (
-                <Text key={idx} style={styles.highlight}>
+              {item.highlights.map((highlight) => (
+                <Text key={highlightKey('highlight', highlight)} style={styles.highlight}>
                   • {highlight}
                 </Text>
               ))}
@@ -221,10 +256,12 @@ const TagsSection = ({ data }) => {
   const isGrouped = data.length > 0 && typeof data[0] === 'object' && data[0].highlights;
 
   if (isGrouped) {
+    const groupKey = createUniqueKey();
+
     return (
       <View>
-        {data.map((group, index) => (
-          <Text key={index} style={styles.tagsGroup}>
+        {data.map((group) => (
+          <Text key={groupKey('tag-group', group)} style={styles.tagsGroup}>
             <Text style={styles.tagsGroupTitle}>{group.title}: </Text>
             <Text>{group.highlights.join(', ')}</Text>
           </Text>
@@ -249,16 +286,18 @@ TagsSection.propTypes = {
 const ListSection = ({ data }) => {
   if (!Array.isArray(data)) return null;
 
+  const listItemKey = createUniqueKey();
+
   return (
     <View>
-      {data.map((item, index) => {
+      {data.map((item) => {
         const itemText =
           typeof item === 'string'
             ? item
             : [item.name, item.issuer, item.date].filter(Boolean).join(' - ');
 
         return (
-          <Text key={index} style={styles.listItem}>
+          <Text key={listItemKey('list-item', item)} style={styles.listItem}>
             • {itemText}
           </Text>
         );

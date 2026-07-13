@@ -1,4 +1,5 @@
 import { ArrowRight, CheckCircle2 } from 'lucide-react';
+import PropTypes from 'prop-types';
 
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useEnrollmentPrefill } from '@/hooks/useInsuranceGmiPolicy';
@@ -109,3 +110,9 @@ export default function PolicyPreviewSheet({ policyOpen, setPolicyOpen, handlePr
     </Sheet>
   );
 }
+
+PolicyPreviewSheet.propTypes = {
+  policyOpen: PropTypes.bool.isRequired,
+  setPolicyOpen: PropTypes.func.isRequired,
+  handleProceed: PropTypes.func.isRequired,
+};

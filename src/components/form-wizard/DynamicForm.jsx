@@ -49,6 +49,13 @@ export function DynamicForm({ label, valObj, required, form }) {
     return null;
   }
 
+  let slotType = 'text';
+  if (type === 'integer') {
+    slotType = 'number';
+  } else if (type === 'boolean') {
+    slotType = 'checkbox';
+  }
+
   return (
     <section className={cn('flex flex-col gap-2')}>
       <Label>
@@ -59,7 +66,7 @@ export function DynamicForm({ label, valObj, required, form }) {
 
       <Slot
         name={label}
-        type={type === 'integer' ? 'number' : type === 'boolean' ? 'checkbox' : 'text'}
+        type={slotType}
         enumArr={enumArr}
         defaultValue={defaultValue}
         {...registrationObj}
@@ -86,6 +93,7 @@ DynamicForm.propTypes = {
   form: PropTypes.shape({
     register: PropTypes.func,
     formState: PropTypes.object,
+    control: PropTypes.object,
   }),
 };
 
@@ -141,7 +149,7 @@ function InputComp({ enumArr: _enumArr, formState, ...props }) {
     <>
       <Input {...props} />
 
-      {formState?.errors && formState?.errors[props.name] && (
+      {formState?.errors?.[props.name] && (
         <p className="text-xs text-destructive mt-1">{formState.errors[props.name].message}</p>
       )}
     </>
@@ -167,7 +175,7 @@ function SwitchComp({ enumArr: _enumArr, formState, defaultValue: _dv, ...props 
         <div className="absolute left-1 top-1 w-4 h-4 bg-background pointer-events-none ring-0 rounded-full transition-transform peer-checked:translate-x-5"></div>
       </label>
 
-      {formState?.errors && formState?.errors[props.name] && (
+      {formState?.errors?.[props.name] && (
         <p className="text-xs text-destructive mt-1">{formState.errors[props.name].message}</p>
       )}
     </>

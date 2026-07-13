@@ -1,4 +1,5 @@
 import { ArrowRight } from 'lucide-react';
+import PropTypes from 'prop-types';
 
 export default function NextCycleBanner({ title, dateRange, opensOn }) {
   return (
@@ -20,3 +21,9 @@ export default function NextCycleBanner({ title, dateRange, opensOn }) {
     </div>
   );
 }
+
+NextCycleBanner.propTypes = {
+  title: PropTypes.string.isRequired,
+  dateRange: PropTypes.string.isRequired,
+  opensOn: PropTypes.string.isRequired,
+};

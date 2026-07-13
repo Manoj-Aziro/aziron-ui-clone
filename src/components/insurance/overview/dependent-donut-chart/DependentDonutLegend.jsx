@@ -1,3 +1,5 @@
+import PropTypes from 'prop-types';
+
 export default function DependentDonutLegend({ data, total }) {
   if (data.length === 0) return null;
 
@@ -31,3 +33,14 @@ export default function DependentDonutLegend({ data, total }) {
     </div>
   );
 }
+
+DependentDonutLegend.propTypes = {
+  data: PropTypes.arrayOf(
+    PropTypes.shape({
+      name: PropTypes.string,
+      value: PropTypes.number,
+      color: PropTypes.string,
+    })
+  ).isRequired,
+  total: PropTypes.number.isRequired,
+};

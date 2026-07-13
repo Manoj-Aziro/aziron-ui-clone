@@ -138,7 +138,7 @@ function MultiSelectFilter({
           <button
             id={triggerId}
             type="button"
-            role="combobox"
+            aria-haspopup="dialog"
             aria-expanded={open}
             aria-labelledby={`${labelId} ${valueId}`}
             className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
@@ -220,7 +220,13 @@ MultiSelectFilter.propTypes = {
 
 const normalizeRows = (reportType, response) => {
   const payload = response?.data ?? response;
-  const rows = Array.isArray(payload) ? payload : Array.isArray(payload?.data) ? payload.data : [];
+  let rows = [];
+
+  if (Array.isArray(payload)) {
+    rows = payload;
+  } else if (Array.isArray(payload?.data)) {
+    rows = payload.data;
+  }
 
   return rows
     .map((item, index) => {
