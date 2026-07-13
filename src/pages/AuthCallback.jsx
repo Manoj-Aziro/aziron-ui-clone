@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/hooks/use-auth';
 import { ssoLogin } from '@/redux/slices/authSlice';
+import { safeInternalRedirect } from '@/services/pulseFixState';
 import {
   buildVscodeCallbackUrl,
   extractRedirectUriFromSearch,
@@ -27,6 +28,7 @@ function AuthCallback() {
   const [isVscodeFlow, setIsVscodeFlow] = useState(false);
   const [vscodeRedirectUri, setVscodeRedirectUri] = useState(() => getVscodeCallbackUri());
   const [showVscodeSuccess, setShowVscodeSuccess] = useState(false);
+  const [internalRedirectPath, setInternalRedirectPath] = useState('');
 
   useEffect(() => {
     // Prevent duplicate execution in React StrictMode
@@ -34,7 +36,7 @@ function AuthCallback() {
       return;
     }
 
-    const params = new URLSearchParams(location.search);
+    const params = new globalThis.URLSearchParams(location.search);
     const code = params.get('code');
     const error = params.get('error');
     const errorDescription = params.get('error_description');
@@ -71,9 +73,11 @@ function AuthCallback() {
     if (isVscodeRedirect(candidate)) {
       setIsVscodeFlow(true);
       setVscodeRedirectUri(candidate);
+      setInternalRedirectPath('');
     } else {
       setIsVscodeFlow(false);
       setVscodeRedirectUri(getVscodeCallbackUri());
+      setInternalRedirectPath(safeInternalRedirect(candidate, ''));
     }
   }, [location.search]);
 
@@ -98,12 +102,12 @@ function AuthCallback() {
       }
 
       const timeoutId = window.setTimeout(() => {
-        navigate('/dashboard');
+        navigate(internalRedirectPath || '/dashboard');
       }, DASHBOARD_REDIRECT_DELAY_MS);
 
       return () => window.clearTimeout(timeoutId);
     }
-  }, [isAuthenticated, isVscodeFlow, navigate, token, vscodeRedirectUri]);
+  }, [internalRedirectPath, isAuthenticated, isVscodeFlow, navigate, token, vscodeRedirectUri]);
 
   const handleOpenVscode = useCallback(() => {
     if (!token) {

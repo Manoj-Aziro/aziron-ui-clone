@@ -6,10 +6,8 @@ import { LoginForm } from '@/components/login-form';
 import { useAuth } from '@/hooks/use-auth';
 import { useDispatch } from 'react-redux';
 import { login } from '@/redux/slices/authSlice';
-import {
-  extractRedirectUriFromSearch,
-  isVscodeRedirect,
-} from '@/utils/oauth';
+import { safeInternalRedirect } from '@/services/pulseFixState';
+import { extractRedirectUriFromSearch, isVscodeRedirect } from '@/utils/oauth';
 
 const initialFormValues = {
   username: '',
@@ -70,10 +68,10 @@ export default function Login() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isSubmittingRef = useRef(false);
 
-  const redirectPath = '/dashboard';
+  const redirectPath = useMemo(() => safeInternalRedirect(location.state?.from), [location.state]);
   const requestedRedirectUri = useMemo(
     () => extractRedirectUriFromSearch(location.search),
-    [location.search],
+    [location.search]
   );
 
   const isFormValid = useMemo(() => {
@@ -169,17 +167,19 @@ export default function Login() {
     const scope = 'email profile';
 
     // Properly encode URL parameters
-    const params = new URLSearchParams({
+    const params = new globalThis.URLSearchParams({
       client_id: googleClientId,
       redirect_uri: redirectUri,
       response_type: 'code',
       scope: scope,
       access_type: 'offline',
-      prompt: 'consent'
+      prompt: 'consent',
     });
 
     if (requestedRedirectUri) {
       params.set('state', requestedRedirectUri);
+    } else if (redirectPath !== '/dashboard') {
+      params.set('state', redirectPath);
     }
 
     const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;

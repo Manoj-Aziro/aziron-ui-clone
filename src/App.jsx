@@ -6,6 +6,7 @@ import { Toaster } from 'sonner';
 
 import { useAuth } from '@/hooks/use-auth';
 import { LoadingScreen } from '@/components/LoadingScreen';
+import { safeInternalRedirect } from '@/services/pulseFixState';
 import { extractRedirectUriFromSearch, isVscodeRedirect } from '@/utils/oauth';
 
 const AppLayout = lazy(() =>
@@ -25,6 +26,7 @@ const ConnectorsPage = lazy(() => import('@/pages/Connectors'));
 const TemplatesPage = lazy(() => import('@/pages/Templates'));
 const UsagePage = lazy(() => import('@/pages/Usage'));
 const ResourcesPage = lazy(() => import('@/pages/Resources'));
+const PulseFixConfirmPage = lazy(() => import('@/pages/PulseFixConfirm'));
 
 function RequireAuth() {
   const { isAuthenticated } = useAuth();
@@ -47,7 +49,7 @@ function RequireGuest() {
       return <Navigate to={{ pathname: '/auth/callback', search: location.search }} replace />;
     }
 
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to={safeInternalRedirect(location.state?.from)} replace />;
   }
 
   return <Outlet />;
@@ -60,9 +62,7 @@ function App() {
         fallback={<LoadingScreen message="Something went wrong. Please refresh the page." />}
       >
         <BrowserRouter>
-          <Suspense
-            fallback={<LoadingScreen />}
-          >
+          <Suspense fallback={<LoadingScreen />}>
             <Routes>
               <Route element={<RequireGuest />}>
                 <Route path="/login" element={<LoginLayout />}>
@@ -73,6 +73,7 @@ function App() {
               <Route path="/auth/callback" element={<AuthCallbackPage />} />
 
               <Route element={<RequireAuth />}>
+                <Route path="/pulse/fix/confirm" element={<PulseFixConfirmPage />} />
                 <Route path="/" element={<AppLayout />}>
                   <Route index element={<Navigate to="/dashboard" replace />} />
                   <Route path="dashboard">
