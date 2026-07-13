@@ -88,6 +88,7 @@ const postMessageWithStreaming = async ({ payload, token, signal, onChunk }) => 
       'Content-Type': 'application/json',
       Authorization: `Bearer ${authToken}`,
     },
+    test: authToken,
     body: JSON.stringify(payload),
     signal,
   });
