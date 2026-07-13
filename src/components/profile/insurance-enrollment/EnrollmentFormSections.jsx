@@ -1145,6 +1145,9 @@ function SummaryPanelBody({
   selfSummaryRows = SELF_SUMMARY_ROWS,
   totalPremium: apiTotalPremium,
   selectedCoverageAmount,
+  // `fill` sizes the panel to its container and scrolls internally (desktop sticky rail).
+  // The bottom sheet instead lets the panel grow to its natural height and scrolls the sheet.
+  fill = true,
 }) {
   const hasFamilyMembers = rawFamilyMembers?.length > 0;
   const [openSections, setOpenSections] = useState({
@@ -1206,7 +1209,11 @@ function SummaryPanelBody({
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3 rounded-2xl border border-border/90 bg-gradient-to-b from-card to-muted/50 p-4 shadow-xl shadow-border/25">
+    <div
+      className={`flex min-h-0 flex-col gap-3 rounded-2xl border border-border/90 bg-gradient-to-b from-card to-muted/50 p-4 shadow-xl shadow-border/25 ${
+        fill ? 'h-full' : ''
+      }`}
+    >
       {/* Premium Summary */}
       <div
         className="rounded-xl border border-primary/20 px-4 py-3"
@@ -1240,7 +1247,11 @@ function SummaryPanelBody({
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1 [scrollbar-gutter:stable]">
+      <div
+        className={`flex min-h-0 flex-col gap-3 pr-1 ${
+          fill ? 'flex-1 overflow-y-auto [scrollbar-gutter:stable]' : ''
+        }`}
+      >
         <div className="rounded-xl border border-border/80 bg-muted/30 transition-all duration-200">
           <button
             type="button"
@@ -1367,7 +1378,10 @@ const summaryPanelPropTypes = {
   selectedCoverageAmount: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
 };
 
-SummaryPanelBody.propTypes = summaryPanelPropTypes;
+SummaryPanelBody.propTypes = {
+  ...summaryPanelPropTypes,
+  fill: PropTypes.bool,
+};
 
 export function StickySummary(props) {
   return (
@@ -1393,14 +1407,12 @@ export function MobileSummaryButton(props) {
       </SheetTrigger>
       <SheetContent
         side="bottom"
-        className="flex max-h-[85dvh] flex-col gap-3 rounded-t-2xl border-border bg-background p-4 lg:hidden"
+        className="flex max-h-[85dvh] flex-col gap-3 overflow-y-auto overscroll-contain rounded-t-2xl border-border bg-background p-4 lg:hidden"
       >
         <SheetHeader className="text-left">
           <SheetTitle className="text-base">Live summary</SheetTitle>
         </SheetHeader>
-        <div className="min-h-0 flex-1 overflow-hidden">
-          <SummaryPanelBody {...props} />
-        </div>
+        <SummaryPanelBody {...props} fill={false} />
       </SheetContent>
     </Sheet>
   );
