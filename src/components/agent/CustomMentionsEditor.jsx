@@ -1005,6 +1005,19 @@ export const getBoundedPickerIndex = (currentIndex, delta, optionCount) => {
   return Math.min(Math.max(nextIndex, 0), optionCount - 1);
 };
 
+// Order of the picker's All / Agents / Skills filter tabs. Left/right arrow keys
+// step through these; the movement is clamped (non-cyclic) at both ends.
+export const PICKER_FILTER_ORDER = ['all', 'agents', 'skills'];
+
+export const getAdjacentPickerFilter = (currentFilter, delta) => {
+  const index = PICKER_FILTER_ORDER.indexOf(currentFilter);
+  if (index < 0) {
+    return PICKER_FILTER_ORDER[0];
+  }
+  const nextIndex = Math.min(Math.max(index + delta, 0), PICKER_FILTER_ORDER.length - 1);
+  return PICKER_FILTER_ORDER[nextIndex];
+};
+
 const comparePickerOptions = (left, right) =>
   String(left?.name ?? '').localeCompare(String(right?.name ?? ''), undefined, {
     sensitivity: 'base',
@@ -1333,7 +1346,7 @@ PickerOptionMeta.propTypes = {
 };
 
 // Filter tab chip (All / Agents / Skills) shown at the top of the "/" picker.
-function PickerFilterChip({ id, label, icon: Icon, count, active, tone, onSelect }) {
+function PickerFilterChip({ id, label, icon: Icon, count, active, focused, tone, onSelect }) {
   const activeClass =
     tone === 'agent'
       ? 'border-transparent bg-emerald-500 text-white'
@@ -1352,7 +1365,10 @@ function PickerFilterChip({ id, label, icon: Icon, count, active, tone, onSelect
         'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors',
         active
           ? activeClass
-          : 'border-border text-muted-foreground hover:bg-muted hover:text-foreground'
+          : 'border-border text-muted-foreground hover:bg-muted hover:text-foreground',
+        // Keyboard focus is on the tab row: ring the active tab so it's clear the
+        // arrow keys now move between tabs.
+        focused && 'ring-2 ring-ring ring-offset-1 ring-offset-popover'
       )}
       aria-pressed={active}
     >
@@ -1369,6 +1385,7 @@ PickerFilterChip.propTypes = {
   icon: PropTypes.elementType.isRequired,
   count: PropTypes.number.isRequired,
   active: PropTypes.bool,
+  focused: PropTypes.bool,
   tone: PropTypes.oneOf(['all', 'agent', 'skill']),
   onSelect: PropTypes.func.isRequired,
 };
@@ -1383,6 +1400,7 @@ export function SlashPickerDropdown({
   query = '',
   filter = 'all',
   onFilterChange,
+  tabsFocused = false,
   agentCount = 0,
   skillCount = 0,
 }) {
@@ -1427,6 +1445,7 @@ export function SlashPickerDropdown({
             icon={Layers}
             count={agentCount + skillCount}
             active={filter === 'all'}
+            focused={tabsFocused && filter === 'all'}
             tone="all"
             onSelect={onFilterChange}
           />
@@ -1436,6 +1455,7 @@ export function SlashPickerDropdown({
             icon={Bot}
             count={agentCount}
             active={filter === 'agents'}
+            focused={tabsFocused && filter === 'agents'}
             tone="agent"
             onSelect={onFilterChange}
           />
@@ -1445,6 +1465,7 @@ export function SlashPickerDropdown({
             icon={Wrench}
             count={skillCount}
             active={filter === 'skills'}
+            focused={tabsFocused && filter === 'skills'}
             tone="skill"
             onSelect={onFilterChange}
           />
@@ -1597,6 +1618,7 @@ SlashPickerDropdown.propTypes = {
   query: PropTypes.string,
   filter: PropTypes.oneOf(['all', 'agents', 'skills']),
   onFilterChange: PropTypes.func,
+  tabsFocused: PropTypes.bool,
   agentCount: PropTypes.number,
   skillCount: PropTypes.number,
 };
@@ -1619,9 +1641,14 @@ function AgentSlashPickerPlugin({
   const [pickerState, setPickerState] = useState(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [pickerFilter, setPickerFilter] = useState('all');
+  // Which zone the keyboard is navigating: the results list, or the filter tab row
+  // (All / Agents / Skills). Up from the first list item jumps to the tabs; Down
+  // returns to the list.
+  const [pickerZone, setPickerZone] = useState('list');
   const dropdownRef = useRef(null);
   const filteredOptionsRef = useRef([]);
   const activeIndexRef = useRef(0);
+  const pickerZoneRef = useRef('list');
   const selectedOptionKeyRef = useRef(null);
   const selectedSkillOptionKeysRef = useRef('');
   const pickerQueryRef = useRef(null);
@@ -1639,6 +1666,9 @@ function AgentSlashPickerPlugin({
       pickerQueryRef.current = nextPickerQuery;
       if (nextPickerQuery !== null) {
         setActiveIndex(0);
+        // Opening or re-querying starts keyboard focus back on the results list.
+        pickerZoneRef.current = 'list';
+        setPickerZone('list');
       }
     }
   }, []);
@@ -1749,6 +1779,7 @@ function AgentSlashPickerPlugin({
   useLayoutEffect(() => {
     filteredOptionsRef.current = filteredOptions;
     activeIndexRef.current = activeIndex;
+    pickerZoneRef.current = pickerZone;
   });
 
   useEffect(() => {
@@ -2023,54 +2054,90 @@ function AgentSlashPickerPlugin({
 
   useEffect(() => {
     if (!pickerState) return undefined;
-    const removeDown = editor.registerCommand(
-      KEY_ARROW_DOWN_COMMAND,
-      (event) => {
+    // All picker navigation is handled by a single native capture-phase listener on
+    // document. It runs before the editor's own key handling, so it reliably pre-empts
+    // caret movement and newline insertion (a Lexical command can't do this consistently
+    // for the arrow keys here). Two zones: the results list and the filter tab row.
+    const rootEl = editor.getRootElement?.();
+    const hasTabs = pickerState.trigger !== '$';
+
+    const goToZone = (zone) => {
+      pickerZoneRef.current = zone;
+      setPickerZone(zone);
+    };
+
+    const handlePickerKeys = (event) => {
+      // Only act while focus is inside this editor.
+      if (rootEl && event.target !== rootEl && !rootEl.contains(event.target)) return;
+      const { key } = event;
+
+      if (key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        setPickerState(null);
+        return;
+      }
+
+      if (key === 'ArrowDown') {
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (pickerZoneRef.current === 'tabs') {
+          // Drop from the tab row back into the results list.
+          goToZone('list');
+          setActiveIndex(0);
+          return;
+        }
         const len = filteredOptionsRef.current.length;
-        if (len === 0) return false;
-        event?.preventDefault();
-        setActiveIndex((current) => getBoundedPickerIndex(current, 1, len));
-        return true;
-      },
-      COMMAND_PRIORITY_HIGH
-    );
-    const removeUp = editor.registerCommand(
-      KEY_ARROW_UP_COMMAND,
-      (event) => {
+        if (len > 0) setActiveIndex((current) => getBoundedPickerIndex(current, 1, len));
+        return;
+      }
+
+      if (key === 'ArrowUp') {
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (pickerZoneRef.current === 'tabs') return; // nothing above the tabs
+        if (activeIndexRef.current <= 0) {
+          // At the first item — jump up to the filter tabs (when this picker has them).
+          if (hasTabs) goToZone('tabs');
+          return;
+        }
         const len = filteredOptionsRef.current.length;
-        if (len === 0) return false;
-        event?.preventDefault();
-        setActiveIndex((current) => getBoundedPickerIndex(current, -1, len));
-        return true;
-      },
-      COMMAND_PRIORITY_HIGH
-    );
-    const removeEnter = editor.registerCommand(
-      KEY_ENTER_COMMAND,
-      (event) => {
+        if (len > 0) setActiveIndex((current) => getBoundedPickerIndex(current, -1, len));
+        return;
+      }
+
+      if (key === 'ArrowLeft' || key === 'ArrowRight') {
+        // Left/right only navigate the filter tabs, and only while focus is on them.
+        if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+        if (pickerZoneRef.current !== 'tabs') return;
+        event.preventDefault();
+        event.stopPropagation();
+        const delta = key === 'ArrowRight' ? 1 : -1;
+        setPickerFilter((current) => getAdjacentPickerFilter(current, delta));
+        return;
+      }
+
+      if (key === 'Enter') {
+        if (event.shiftKey) return; // shift+enter inserts a newline
+        event.preventDefault();
+        event.stopPropagation();
+        if (pickerZoneRef.current === 'tabs') {
+          // Enter on the tab row drops into the results list.
+          goToZone('list');
+          setActiveIndex(0);
+          return;
+        }
         const option =
           filteredOptionsRef.current[activeIndexRef.current] ?? filteredOptionsRef.current[0];
-        if (!option) return false;
-        event?.preventDefault();
-        handleSelect(option);
-        return true;
-      },
-      COMMAND_PRIORITY_CRITICAL
-    );
-    const removeEscape = editor.registerCommand(
-      KEY_ESCAPE_COMMAND,
-      () => {
-        setPickerState(null);
-        return true;
-      },
-      COMMAND_PRIORITY_HIGH
-    );
+        if (option) handleSelect(option);
+      }
+    };
 
+    document.addEventListener('keydown', handlePickerKeys, true);
     return () => {
-      removeDown();
-      removeUp();
-      removeEnter();
-      removeEscape();
+      document.removeEventListener('keydown', handlePickerKeys, true);
     };
   }, [editor, handleSelect, pickerState]);
 
@@ -2084,7 +2151,7 @@ function AgentSlashPickerPlugin({
     >
       <SlashPickerDropdown
         options={filteredOptions}
-        activeIndex={activeIndex}
+        activeIndex={pickerZone === 'tabs' ? -1 : activeIndex}
         onSelect={handleSelect}
         isLoading={pickerLoading}
         showRestrictionBanner={showRestrictionBanner}
@@ -2092,6 +2159,7 @@ function AgentSlashPickerPlugin({
         query={query}
         filter={pickerFilter}
         onFilterChange={setPickerFilter}
+        tabsFocused={pickerZone === 'tabs'}
         agentCount={agentMatchCount}
         skillCount={skillMatchCount}
       />

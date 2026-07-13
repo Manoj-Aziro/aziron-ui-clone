@@ -151,6 +151,7 @@ import {
   SlashPickerDropdown,
   getPickerTriggerMatch,
   getBoundedPickerIndex,
+  getAdjacentPickerFilter,
   isPickerInteractionInside,
   sortPickerOptions,
 } from '../CustomMentionsEditor';
@@ -260,6 +261,27 @@ describe('CustomMentionsEditor', () => {
     expect(screen.getByText('No skills found')).toBeInTheDocument();
   });
 
+  it('rings only the active filter tab when the tab row has keyboard focus', () => {
+    render(
+      <SlashPickerDropdown
+        options={[{ id: 'a1', name: 'Agent One', optionType: 'agent' }]}
+        activeIndex={-1}
+        onSelect={vi.fn()}
+        isLoading={false}
+        showRestrictionBanner
+        onFilterChange={vi.fn()}
+        filter="all"
+        tabsFocused
+        agentCount={1}
+        skillCount={0}
+      />
+    );
+
+    expect(screen.getByRole('button', { name: /All/ }).className).toMatch(/ring-2/);
+    expect(screen.getByRole('button', { name: /Agents/ }).className).not.toMatch(/ring-2/);
+    expect(screen.getByRole('button', { name: /Skills/ }).className).not.toMatch(/ring-2/);
+  });
+
   it('scrolls the active slash picker option into view when keyboard navigation changes it', () => {
     const scrollIntoView = vi.fn();
     window.HTMLElement.prototype.scrollIntoView = scrollIntoView;
@@ -300,6 +322,19 @@ describe('CustomMentionsEditor', () => {
     expect(getBoundedPickerIndex(2, -1, 3)).toBe(1);
     expect(getBoundedPickerIndex(5, 0, 3)).toBe(2);
     expect(getBoundedPickerIndex(0, 1, 0)).toBe(0);
+  });
+
+  it('steps through the filter tabs with left/right without cycling past the ends', () => {
+    // Right advances All -> Agents -> Skills and clamps at Skills.
+    expect(getAdjacentPickerFilter('all', 1)).toBe('agents');
+    expect(getAdjacentPickerFilter('agents', 1)).toBe('skills');
+    expect(getAdjacentPickerFilter('skills', 1)).toBe('skills');
+    // Left goes back Skills -> Agents -> All and clamps at All.
+    expect(getAdjacentPickerFilter('skills', -1)).toBe('agents');
+    expect(getAdjacentPickerFilter('agents', -1)).toBe('all');
+    expect(getAdjacentPickerFilter('all', -1)).toBe('all');
+    // Unknown filters fall back to the first tab.
+    expect(getAdjacentPickerFilter('nope', 1)).toBe('all');
   });
 
   it('detects slash and dollar picker triggers without changing slash parsing', () => {
