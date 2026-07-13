@@ -1789,13 +1789,19 @@ function AgentSlashPickerPlugin({
     const vpWidth = window.innerWidth;
     const vpHeight = window.innerHeight;
 
-    // Width + horizontal position: match the chat input (editor root) so the picker
-    // spans the full length of the input. Fall back to a fixed width at the caret.
+    // Width + horizontal position: span the full composer section. Prefer the
+    // composer surface (the padded input container) so the picker matches its full
+    // width; fall back to the editor root, then a fixed width at the caret. Vertical
+    // anchoring still uses the editor root (rootRect) below.
     const editorRoot = editor.getRootElement?.();
     const rootRect = editorRoot?.getBoundingClientRect();
-    if (rootRect && rootRect.width > 0) {
-      el.style.width = `${rootRect.width}px`;
-      el.style.left = `${rootRect.left}px`;
+    const surfaceRect = editorRoot
+      ?.closest?.('[data-composer-surface]')
+      ?.getBoundingClientRect();
+    const widthRect = surfaceRect && surfaceRect.width > 0 ? surfaceRect : rootRect;
+    if (widthRect && widthRect.width > 0) {
+      el.style.width = `${widthRect.width}px`;
+      el.style.left = `${widthRect.left}px`;
     } else {
       const fallbackWidth = Math.min(420, vpWidth - 16);
       el.style.width = `${fallbackWidth}px`;
