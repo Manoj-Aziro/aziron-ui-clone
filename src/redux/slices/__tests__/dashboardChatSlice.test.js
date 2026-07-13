@@ -574,6 +574,9 @@ describe('sendDashboardMessage thunk', () => {
       allowedTools: ['calc'],
       skills: [
         { file_path: 'skill/SKILL.md', content: '# Skill' },
+        { file_path: 'skill/SKILL.codex.md', content: '# Codex Skill' },
+        { file_path: 'skill/SKILL.aziron.md', content: '# Aziron Skill' },
+        { file_path: 'skill/scripts/helper.js', content: 'helper();' },
         { filePath: 'skill-2/SKILL.md', body: '# Skill 2' },
       ],
       skillNames: ['Skill One', 'Skill Two'],
@@ -582,7 +585,6 @@ describe('sendDashboardMessage thunk', () => {
         { id: 'skill-2', name: 'Skill Two' },
       ],
       webSearchEnabled: true,
-      maxIterations: 9,
       timeout: 30,
     })(dispatch, () => baseState, undefined);
 
@@ -598,16 +600,21 @@ describe('sendDashboardMessage thunk', () => {
     expect(payload.system_prompt).toBeUndefined();
     expect(payload.message).toMatch(/^Attached skill files:/);
     expect(payload.message).toContain('Skill file 1');
-    expect(payload.message).toContain('file_path: skill/SKILL.md');
-    expect(payload.message).toContain('content:\n# Skill');
+    expect(payload.message).toContain('file_path: skill/SKILL.aziron.md');
+    expect(payload.message).toContain('content:\n# Aziron Skill');
     expect(payload.message).toContain('Skill file 2');
+    expect(payload.message).toContain('file_path: skill/scripts/helper.js');
+    expect(payload.message).toContain('content:\nhelper();');
+    expect(payload.message).toContain('Skill file 3');
     expect(payload.message).toContain('file_path: skill-2/SKILL.md');
     expect(payload.message).toContain('content:\n# Skill 2');
+    expect(payload.message).not.toContain('file_path: skill/SKILL.md');
+    expect(payload.message).not.toContain('file_path: skill/SKILL.codex.md');
     expect(payload.message).toContain('User message:\nSay hi');
     expect(payload.message.indexOf('Attached skill files:')).toBeLessThan(
       payload.message.indexOf('User message:\nSay hi')
     );
-    expect(payload.config.max_iterations).toBe(9);
+    expect(payload.config).not.toHaveProperty('max_iterations');
     expect(action.payload.agentMessage.metadata.skills).toEqual([
       { id: 'skill-1', name: 'Skill One' },
       { id: 'skill-2', name: 'Skill Two' },
@@ -639,6 +646,7 @@ describe('sendDashboardMessage thunk', () => {
     expect(action.type).toBe('dashboardChat/sendMessage/fulfilled');
     expect(getDispatchedUserMessage(dispatch)).toBeUndefined();
     expect(mocks.sendSearchMessage).toHaveBeenCalledTimes(1);
+    expect(mocks.sendSearchMessage.mock.calls[0][0].config).not.toHaveProperty('max_iterations');
   });
 
   it('uses the selected agent stream API when an agent is attached', async () => {

@@ -923,6 +923,12 @@ function LinkedRepoRow({ repo, intel, indexEvent, busy, actions, isAdmin, global
             />
             <CapabilityChip
               connection={repo}
+              capKey="security_enabled"
+              label="security"
+              onToggled={actions.updateConnectionToggle}
+            />
+            <CapabilityChip
+              connection={repo}
               capKey="risk_autocalibrate_enabled"
               label="auto-cal"
               onToggled={actions.updateConnectionToggle}

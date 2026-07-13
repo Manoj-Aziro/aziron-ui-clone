@@ -782,7 +782,6 @@ describe('sendDashboardMessage thunk', () => {
         toolCategories: [' cat ', '', 5],
         allowedTools: [' toolA ', 7],
         webSearchEnabled: true,
-        maxIterations: '3',
         timeout: -1,
         voiceMode: true,
       })
@@ -798,7 +797,7 @@ describe('sendDashboardMessage thunk', () => {
     expect(sentPayload.config.tool_categories).toEqual(['cat']);
     expect(sentPayload.config.allowed_tools).toEqual(['toolA']);
     expect(sentPayload.config.mcp_tools_enabled).toBe(true);
-    expect(sentPayload.config.max_iterations).toBe(3);
+    expect(sentPayload.config).not.toHaveProperty('max_iterations');
     expect(sentPayload.config.timeout).toBe(60);
     expect(sentOpts.token).toBe('tok');
 

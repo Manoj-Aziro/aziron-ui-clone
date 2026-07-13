@@ -319,14 +319,17 @@ function PulseSessionDetailContent({ sessionId }) {
   const [workspaceTab, setWorkspaceTab] = useState('changes');
   const loadErrorRef = useRef(null);
   const lastTimelineSignatureRef = useRef('');
-  const sessionQuery = useQuery({
+  const {
+    data: session,
+    isLoading: sessionLoading,
+    error: sessionError,
+  } = useQuery({
     queryKey: sessionDetailQueryKey.session(sessionId),
     queryFn: () => pulseApi.session(sessionId),
     refetchInterval: (query) =>
       activeSessionStatuses.has(query.state.data?.status) ? 5000 : false,
     ...SESSION_DETAIL_LIVE_QUERY_OPTIONS,
   });
-  const session = sessionQuery.data ?? null;
   const flowRunId = session?.flow_run_id || '';
   const currentSessionId = session?.id || '';
   const sessionType = session?.session_type || '';
@@ -426,7 +429,7 @@ function PulseSessionDetailContent({ sessionId }) {
   }, [flowRunId, flowRunQuery.data]);
 
   const loading =
-    sessionQuery.isPending ||
+    sessionLoading ||
     (Boolean(session) &&
       (eventsQuery.isPending ||
         outputQuery.isPending ||
@@ -434,12 +437,12 @@ function PulseSessionDetailContent({ sessionId }) {
         evidenceQuery.isPending));
 
   useEffect(() => {
-    if (!sessionQuery.error || loadErrorRef.current === sessionQuery.error) {
+    if (!sessionError || loadErrorRef.current === sessionError) {
       return;
     }
-    loadErrorRef.current = sessionQuery.error;
-    toast.error(sessionQuery.error.message || 'Failed to load session');
-  }, [sessionQuery.error]);
+    loadErrorRef.current = sessionError;
+    toast.error(sessionError.message || 'Failed to load session');
+  }, [sessionError]);
 
   useEffect(() => {
     if (!flowRunHref) return;

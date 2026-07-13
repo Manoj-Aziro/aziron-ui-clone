@@ -45,6 +45,21 @@ export const API_ENDPOINTS = {
     COOLDOWN_STATUS: '/api/admin/llm-providers/cooldown-status', // GET
     HEALTH: '/api/admin/llm-providers/health', // GET breaker snapshot (P2)
   },
+  // Plans: named key-ladder overlays assigned to users/groups; the org default
+  // plan applies to everyone unassigned. Super-admin only.
+  LLM_PLANS: {
+    LIST: '/api/admin/llm-plans', // GET ?org_id= / POST create
+    GET_ONE: (planId) => `/api/admin/llm-plans/${planId}`, // GET / PUT / DELETE
+    KEYS: (planId) => `/api/admin/llm-plans/${planId}/keys`, // GET / PUT full replace [{key_id, priority}]
+    ASSIGNMENTS: (planId) => `/api/admin/llm-plans/${planId}/assignments`, // GET / POST {user_id|group_id}
+    ASSIGNMENT: (planId, assignmentId) =>
+      `/api/admin/llm-plans/${planId}/assignments/${assignmentId}`, // DELETE
+    ASSIGNMENTS_ALL: '/api/admin/llm-plans/assignments', // GET ?org_id= — all plans' assignments
+    RESOLVE: '/api/admin/llm-plans/resolve', // GET ?org_id=&user_id=
+  },
+  ORG: {
+    ADMINISTERED: '/api/v1/org/administered', // GET orgs the caller may administer (super user: all)
+  },
   USERS: {
     GET_ONE: (userId) => `/api/v1/users/${userId}`,
     GET_OVERVIEW: (userId) => `/api/v1/users/${userId}/overview`,
