@@ -32,7 +32,9 @@ describe('attachmentContextPart', () => {
       ],
     });
     expect(part.enhancement_context).toContain('Selected skill(s) context:');
-    expect(part.enhancement_context).toContain('summarize-thread, Condense a conversation, Writing');
+    expect(part.enhancement_context).toContain(
+      'summarize-thread, Condense a conversation, Writing'
+    );
     expect(part.enhancement_context).toContain('pdf-extract');
   });
 

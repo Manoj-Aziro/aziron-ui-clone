@@ -217,10 +217,7 @@ function LandingView({
                   </div>
 
                   <div className="flex flex-shrink-0 items-center gap-2">
-                    <WebSearchToggle
-                      enabled={webSearchEnabled}
-                      onToggle={onToggleWebSearch}
-                    />
+                    <WebSearchToggle enabled={webSearchEnabled} onToggle={onToggleWebSearch} />
 
                     <FileUploadPreview
                       uploadedFiles={uploadedFiles}

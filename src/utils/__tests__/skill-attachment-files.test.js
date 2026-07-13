@@ -84,7 +84,9 @@ describe('skill-attachment-files', () => {
     ]);
   });
   it('normalizes file objects keyed by "path" property', () => {
-    expect(normalizeSkillAttachmentFile({ path: 'skills/demo/SKILL.aziron.md', content: '# Aziron' })).toEqual({
+    expect(
+      normalizeSkillAttachmentFile({ path: 'skills/demo/SKILL.aziron.md', content: '# Aziron' })
+    ).toEqual({
       file_path: 'skills/demo/SKILL.aziron.md',
       content: '# Aziron',
     });

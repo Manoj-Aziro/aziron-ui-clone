@@ -218,7 +218,11 @@ function AgentDetailBody({ agent }) {
         <CapabilityPill
           icon={Database}
           active={hasRag}
-          label={hasRag ? `RAG · ${collections.length} source${collections.length === 1 ? '' : 's'}` : 'No RAG'}
+          label={
+            hasRag
+              ? `RAG · ${collections.length} source${collections.length === 1 ? '' : 's'}`
+              : 'No RAG'
+          }
         />
         <CapabilityPill
           icon={Wrench}
@@ -1236,7 +1240,11 @@ export const getSkillPickerSnippet = (skill, query) => {
   for (const file of getSkillFileEntries(skill)) {
     const content = getSkillFileText(file);
     if (content.toLowerCase().includes(needle)) {
-      return { source: 'file', filePath: getSkillFilePath(file), ...buildKeywordSnippet(content, query) };
+      return {
+        source: 'file',
+        filePath: getSkillFilePath(file),
+        ...buildKeywordSnippet(content, query),
+      };
     }
     const filePath = getSkillFilePath(file);
     if (filePath.toLowerCase().includes(needle)) {
@@ -1247,7 +1255,10 @@ export const getSkillPickerSnippet = (skill, query) => {
   return { source: 'description', filePath: '', ...buildKeywordSnippet(description, '') };
 };
 
-const getSnippetBasename = (filePath) => String(filePath ?? '').split('/').pop() ?? '';
+const getSnippetBasename = (filePath) =>
+  String(filePath ?? '')
+    .split('/')
+    .pop() ?? '';
 
 // Inline renderer for the highlight segments produced by buildKeywordSnippet.
 function KeywordSnippet({ snippet }) {
@@ -1522,7 +1533,11 @@ export function SlashPickerDropdown({
                 const nameSnippet = highlightWholeText(option.name, hasQuery ? query : '');
                 const snippet = isSkill
                   ? getSkillPickerSnippet(option, hasQuery ? query : '')
-                  : { source: 'description', filePath: '', ...buildKeywordSnippet(option.description, hasQuery ? query : '') };
+                  : {
+                      source: 'description',
+                      filePath: '',
+                      ...buildKeywordSnippet(option.description, hasQuery ? query : ''),
+                    };
                 const hasSnippetText =
                   Array.isArray(snippet.segments) && snippet.segments.length > 0;
                 return (
@@ -1836,9 +1851,7 @@ function AgentSlashPickerPlugin({
     // anchoring still uses the editor root (rootRect) below.
     const editorRoot = editor.getRootElement?.();
     const rootRect = editorRoot?.getBoundingClientRect();
-    const surfaceRect = editorRoot
-      ?.closest?.('[data-composer-surface]')
-      ?.getBoundingClientRect();
+    const surfaceRect = editorRoot?.closest?.('[data-composer-surface]')?.getBoundingClientRect();
     const widthRect = surfaceRect && surfaceRect.width > 0 ? surfaceRect : rootRect;
     if (widthRect && widthRect.width > 0) {
       el.style.width = `${widthRect.width}px`;
@@ -3196,76 +3209,79 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
     <TooltipProvider delayDuration={300}>
       <LexicalComposer initialConfig={initialConfig}>
         <MentionDetailProvider>
-        <div className="relative h-full max-h-full overflow-hidden">
-          <PlainTextPlugin
-            contentEditable={
-              <ContentEditable
-                className={cn(
-                  'outline-none h-full max-h-full overflow-y-auto p-2 px-3 pb-2 text-sm',
-                  disabled && 'cursor-not-allowed opacity-60',
-                  className
-                )}
-                aria-placeholder={placeholder}
-                aria-disabled={disabled}
-                contentEditable={!disabled}
-                tabIndex={disabled ? -1 : 0}
-                data-testid={testId}
-                id={id}
-              />
-            }
-            placeholder={
-              <div className="absolute top-2 left-3 text-muted-foreground pointer-events-none select-none text-sm text-left">
-                {placeholder}
-              </div>
-            }
-            ErrorBoundary={LexicalErrorBoundary}
-          />
-
-          <HistoryPlugin />
-          <OnChangePlugin onChange={handleChange} ignoreSelectionChange />
-          <CustomKeyboardPlugin onKeyDown={onKeyDown} isMentionMenuOpen={isMentionMenuOpen} />
-          {mentionData.length > 0 && (
-            <CustomTriggerTrackerPlugin hasTriggerRef={hasTriggerRef} mentionTriggers={triggers} />
-          )}
-          <CustomEditorRefPlugin editorRef={ref} editorInstanceRef={editorInstanceRef} />
-          <CustomValueSyncPlugin
-            value={value}
-            mentionData={mentionData}
-            mentionTriggers={triggers}
-            restore={mentionRestore}
-          />
-          <VaultMentionConvertPlugin mentionData={mentionData} mentionTriggers={triggers} />
-          <SelectionActionPlugin onAddToVault={handleAddToVault} />
-          <ClipboardPlugin onFilePaste={onFilePaste} />
-          <AtMentionPlugin />
-          {(agentOptions.length > 0 ||
-            agentOptionsLoading ||
-            skillOptions.length > 0 ||
-            skillOptionsLoading) && (
-            <AgentSlashPickerPlugin
-              agents={agentOptions}
-              skills={skillOptions}
-              isLoading={agentOptionsLoading || skillOptionsLoading}
-              isAgentLoading={agentOptionsLoading}
-              isSkillLoading={skillOptionsLoading}
-              showRestrictionBanner={!agentOptionsLoading || !skillOptionsLoading}
-              onAgentSelect={onAgentSelect}
-              onSkillSelect={onSkillSelect}
-              onSkillsSelect={onSkillsSelect}
-              isMentionMenuOpenRef={isMentionMenuOpen}
+          <div className="relative h-full max-h-full overflow-hidden">
+            <PlainTextPlugin
+              contentEditable={
+                <ContentEditable
+                  className={cn(
+                    'outline-none h-full max-h-full overflow-y-auto p-2 px-3 pb-2 text-sm',
+                    disabled && 'cursor-not-allowed opacity-60',
+                    className
+                  )}
+                  aria-placeholder={placeholder}
+                  aria-disabled={disabled}
+                  contentEditable={!disabled}
+                  tabIndex={disabled ? -1 : 0}
+                  data-testid={testId}
+                  id={id}
+                />
+              }
+              placeholder={
+                <div className="absolute top-2 left-3 text-muted-foreground pointer-events-none select-none text-sm text-left">
+                  {placeholder}
+                </div>
+              }
+              ErrorBoundary={LexicalErrorBoundary}
             />
-          )}
 
-          {/* Beautiful Mentions Plugin for slash commands - always render to support dynamic updates */}
-          <BeautifulMentionsPlugin
-            items={mentionItems}
-            menuComponent={MenuComponent}
-            menuItemComponent={MenuItemComponent}
-            menuItemLimit={false}
-            insertOnBlur={false}
-            showMentionsOnDelete={false}
-          />
-        </div>
+            <HistoryPlugin />
+            <OnChangePlugin onChange={handleChange} ignoreSelectionChange />
+            <CustomKeyboardPlugin onKeyDown={onKeyDown} isMentionMenuOpen={isMentionMenuOpen} />
+            {mentionData.length > 0 && (
+              <CustomTriggerTrackerPlugin
+                hasTriggerRef={hasTriggerRef}
+                mentionTriggers={triggers}
+              />
+            )}
+            <CustomEditorRefPlugin editorRef={ref} editorInstanceRef={editorInstanceRef} />
+            <CustomValueSyncPlugin
+              value={value}
+              mentionData={mentionData}
+              mentionTriggers={triggers}
+              restore={mentionRestore}
+            />
+            <VaultMentionConvertPlugin mentionData={mentionData} mentionTriggers={triggers} />
+            <SelectionActionPlugin onAddToVault={handleAddToVault} />
+            <ClipboardPlugin onFilePaste={onFilePaste} />
+            <AtMentionPlugin />
+            {(agentOptions.length > 0 ||
+              agentOptionsLoading ||
+              skillOptions.length > 0 ||
+              skillOptionsLoading) && (
+              <AgentSlashPickerPlugin
+                agents={agentOptions}
+                skills={skillOptions}
+                isLoading={agentOptionsLoading || skillOptionsLoading}
+                isAgentLoading={agentOptionsLoading}
+                isSkillLoading={skillOptionsLoading}
+                showRestrictionBanner={!agentOptionsLoading || !skillOptionsLoading}
+                onAgentSelect={onAgentSelect}
+                onSkillSelect={onSkillSelect}
+                onSkillsSelect={onSkillsSelect}
+                isMentionMenuOpenRef={isMentionMenuOpen}
+              />
+            )}
+
+            {/* Beautiful Mentions Plugin for slash commands - always render to support dynamic updates */}
+            <BeautifulMentionsPlugin
+              items={mentionItems}
+              menuComponent={MenuComponent}
+              menuItemComponent={MenuItemComponent}
+              menuItemLimit={false}
+              insertOnBlur={false}
+              showMentionsOnDelete={false}
+            />
+          </div>
         </MentionDetailProvider>
 
         {/* Vault Creation Dialog */}

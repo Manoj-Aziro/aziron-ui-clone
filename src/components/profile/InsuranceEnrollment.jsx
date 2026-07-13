@@ -654,7 +654,14 @@ export default function InsuranceEnrollment({ showSubmittedOnly = false, submitt
                 <p className="text-xs font-medium text-destructive">{premiumCalculationError}</p>
               ) : null}
 
-              <MobileSummaryButton />
+              <MobileSummaryButton
+                selectedCoverage={selectedCoverage}
+                familyMembers={familyMembersSummary}
+                selfSummaryRows={selfSummaryRows}
+                totalPremium={selectedEnrollment?.total_premium}
+                selectedCoverageAmount={selectedCoverageAmount}
+                policyName={policyName}
+              />
             </div>
           </div>
         </div>

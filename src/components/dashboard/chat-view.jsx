@@ -588,10 +588,7 @@ function ChatView({
                     </div>
 
                     <div className="flex flex-shrink-0 items-center gap-2">
-                      <WebSearchToggle
-                        enabled={webSearchEnabled}
-                        onToggle={onToggleWebSearch}
-                      />
+                      <WebSearchToggle enabled={webSearchEnabled} onToggle={onToggleWebSearch} />
 
                       {typeof onEnhancePrompt === 'function' && (
                         <PromptEnhanceButton
@@ -749,9 +746,7 @@ function ChatView({
               />
             )}
           </div>
-          {!isVoiceActive && (
-            <ComposerTriggerLegend className="mx-auto max-w-5xl justify-center" />
-          )}
+          {!isVoiceActive && <ComposerTriggerLegend className="mx-auto max-w-5xl justify-center" />}
         </div>
       </div>
     </div>
