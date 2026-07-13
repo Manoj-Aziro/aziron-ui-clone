@@ -1357,6 +1357,11 @@ function PickerFilterChip({ id, label, icon: Icon, count, active, focused, tone,
   return (
     <button
       type="button"
+      // These are single-select filter tabs (see the role="tablist" wrapper). Focus
+      // stays in the editor and the tabs are driven by arrow keys / clicks via a
+      // custom model, so they are intentionally not in the tab order (no tabIndex).
+      role="tab"
+      aria-selected={active}
       onMouseDown={(event) => {
         event.preventDefault();
         onSelect(id);
@@ -1370,7 +1375,6 @@ function PickerFilterChip({ id, label, icon: Icon, count, active, focused, tone,
         // arrow keys now move between tabs.
         focused && 'ring-2 ring-ring ring-offset-1 ring-offset-popover'
       )}
-      aria-pressed={active}
     >
       <Icon className="h-3.5 w-3.5" aria-hidden />
       <span>{label}</span>
@@ -1439,36 +1443,42 @@ export function SlashPickerDropdown({
       )}
       {showFilterTabs && (
         <div className="flex items-center gap-1.5 border-b border-border px-3 py-2">
-          <PickerFilterChip
-            id="all"
-            label="All"
-            icon={Layers}
-            count={agentCount + skillCount}
-            active={filter === 'all'}
-            focused={tabsFocused && filter === 'all'}
-            tone="all"
-            onSelect={onFilterChange}
-          />
-          <PickerFilterChip
-            id="agents"
-            label="Agents"
-            icon={Bot}
-            count={agentCount}
-            active={filter === 'agents'}
-            focused={tabsFocused && filter === 'agents'}
-            tone="agent"
-            onSelect={onFilterChange}
-          />
-          <PickerFilterChip
-            id="skills"
-            label="Skills"
-            icon={Wrench}
-            count={skillCount}
-            active={filter === 'skills'}
-            focused={tabsFocused && filter === 'skills'}
-            tone="skill"
-            onSelect={onFilterChange}
-          />
+          <div
+            role="tablist"
+            aria-label="Filter agents and skills"
+            className="flex items-center gap-1.5"
+          >
+            <PickerFilterChip
+              id="all"
+              label="All"
+              icon={Layers}
+              count={agentCount + skillCount}
+              active={filter === 'all'}
+              focused={tabsFocused && filter === 'all'}
+              tone="all"
+              onSelect={onFilterChange}
+            />
+            <PickerFilterChip
+              id="agents"
+              label="Agents"
+              icon={Bot}
+              count={agentCount}
+              active={filter === 'agents'}
+              focused={tabsFocused && filter === 'agents'}
+              tone="agent"
+              onSelect={onFilterChange}
+            />
+            <PickerFilterChip
+              id="skills"
+              label="Skills"
+              icon={Wrench}
+              count={skillCount}
+              active={filter === 'skills'}
+              focused={tabsFocused && filter === 'skills'}
+              tone="skill"
+              onSelect={onFilterChange}
+            />
+          </div>
           <span className="ml-auto truncate text-[11px] text-muted-foreground">
             {hasQuery ? (
               <span className="font-mono text-foreground">/{query}</span>

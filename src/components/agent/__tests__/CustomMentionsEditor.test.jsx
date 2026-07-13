@@ -277,9 +277,9 @@ describe('CustomMentionsEditor', () => {
       />
     );
 
-    expect(screen.getByRole('button', { name: /All/ }).className).toMatch(/ring-2/);
-    expect(screen.getByRole('button', { name: /Agents/ }).className).not.toMatch(/ring-2/);
-    expect(screen.getByRole('button', { name: /Skills/ }).className).not.toMatch(/ring-2/);
+    expect(screen.getByRole('tab', { name: /All/ })).toHaveClass('ring-2');
+    expect(screen.getByRole('tab', { name: /Agents/ })).not.toHaveClass('ring-2');
+    expect(screen.getByRole('tab', { name: /Skills/ })).not.toHaveClass('ring-2');
   });
 
   it('scrolls the active slash picker option into view when keyboard navigation changes it', () => {
