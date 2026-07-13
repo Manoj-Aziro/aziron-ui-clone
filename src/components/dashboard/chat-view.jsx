@@ -511,6 +511,7 @@ function ChatView({
 
         <div className="sticky bottom-0 px-4 py-4 backdrop-blur supports-[backdrop-filter]:bg-background/60">
           <div
+            data-composer-surface
             className={cn(
               'mx-auto w-full rounded-2xl border border-border bg-background/50 p-4 backdrop-blur-sm @container',
               previewData ? 'max-w-4xl' : 'max-w-5xl'
