@@ -1,0 +1,4 @@
+interface:
+  display_name: "Cloud Security Review"
+  short_description: "Review staging and cloud security"
+  default_prompt: "Use $cloud-security-review to review Aziron UI staging, Docker, nginx, headers, TLS, exposed ports, and deployment security posture."

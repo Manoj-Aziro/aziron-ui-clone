@@ -1,0 +1,15 @@
+{
+  "backToReports": "レポートに戻る",
+  "apply": "適用",
+  "applyFilter": "フィルター適用",
+  "applyFilters": "フィルター適用",
+  "clear": "クリア",
+  "clearFilter": "フィルタークリア",
+  "clearFilters": "フィルタークリア",
+  "exportCsv": "CSVをエクスポート",
+  "filters": "フィルター",
+  "noOptionsFound": "オプションが見つかりません",
+  "search": "検索...",
+  "loading": "読み込み中...",
+  "errorLoadingData": "データの読み込み中にエラーが発生しました"
+}

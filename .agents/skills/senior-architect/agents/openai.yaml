@@ -1,0 +1,4 @@
+interface:
+  display_name: "Senior Architect"
+  short_description: "Guide architecture decisions"
+  default_prompt: "Use $senior-architect to act as a senior Aziron architect for system design, module boundaries, dependency decisions, ADRs, and frontend architecture tradeoffs."

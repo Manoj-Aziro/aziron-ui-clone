@@ -1,0 +1,157 @@
+export const DEFAULT_BACKEND_BASE_URL = 'http://localhost:8080';
+export const BACKEND_URL_STORAGE_KEY = 'aziron_backend_url';
+export const DEFAULT_LOCAL_PULSE_BASE_URL = 'http://localhost:8081';
+export const PULSE_BACKEND_URL_STORAGE_KEY = 'aziron_pulse_backend_url';
+
+const normalizeUrl = (value) => {
+  if (typeof value !== 'string') {
+    return '';
+  }
+
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return '';
+  }
+
+  return trimmed.replace(/\/+$/, '');
+};
+
+const isLocalFrontendOrigin = (origin) => {
+  try {
+    const url = new URL(origin);
+    return (
+      ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
+      ['3000', '5173'].includes(url.port)
+    );
+  } catch {
+    return false;
+  }
+};
+
+const isDefaultLocalBackendBaseUrl = (baseUrl) => {
+  try {
+    const url = new URL(baseUrl);
+    return (
+      url.protocol === 'http:' &&
+      ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
+      url.port === '8080'
+    );
+  } catch {
+    return false;
+  }
+};
+
+const getBrowserWindow = () =>
+  typeof globalThis.window === 'undefined' ? undefined : globalThis.window;
+
+export const resolveBackendBaseUrl = ({
+  envBaseUrl,
+  browserOrigin,
+  fallback = DEFAULT_BACKEND_BASE_URL,
+} = {}) => {
+  const normalizedEnvBaseUrl = normalizeUrl(envBaseUrl);
+  if (normalizedEnvBaseUrl) {
+    return normalizedEnvBaseUrl;
+  }
+
+  const normalizedBrowserOrigin = normalizeUrl(browserOrigin);
+  if (normalizedBrowserOrigin) {
+    if (isLocalFrontendOrigin(normalizedBrowserOrigin)) {
+      return normalizeUrl(fallback) || DEFAULT_BACKEND_BASE_URL;
+    }
+    return normalizedBrowserOrigin;
+  }
+
+  return normalizeUrl(fallback) || DEFAULT_BACKEND_BASE_URL;
+};
+
+export const setUserBackendUrl = (url) => {
+  if (typeof localStorage !== 'undefined') {
+    const normalized = normalizeUrl(url);
+    if (normalized) {
+      localStorage.setItem(BACKEND_URL_STORAGE_KEY, normalized);
+    }
+  }
+};
+
+export const getBackendBaseUrl = () => {
+  const browserWindow = getBrowserWindow();
+  const electronUrl = browserWindow?.electronAPI?.backendUrl ?? '';
+
+  // 1. Electron-provided backend URL from the native prompt
+  const normalizedElectronUrl = normalizeUrl(electronUrl);
+  if (normalizedElectronUrl && !isLocalFrontendOrigin(normalizedElectronUrl)) {
+    return normalizedElectronUrl;
+  }
+
+  // 2. User-entered URL stored in localStorage (set via login form)
+  if (typeof localStorage !== 'undefined') {
+    const stored = normalizeUrl(localStorage.getItem(BACKEND_URL_STORAGE_KEY) ?? '');
+    if (stored && !isLocalFrontendOrigin(stored)) return stored;
+  }
+
+  // 3. Build-time env var as the default when the user hasn't chosen one
+  const envUrl = normalizeUrl(import.meta.env?.VITE_BACKEND_BASE_URL);
+  if (envUrl && !isLocalFrontendOrigin(envUrl)) return envUrl;
+
+  // 4. Browser origin fallback
+  const browserOrigin =
+    typeof browserWindow?.location?.origin === 'string' ? browserWindow.location.origin : '';
+
+  return resolveBackendBaseUrl({ browserOrigin });
+};
+
+export const resolvePulseBackendBaseUrl = ({
+  pulseEnvBaseUrl,
+  genericBackendBaseUrl = DEFAULT_BACKEND_BASE_URL,
+  browserOrigin,
+  fallback = DEFAULT_LOCAL_PULSE_BASE_URL,
+} = {}) => {
+  const normalizedPulseEnvBaseUrl = normalizeUrl(pulseEnvBaseUrl);
+  if (normalizedPulseEnvBaseUrl && !isLocalFrontendOrigin(normalizedPulseEnvBaseUrl)) {
+    return normalizedPulseEnvBaseUrl;
+  }
+
+  const normalizedGenericBackendBaseUrl = normalizeUrl(genericBackendBaseUrl);
+  const normalizedBrowserOrigin = normalizeUrl(browserOrigin);
+  if (
+    normalizedBrowserOrigin &&
+    isLocalFrontendOrigin(normalizedBrowserOrigin) &&
+    isDefaultLocalBackendBaseUrl(normalizedGenericBackendBaseUrl)
+  ) {
+    return normalizeUrl(fallback) || DEFAULT_LOCAL_PULSE_BASE_URL;
+  }
+
+  return normalizedGenericBackendBaseUrl || normalizeUrl(fallback) || DEFAULT_LOCAL_PULSE_BASE_URL;
+};
+
+export const getPulseBackendBaseUrl = () => {
+  if (typeof localStorage !== 'undefined') {
+    const stored = normalizeUrl(localStorage.getItem(PULSE_BACKEND_URL_STORAGE_KEY) ?? '');
+    if (stored && !isLocalFrontendOrigin(stored)) return stored;
+  }
+
+  const envUrl = normalizeUrl(
+    import.meta.env?.VITE_PULSE_BACKEND_BASE_URL || import.meta.env?.VITE_PULSE_BASE_URL
+  );
+  if (envUrl && !isLocalFrontendOrigin(envUrl)) return envUrl;
+
+  const browserWindow = getBrowserWindow();
+  const browserOrigin =
+    typeof browserWindow?.location?.origin === 'string' ? browserWindow.location.origin : '';
+
+  return resolvePulseBackendBaseUrl({
+    genericBackendBaseUrl: getBackendBaseUrl(),
+    browserOrigin,
+  });
+};
+
+export const joinBackendUrl = (path = '', baseUrl = getBackendBaseUrl()) => {
+  const normalizedBaseUrl = normalizeUrl(baseUrl) || DEFAULT_BACKEND_BASE_URL;
+
+  if (!path) {
+    return normalizedBaseUrl;
+  }
+
+  return new URL(path, `${normalizedBaseUrl}/`).toString();
+};

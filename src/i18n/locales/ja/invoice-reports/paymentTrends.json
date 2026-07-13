@@ -1,0 +1,21 @@
+{
+  "title": "支払いトレンド",
+  "description": "時間をかけた支払い回収のトレンドを視覚化",
+  "dateFrom": "開始日",
+  "dateTo": "終了日",
+  "totalPayments": "総支払い件数",
+  "totalAmount": "合計金額",
+  "averagePayment": "平均支払い額",
+  "paymentTrend": "支払いトレンド",
+  "paymentsReceivedOverTime": "時間経過で受領した支払い",
+  "monthlyBreakdown": "月別内訳",
+  "detailedPaymentInfo": "月別の詳細な支払い情報",
+  "month": "月",
+  "numberOfPayments": "支払い件数",
+  "paymentAmount": "支払い金額",
+  "amount": "金額",
+  "payments": "支払い",
+  "exportComingSoon": "エクスポート機能は近日公開",
+  "emptyTitle": "支払いデータがありません",
+  "emptyDescription": "選択した期間の支払いデータはありません"
+}

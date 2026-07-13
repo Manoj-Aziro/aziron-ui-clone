@@ -1,0 +1,32 @@
+{
+  "pageTitle": "ボールト",
+  "pageSubtitle": "ボールトは、ワークフローとエージェントで使用するキーとシークレットを安全に保存します。",
+  "addSecretButton": "シークレットを追加",
+  "emptyTitle": "シークレットがまだ作成されていません",
+  "emptyDescription": "エージェントとワークフローで使用するAPIキー、トークン、機密情報を安全に保存します。",
+  "emptyButtonLabel": "最初のシークレットを作成",
+  "deleteDialogTitle": "シークレットを削除",
+  "deleteDialogDescription": "このシークレットを削除してもよろしいですか？",
+  "deleteDialogWarning": "この操作は元に戻せません。",
+  "deleteDialogSecretKey": "シークレットキー: {{key}}",
+  "deleteDialogConfirm": "削除",
+  "deleteDialogCancel": "キャンセル",
+  "deleteErrorToast": "ボールトキーの削除に失敗しました。",
+  "table": {
+    "thead": {
+      "keyName": "キー名",
+      "value": "価値",
+      "referenceId": "参照ID",
+      "secreteType": "分泌物の種類",
+      "createdOn": "作成日",
+      "action": "アクション"
+    },
+    "actionBtns": {
+      "edit": "編集",
+      "delete": "消去"
+    },
+    "toast": {
+      "valueCopied": "コピーされた値"
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "advancePayments": {
+    "title": "Advance Payments",
+    "subtitle": "Manage advance payments",
+    "recordAdvance": "Record Advance",
+    "customer": "Customer",
+    "amount": "Amount",
+    "date": "Date",
+    "status": "Status",
+    "actions": "Actions"
+  }
+}

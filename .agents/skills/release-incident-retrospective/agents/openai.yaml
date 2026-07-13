@@ -1,0 +1,4 @@
+interface:
+  display_name: "Release Incident Retrospective"
+  short_description: "Compare releases with incidents"
+  default_prompt: "Use $release-incident-retrospective to produce Aziron release incident retrospectives from PRs, deploy logs, regressions, and post-release issues."

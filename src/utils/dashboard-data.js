@@ -87,8 +87,7 @@ export const normalizeToolCategories = (rawData) => {
             return null;
           }
 
-          const description =
-            typeof tool?.description === 'string' ? tool.description.trim() : '';
+          const description = typeof tool?.description === 'string' ? tool.description.trim() : '';
 
           return {
             value: name,
@@ -128,6 +127,7 @@ export const normalizeDatabaseOptions = (rawData) => {
       return {
         id: idCandidate || name,
         name,
+        collections: Array.isArray(entry.collections) ? entry.collections : [],
       };
     })
     .filter(Boolean);

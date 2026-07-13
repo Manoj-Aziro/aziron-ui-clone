@@ -1,0 +1,4 @@
+interface:
+  display_name: "Senior Backend Developer"
+  short_description: "Lead backend integration work"
+  default_prompt: "Use $senior-backend-developer to act as a senior Aziron backend integration developer for API contracts, services, auth flows, connector boundaries, and error handling from the UI repo."

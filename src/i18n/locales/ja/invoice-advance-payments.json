@@ -1,0 +1,12 @@
+{
+  "advancePayments": {
+    "title": "前払い",
+    "subtitle": "前払いを管理",
+    "recordAdvance": "前払い記録",
+    "customer": "顧客",
+    "amount": "金額",
+    "date": "日付",
+    "status": "ステータス",
+    "actions": "操作"
+  }
+}

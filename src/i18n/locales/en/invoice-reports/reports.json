@@ -1,0 +1,94 @@
+{
+  "reports": {
+    "title": "Reports",
+    "subtitle": "Financial reports and analytics",
+    "generateReport": "Generate Report",
+    "reportType": "Report Type",
+    "dateRange": "Date Range",
+    "export": "Export Report",
+    "aging": {
+      "title": "Invoice Aging Report",
+      "description": "Analyze invoice aging distribution"
+    },
+    "receivables": {
+      "title": "Outstanding Receivables",
+      "description": "View all outstanding receivables"
+    },
+    "divisionRevenue": {
+      "title": "Month on Month Revenue Report",
+      "description": "Compare revenue across months"
+    },
+    "customerRevenue": {
+      "title": "Customer Revenue Report",
+      "description": "Revenue breakdown by customer"
+    },
+    "projectRevenue": {
+      "title": "Project Revenue Report",
+      "description": "Revenue breakdown by project"
+    },
+    "pendingInvoices": {
+      "title": "Pending Invoice Report",
+      "description": "Month-wise outstanding amounts by project"
+    },
+    "customerMsa": {
+      "title": "Customer MSA Report",
+      "description": "Track customer MSA expirations and renewal priority"
+    },
+    "projectSow": {
+      "title": "Project SOW Report",
+      "description": "Track project SOW expirations with customer context"
+    },
+    "expiration": {
+      "loadError": "Failed to load expiration report. Please try again.",
+      "emptyTitle": "No records found",
+      "emptyDescription": "No expiring customers or projects are available for this report.",
+      "filteredEmptyDescription": "No records match the selected filters.",
+      "metrics": {
+        "total": "Total Records",
+        "expiringSoon": "Expiring Soon",
+        "expired": "Expired",
+        "active": "Active"
+      },
+      "columns": {
+        "customer": "Customer",
+        "project": "Project",
+        "startDate": "Start Date",
+        "endDate": "End Date",
+        "expiryDate": "Expiry Date",
+        "daysToExpiry": "Days to Expiry",
+        "status": "Status"
+      },
+      "expiryLabel": {
+        "overdue_singular": "{{count}} day overdue",
+        "overdue_plural": "{{count}} days overdue",
+        "expirestoday": "Expires today",
+        "remaining_singular": "{{count}} day remaining",
+        "remaining_plural": "{{count}} days remaining"
+      },
+      "status": {
+        "expired": "Expired",
+        "expiring_soon": "Expiring Soon",
+        "active": "Active"
+      },
+      "filters": {
+        "selectLabel": "Select {{label}}",
+        "selectAll": "Select All",
+        "selectAllAria": "Select all options",
+        "customer": "Customer",
+        "project": "Project",
+        "status": "Status",
+        "allCustomers": "All customers",
+        "allProjects": "All projects",
+        "allStatuses": "All statuses",
+        "searchCustomers": "Search customers",
+        "searchProjects": "Search projects",
+        "searchStatuses": "Search statuses",
+        "noCustomersFound": "No customers found",
+        "noProjectsFound": "No projects found",
+        "noStatusesFound": "No statuses found",
+        "reset": "Reset filters"
+      }
+    },
+    "viewReport": "View Report"
+  }
+}

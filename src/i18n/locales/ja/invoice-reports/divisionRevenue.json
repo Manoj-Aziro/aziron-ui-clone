@@ -1,0 +1,20 @@
+{
+  "title": "月次収益レポート",
+  "description": "選択された月範囲にわたるプロジェクト別内訳を含む顧客別収益",
+  "fromMonth": "開始月",
+  "toMonth": "終了月",
+  "errorTitle": "月次収益の読み込みエラー",
+  "customer": "顧客",
+  "projectCount": "プロジェクト数",
+  "invoiceCount": "請求書数",
+  "contributionPercent": "寄与 %",
+  "totalRevenue": "総収益",
+  "expandToViewProject": "プロジェクトの収益を表示するには展開してください",
+  "project": "プロジェクト",
+  "revenue": "収益",
+  "grandTotalRevenue": "総合計収益",
+  "grandTotalDescription": "選択した期間の可視顧客全体の総収益",
+  "mixedCurrencies": "通貨が混在しています",
+  "emptyTitle": "収益データがありません",
+  "emptyDescription": "選択した月範囲の顧客収益は見つかりませんでした。"
+}

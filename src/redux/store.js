@@ -1,13 +1,23 @@
 import { configureStore } from '@reduxjs/toolkit';
 
+import {
+  clearAuthState,
+  loadAuthState,
+  persistAuthState,
+  selectPersistableAuth,
+} from '@/lib/authStorage';
 import rootReducer from './reducer';
-import { clearAuthState, loadAuthState, persistAuthState } from '@/lib/authStorage';
+import { DEV_ENV } from '@/constants';
+import { chatSessionMiddleware } from './middleware/chatSessionMiddleware';
 
 const getPreloadedState = () => {
   if (typeof window === 'undefined') {
     return undefined;
   }
 
+  // Restore the persisted session on every launch (web AND Electron). The desktop backend is the
+  // local bridge (window.electronAPI.backendUrl, getBackendBaseUrl priority #1), so there's no
+  // login-form server URL to force — keeping the session avoids logging the user out each restart.
   const authState = loadAuthState();
 
   if (!authState) {
@@ -19,24 +29,41 @@ const getPreloadedState = () => {
   };
 };
 
-const selectPersistableAuth = (authState) => ({
-  token: authState?.token ?? null,
-  refreshToken: authState?.refreshToken ?? null,
-  expiresAt: authState?.expiresAt ?? null,
-  user: authState?.user ?? null,
-});
-
 const store = configureStore({
   reducer: rootReducer,
-  devTools: import.meta.env.DEV,
+  devTools: DEV_ENV,
   preloadedState: getPreloadedState(),
+  middleware: (getDefaultMiddleware) =>
+    getDefaultMiddleware({
+      serializableCheck: {
+        // Ignore fileRefId in uploadedFiles - files are temporarily stored in registry
+        ignoredPaths: ['chat.chat'],
+        // meta.arg.files carries File objects (non-serializable) in upload/send thunks.
+        // Ignore the path across all action types rather than enumerating pending/fulfilled/rejected.
+        ignoredActionPaths: ['meta.arg.files', 'meta.arg.agent'],
+        ignoredActions: [
+          'chat/uploadAgentFiles/pending',
+          'chat/uploadAgentFiles/fulfilled',
+          'chat/uploadAgentFiles/rejected',
+          'chat/sendAgentMessage/pending',
+          'chat/sendFlowMessage/pending',
+          'chat/resumeFlowExecution/pending',
+        ],
+      },
+    }).concat(chatSessionMiddleware),
 });
 
 if (typeof window !== 'undefined') {
-  let lastPersistedAuth = JSON.stringify(selectPersistableAuth(store.getState().auth));
+  let lastAuthState = store.getState().auth;
+  let lastPersistedAuth = JSON.stringify(selectPersistableAuth(lastAuthState));
 
   store.subscribe(() => {
     const { auth } = store.getState();
+    if (auth === lastAuthState) {
+      return;
+    }
+
+    lastAuthState = auth;
     const hasToken = Boolean(auth?.token);
 
     if (!hasToken) {

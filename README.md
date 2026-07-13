@@ -15,6 +15,20 @@ npm run dev
 - `npm run lint` – run ESLint with Prettier integration
 - `npm run format` – format source files using Prettier
 
+## Version and Build Tracking
+
+The app logs release metadata to the browser console on startup:
+
+```text
+[Aziron] release=v<version>+<build> version=<version> build=<build>
+```
+
+Use this log line for QA issue reporting and release validation.
+
+- `version`: from `package.json` (`version`) unless `VITE_APP_VERSION` is provided.
+- `build`: from `VITE_APP_BUILD_NUMBER` or `BUILD_NUMBER` (CI), else a timestamp fallback.
+- `release`: combined format `v<version>+<build>`.
+
 ## Project Structure
 
 ```

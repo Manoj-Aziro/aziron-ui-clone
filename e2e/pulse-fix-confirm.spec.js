@@ -56,7 +56,9 @@ test('confirms once and opens only the published Pulse pull request', async ({ p
   await page.goto(`/pulse/fix/confirm?token=${encodeURIComponent(confirmationToken)}`);
   await expect(page.getByText('finding-7')).toBeVisible();
   await page.getByRole('button', { name: 'Confirm and start fix' }).click();
-  await expect(page.getByText(/preparing, validating, and publishing/i)).toBeVisible();
+  await expect(
+    page.getByText(/queued in the durable|preparing, validating, and publishing/i)
+  ).toBeVisible();
   await expect(page).toHaveURL('https://github.com/org/repo/pull/99', { timeout: 10_000 });
   expect(starts).toBe(1);
   expect(polls).toBeGreaterThanOrEqual(2);

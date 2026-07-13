@@ -1,15 +1,21 @@
-import { Moon, Sun, Laptop } from 'lucide-react';
-import { useTheme } from 'next-themes';
+import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Button } from '@/components/ui/button';
+import { Moon, Sun } from 'lucide-react';
+import { useTheme } from 'next-themes';
+import { THEME_VARIANTS } from '@/constants/theme-options';
+import { applyThemePreference } from '@/lib/theme';
 
 export function ThemeToggle() {
   const { setTheme } = useTheme();
+
+  function handleThemeChange(theme) {
+    applyThemePreference(theme, setTheme);
+  }
 
   return (
     <DropdownMenu>
@@ -20,19 +26,14 @@ export function ThemeToggle() {
           <span className="sr-only">Toggle theme</span>
         </Button>
       </DropdownMenuTrigger>
+
       <DropdownMenuContent align="end">
-        <DropdownMenuItem onClick={() => setTheme('light')}>
-          <Sun className="mr-2 h-4 w-4" />
-          <span>Light</span>
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => setTheme('dark')}>
-          <Moon className="mr-2 h-4 w-4" />
-          <span>Dark</span>
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => setTheme('system')}>
-          <Laptop className="mr-2 h-4 w-4" />
-          <span>System</span>
-        </DropdownMenuItem>
+        {THEME_VARIANTS.map((variant) => (
+          <DropdownMenuItem key={variant.theme} onClick={() => handleThemeChange(variant.theme)}>
+            <variant.icon className="mr-2 h-4 w-4" />
+            <span>{variant.label}</span>
+          </DropdownMenuItem>
+        ))}
       </DropdownMenuContent>
     </DropdownMenu>
   );

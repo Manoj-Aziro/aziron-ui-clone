@@ -1,0 +1,4 @@
+interface:
+  display_name: "Test Migration to Playwright"
+  short_description: "Migrate tests into Playwright"
+  default_prompt: "Use $test-migration-to-playwright to migrate manual, Cypress, Selenium, or ad hoc browser checks into Aziron Playwright tests."

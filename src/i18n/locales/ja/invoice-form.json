@@ -1,0 +1,177 @@
+{
+  "create": {
+    "title": "請求書作成",
+    "subtitle": "新しい請求書を作成",
+    "backToList": "一覧に戻る",
+    "basicInfo": "基本情報",
+    "lineItems": "明細項目",
+    "totals": "合計",
+    "submit": "請求書作成",
+    "cancel": "キャンセル",
+    "success": "請求書が正常に作成されました",
+    "error": "請求書の作成に失敗しました",
+    "steps": {
+      "basicInfo": {
+        "title": "基本情報",
+        "description": "請求書の基本詳細を入力"
+      },
+      "financialDetails": {
+        "title": "財務詳細",
+        "description": "財務情報を入力"
+      },
+      "lineItems": {
+        "title": "明細項目",
+        "description": "請求書の明細項目を追加"
+      },
+      "review": {
+        "title": "確認",
+        "description": "請求書を確認して送信"
+      },
+      "confirmation": {
+        "title": "確認",
+        "description": "確認して作成"
+      }
+    },
+    "fields": {
+      "invoiceNumber": {
+        "label": "請求書番号",
+        "placeholder": "例：INV-2026-0001",
+        "required": "請求書番号は必須です"
+      },
+      "customer": {
+        "label": "顧客",
+        "placeholder": "顧客を選択",
+        "searchPlaceholder": "顧客を検索...",
+        "emptyText": "顧客が見つかりません",
+        "required": "顧客は必須です"
+      },
+      "project": {
+        "label": "プロジェクト",
+        "placeholder": "プロジェクトを選択",
+        "loadingPlaceholder": "プロジェクトを読み込み中...",
+        "searchPlaceholder": "プロジェクトを検索...",
+        "emptyText": "プロジェクトが見つかりません",
+        "description": "選択した顧客でフィルタリングされたプロジェクト",
+        "required": "プロジェクトは必須です"
+      },
+      "invoiceMonth": {
+        "label": "請求月",
+        "required": "請求月は必須です"
+      },
+      "invoiceDate": {
+        "label": "請求日",
+        "required": "請求日は必須です",
+        "invalid": "無効な請求日"
+      },
+      "invoicedUntil": {
+        "label": "請求期限（任意）"
+      },
+      "numResources": {
+        "label": "リソース数（任意）",
+        "placeholder": "0",
+        "invalid": "リソース数は非負の整数である必要があります"
+      },
+      "poNumber": {
+        "label": "発注書番号（任意）",
+        "placeholder": "発注書番号"
+      },
+      "notes": {
+        "label": "メモ（任意）",
+        "placeholder": "追加メモ..."
+      },
+      "currency": {
+        "label": "通貨",
+        "placeholder": "通貨を選択",
+        "placeholderNoCustomer": "まず顧客を選択してください",
+        "description": "選択した顧客がサポートする通貨のみが表示されます",
+        "noCurrencies": "この顧客に設定されている通貨がありません",
+        "required": "通貨は必須です"
+      },
+      "grossRevenue": {
+        "label": "総収益",
+        "placeholder": "0.00",
+        "required": "総収益は必須です",
+        "invalid": "総収益は正の数である必要があります"
+      },
+      "reimbursement": {
+        "label": "立替金（任意）",
+        "placeholder": "0.00",
+        "description": "追加の立替費用",
+        "invalid": "立替金は正の数またはゼロである必要があります"
+      }
+    },
+    "gstInfo": {
+      "applied": "消費税適用 — 売上額に{{percentage}}%",
+      "notApplied": "このプロジェクトには消費税がありません",
+      "project": "プロジェクト：{{name}}"
+    },
+    "calculationPreview": {
+      "title": "計算プレビュー",
+      "grossRevenue": "総収益：",
+      "reimbursement": "立替金：",
+      "saleValue": "売上額：",
+      "gst": "消費税（{{percentage}}%）：",
+      "totalInvoiceValue": "請求書合計額",
+      "totalInvoiceValueInclGst": "請求書合計額（消費税込）：",
+      "conversionRate": "換算レート（{{from}} → {{to}}）：",
+      "revenueInUsd": "米ドル収益："
+    },
+    "review": {
+      "title": "詳細確認",
+      "basicInfo": "基本情報",
+      "financialDetails": "財務詳細",
+      "invoiceNumber": "請求書番号：",
+      "customer": "顧客：",
+      "project": "プロジェクト：",
+      "invoiceMonth": "請求月：",
+      "invoicedUntil": "請求期限：",
+      "invoiceDate": "請求日：",
+      "numResources": "リソース数：",
+      "poNumber": "発注書番号：",
+      "notes": "メモ：",
+      "currency": "通貨：",
+      "grossRevenue": "総収益：",
+      "reimbursement": "立替金：",
+      "saleValue": "売上額：",
+      "totalAmount": "合計金額：",
+      "outstanding": "未払額："
+    },
+    "confirmation": {
+      "title": "最終確認",
+      "alert": "確認が完了しました。以下を確認してこの請求書を作成してください。",
+      "invoiceNumber": "請求書番号：",
+      "customer": "顧客：",
+      "project": "プロジェクト：",
+      "totalAmount": "合計金額：",
+      "checkbox": "すべての請求書の詳細を確認し、この請求書を作成することを確認します。"
+    },
+    "navigation": {
+      "back": "戻る",
+      "next": "次へ",
+      "proceedToConfirmation": "最終確認に進む",
+      "creating": "作成中...",
+      "createInvoice": "請求書作成"
+    },
+    "toast": {
+      "completeSteps": "請求書を作成する前にすべての手順を完了してください",
+      "confirmReview": "請求書を作成する前に最終確認を行ってください",
+      "createdSuccess": "請求書が正常に作成されました",
+      "createdButMissingId": "請求書は作成されましたが、請求書IDが見つかりません"
+    }
+  },
+  "edit": {
+    "title": "請求書編集",
+    "subtitle": "請求書の詳細を更新",
+    "submit": "変更を保存",
+    "cancel": "キャンセル",
+    "success": "請求書が正常に更新されました",
+    "error": "請求書の更新に失敗しました",
+    "backToInvoice": "請求書に戻る",
+    "basicInfo": "基本情報",
+    "errors": {
+      "notDraft": "下書き請求書のみ編集できます",
+      "invalidId": "無効な請求書ID",
+      "updateFailed": "請求書の更新に失敗しました"
+    }
+  }
+}

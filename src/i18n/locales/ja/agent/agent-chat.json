@@ -1,0 +1,27 @@
+{
+  "placeholder": "メッセージを入力...",
+  "thinking": "エージェントが考えています...",
+  "typing": "エージェントが入力しています...",
+  "errorSendMessage": "メッセージの送信に失敗しました",
+  "errorLoadConversation": "会話履歴の読み込みに失敗しました。",
+  "retry": "再試行",
+  "regenerate": "応答を再生成",
+  "newChat": "新規チャット",
+  "clearHistory": "履歴をクリア",
+  "knowledgeTitle": "ナレッジベース",
+  "addFiles": "ファイル追加",
+  "uploadFiles": "ファイルアップロード",
+  "noFiles": "ナレッジベースにファイルがありません",
+  "fileUploaded": "ファイルが正常にアップロードされました",
+  "fileRemoved": "ファイルが正常に削除されました",
+  "processingFiles": "ファイル処理中...",
+  "chatSidebar": {
+    "panelPlaceholder": "と会話を始めます {{agentName}}",
+    "enhancePrompt": "プロンプトを強化",
+    "placeholder": {
+      "isHumanApprovalPending": "続行するには、上で承認または拒否を選択してください...",
+      "awaitingApproval": "上記の承認リクエストに応答します...",
+      "chat": "何か質問したり、タスクについて説明したりしてください…"
+    }
+  }
+}

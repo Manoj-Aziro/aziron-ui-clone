@@ -1,0 +1,125 @@
+{
+  "list": {
+    "title": "フロー",
+    "subtitle": "自動化ワークフローを作成・管理",
+    "noFlows": "フローが見つかりません",
+    "createFirst": "最初のフローを作成して開始",
+    "searchPlaceholder": "フローを検索...",
+    "empty": {
+      "buttonLabel": "フローの作成"
+    },
+    "error": {
+      "loadFailed": "フローを読み込めませんでした。もう一度お試しください。"
+    }
+  },
+  "create": {
+    "title": "フロー作成",
+    "newFlow": "新規フロー",
+    "successMessage": "フローが正常に作成されました。",
+    "errorMessage": "フローを作成できませんでした。もう一度お試しください。",
+    "button": "フローの作成  "
+  },
+  "edit": {
+    "title": "フロー編集",
+    "successMessage": "フローが正常に更新されました。",
+    "errorMessage": "フローを更新できませんでした。もう一度お試しください。",
+    "unsavedChanges": "このフローに保存されていない変更があります。"
+  },
+  "details": {
+    "name": "フロー名",
+    "description": "説明",
+    "status": "ステータス",
+    "version": "バージョン",
+    "lastRun": "最終実行",
+    "executions": "実行",
+    "createdAt": "作成日",
+    "updatedAt": "更新日"
+  },
+  "actions": {
+    "createFlow": "フロー作成",
+    "editFlow": "フロー編集",
+    "deleteFlow": "フロー削除",
+    "duplicateFlow": "フロー複製",
+    "runFlow": "フロー実行",
+    "stopFlow": "フロー停止",
+    "viewExecutions": "実行を表示",
+    "viewVersions": "バージョンを表示",
+    "exportFlow": "フローエクスポート",
+    "importFlow": "フローインポート",
+    "publishFlow": "公開する",
+    "unpublishFlow": "非公開にする"
+  },
+  "builder": {
+    "addNode": "ノード追加",
+    "deleteNode": "ノード削除",
+    "connectNodes": "ノード接続",
+    "saveFlow": "フロー保存",
+    "runFlow": "フロー実行",
+    "nodes": "ノード",
+    "edges": "接続",
+    "canvas": "キャンバス",
+    "zoom": "ズーム",
+    "fit": "画面に合わせる"
+  },
+  "execution": {
+    "running": "実行中...",
+    "completed": "完了",
+    "failed": "失敗",
+    "cancelled": "キャンセル",
+    "viewLogs": "ログを表示",
+    "viewDetails": "詳細を表示",
+    "duration": "期間",
+    "startTime": "開始時刻",
+    "endTime": "終了時刻"
+  },
+  "validation": {
+    "nameRequired": "フロー名は必須です",
+    "invalidFlow": "フロー設定が無効です",
+    "noNodes": "フローには少なくとも1つのノードが必要です"
+  },
+  "card": {
+    "execute": "実行する",
+    "open": "開く",
+    "delete": "消去",
+    "updated": "更新",
+    "stepsCount": "{{count}} ステップ",
+    "startNode": "開始ノード",
+    "notSet": "未設定"
+  },
+  "deleteDialog": {
+    "title": "\"{{name}}\" を削除しますか?",
+    "description": "このフローとすべての実行履歴は完全に削除されます。",
+    "confirm": "削除",
+    "success": "フロー \"{{name}}\" を削除しました",
+    "error": "フロー削除に失敗しました。もう一度お試しください。",
+    "missingFlowId": "フローを削除できません。もう一度お試しください。",
+    "defaultFlowName": "このフロー"
+  },
+  "moreOptions": "その他のオプション",
+  "publishDialog": {
+    "title": "このフローを公開しますか?",
+    "description": "はすべてのログインユーザーのフローリストに表示されます。",
+    "visibilityTitle": "すべてのユーザーに表示",
+    "visibilityDescription": "ログインしているすべてのユーザーがフローページからこのフローを見つけて実行できます。",
+    "configTitle": "最新のフロー設定が共有されます",
+    "configDescription": "ユーザーは現在保存されている設定でこのフローにアクセスします。",
+    "versionTitle": "バージョン {{version}} を公開",
+    "versionDescription": "現在保存されているバージョンがユーザーに表示・実行されます。",
+    "secretsTitle": "シークレットと変数は公開されません",
+    "secretsDescription": "フローの公開部分のみ共有されます。保存されたシークレットと変数はプライベートのままです。",
+    "cancel": "キャンセル",
+    "confirm": "公開する",
+    "defaultName": "このフロー",
+    "success": "フロー \"{{name}}\" を公開しました",
+    "error": "フローの公開に失敗しました。もう一度お試しください。"
+  },
+  "unpublishDialog": {
+    "title": "\"{{name}}\" を非公開にしますか?",
+    "description": "{{name}} は他のユーザーから非表示になり、公開リストに表示されなくなります。",
+    "cancel": "公開を維持する",
+    "confirm": "非公開にする",
+    "defaultName": "このフロー",
+    "success": "フロー \"{{name}}\" を非公開にしました",
+    "error": "フローの非公開化に失敗しました。もう一度お試しください。"
+  }
+}

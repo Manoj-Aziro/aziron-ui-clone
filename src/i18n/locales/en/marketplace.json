@@ -1,0 +1,214 @@
+{
+  "hero": {
+    "title": "Build faster with pre-made agents & flows.",
+    "subtitle": "Browse public assets, fork what you need, and customize in your workspace within minutes.",
+    "press": "Press",
+    "jumpToSearch": "anywhere to jump to search"
+  },
+  "search": {
+    "placeholder": "Search agents, flows, skills...",
+    "aria": "Search marketplace",
+    "clear": "Clear search"
+  },
+  "toolbar": {
+    "all": "All",
+    "agents": "Agents",
+    "flows": "Flows",
+    "skills": "Skills"
+  },
+  "bundles": {
+    "aria": "Recommended kits",
+    "heading": "Start with a role kit",
+    "view": "View kit",
+    "installAll": "Install all",
+    "copied": "Copied"
+  },
+  "skillFilters": {
+    "aria": "Refine skills",
+    "refine": "Refine",
+    "reset": "Reset",
+    "filters": "Filters",
+    "target": "Tool",
+    "stage": "Workflow stage",
+    "category": "Category",
+    "allCategories": "All",
+    "tags": "Tags",
+    "tagsTrigger": "Browse tags",
+    "tagsTriggerActive": "{{count}} tags",
+    "tagsAria": "Filter by tags ({{count}} selected)",
+    "tagsSearch": "Search tags…",
+    "tagsClear": "Clear",
+    "tagsListAria": "Tags",
+    "tagsNoResults": "No tags match “{{query}}”.",
+    "sort": "Sort",
+    "sortOptions": {
+      "recent": "Recent",
+      "installs": "Most installed",
+      "rating": "Top rated",
+      "name": "Name"
+    }
+  },
+  "skillResults": {
+    "emptyTitle": "No skills match these filters",
+    "emptyHint": "Loosen a facet, clear a tag, or reset to browse the full library by stage.",
+    "otherBlurb": "Uncategorized — labelled by category below",
+    "announceLoading": "Loading skills…",
+    "announceBrowse": "Browsing {{count}} skills grouped by workflow stage.",
+    "announceFiltered": "Showing {{count}} skills for the active filters."
+  },
+  "filters": {
+    "remove": "Remove filter: {{label}}",
+    "clearAll": "Clear all"
+  },
+  "results": {
+    "count_one": "{{count}} result",
+    "count_other": "{{count}} results",
+    "loading": "Loading...",
+    "assets": "assets",
+    "agents": "agents",
+    "flows": "flows",
+    "skills": "skills",
+    "noneFound": "No {{type}} found.",
+    "summary": "{{start}}-{{end}} of {{total}} {{type}}",
+    "loadMore": "Load more",
+    "endReached": "You have reached the end."
+  },
+  "empty": {
+    "noResults": "No results for \"{{query}}\"",
+    "noAssets": "No marketplace assets yet",
+    "hint": "Try changing the mode, resetting search, or checking back later."
+  },
+  "card": {
+    "agent": "Agent",
+    "flow": "Flow",
+    "owned": "Owned",
+    "untitledAgent": "Untitled Agent",
+    "untitledFlow": "Untitled Flow",
+    "unknownProvider": "Unknown provider",
+    "noDescription": "No description provided.",
+    "unknown": "unknown",
+    "fork": "Fork",
+    "forks": "{{count}} forks",
+    "quickAction": "Quick action",
+    "uses": "{{count}} uses",
+    "steps": "{{count}} steps",
+    "openActions": "Open actions for {{name}}"
+  },
+  "skillCard": {
+    "skill": "Skill",
+    "untitled": "Untitled Skill",
+    "source": "Aziron-owned skill",
+    "by": "by {{author}}",
+    "noDescription": "No description provided.",
+    "noPrompt": "No system prompt stored.",
+    "unknownCategory": "Uncategorized",
+    "popularity": "{{label}}",
+    "promptPreview": "System prompt",
+    "copyPrompt": "Copy system prompt",
+    "rank": "Rank #{{rank}}",
+    "directory": "Skills directory",
+    "skillUpdated": "Updated {{date}}",
+    "updatedAt": "Catalog updated {{date}}.",
+    "attribution": "Aziron Skill Library.",
+    "draft": "Draft",
+    "setupRequired": "Setup",
+    "tailored": "Tailored"
+  },
+  "install": {
+    "copy": "Copy",
+    "copied": "Copied",
+    "helperDetected": "Aziron CLI detected",
+    "installToTools": "Install to my tools",
+    "installing": "Installing…",
+    "phase": "Status",
+    "helperHint": "Run `aziron skill serve` for one-click install, or copy the command above."
+  },
+  "detail": {
+    "install": "Install",
+    "loading": "Loading…",
+    "selectVersion": "Select version",
+    "tailoredFor": "Tailored for {{list}}",
+    "noPrereqs": "No prerequisites — installs anywhere.",
+    "appliesTo": "Applies to",
+    "noVersions": "No released versions yet.",
+    "initialRelease": "{{count}} files",
+    "noFileChanges": "No file changes",
+    "fileChanges": "+{{added}} · ~{{changed}} · -{{removed}}",
+    "tabs": {
+      "overview": "Overview",
+      "prerequisites": "Prerequisites",
+      "versions": "Changelog",
+      "files": "Files"
+    }
+  },
+  "forkModal": {
+    "assetAgent": "Agent",
+    "assetFlow": "Flow",
+    "title": "Fork {{assetTitle}}",
+    "description": "Create your own copy and continue editing in your workspace.",
+    "name": "Name",
+    "descriptionLabel": "Description",
+    "optional": "(optional)",
+    "namePlaceholder": "My {{type}} fork",
+    "descriptionPlaceholder": "What will this fork do differently?",
+    "cancel": "Cancel",
+    "forking": "Forking...",
+    "forkNow": "Fork Now"
+  },
+  "precheck": {
+    "titleFork": "Precheck before fork",
+    "titleExecute": "Precheck before execute",
+    "description": "Running readiness checks for {{assetName}} before continuing.",
+    "running": "Running compatibility checks...",
+    "blockedSection": "Blocked checks",
+    "blockedHeading": "Blocked checks must be resolved before you continue",
+    "failedSection": "Fix required checks",
+    "fixRequiredHeading": "Some checks need attention",
+    "passedHeading": "Precheck passed",
+    "passedDescription": "All required checks passed. You can continue safely.",
+    "forkWarning": "Fork can continue, but this agent may require additional setup before execution.",
+    "summary": {
+      "status": "Status",
+      "passed": "Passed",
+      "failed": "Failed",
+      "blocked": "Blocked"
+    },
+    "variables": {
+      "heading": "Variables required",
+      "description": "Provide values for missing or inaccessible variables.",
+      "add": "Add",
+      "addAria": "Add value for {{variableKey}}",
+      "placeholder": "Enter variable value",
+      "save": "Save variables",
+      "saving": "Saving...",
+      "partialError": "Some variables failed to save. Fix and retry.",
+      "rerunHint": "After saving, rerun the precheck."
+    },
+    "toolCapability": {
+      "heading": "Tool capability setup required",
+      "description": "Some capabilities are unavailable. Configure required tools and rerun precheck."
+    },
+    "footer": {
+      "close": "Close",
+      "rerun": "Rerun precheck",
+      "continue": "Continue"
+    }
+  },
+  "errors": {
+    "list400": "Invalid marketplace query. Please adjust filters and try again.",
+    "list401": "Please sign in to access marketplace assets.",
+    "list403": "You do not have permission to view marketplace assets.",
+    "list404": "Marketplace assets could not be found.",
+    "listFallback": "Failed to load marketplace. Please try again.",
+    "fork400": "Fork request is invalid. Please check the name and try again.",
+    "fork401": "Please sign in to fork assets.",
+    "fork403": "Fork is not allowed for this asset.",
+    "fork404": "The selected asset could not be found.",
+    "fork409": "A fork with this name already exists. Choose a different name.",
+    "forkFallback": "Request failed. Please try again.",
+    "forkMissingId": "Fork succeeded but no asset id was returned."
+  },
+  "toast": {
+    "forkSuccess": "Fork created successfully."
+  }
+}

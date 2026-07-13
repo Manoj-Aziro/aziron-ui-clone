@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useDispatch } from 'react-redux';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -6,13 +6,13 @@ import { toast } from 'sonner';
 import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/hooks/use-auth';
 import { ssoLogin } from '@/redux/slices/authSlice';
-import { safeInternalRedirect } from '@/services/pulseFixState';
 import {
   buildVscodeCallbackUrl,
   extractRedirectUriFromSearch,
   getVscodeCallbackUri,
   isVscodeRedirect,
 } from '@/utils/oauth';
+import { joinBackendUrl } from '@/lib/backendUrl';
 
 const VS_CODE_REDIRECT_DELAY_MS = 800;
 const DASHBOARD_REDIRECT_DELAY_MS = 2000;
@@ -25,10 +25,16 @@ function AuthCallback() {
   const navigate = useNavigate();
   const hasProcessedRef = useRef(false);
   const hasNotifiedVscodeRef = useRef(false);
-  const [isVscodeFlow, setIsVscodeFlow] = useState(false);
-  const [vscodeRedirectUri, setVscodeRedirectUri] = useState(() => getVscodeCallbackUri());
-  const [showVscodeSuccess, setShowVscodeSuccess] = useState(false);
-  const [internalRedirectPath, setInternalRedirectPath] = useState('');
+  const redirectCandidate = useMemo(
+    () => extractRedirectUriFromSearch(location.search),
+    [location.search]
+  );
+  const isVscodeFlow = useMemo(() => isVscodeRedirect(redirectCandidate), [redirectCandidate]);
+  const vscodeRedirectUri = useMemo(
+    () => (isVscodeFlow ? redirectCandidate : getVscodeCallbackUri()),
+    [isVscodeFlow, redirectCandidate]
+  );
+  const showVscodeSuccess = isAuthenticated && isVscodeFlow;
 
   useEffect(() => {
     // Prevent duplicate execution in React StrictMode
@@ -36,12 +42,12 @@ function AuthCallback() {
       return;
     }
 
-    const params = new globalThis.URLSearchParams(location.search);
+    const params = new window.URLSearchParams(location.search);
     const code = params.get('code');
     const error = params.get('error');
     const errorDescription = params.get('error_description');
 
-    // Handle OAuth errors from Google
+    // Handle OAuth provider errors
     if (error) {
       toast.error(`Authentication failed: ${errorDescription || error}`);
       navigate('/login');
@@ -61,6 +67,26 @@ function AuthCallback() {
       return;
     }
 
+    // Detect app-connection OAuth state (has provider field "p" encoded in base64 part before ".")
+    try {
+      const state = params.get('state');
+      const parts = state?.split('.');
+      if (parts?.length === 2) {
+        const decoded = JSON.parse(atob(parts[0].replaceAll('-', '+').replaceAll('_', '/')));
+        if (decoded?.p) {
+          // App-connect flow — hand off to backend which will exchange code + redirect back
+          window.location.replace(
+            joinBackendUrl(
+              `/api/v1/app-connections/${decoded.p}/callback?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`
+            )
+          );
+          return;
+        }
+      }
+    } catch {
+      // Not an app-connect state; fall through to SSO login
+    }
+
     // Mark as processed before dispatching to prevent race conditions
     hasProcessedRef.current = true;
 
@@ -69,23 +95,8 @@ function AuthCallback() {
   }, [dispatch, isAuthenticated, location.search, navigate]);
 
   useEffect(() => {
-    const candidate = extractRedirectUriFromSearch(location.search);
-    if (isVscodeRedirect(candidate)) {
-      setIsVscodeFlow(true);
-      setVscodeRedirectUri(candidate);
-      setInternalRedirectPath('');
-    } else {
-      setIsVscodeFlow(false);
-      setVscodeRedirectUri(getVscodeCallbackUri());
-      setInternalRedirectPath(safeInternalRedirect(candidate, ''));
-    }
-  }, [location.search]);
-
-  useEffect(() => {
     if (isAuthenticated) {
       if (isVscodeFlow) {
-        setShowVscodeSuccess(true);
-
         if (!token || hasNotifiedVscodeRef.current) {
           return;
         }
@@ -102,12 +113,12 @@ function AuthCallback() {
       }
 
       const timeoutId = window.setTimeout(() => {
-        navigate(internalRedirectPath || '/dashboard');
+        navigate('/dashboard');
       }, DASHBOARD_REDIRECT_DELAY_MS);
 
       return () => window.clearTimeout(timeoutId);
     }
-  }, [internalRedirectPath, isAuthenticated, isVscodeFlow, navigate, token, vscodeRedirectUri]);
+  }, [isAuthenticated, isVscodeFlow, navigate, token, vscodeRedirectUri]);
 
   const handleOpenVscode = useCallback(() => {
     if (!token) {
@@ -122,7 +133,7 @@ function AuthCallback() {
       if (showVscodeSuccess) {
         return (
           <div className="flex flex-col items-center gap-5">
-            <div className="text-lg font-semibold text-white">Signed in to AzironX</div>
+            <div className="text-lg font-semibold text-white">Signed in to FusionX</div>
             <p className="text-sm text-white/80 text-center">
               You can return to VS Code. If nothing happens automatically, click the button below.
             </p>

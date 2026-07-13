@@ -1,0 +1,96 @@
+{
+  "panel": {
+    "ariaLabel": "通知パネル",
+    "markAllRead": "すべて既読にする",
+    "closeAriaLabel": "通知を閉じる",
+    "loading": "通知を読み込み中...",
+    "empty": {
+      "title": "すべて確認済みです",
+      "description": "この表示条件に一致する通知はありません。"
+    },
+    "summary": "合計{{total}}件 • 未読{{unread}}件",
+    "viewAll": "すべての通知を見る",
+    "openSettingsAria": "通知設定を開く"
+  },
+  "tabs": {
+    "ariaLabel": "通知カテゴリ",
+    "all": "すべて",
+    "approvals": "承認",
+    "security": "セキュリティ",
+    "unread": "未読"
+  },
+  "actions": {
+    "markAsRead": "既読にする",
+    "approve_flow": "承認",
+    "reject_flow": "却下"
+  },
+  "titles": {
+    "default": "通知",
+    "flow_completed": "フロー完了",
+    "flow_failed": "フロー失敗",
+    "node_failed": "ノード失敗",
+    "node_failed_with_name": "ノード失敗: {{nodeName}}",
+    "approval_required": "承認が必要"
+  },
+  "tags": {
+    "priority": "優先度"
+  },
+  "item": {
+    "status": {
+      "unread": "未読",
+      "read": "既読"
+    },
+    "ariaLabel": "{{title}}。{{status}}",
+    "persistent": "継続",
+    "deleteButton": "通知を削除"
+  },
+  "status": {
+    "approval": "承認",
+    "critical": "緊急",
+    "warning": "警告",
+    "success": "成功",
+    "info": "情報"
+  },
+  "time": {
+    "now": "今",
+    "agoShort": "{{value}}前"
+  },
+  "retry": "再試行",
+  "error": {
+    "title": "問題が発生しました",
+    "message": "通知を読み込めませんでした。もう一度お試しください。",
+    "banner": "一部の更新を読み込めませんでした。既存の通知を表示しています。"
+  },
+  "section": {
+    "loading": "通知を読み込み中...",
+    "empty": {
+      "title": "通知がありません",
+      "description": "フィルターを調整してみてください"
+    },
+    "notification_singular": "通知",
+    "notification_plural": "通知",
+    "filtered": "（フィルター中）",
+    "unread": "未読",
+    "showing": "{{count}}/{{total}} を表示中"
+  },
+  "toolbar": {
+    "title": "通知",
+    "unread_summary": "<strong>{{count}}</strong>件の未読通知があります",
+    "all_read": "すべての通知が既読です",
+    "markAllAsRead": "すべてを既読にする",
+    "filter": "フィルター",
+    "filters_panel_title": "フィルター",
+    "clear_all": "フィルターをクリア"
+  },
+  "filter": {
+    "type_label": "種類",
+    "status_label": "ステータス",
+    "tag_label": "タグ",
+    "active_label": "アクティブ:",
+    "status_options": {
+      "unread": "未読のみ",
+      "read": "既読のみ",
+      "persistent": "継続中"
+    }
+  }
+}

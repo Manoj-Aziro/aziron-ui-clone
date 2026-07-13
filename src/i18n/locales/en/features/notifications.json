@@ -1,0 +1,96 @@
+{
+  "panel": {
+    "ariaLabel": "Notifications panel",
+    "markAllRead": "Mark all as read",
+    "closeAriaLabel": "Close notifications",
+    "loading": "Loading notifications...",
+    "empty": {
+      "title": "All caught up!",
+      "description": "No notifications match this view right now."
+    },
+    "summary": "{{total}} total • {{unread}} unread",
+    "viewAll": "View all notifications",
+    "openSettingsAria": "Open notification settings"
+  },
+  "tabs": {
+    "ariaLabel": "Notification categories",
+    "all": "All",
+    "approvals": "Approvals",
+    "security": "Security",
+    "unread": "Unread"
+  },
+  "actions": {
+    "markAsRead": "Mark as read",
+    "approve_flow": "Approve",
+    "reject_flow": "Reject"
+  },
+  "titles": {
+    "default": "Notification",
+    "flow_completed": "Flow Completed",
+    "flow_failed": "Flow Failed",
+    "node_failed": "Node Failed",
+    "node_failed_with_name": "Node Failed: {{nodeName}}",
+    "approval_required": "Approval Required"
+  },
+  "tags": {
+    "priority": "PRIORITY"
+  },
+  "item": {
+    "status": {
+      "unread": "Unread",
+      "read": "Read"
+    },
+    "ariaLabel": "{{title}}. {{status}}",
+    "persistent": "persistent",
+    "deleteButton": "Delete notification"
+  },
+  "status": {
+    "approval": "APPROVAL",
+    "critical": "CRITICAL",
+    "warning": "WARNING",
+    "success": "SUCCESS",
+    "info": "INFO"
+  },
+  "time": {
+    "now": "now",
+    "agoShort": "{{value}} ago"
+  },
+  "retry": "Retry",
+  "error": {
+    "title": "Something went wrong",
+    "message": "We couldn't load your notifications. Please try again.",
+    "banner": "Some updates could not be loaded. Showing your existing notifications."
+  },
+  "section": {
+    "loading": "Loading notifications...",
+    "empty": {
+      "title": "No notifications match",
+      "description": "Try adjusting your filters"
+    },
+    "notification_singular": "notification",
+    "notification_plural": "notifications",
+    "filtered": "(filtered)",
+    "unread": "unread",
+    "showing": "showing {{count}} of {{total}}"
+  },
+  "toolbar": {
+    "title": "Notifications",
+    "unread_summary": "You have <strong>{{count}}</strong> unread notification{{plural}}",
+    "all_read": "All notifications are read",
+    "markAllAsRead": "Mark all as read",
+    "filter": "Filter",
+    "filters_panel_title": "Filters",
+    "clear_all": "Clear all"
+  },
+  "filter": {
+    "type_label": "Type",
+    "status_label": "Status",
+    "tag_label": "Tag",
+    "active_label": "Active:",
+    "status_options": {
+      "unread": "Unread only",
+      "read": "Read only",
+      "persistent": "Persistent"
+    }
+  }
+}
