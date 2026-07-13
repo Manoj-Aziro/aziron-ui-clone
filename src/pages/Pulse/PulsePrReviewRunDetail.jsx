@@ -54,10 +54,29 @@ import { cn } from '@/lib/utils';
 const STAGE_ICONS = {
   metadata: GitPullRequest,
   context: Layers,
+  security: ShieldCheck,
   analyze: FileSearch,
   findings: AlertTriangle,
   post: Send,
 };
+
+// Live-hero pipeline legs. The Security leg is additive — it renders only when
+// the session actually emitted security.* events (feature-flagged backend).
+const LIVE_STAGES_BASE = [
+  ['Metadata', 'metadata'],
+  ['Context', 'context'],
+  ['Analyze', 'analyze'],
+  ['Findings', 'findings'],
+  ['Post', 'post'],
+];
+const LIVE_STAGES_SECURITY = [
+  ['Metadata', 'metadata'],
+  ['Context', 'context'],
+  ['Security', 'security'],
+  ['Analyze', 'analyze'],
+  ['Findings', 'findings'],
+  ['Post', 'post'],
+];
 
 // PR-review findings carry a free-text severity (critical/error/warning/info/note).
 // Order by real backend vocabulary; unknown severities sort last.
@@ -389,6 +408,11 @@ function eventFiles(events = []) {
 
 function deriveLiveHeroState(events = [], session = {}, now = Date.now()) {
   const types = eventTypes(events);
+  // Security leg present only when the backend emitted security.* events; later
+  // stage numbers shift by one so the dial/pipeline stay truthful in both modes.
+  const securityLeg = hasType(types, /^security\./);
+  const bump = securityLeg ? 1 : 0;
+  const stageCount = securityLeg ? 6 : 5;
   let title = 'PROVISIONING RUN';
   let publicStage = 1;
   let subline = 'claiming runner pod...';
@@ -427,29 +451,44 @@ function deriveLiveHeroState(events = [], session = {}, now = Date.now()) {
       ? `BM25 + vector retrieval · kept ${contextFiles} files`
       : 'resolving code context and impact graph...';
   }
+  if (hasType(types, /^security\.scan\.started$/)) {
+    title = 'SECURITY SCAN';
+    publicStage = 3;
+    subline = 'incremental secret scan on the diff (parallel with context)...';
+  }
+  if (hasType(types, /^security\.scan\.clean$/)) {
+    title = 'SECURITY SCAN';
+    publicStage = 3;
+    subline = 'no secrets found in the PR diff';
+  }
+  if (hasType(types, /^security\.scan\.secrets_redacted$/)) {
+    title = 'SECURITY SCAN';
+    publicStage = 3;
+    subline = 'secrets detected — redacted before AI analysis';
+  }
   if (hasType(types, /^sandbox\./)) {
     title = 'PREPARING ANALYSIS';
-    publicStage = 3;
+    publicStage = 3 + bump;
     subline = 'sandbox and verification evidence prepared';
   }
   if (hasType(types, /^llm\.(started|tool_loop\.started|user_instructions)$/)) {
     title = 'REASONING OVER DIFF';
-    publicStage = 3;
+    publicStage = 3 + bump;
     subline = changedFiles ? `analyzing diff · ${changedFiles} files in scope` : 'analyzing diff';
   }
   if (hasType(types, /^llm\.(completed|invalid_output|failed|missing)$/)) {
     title = 'ANALYSIS COMPLETE';
-    publicStage = 4;
+    publicStage = 4 + bump;
     subline = 'LLM review finished; preparing review output';
   }
   if (hasType(types, /^review\.comments_mapped$/)) {
     title = 'ANALYSIS COMPLETE';
-    publicStage = 5;
+    publicStage = 5 + bump;
     subline = 'findings mapped to the PR diff';
   }
   if (hasType(types, /^github\.review_/)) {
     title = 'POSTING REVIEW';
-    publicStage = 5;
+    publicStage = 5 + bump;
     subline = 'posting review to GitHub';
   }
 
@@ -460,6 +499,8 @@ function deriveLiveHeroState(events = [], session = {}, now = Date.now()) {
   return {
     title,
     publicStage,
+    stageCount,
+    securityLeg,
     subline,
     elapsed,
     symbols,
@@ -1035,8 +1076,9 @@ function FailedAnalysisStrip({ session, events }) {
 function LiveProgressDial({ live }) {
   const radius = 52;
   const circumference = 2 * Math.PI * radius;
-  const stage = Math.max(1, Math.min(5, live.publicStage || 1));
-  const dashOffset = circumference * (1 - stage / 5);
+  const stageCount = live.stageCount || 5;
+  const stage = Math.max(1, Math.min(stageCount, live.publicStage || 1));
+  const dashOffset = circumference * (1 - stage / stageCount);
 
   return (
     <aside className="rounded-xl border border-slate-200/80 bg-muted/20 p-3 dark:border-white/10 dark:bg-white/[0.035]">
@@ -1069,7 +1111,9 @@ function LiveProgressDial({ live }) {
         <div className="absolute inset-0 grid place-items-center text-center">
           <div>
             <div className="font-mono text-[18px] font-black text-foreground">{live.elapsed}</div>
-            <div className="mt-0.5 text-[10px] text-muted-foreground">stage {stage} / 5</div>
+            <div className="mt-0.5 text-[10px] text-muted-foreground">
+              stage {stage} / {stageCount}
+            </div>
           </div>
         </div>
       </div>
@@ -1100,8 +1144,10 @@ function LiveProgressDial({ live }) {
 function LiveAnalysisStrip({ session, events }) {
   const now = useLiveNow(true);
   const live = deriveLiveHeroState(events, session, now);
-  const stage = Math.max(1, Math.min(5, live.publicStage || 1));
-  const percent = `${(stage / 5) * 100}%`;
+  const stageCount = live.stageCount || 5;
+  const liveStages = live.securityLeg ? LIVE_STAGES_SECURITY : LIVE_STAGES_BASE;
+  const stage = Math.max(1, Math.min(stageCount, live.publicStage || 1));
+  const percent = `${(stage / stageCount) * 100}%`;
   const model =
     session?.metadata?.llm_usage?.model || session?.metadata?.model || session?.model || 'Pulse';
 
@@ -1142,12 +1188,12 @@ function LiveAnalysisStrip({ session, events }) {
             </div>
             <span className="inline-flex items-center gap-1 rounded-full border border-transparent bg-sky-500/10 px-2 py-0.5 font-mono text-[10px] font-bold text-sky-700 dark:bg-sky-400/15 dark:text-sky-300">
               <Loader2 className="h-3 w-3 animate-spin" />
-              stage {stage} / 5
+              stage {stage} / {stageCount}
             </span>
           </div>
           <div className="mb-3 flex items-center justify-between">
-            {['Metadata', 'Context', 'Analyze', 'Findings', 'Post'].map((label, i) => {
-              const Icon = Object.values(STAGE_ICONS)[i] || CheckCircle2;
+            {liveStages.map(([label, key], i) => {
+              const Icon = STAGE_ICONS[key] || CheckCircle2;
               const done = i + 1 < stage;
               const active = i + 1 === stage;
               return (
@@ -1488,6 +1534,142 @@ function PrReviewHero({ output, usage, session, severityCounts, findings }) {
   );
 }
 
+// ── Security leg (additive) ──────────────────────────────────────────────────
+// Renders the incremental scan report stored under output.findings.security.
+// Everything shown here is already redacted by the backend — secret values never
+// reach the browser (or the LLM).
+
+function securitySeverityTone(severity) {
+  const sev = String(severity || '').toLowerCase();
+  if (sev === 'high') return findingTone('error');
+  if (sev === 'medium') return findingTone('warning');
+  if (sev === 'low') return findingTone('info');
+  return findingTone(sev);
+}
+
+function SecurityTrustBadge({ report, className }) {
+  if (!report) return null;
+  const secrets = Number(report.secrets_redacted || report.secrets_found || 0);
+  if (secrets > 0 && report.redacted_before_llm) {
+    return (
+      <div
+        className={cn(
+          'flex items-start gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2',
+          className
+        )}
+      >
+        <ShieldCheck className="mt-0.5 h-4 w-4 flex-none text-emerald-600 dark:text-emerald-400" />
+        <div className="min-w-0 text-[11.5px] leading-snug">
+          <div className="font-bold text-emerald-700 dark:text-emerald-300">
+            {secrets} secret{secrets === 1 ? '' : 's'} detected & redacted before AI analysis
+          </div>
+          <div className="text-emerald-700/80 dark:text-emerald-300/80">
+            No sensitive value left your environment — the LLM only saw masked placeholders.
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (String(report.status || '') === 'completed') {
+    return (
+      <div
+        className={cn(
+          'flex items-center gap-2 rounded-lg border px-3 py-2 text-[11.5px] text-muted-foreground dark:border-white/10',
+          className
+        )}
+      >
+        <Shield className="h-3.5 w-3.5 flex-none text-emerald-600 dark:text-emerald-400" />
+        Secret scan clean — the diff was verified before AI analysis.
+      </div>
+    );
+  }
+  return null;
+}
+
+function SecurityTabContent({ report, showLiveShell }) {
+  if (!report) {
+    return showLiveShell ? (
+      <EmptyState icon={Shield} title="Security scan running">
+        The incremental secret scan runs in parallel with context building; its report lands here at
+        the join.
+      </EmptyState>
+    ) : (
+      <EmptyState icon={Shield} title="No security scan">
+        This review ran without the security leg.
+      </EmptyState>
+    );
+  }
+  const counts = report.severity_counts || {};
+  const scanners = report.scanners || {};
+  const rows = Array.isArray(report.findings) ? report.findings : [];
+  return (
+    <div className="space-y-3">
+      <SecurityTrustBadge report={report} />
+      <div className="grid grid-cols-3 gap-2">
+        <StatTile value={String(report.findings_total ?? rows.length)} label="findings" />
+        <StatTile value={String(report.secrets_redacted ?? 0)} label="secrets redacted" />
+        <StatTile
+          value={String((counts.critical || 0) + (counts.high || 0))}
+          label="critical + high"
+        />
+      </div>
+      <div>
+        <RailKV label="status">
+          <span className="font-mono text-[10.5px]">{report.status || '—'}</span>
+        </RailKV>
+        <RailKV label="scan mode">
+          <span className="font-mono text-[10.5px]">{report.scan_mode || 'incremental'}</span>
+        </RailKV>
+        {Object.entries(scanners).map(([name, meta]) => (
+          <RailKV key={name} label={name}>
+            <span className="font-mono text-[10.5px]">
+              {String(meta?.status || '—')}
+              {meta?.findings != null ? ` · ${meta.findings} finding(s)` : ''}
+              {meta?.reason ? ` · ${meta.reason}` : ''}
+            </span>
+          </RailKV>
+        ))}
+      </div>
+      {rows.length ? (
+        <div>
+          {rows.map((f, i) => (
+            <div
+              key={`${f.fingerprint || f.rule_id || 'finding'}-${i}`}
+              className="flex items-start gap-2 border-b py-2 last:border-b-0"
+            >
+              <span
+                className={cn(
+                  'mt-0.5 flex-none rounded-md border px-1.5 py-0.5 text-[9px] font-bold uppercase',
+                  securitySeverityTone(f.severity)
+                )}
+              >
+                {f.severity || 'info'}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="text-[11.5px] font-semibold leading-snug text-foreground">
+                  {f.title || f.rule_id || 'Security finding'}
+                </div>
+                <div className="mt-0.5 font-mono text-[10px] text-sky-600 dark:text-sky-400">
+                  {f.file_path || 'General'}
+                  {f.start_line ? `:${f.start_line}` : ''}
+                  {f.source ? ` · ${f.source}` : ''}
+                </div>
+                {f.description ? (
+                  <div className="mt-0.5 text-[10.5px] text-muted-foreground">{f.description}</div>
+                ) : null}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <EmptyState icon={ShieldCheck} title="No security findings">
+          The incremental scan found no issues in the changed files.
+        </EmptyState>
+      )}
+    </div>
+  );
+}
+
 function ReviewProgressPanel({ stages, doneCount, runningStage, sessionActive, output, session }) {
   const postingSkipped = isReviewPostingSkipped(output);
   const publishedReviewUrl = output?.evidence_refs?.github_review_url || '';
@@ -1509,6 +1691,11 @@ function ReviewProgressPanel({ stages, doneCount, runningStage, sessionActive, o
         }
         steps={displayStages}
       />
+      {output?.findings?.security ? (
+        <div className="border-t px-4 pt-3 dark:border-white/10">
+          <SecurityTrustBadge report={output.findings.security} className="mb-3" />
+        </div>
+      ) : null}
       <div className="border-t p-4 dark:border-white/10">
         {reviewUrl ? (
           <a
@@ -2319,6 +2506,23 @@ export default function PulsePrReviewRunDetail({
         </EmptyState>
       ),
     },
+    // Security tab is additive: only rendered when this session actually ran the
+    // security leg (a report exists, or security.* events streamed live).
+    ...(output?.findings?.security ||
+    (events || []).some((e) => /^security\./.test(e?.event_type || ''))
+      ? [
+          {
+            id: 'security',
+            label: 'Security',
+            content: (
+              <SecurityTabContent
+                report={output?.findings?.security}
+                showLiveShell={showLiveShell}
+              />
+            ),
+          },
+        ]
+      : []),
     {
       id: 'tokens',
       label: 'Tokens',
