@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
@@ -260,21 +260,50 @@ export default function PulseDashboard() {
   }, [calibrateAsync, isCalibrating, refreshPulseQueries]);
 
   const drilldownConfig = drilldown ? DRILLDOWNS[drilldown] : null;
-  const {
-    data: drilldownRows,
-    error: drilldownError,
-    isFetching: isDrilldownFetching,
-    isPending: isDrilldownPending,
-  } = useQuery({
-    queryKey: drilldownConfig?.queryKey || ['pulse', 'dashboard', 'drilldown', 'idle'],
-    queryFn: drilldownConfig?.queryFn || (() => Promise.resolve(null)),
-    enabled: Boolean(drilldownConfig),
-    select: drilldownConfig?.selectRows,
+  // The inbox drilldown shares its query key/shape with usePulseDashboardQueries' plain
+  // inboxQuery (to reuse already-loaded data), so it stays on useQuery. Session drilldowns
+  // get their own paginated key and use useInfiniteQuery. Both hooks run on every render
+  // (gated by `enabled`) since hooks can't be called conditionally.
+  const isInboxDrilldown = drilldownConfig?.kind === 'inbox';
+  const isSessionDrilldown = drilldownConfig?.kind === 'session';
+
+  const inboxDrilldownQuery = useQuery({
+    queryKey: isInboxDrilldown
+      ? drilldownConfig.queryKey
+      : ['pulse', 'dashboard', 'drilldown', 'idle-inbox'],
+    queryFn: isInboxDrilldown ? drilldownConfig.queryFn : () => Promise.resolve(null),
+    enabled: isInboxDrilldown,
+    select: isInboxDrilldown ? drilldownConfig.selectRows : undefined,
     staleTime: 30 * 1000,
     refetchInterval: 60 * 1000,
     refetchIntervalInBackground: false,
     refetchOnMount: false,
   });
+
+  const sessionDrilldownQuery = useInfiniteQuery({
+    queryKey: isSessionDrilldown
+      ? drilldownConfig.queryKey
+      : ['pulse', 'dashboard', 'drilldown', 'idle-session'],
+    queryFn: isSessionDrilldown ? drilldownConfig.queryFn : () => Promise.resolve(null),
+    getNextPageParam: isSessionDrilldown ? drilldownConfig.getNextPageParam : () => undefined,
+    initialPageParam: 0,
+    enabled: isSessionDrilldown,
+    select: isSessionDrilldown ? drilldownConfig.selectRows : undefined,
+    staleTime: 30 * 1000,
+    refetchInterval: 60 * 1000,
+    refetchIntervalInBackground: false,
+    refetchOnMount: false,
+  });
+
+  const activeDrilldownQuery = isSessionDrilldown ? sessionDrilldownQuery : inboxDrilldownQuery;
+  const drilldownRows = activeDrilldownQuery.data;
+  const drilldownError = activeDrilldownQuery.error;
+  const isDrilldownFetching = activeDrilldownQuery.isFetching;
+  const isDrilldownPending = activeDrilldownQuery.isPending;
+  const fetchNextDrilldownPage = sessionDrilldownQuery.fetchNextPage;
+  const hasMoreDrilldownRows = isSessionDrilldown && sessionDrilldownQuery.hasNextPage;
+  const isFetchingMoreDrilldownRows =
+    isSessionDrilldown && sessionDrilldownQuery.isFetchingNextPage;
 
   useEffect(() => {
     if (!drilldownError || drilldownErrorRef.current === drilldownError) return;
@@ -546,7 +575,10 @@ export default function PulseDashboard() {
         }}
         config={drilldownConfig}
         rows={drilldownRows || EMPTY_LIST}
-        loading={isDrilldownPending || isDrilldownFetching}
+        loading={isDrilldownPending || (isDrilldownFetching && !isFetchingMoreDrilldownRows)}
+        hasMore={hasMoreDrilldownRows}
+        isLoadingMore={isFetchingMoreDrilldownRows}
+        onLoadMore={fetchNextDrilldownPage}
         startingItem={startingItem}
         onStart={startFromInbox}
       />

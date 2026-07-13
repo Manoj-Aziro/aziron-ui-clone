@@ -88,11 +88,26 @@ vi.mock('@/components/pulse/PulseRepoBoard', () => ({
 }));
 
 vi.mock('@/components/pulse/PulseWorkbench', () => ({
-  default: ({ open, config, rows, loading, onStart, onOpenChange }) =>
+  default: ({
+    open,
+    config,
+    rows,
+    loading,
+    onStart,
+    onOpenChange,
+    hasMore,
+    isLoadingMore,
+    onLoadMore,
+  }) =>
     open ? (
       <div data-testid="workbench">
         <span>workbench:{config?.title}</span>
         <span>{loading ? 'loading' : `rows:${rows.length}`}</span>
+        {hasMore ? (
+          <button type="button" disabled={isLoadingMore} onClick={() => onLoadMore?.()}>
+            load-more
+          </button>
+        ) : null}
         <button type="button" onClick={() => onStart({ id: 'wb1' }, 'rca')}>
           workbench-start
         </button>
@@ -277,6 +292,16 @@ const SESSIONS = [
     created_at: '2026-06-05T00:00:00Z',
   },
 ];
+
+function buildSessions(count, prefix) {
+  return Array.from({ length: count }, (_, index) => ({
+    id: `${prefix}-${index}`,
+    session_type: 'pr_review',
+    status: 'completed',
+    title: `${prefix} session ${index}`,
+    created_at: '2026-06-01T00:00:00Z',
+  }));
+}
 
 describe('PulseDashboard', () => {
   beforeEach(() => {
@@ -588,8 +613,81 @@ describe('PulseDashboard', () => {
     });
     expect(mocks.pulseApi.sessions).toHaveBeenCalledWith({
       metric: 'failed_sessions',
-      limit: 200,
+      limit: 20,
+      offset: 0,
     });
+  });
+
+  it('fetches the next drilldown page on demand and appends rows to the first page', async () => {
+    const page0 = buildSessions(20, 'p0');
+    const page1 = buildSessions(6, 'p1');
+    mocks.pulseApi.sessions.mockImplementation((opts) => {
+      if (opts?.metric !== 'pr_reviews') return Promise.resolve({ sessions: [] });
+      return Promise.resolve({ sessions: opts.offset === 20 ? page1 : page0 });
+    });
+    renderWithQueryClient(<PulseDashboard />);
+    await waitFor(() => screen.getByText('PR Reviews'));
+
+    fireEvent.click(screen.getByRole('button', { name: /PR Reviews/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId('workbench')).toHaveTextContent('rows:20');
+    });
+    expect(mocks.pulseApi.sessions).toHaveBeenCalledWith({
+      metric: 'pr_reviews',
+      limit: 20,
+      offset: 0,
+    });
+    // First page is a full page, so another page is available to load.
+    expect(screen.getByRole('button', { name: 'load-more' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'load-more' }));
+    await waitFor(() => {
+      expect(mocks.pulseApi.sessions).toHaveBeenCalledWith({
+        metric: 'pr_reviews',
+        limit: 20,
+        offset: 20,
+      });
+    });
+    // The follow-up page's rows are appended to the first page's, not replacing them.
+    await waitFor(() => {
+      expect(screen.getByTestId('workbench')).toHaveTextContent('rows:26');
+    });
+
+    // page1 has 6 rows (< the 20 page size), so pagination terminates: no load-more control,
+    // and no third page is ever requested.
+    expect(screen.queryByRole('button', { name: 'load-more' })).not.toBeInTheDocument();
+    expect(
+      mocks.pulseApi.sessions.mock.calls.filter(([opts]) => opts?.metric === 'pr_reviews')
+    ).toHaveLength(2);
+  });
+
+  it('background-fills overview sessions up to the cap, then stops requesting further pages', async () => {
+    const page0 = buildSessions(20, 'ov0');
+    const page1 = buildSessions(20, 'ov1');
+    const page2 = buildSessions(20, 'ov2');
+    mocks.pulseApi.sessions.mockImplementation((opts) => {
+      if (opts?.metric) return Promise.resolve({ sessions: [] });
+      if (opts?.offset === 20) return Promise.resolve({ sessions: page1 });
+      if (opts?.offset === 40) return Promise.resolve({ sessions: page2 });
+      return Promise.resolve({ sessions: page0 });
+    });
+    renderWithQueryClient(<PulseDashboard />);
+
+    const overviewCalls = () =>
+      mocks.pulseApi.sessions.mock.calls.filter(([opts]) => !opts?.metric);
+
+    // 20 (page0) + 20 (page1) = 40, still under the 50-session background cap, so a third
+    // page is requested; 40 + 20 = 60 clears the cap, so the fill stops there even though
+    // page2 was a full page (i.e. termination here is the cap, not hasNextPage).
+    await waitFor(() => {
+      expect(overviewCalls().map(([opts]) => opts.offset)).toEqual([0, 20, 40]);
+    });
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(overviewCalls()).toHaveLength(3);
   });
 
   it('starts the first-review candidate directly from Needs attention', async () => {

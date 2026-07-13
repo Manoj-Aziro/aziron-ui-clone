@@ -13,13 +13,16 @@ export function Select({ value, defaultValue, onValueChange, children, disabled 
 
   const registerTrigger = React.useCallback((el) => {
     triggerRef.current = el;
-    setTriggerWidth(el ? el.offsetWidth : undefined);
+    const next = el ? el.offsetWidth : undefined;
+    setTriggerWidth((current) => (current === next ? current : next));
   }, []);
 
   React.useEffect(() => {
     const el = triggerRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setTriggerWidth(el.offsetWidth));
+    const ro = new ResizeObserver(() =>
+      setTriggerWidth((current) => (current === el.offsetWidth ? current : el.offsetWidth))
+    );
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -29,9 +32,9 @@ export function Select({ value, defaultValue, onValueChange, children, disabled 
 
   const setValue = React.useCallback(
     (val) => {
+      setOpen(false);
       if (!isControlled) setInternalValue(val);
       onValueChange?.(val);
-      setOpen(false);
     },
     [isControlled, onValueChange]
   );

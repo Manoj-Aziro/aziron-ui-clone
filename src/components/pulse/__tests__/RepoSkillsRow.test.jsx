@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { renderWithQueryClient } from '../../../../tests/utils/renderWithQueryClient';
 import { RepoSkillsRow } from '../PulseRepositoriesPanel';
 
 const mocks = vi.hoisted(() => ({
@@ -48,7 +49,7 @@ describe('RepoSkillsRow', () => {
 
   it('renders the mapped role→skill chips from the skills catalog', async () => {
     mocks.pulseApi.gitConnectionSkills.mockResolvedValue(CATALOG);
-    render(<RepoSkillsRow repo={{ id: 'conn-1' }} />);
+    renderWithQueryClient(<RepoSkillsRow repo={{ id: 'conn-1' }} />);
 
     expect(screen.getByText('Agent skills')).toBeInTheDocument();
     const qaChip = await screen.findByTestId('repo-skill-qa');
@@ -59,10 +60,24 @@ describe('RepoSkillsRow', () => {
     expect(mocks.pulseApi.gitConnectionSkills).toHaveBeenCalledWith('conn-1');
   });
 
+  it('serves the cached catalog on remount instead of refetching (e.g. switching Settings tabs)', async () => {
+    mocks.pulseApi.gitConnectionSkills.mockResolvedValue(CATALOG);
+    const { unmount, queryClient } = renderWithQueryClient(
+      <RepoSkillsRow repo={{ id: 'conn-1' }} />
+    );
+    await screen.findByTestId('repo-skill-qa');
+    unmount();
+
+    renderWithQueryClient(<RepoSkillsRow repo={{ id: 'conn-1' }} />, { client: queryClient });
+    expect(await screen.findByTestId('repo-skill-qa')).toHaveTextContent('ut-triage');
+
+    expect(mocks.pulseApi.gitConnectionSkills).toHaveBeenCalledTimes(1);
+  });
+
   it('shows an honest empty state and rescans on demand', async () => {
     mocks.pulseApi.gitConnectionSkills.mockResolvedValue({ skills: [], roles: {}, total: 0 });
     mocks.pulseApi.refreshGitConnectionSkills.mockResolvedValue(CATALOG);
-    render(<RepoSkillsRow repo={{ id: 'conn-1' }} />);
+    renderWithQueryClient(<RepoSkillsRow repo={{ id: 'conn-1' }} />);
 
     expect(await screen.findByText('none detected')).toBeInTheDocument();
 
@@ -75,7 +90,7 @@ describe('RepoSkillsRow', () => {
 
   it('degrades to the empty catalog when the fetch fails', async () => {
     mocks.pulseApi.gitConnectionSkills.mockRejectedValue(new Error('boom'));
-    render(<RepoSkillsRow repo={{ id: 'conn-1' }} />);
+    renderWithQueryClient(<RepoSkillsRow repo={{ id: 'conn-1' }} />);
     expect(await screen.findByText('none detected')).toBeInTheDocument();
   });
 });

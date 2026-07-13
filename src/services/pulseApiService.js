@@ -211,6 +211,11 @@ export const pulseApi = {
       body: JSON.stringify({ token }),
     }),
   unlinkGitConnection: (id) => request(`/api/v1/pulse/git-connections/${id}`, { method: 'DELETE' }),
+  bulkUnlinkGitConnections: (ids) =>
+    request('/api/v1/pulse/git-connections/bulk-unlink', {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    }),
   updateGitConnection: (id, data) =>
     request(`/api/v1/pulse/git-connections/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
   gitConnectionBranches: (id) => request(`/api/v1/pulse/git-connections/${id}/branches`),

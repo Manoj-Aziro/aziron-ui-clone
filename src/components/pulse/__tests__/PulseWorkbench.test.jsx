@@ -34,6 +34,21 @@ vi.mock('@/components/ui/tabs', () => ({
   TabsContent: ({ children }) => <div>{children}</div>,
 }));
 
+// jsdom has no real layout, so let the virtualizer render every row unconditionally —
+// matches the same workaround used by VaultTable's tests.
+vi.mock('@tanstack/react-virtual', () => ({
+  useVirtualizer: ({ count, getScrollElement, estimateSize }) => {
+    getScrollElement?.();
+    estimateSize?.();
+    return {
+      getTotalSize: () => count * 56,
+      getVirtualItems: () =>
+        Array.from({ length: count }, (_, index) => ({ index, start: index * 56 })),
+      measureElement: vi.fn(),
+    };
+  },
+}));
+
 const INBOX_CONFIG = {
   kind: 'inbox',
   title: 'Inbox',
@@ -200,7 +215,13 @@ describe('PulseWorkbench', () => {
     });
     mocks.sessionEvents.mockResolvedValue({
       events: [
-        { id: 'e1', event_type: 'agent.say', title: 'Started', message: 'go', occurred_at: '2026-06-09T10:01:00Z' },
+        {
+          id: 'e1',
+          event_type: 'agent.say',
+          title: 'Started',
+          message: 'go',
+          occurred_at: '2026-06-09T10:01:00Z',
+        },
       ],
     });
     render(
