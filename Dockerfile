@@ -13,10 +13,6 @@ RUN npm install
 # Copy the rest of the application code
 COPY . .
 
-# Optional incident-recovery namespace for bypassing poisoned CDN asset URLs.
-ARG VITE_ASSET_NAMESPACE
-ENV VITE_ASSET_NAMESPACE=${VITE_ASSET_NAMESPACE}
-
 # Build the app
 RUN npm run build
 

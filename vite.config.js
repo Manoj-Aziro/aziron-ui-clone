@@ -41,17 +41,17 @@ const buildNumber =
   process.env.VITE_APP_BUILD_NUMBER || process.env.BUILD_NUMBER || fallbackBuildNumber;
 const appVersion = process.env.VITE_APP_VERSION || packageJson.version;
 const appRelease = `v${appVersion}+${buildNumber}`;
-const assetNamespace = (process.env.VITE_ASSET_NAMESPACE || '')
+// Keep asset URLs unique per release so a CDN response cached for an obsolete
+// chunk URL can never collide with a later deployment.
+const assetNamespace = (process.env.VITE_ASSET_NAMESPACE || buildNumber)
   .trim()
   .replace(/[^a-zA-Z0-9_-]/g, '-')
-  .slice(0, 48);
-const namespacedAssetOutput = assetNamespace
-  ? {
-      entryFileNames: `assets/[name]-${assetNamespace}-[hash].js`,
-      chunkFileNames: `assets/[name]-${assetNamespace}-[hash].js`,
-      assetFileNames: `assets/[name]-${assetNamespace}-[hash][extname]`,
-    }
-  : {};
+  .slice(0, 48) || fallbackBuildNumber;
+const namespacedAssetOutput = {
+  entryFileNames: `assets/[name]-${assetNamespace}-[hash].js`,
+  chunkFileNames: `assets/[name]-${assetNamespace}-[hash].js`,
+  assetFileNames: `assets/[name]-${assetNamespace}-[hash][extname]`,
+};
 const isElectron = process.env.BUILD_TARGET === 'electron';
 const includesAny = (id, patterns) => patterns.some((pattern) => id.includes(pattern));
 
