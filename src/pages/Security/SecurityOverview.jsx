@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Activity,
   AlertTriangle,
+  ChevronDown,
   ChevronRight,
   Eye,
+  GitBranch,
   History,
   Loader2,
   Play,
@@ -12,10 +13,19 @@ import {
   RefreshCcw,
   ShieldAlert,
   ShieldCheck,
+  ShieldX,
+  TrendingUp,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState, IconChip, LiveDot, StatusPill } from '@/components/pulse/atoms';
 import { relativeTime } from '@/lib/pulse/format';
@@ -92,6 +102,39 @@ function shortCommit(value) {
 
 function scoreSortValue(counts = {}) {
   return getSecurityScore(counts).score;
+}
+
+// Icon + tint per scan outcome so the recent-scans feed reads by color before anyone reads a
+// word: green shields finished clean runs, amber flags partial ones, red marks failures.
+const SCAN_STATUS_VISUAL = {
+  completed: {
+    icon: ShieldCheck,
+    chip: 'border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300',
+  },
+  partial: {
+    icon: AlertTriangle,
+    chip: 'border border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300',
+  },
+  failed: {
+    icon: ShieldX,
+    chip: 'border border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-300',
+  },
+  cancelled: {
+    icon: ShieldX,
+    chip: 'border border-slate-400/40 bg-slate-500/10 text-slate-500 dark:text-slate-300',
+  },
+  running: {
+    icon: Radar,
+    chip: 'border border-sky-400/50 bg-sky-500/10 text-sky-600 dark:text-sky-300',
+  },
+};
+
+function scanStatusVisual(status) {
+  const key = statusKey(status);
+  return (
+    SCAN_STATUS_VISUAL[key] ||
+    SCAN_STATUS_VISUAL[ACTIVE_SCAN_STATUSES.has(key) ? 'running' : 'completed']
+  );
 }
 
 // Shared severity swatches: the distribution bar, its legend, and the delta panel all draw
@@ -294,8 +337,11 @@ function SeverityCountStrip({ counts, includeZero = true }) {
   );
 }
 
-// What changed since the last baseline, by severity. The callout at the bottom is the
-// action cue: amber when new critical/high findings need a first pass, green when clear.
+// Newly introduced risk: findings present in each repository's LATEST scan that were absent
+// from its previous baseline scan, aggregated by severity across the fleet. This answers "what
+// did recent changes introduce?" — as opposed to the posture band's total open backlog. The
+// callout is the action cue: amber when new critical/high findings need a first pass, green
+// when the latest scans introduced nothing serious.
 function NewFindingsPanel({ counts }) {
   const total = totalSeverity(counts);
   const criticalHigh = criticalHighTotal(counts);
@@ -303,39 +349,65 @@ function NewFindingsPanel({ counts }) {
   return (
     <section className="overflow-hidden rounded-xl border bg-card shadow-sm">
       <div className="flex items-center gap-2.5 border-b px-4 py-3">
-        <IconChip icon={Activity} size="h-7 w-7" className="bg-primary/10 text-primary" />
-        <div className="min-w-0 flex-1">
-          <h2 className="text-sm font-semibold">New finding delta</h2>
-          <p className="text-xs text-muted-foreground">
-            since the last baseline of each repository
-          </p>
-        </div>
-        <span className="rounded-full border bg-background px-2 py-0.5 text-xs font-semibold tabular-nums">
-          {total} new
-        </span>
+        <IconChip icon={TrendingUp} size="h-7 w-7" className="bg-primary/10 text-primary" />
+        <h2 className="min-w-0 flex-1 text-sm font-semibold">New finding delta</h2>
       </div>
-      <div className="space-y-3 p-4">
-        {SECURITY_SEVERITIES.map((severity) => {
-          const value = countSecuritySeverity(counts, severity);
-          const width = total > 0 ? Math.max(4, Math.round((value / total) * 100)) : 0;
-          return (
-            <div key={severity} className="space-y-1.5">
-              <div className="flex items-center justify-between gap-3 text-xs">
-                <span className="inline-flex items-center gap-1.5 font-medium capitalize">
-                  <span className={cn('h-2 w-2 rounded-full', SEVERITY_BAR_CLASSES[severity])} />
-                  {severity}
-                </span>
-                <span className="font-semibold tabular-nums">{value}</span>
-              </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-                <div
-                  className={cn('h-full rounded-full', SEVERITY_BAR_CLASSES[severity])}
-                  style={{ width: `${value > 0 ? width : 0}%` }}
-                />
-              </div>
+      <div className="space-y-4 p-4">
+        <div className="flex items-baseline gap-2">
+          <span
+            className={cn(
+              'text-4xl font-semibold tabular-nums',
+              total === 0
+                ? 'text-emerald-600 dark:text-emerald-300'
+                : criticalHigh
+                  ? 'text-orange-600 dark:text-orange-300'
+                  : 'text-foreground'
+            )}
+          >
+            {total}
+          </span>
+          <span className="text-sm text-muted-foreground">
+            {total === 1 ? 'finding' : 'findings'} not present in the previous baseline
+          </span>
+        </div>
+
+        {total > 0 ? (
+          <>
+            <div className="flex h-2.5 gap-px overflow-hidden rounded-full bg-muted">
+              {SECURITY_SEVERITIES.map((severity) => {
+                const value = countSecuritySeverity(counts, severity);
+                if (!value) return null;
+                return (
+                  <div
+                    key={severity}
+                    title={`${severity}: ${value}`}
+                    className={SEVERITY_BAR_CLASSES[severity]}
+                    style={{ width: `${Math.max(2, (value / total) * 100)}%` }}
+                  />
+                );
+              })}
             </div>
-          );
-        })}
+            <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+              {SECURITY_SEVERITIES.map((severity) => {
+                const value = countSecuritySeverity(counts, severity);
+                return (
+                  <span
+                    key={severity}
+                    className={cn(
+                      'inline-flex items-center gap-1.5 text-xs',
+                      !value && 'opacity-50'
+                    )}
+                  >
+                    <span className={cn('h-2 w-2 rounded-full', SEVERITY_BAR_CLASSES[severity])} />
+                    <span className="capitalize text-muted-foreground">{severity}</span>
+                    <span className="font-semibold tabular-nums">{value}</span>
+                  </span>
+                );
+              })}
+            </div>
+          </>
+        ) : null}
+
         <div
           className={cn(
             'flex items-start gap-2 rounded-md border px-3 py-2 text-xs leading-5',
@@ -351,8 +423,14 @@ function NewFindingsPanel({ counts }) {
           )}
           {criticalHigh
             ? `${criticalHigh} new critical/high ${criticalHigh === 1 ? 'finding needs' : 'findings need'} first-pass review.`
-            : 'No new critical/high findings in the latest repository snapshots.'}
+            : 'The latest scans introduced no new critical/high findings.'}
         </div>
+
+        <p className="text-[11px] leading-4 text-muted-foreground">
+          A finding is “new” when it appears in a repository’s latest scan but was not in that
+          repository’s previous baseline — it tracks recently introduced risk, not the total
+          backlog.
+        </p>
       </div>
     </section>
   );
@@ -449,6 +527,10 @@ function RepositoryRiskBoard({ repositories, onOpen }) {
   );
 }
 
+function repoLabel(repo) {
+  return repo.repo_full_name || repo.full_name || repo.name;
+}
+
 function RepoSelector({ value, onChange }) {
   const { data, isLoading } = useQuery({
     queryKey: ['pulse', 'git-connections', 'security-picker'],
@@ -456,26 +538,33 @@ function RepoSelector({ value, onChange }) {
     staleTime: 60 * 1000,
   });
   const repos = Array.isArray(data) ? data : data?.connections || [];
+  const selected = repos.find((repo) => repo.id === value);
   return (
-    <select
-      className="h-9 min-w-[240px] rounded-md border bg-background px-3 text-sm"
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      disabled={isLoading || repos.length === 0}
-    >
-      <option value="">
-        {isLoading
-          ? 'Loading repositories...'
-          : repos.length
-            ? 'Select repository'
-            : 'No repositories linked'}
-      </option>
-      {repos.map((repo) => (
-        <option key={repo.id} value={repo.id}>
-          {repo.repo_full_name || repo.full_name || repo.name}
-        </option>
-      ))}
-    </select>
+    <Select value={value} onValueChange={onChange} disabled={isLoading || repos.length === 0}>
+      <SelectTrigger className="h-9 w-[320px] gap-2" showChevron>
+        <span className="flex min-w-0 items-center gap-2">
+          <GitBranch className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          <SelectValue
+            placeholder={
+              isLoading
+                ? 'Loading repositories…'
+                : repos.length
+                  ? 'Select repository'
+                  : 'No repositories linked'
+            }
+          >
+            {selected ? repoLabel(selected) : ''}
+          </SelectValue>
+        </span>
+      </SelectTrigger>
+      <SelectContent>
+        {repos.map((repo) => (
+          <SelectItem key={repo.id} value={repo.id}>
+            {repoLabel(repo)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 
@@ -489,14 +578,22 @@ function useLiveNow(active) {
   return now;
 }
 
-// Running scans surface at the very top with a ticking clock and a one-click jump into the
-// live timeline — the user should never have to hunt through history to find what's running.
+// Running scans surface at the very top with a ticking elapsed clock and a one-click jump into
+// the live timeline. The section is a collapsible accordion; the body scrolls past ~4 rows so a
+// busy fleet never pushes the posture content off screen. The 1s clock ticker only runs while
+// the section is expanded — collapsed, it costs nothing.
 function LiveOperationsStrip({ scans, onOpen }) {
-  const now = useLiveNow(scans.length > 0);
+  const [open, setOpen] = useState(true);
+  const now = useLiveNow(open && scans.length > 0);
   if (!scans.length) return null;
   return (
     <section className="overflow-hidden rounded-xl border border-sky-400/30 bg-gradient-to-r from-sky-500/10 via-sky-500/5 to-transparent">
-      <div className="flex items-center gap-2 border-b border-sky-400/20 px-4 py-2.5">
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-2 px-4 py-2.5 text-left transition hover:bg-sky-500/5"
+      >
         <span className="relative grid h-6 w-6 place-items-center rounded-lg border border-sky-400/40 bg-sky-500/10 text-sky-600 dark:text-sky-300">
           <Radar className="h-3.5 w-3.5" />
         </span>
@@ -505,35 +602,44 @@ function LiveOperationsStrip({ scans, onOpen }) {
         <span className="ml-auto text-xs text-muted-foreground">
           {scans.length} {scans.length === 1 ? 'scan' : 'scans'} running
         </span>
-      </div>
-      <div className="divide-y divide-sky-400/10">
-        {scans.map((scan) => {
-          const elapsed = scanElapsedMs(scan, now);
-          return (
-            <div key={scan.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-              <Loader2 className="h-4 w-4 shrink-0 animate-spin text-sky-600 dark:text-sky-300" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-semibold">{scan.repo_full_name}</span>
-                <span className="mt-0.5 block text-xs text-muted-foreground">
-                  {scan.scan_mode || 'auto'} scan · {scan.ref || 'default ref'}
+        <ChevronDown
+          className={cn(
+            'h-4 w-4 shrink-0 text-muted-foreground transition-transform',
+            open && 'rotate-180'
+          )}
+        />
+      </button>
+      {open ? (
+        <div className="max-h-60 divide-y divide-sky-400/10 overflow-y-auto overflow-x-hidden border-t border-sky-400/20 [scrollbar-gutter:stable]">
+          {scans.map((scan) => {
+            const elapsed = scanElapsedMs(scan, now);
+            return (
+              <div key={scan.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold">
+                    {scan.repo_full_name}
+                  </span>
+                  <span className="mt-0.5 block text-xs text-muted-foreground">
+                    {scan.scan_mode || 'auto'} scan · {scan.ref || 'default ref'}
+                  </span>
                 </span>
-              </span>
-              <span className="font-mono text-sm font-semibold tabular-nums text-foreground">
-                {elapsed != null ? formatElapsedClock(elapsed) : '0:00'}
-              </span>
-              <StatusPill value={scan.status} />
-              <button
-                type="button"
-                onClick={() => onOpen(scan.id)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-sky-400/50 bg-background/70 px-2.5 py-1 text-xs font-semibold text-sky-600 transition hover:bg-sky-500/10 dark:text-sky-300"
-              >
-                <Eye className="h-3.5 w-3.5" />
-                Watch live
-              </button>
-            </div>
-          );
-        })}
-      </div>
+                <span className="font-mono text-sm font-semibold tabular-nums text-foreground">
+                  {elapsed != null ? formatElapsedClock(elapsed) : '0:00'}
+                </span>
+                <StatusPill value={scan.status} />
+                <button
+                  type="button"
+                  onClick={() => onOpen(scan.id)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-sky-400/50 bg-background/70 px-2.5 py-1 text-xs font-semibold text-sky-600 transition hover:bg-sky-500/10 dark:text-sky-300"
+                >
+                  <Eye className="h-3.5 w-3.5" />
+                  Watch live
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -606,7 +712,7 @@ export default function SecurityOverview() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <RepoSelector value={selectedRepo} onChange={setSelectedRepo} />
-          <Button onClick={runScan} disabled={startScan.isPending} className="gap-1.5">
+          <Button onClick={runScan} disabled={startScan.isPending} className="h-9 gap-1.5">
             {startScan.isPending ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
@@ -614,7 +720,12 @@ export default function SecurityOverview() {
             )}
             Run scan
           </Button>
-          <Button variant="outline" size="icon" onClick={() => overviewQuery.refetch()}>
+          <Button
+            variant="outline"
+            size="icon"
+            className="h-9 w-9"
+            onClick={() => overviewQuery.refetch()}
+          >
             <RefreshCcw className="h-4 w-4" />
             <span className="sr-only">Refresh</span>
           </Button>
@@ -644,71 +755,82 @@ export default function SecurityOverview() {
               <section className="overflow-hidden rounded-xl border bg-card shadow-sm">
                 <div className="flex items-center gap-2.5 border-b px-4 py-3">
                   <IconChip icon={History} size="h-7 w-7" className="bg-primary/10 text-primary" />
-                  <h2 className="text-sm font-semibold">Recent scans</h2>
-                  <span className="ml-auto text-xs text-muted-foreground">
-                    {scans.length} listed
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-sm font-semibold">Recent scans</h2>
+                    <p className="text-xs text-muted-foreground">
+                      latest runs across every repository
+                    </p>
+                  </div>
+                  <span className="text-xs tabular-nums text-muted-foreground">
+                    {scans.length > 10 ? `10 of ${scans.length}` : `${scans.length} listed`}
                   </span>
                 </div>
-                <div className="divide-y">
+                <div className="max-h-[420px] divide-y overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable]">
                   {scans.length ? (
-                    scans.map((scan) => (
-                      <button
-                        key={scan.id}
-                        type="button"
-                        onClick={() => navigate(`/security/scans/${scan.id}`)}
-                        className="flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-muted/40"
-                      >
-                        <IconChip
-                          icon={Radar}
-                          size="h-7 w-7"
-                          className="mt-0.5 bg-primary/10 text-primary"
-                        />
-                        <span className="min-w-0 flex-1">
-                          <span className="flex items-center gap-2">
-                            <span className="min-w-0 flex-1 truncate text-sm font-semibold">
-                              {scan.repo_full_name}
+                    scans.slice(0, 10).map((scan) => {
+                      const visual = scanStatusVisual(scan.status);
+                      const score = getSecurityScore(scan.severity_counts);
+                      const newTotal = totalSeverity(scan.new_counts);
+                      return (
+                        <button
+                          key={scan.id}
+                          type="button"
+                          onClick={() => navigate(`/security/scans/${scan.id}`)}
+                          className="group flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-muted/40"
+                        >
+                          <IconChip
+                            icon={visual.icon}
+                            size="h-7 w-7"
+                            className={cn('mt-0.5', visual.chip)}
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="flex items-center gap-2">
+                              <span className="min-w-0 flex-1 truncate text-sm font-semibold">
+                                {scan.repo_full_name}
+                              </span>
+                              <StatusPill value={scan.status} className="shrink-0" />
                             </span>
-                            <StatusPill value={scan.status} className="shrink-0" />
-                          </span>
-                          <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                            <span>{scan.scan_mode || 'scan'} scan</span>
-                            <span>{scan.ref || 'default ref'}</span>
-                            <span className="font-mono">{shortCommit(scan.commit_sha)}</span>
-                            <span>
-                              {formatShortDateTime(
-                                scan.finished_at || scan.started_at || scan.created_at
-                              )}
+                            <span className="mt-1 block truncate text-xs text-muted-foreground">
+                              {scan.scan_mode || 'scan'} scan · {scan.ref || 'default ref'} ·{' '}
+                              <span className="font-mono">{shortCommit(scan.commit_sha)}</span>
                             </span>
-                          </span>
-                          <span className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                            <span>
-                              Score{' '}
-                              <span className="font-semibold tabular-nums text-foreground">
-                                {getSecurityScore(scan.severity_counts).score}
+                            <span className="mt-0.5 flex items-center justify-between gap-3 text-xs text-muted-foreground">
+                              <span>
+                                {formatShortDateTime(
+                                  scan.finished_at || scan.started_at || scan.created_at
+                                )}
+                              </span>
+                              <span className="font-mono tabular-nums">
+                                {formatDuration(scan.started_at, scan.finished_at)}
                               </span>
                             </span>
-                            <span>
-                              <span className="font-semibold tabular-nums text-foreground">
-                                {totalSeverity(scan.severity_counts)}
-                              </span>{' '}
-                              defects
-                            </span>
-                            <span>
-                              <span className="font-semibold tabular-nums text-foreground">
-                                {totalSeverity(scan.new_counts)}
-                              </span>{' '}
-                              new
-                            </span>
-                            <span className="font-mono tabular-nums">
-                              {formatDuration(scan.started_at, scan.finished_at)}
+                            <span className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+                              <SeverityCountStrip
+                                counts={scan.severity_counts}
+                                includeZero={false}
+                              />
+                              <span className="shrink-0 text-xs text-muted-foreground">
+                                Score{' '}
+                                <span
+                                  className={cn('font-semibold tabular-nums', score.valueClass)}
+                                >
+                                  {score.score}
+                                </span>
+                                {newTotal > 0 ? (
+                                  <>
+                                    {' · '}
+                                    <span className="font-semibold tabular-nums text-orange-600 dark:text-orange-300">
+                                      {newTotal} new
+                                    </span>
+                                  </>
+                                ) : null}
+                              </span>
                             </span>
                           </span>
-                          <span className="mt-2 block">
-                            <SeverityCountStrip counts={scan.severity_counts} includeZero={false} />
-                          </span>
-                        </span>
-                      </button>
-                    ))
+                          <ChevronRight className="mt-1.5 h-4 w-4 shrink-0 text-muted-foreground/60 transition group-hover:translate-x-0.5 group-hover:text-foreground" />
+                        </button>
+                      );
+                    })
                   ) : (
                     <EmptyState icon={History} title="No scan history" className="py-8">
                       Finished scans land here with their score, defect counts, and duration.
