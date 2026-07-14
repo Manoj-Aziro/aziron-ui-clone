@@ -6,7 +6,6 @@ import { sendMessage as sendSearchMessage } from '@/services/searchService';
 import { convertVaultMentions } from '@/utils/vault-mentions';
 import { extractErrorMessage, isAbortError } from '@/utils/chat-error-utils';
 import { normalizeFlowStreamDisplayEvent } from '@/utils/flow-stream-display';
-import { filterSkillAttachmentFiles } from '@/utils/skill-attachment-files';
 
 export const DASHBOARD_CHAT_STORAGE_KEY = 'aziron:dashboard-chat';
 
@@ -240,8 +239,6 @@ const normalizeStringList = (values) =>
     ? values.map((value) => (typeof value === 'string' ? value.trim() : '')).filter(Boolean)
     : [];
 
-const normalizeSkillFilesPayload = (values) => filterSkillAttachmentFiles(values);
-
 const normalizeSkillMetadataPayload = (values, skillNames = []) => {
   const metadata = Array.isArray(values)
     ? values
@@ -268,33 +265,6 @@ const normalizeSkillMetadataPayload = (values, skillNames = []) => {
   }
 
   return normalizeStringList(skillNames).map((name) => ({ name }));
-};
-
-const buildSkillContextBlock = (skills) => {
-  const normalizedSkills = normalizeSkillFilesPayload(skills);
-  if (normalizedSkills.length === 0) {
-    return '';
-  }
-
-  const skillBlocks = normalizedSkills.map(
-    (skill, index) =>
-      `Skill file ${index + 1}\nfile_path: ${skill.file_path}\ncontent:\n${
-        skill.content || '(empty file content)'
-      }`
-  );
-
-  return ['Attached skill files:', ...skillBlocks].join('\n\n---\n\n');
-};
-
-const prependSkillContextToMessage = (message, skills) => {
-  const baseMessage = typeof message === 'string' ? message.trim() : '';
-  const skillContext = buildSkillContextBlock(skills);
-
-  if (!skillContext) {
-    return baseMessage;
-  }
-
-  return `${skillContext}\n\nUser message:\n${baseMessage}`;
 };
 
 const getAttachedAgentInfo = (attachedAgent) => ({
@@ -360,6 +330,7 @@ const createDashboardMessagePayload = ({
   webSearchEnabled,
   toolCategories,
   allowedTools,
+  skillIds = [],
   timeout,
   databaseId,
   vectordbCollections,
@@ -385,6 +356,13 @@ const createDashboardMessagePayload = ({
 
   if (allowedTools.length > 0) {
     payload.config.allowed_tools = allowedTools;
+  }
+
+  // Send only skill ids; the backend resolves each skill's file contents and
+  // injects them into the system prompt (contents are no longer inlined into the
+  // user message client-side).
+  if (skillIds.length > 0) {
+    payload.config.skill_ids = skillIds;
   }
 
   return { payload, toolsEnabled };
@@ -932,7 +910,6 @@ export const sendDashboardMessage = createAsyncThunk(
       vectordbCollections = [],
       toolCategories = [],
       allowedTools = [],
-      skills = [],
       skillNames = [],
       skillMetadata = [],
       webSearchEnabled = false,
@@ -953,17 +930,16 @@ export const sendDashboardMessage = createAsyncThunk(
       return rejectWithValue({ conversationId: id, error: 'Message cannot be empty.' });
     }
 
-    const normalizedSkills = voiceMode ? [] : normalizeSkillFilesPayload(skills);
     const normalizedSkillMetadata = voiceMode
       ? []
       : normalizeSkillMetadataPayload(skillMetadata, skillNames);
+    // Active skill ids sent in config.skill_ids; the backend resolves the skill
+    // file contents into the system prompt (no longer inlined into the message).
+    const skillIds = normalizedSkillMetadata.map((skill) => skill.id).filter(Boolean);
     // Convert display format (/VARIABLE) to API format ({{VARIABLE}})
     // Only converts valid vault mentions, not URLs or file paths
     const rawApiMessage = convertVaultMentions(trimmed, vaultKeys);
-    const messageWithSkillContext = prependSkillContextToMessage(rawApiMessage, normalizedSkills);
-    const apiMessage = voiceMode
-      ? buildVoiceModeRequestMessage(rawApiMessage)
-      : messageWithSkillContext;
+    const apiMessage = voiceMode ? buildVoiceModeRequestMessage(rawApiMessage) : rawApiMessage;
     const { id: attachedAgentId, name: attachedAgentName } = getAttachedAgentInfo(attachedAgent);
     const uiMessage = buildAttachedDisplayMessage({
       message: displayMessage?.trim() || trimmed,
@@ -1020,6 +996,7 @@ export const sendDashboardMessage = createAsyncThunk(
       webSearchEnabled,
       toolCategories: normalizedToolCategories,
       allowedTools: normalizedAllowedTools,
+      skillIds,
       timeout,
       databaseId,
       vectordbCollections,
