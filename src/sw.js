@@ -144,10 +144,17 @@ precacheAndRoute(self.__WB_MANIFEST);
 // Remove outdated precache entries left by previous SW versions.
 cleanupOutdatedCaches();
 
-// SPA navigation fallback — serve index.html for application document requests
-// so that deep links work even when the asset hasn't been separately cached.
-// API navigations must reach the server (for example, signed redirect links).
-const navigationHandler = createHandlerBoundToURL('/index.html');
+// Always prefer the network for application documents so a previous service
+// worker cannot pin clients to an obsolete HTML shell after a deployment. Keep
+// the precached shell only as an offline fallback; nginx handles online deep links.
+const offlineNavigationHandler = createHandlerBoundToURL('/index.html');
+const navigationHandler = async (options) => {
+  try {
+    return await fetch(options.event.request, { cache: 'no-store' });
+  } catch {
+    return offlineNavigationHandler(options);
+  }
+};
 registerRoute(
   new NavigationRoute(navigationHandler, {
     denylist: [/^\/api(?:\/|\?|$)/],
