@@ -1,5 +1,9 @@
+import { isAllowedExternalRedirect } from '@/utils/oauth';
+
 const POST_AUTH_REDIRECT_STORAGE_KEY = 'aziron_post_auth_redirect';
 const BLOCKED_POST_AUTH_PATHS = ['/login', '/auth/callback', '/sso/handoff'];
+
+const SSO_HANDOFF_PATH = '/sso/handoff';
 
 const getSessionStorage = () => {
   try {
@@ -13,6 +17,25 @@ const isBlockedPath = (pathname) =>
   BLOCKED_POST_AUTH_PATHS.some(
     (blockedPath) => pathname === blockedPath || pathname.startsWith(`${blockedPath}/`)
   );
+
+// The one exception to BLOCKED_POST_AUTH_PATHS.
+//
+// A cross-app sign-in starts at /sso/handoff?redirect=<app callback>. When the
+// user is not yet signed in to Aziron, SsoHandoff sends them to /login — and
+// without this, the pending handoff was dropped, so after authenticating they
+// landed on the Aziron dashboard and the requesting app never got its token.
+//
+// Resuming the handoff is safe, and narrowly so:
+//   * the path must be EXACTLY /sso/handoff (not a /sso/handoff/... subpath),
+//   * it must carry a `redirect` that is already on the external allowlist —
+//     the same check SsoHandoff itself applies before ever releasing a token.
+// A bare /sso/handoff, or one pointing at a non-allowlisted origin, stays
+// blocked. The allowlist remains the only thing that decides where a token may
+// go; this just stops us forgetting where the user was headed.
+const isResumableSsoHandoff = (url) => {
+  if (url.pathname !== SSO_HANDOFF_PATH) return false;
+  return isAllowedExternalRedirect(url.searchParams.get('redirect') || '');
+};
 
 export function sanitizePostAuthTarget(candidate) {
   if (typeof candidate !== 'string') return null;
@@ -33,7 +56,7 @@ export function sanitizePostAuthTarget(candidate) {
     }
 
     const normalizedTarget = `${normalizedUrl.pathname}${normalizedUrl.search}${normalizedUrl.hash}`;
-    if (isBlockedPath(normalizedUrl.pathname)) {
+    if (isBlockedPath(normalizedUrl.pathname) && !isResumableSsoHandoff(normalizedUrl)) {
       return null;
     }
 
