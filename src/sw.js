@@ -2,14 +2,13 @@
  * Aziron Service Worker
  *
  * Strategy: injectManifest — vite-plugin-pwa injects the precache manifest
- * at build time (self.__WB_MANIFEST). Only release-neutral PWA icons are
+ * at build time (self.__WB_MANIFEST), but release files are intentionally not
  * precached. Application HTML and bundles stay network-managed so an old worker
- * cannot pin clients to an obsolete release. Background sync replays agent
- * file-upload requests interrupted when the user navigated away or closed the tab.
+ * cannot pin clients to an obsolete release. Background sync replays agent file
+ * uploads interrupted when the user navigated away or closed the tab.
  */
 
 import { clientsClaim } from 'workbox-core';
-import { cleanupOutdatedCaches, precacheAndRoute } from 'workbox-precaching';
 import { registerRoute } from 'workbox-routing';
 import { NetworkOnly } from 'workbox-strategies';
 import { BackgroundSyncPlugin } from 'workbox-background-sync';
@@ -18,6 +17,26 @@ import { BackgroundSyncPlugin } from 'workbox-background-sync';
 // previous generateSW `clientsClaim: true` option).
 self.skipWaiting();
 clientsClaim();
+
+// Keep the injectManifest replacement point without routing any release file
+// through Workbox precaching. The assignment is local to the worker global.
+self.__AZIRON_BUILD_MANIFEST__ = self.__WB_MANIFEST;
+
+// Remove caches created by earlier shell-precaching workers after this worker
+// takes control. Chat-session IndexedDB and the background-sync queue are separate.
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key.startsWith('workbox-precache'))
+            .map((key) => caches.delete(key))
+        )
+      )
+  );
+});
 
 // ── Chat session persistence ─────────────────────────────────────────────
 const CHAT_SESSIONS_DB_NAME = 'aziron-chat-sessions';
@@ -133,12 +152,6 @@ self.addEventListener('message', (event) => {
     event.waitUntil(clearChatSessionRecords());
   }
 });
-
-// Precache only release-neutral PWA icons configured in vite.config.js.
-precacheAndRoute(self.__WB_MANIFEST);
-
-// Remove outdated precache entries left by previous SW versions.
-cleanupOutdatedCaches();
 
 // ── Background Sync for agent file uploads ────────────────────────────────
 //

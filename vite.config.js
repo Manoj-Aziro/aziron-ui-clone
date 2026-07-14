@@ -141,10 +141,9 @@ export default defineConfig(({ mode }) => {
         },
 
         injectManifest: {
-          // Keep the worker lightweight and release-neutral. Application HTML and
-          // hashed bundles must always follow the normal network/CDN lifecycle.
-          globPatterns: ['*.{svg,png,ico}'],
-          maximumFileSizeToCacheInBytes: 3 * 1024 * 1024, // 3 MB
+          // Keep the injection manifest empty. The worker uses the injection point
+          // for build compatibility but deliberately does not precache release files.
+          globPatterns: [],
         },
 
         devOptions: {
