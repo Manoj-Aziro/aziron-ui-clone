@@ -1,0 +1,148 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { renderWithQueryClient } from '../../../../tests/utils/renderWithQueryClient';
+import SecurityScanDetail from '../SecurityScanDetail';
+
+// Page-level smoke tests for the redesigned scan detail: the live hero band + findings rail
+// while a scan runs, the phase timeline placement, and the in-place fix drawer (fix runs must
+// no longer navigate away to Pulse).
+
+const mocks = vi.hoisted(() => ({
+  pulseApi: {
+    securityScan: vi.fn(),
+    securityFindings: vi.fn(),
+    sessionEvents: vi.fn(),
+    session: vi.fn(),
+    fixSecurityFindings: vi.fn(),
+    updateSecurityFinding: vi.fn(),
+    cancelSecurityScan: vi.fn(),
+    securityDefectDojoExport: vi.fn(),
+  },
+  securityScanEventsUrl: vi.fn(),
+  pulseEventsUrl: vi.fn(),
+  toastError: vi.fn(),
+  toastSuccess: vi.fn(),
+}));
+
+vi.mock('@/services/pulseApiService', () => ({
+  pulseApi: mocks.pulseApi,
+  securityScanEventsUrl: (...args) => mocks.securityScanEventsUrl(...args),
+  pulseEventsUrl: (...args) => mocks.pulseEventsUrl(...args),
+}));
+
+vi.mock('@/hooks/useSSE', () => ({
+  useSSE: () => ({ data: null, error: null, isConnected: true }),
+}));
+
+vi.mock('sonner', () => ({
+  toast: {
+    error: (...args) => mocks.toastError(...args),
+    success: (...args) => mocks.toastSuccess(...args),
+  },
+}));
+
+const at = (seconds) => new Date(Date.UTC(2026, 0, 1, 0, 0, seconds)).toISOString();
+
+const RUNNING_SCAN = {
+  id: 'scan-1',
+  status: 'running',
+  repo_full_name: 'acme/payments',
+  scan_mode: 'auto',
+  ref: 'main',
+  commit_sha: 'abc1234def5678',
+  session_id: 'sess-1',
+  started_at: at(0),
+  severity_counts: { critical: 1, high: 2, medium: 0, low: 0, info: 0 },
+};
+
+const EVENTS = [
+  { id: 'e1', event_type: 'session.created', title: 'Session created', created_at: at(0) },
+  { id: 'e2', event_type: 'security.scan.started', title: 'Scan started', created_at: at(5) },
+];
+
+const FINDING = {
+  id: 'f-1',
+  title: 'Hardcoded AWS key',
+  severity: 'critical',
+  file_path: 'src/config.js',
+  start_line: 12,
+  source: 'gitleaks',
+  baseline_status: 'new',
+};
+
+function renderPage() {
+  return renderWithQueryClient(
+    <MemoryRouter initialEntries={['/security/scans/scan-1']}>
+      <Routes>
+        <Route path="/security/scans/:scanId" element={<SecurityScanDetail />} />
+        <Route path="/security" element={<div>overview</div>} />
+      </Routes>
+    </MemoryRouter>
+  );
+}
+
+describe('SecurityScanDetail', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.securityScanEventsUrl.mockResolvedValue('http://localhost:8080/events');
+    mocks.pulseEventsUrl.mockResolvedValue('http://localhost:8080/events');
+    mocks.pulseApi.securityScan.mockResolvedValue(RUNNING_SCAN);
+    mocks.pulseApi.securityFindings.mockResolvedValue([FINDING]);
+    mocks.pulseApi.sessionEvents.mockResolvedValue({ events: EVENTS });
+    mocks.pulseApi.session.mockResolvedValue({ id: 'fix-1', status: 'running' });
+    window.EventSource = vi.fn(function MockEventSource() {
+      return { addEventListener: vi.fn(), close: vi.fn() };
+    });
+  });
+
+  it('shows the live hero band, findings rail, and phase timeline while a scan runs', async () => {
+    renderPage();
+
+    expect(await screen.findByText('acme/payments')).toBeInTheDocument();
+    // Live hero band derives its headline from the streamed events.
+    expect(await screen.findByText('Scanning repository')).toBeInTheDocument();
+    // The live findings rail counts severities as they land.
+    expect(screen.getByText('Findings so far')).toBeInTheDocument();
+    // The phase timeline is front and center with the phase rail.
+    expect(screen.getByText('Scan activity')).toBeInTheDocument();
+    expect(screen.getAllByText('Prepare').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('AI triage').length).toBeGreaterThan(0);
+    // Findings stream into the defects table below.
+    expect(await screen.findByText('Hardcoded AWS key')).toBeInTheDocument();
+  });
+
+  it('starts a fix run in the in-page drawer instead of navigating away', async () => {
+    mocks.pulseApi.fixSecurityFindings.mockResolvedValue({ id: 'fix-1' });
+    renderPage();
+
+    const fixButton = (await screen.findAllByRole('button', { name: 'Fix' }))[0];
+    fireEvent.click(fixButton);
+
+    await waitFor(() => expect(mocks.pulseApi.fixSecurityFindings).toHaveBeenCalled());
+    // The drawer opens in place with the fix session timeline and a Pulse escape hatch.
+    expect(await screen.findByText('AI fix run')).toBeInTheDocument();
+    expect(screen.getByText('Open in Pulse')).toBeInTheDocument();
+    expect(screen.getByText(/Fixing this finding/)).toBeInTheDocument();
+    // Still on the scan page — the header is intact.
+    expect(screen.getByText('acme/payments')).toBeInTheDocument();
+  });
+
+  it('moves the timeline below the findings for a finished scan', async () => {
+    mocks.pulseApi.securityScan.mockResolvedValue({
+      ...RUNNING_SCAN,
+      status: 'completed',
+      finished_at: at(90),
+      summary: 'Scan finished with 3 findings.',
+    });
+    renderPage();
+
+    expect(await screen.findByText('acme/payments')).toBeInTheDocument();
+    // No live hero once finished; the AI summary shows instead.
+    expect(screen.queryByText('Scanning repository')).not.toBeInTheDocument();
+    expect(await screen.findByText('Scan finished with 3 findings.')).toBeInTheDocument();
+    // The timeline is still available as the scan activity section.
+    expect(await screen.findByText('Scan activity')).toBeInTheDocument();
+  });
+});

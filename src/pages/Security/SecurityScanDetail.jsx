@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  Activity,
   ArrowLeft,
   Bug,
   Download,
   Gauge,
+  GitBranch,
+  GitCommitHorizontal,
   Loader2,
   Play,
+  Radar,
   RefreshCcw,
   ShieldAlert,
   Wrench,
@@ -18,10 +20,13 @@ import { useQuery } from '@tanstack/react-query';
 
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Segmented, StatusPill } from '@/components/pulse/atoms';
+import { Chip, LiveDot, Segmented, StatusPill } from '@/components/pulse/atoms';
 import { pulseApi, securityScanEventsUrl } from '@/services/pulseApiService';
 import { useSSE } from '@/hooks/useSSE';
 import { cn } from '@/lib/utils';
+import { mergeTimelineEvents } from '@/lib/pulseTimeline';
+import SecurityFixDrawer from '@/pages/Security/components/SecurityFixDrawer';
+import SecurityScanTimeline from '@/pages/Security/components/SecurityScanTimeline';
 import {
   useCancelSecurityScan,
   useFixSecurityFindings,
@@ -37,6 +42,13 @@ import {
   getSecurityScore,
   SECURITY_SEVERITIES,
 } from '@/pages/Security/securityMetrics';
+import {
+  ACTIVE_SCAN_STATUSES,
+  eventsFromSseFrame,
+  formatElapsedClock,
+  scanElapsedMs,
+  securityHeroState,
+} from '@/pages/Security/securityTimeline';
 
 const SEVERITY_TONE = {
   critical:
@@ -54,28 +66,15 @@ const FILTERS = [
   { value: 'dismissed', label: 'Dismissed' },
   { value: 'fixed', label: 'Fixed' },
 ];
-const ACTIVE_SCAN_STATUSES = new Set(['queued', 'pending', 'running']);
 
-function eventTimestamp(event) {
-  return event?.occurred_at || event?.created_at || event?.updated_at || event?.time || '';
-}
-
-function eventTitle(event) {
-  return event?.title || event?.event_type || event?.type || 'Scan event';
-}
-
-function eventMessage(event) {
-  return event?.message || event?.detail || '';
-}
-
-function shortTime(value) {
-  const parsed = Date.parse(value || '');
-  if (Number.isNaN(parsed)) return '';
-  return new Date(parsed).toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
+function useLiveNow(active) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return undefined;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [active]);
+  return now;
 }
 
 function scanDownloadName(scan, suffix) {
@@ -93,8 +92,9 @@ function downloadJSON(payload, filename, type = 'application/json') {
   URL.revokeObjectURL(url);
 }
 
-function eventKey(event, index) {
-  return event?.id || `${eventTitle(event)}-${eventTimestamp(event)}-${index}`;
+function shortCommit(value) {
+  const commit = String(value || '').trim();
+  return commit ? commit.slice(0, 12) : '';
 }
 
 function SecuritySeverity({ value }) {
@@ -203,28 +203,6 @@ function BugTypeBreakdown({ rollups, value, onChange }) {
   );
 }
 
-function parseEvent(event) {
-  if (!event?.data) return null;
-  try {
-    return JSON.parse(event.data);
-  } catch {
-    return { title: event.data };
-  }
-}
-
-function normalizeLiveEvent(event) {
-  const payload = parseEvent(event);
-  if (!payload) return null;
-  if (Array.isArray(payload.events) && payload.events.length > 0) {
-    return payload.events[payload.events.length - 1];
-  }
-  return {
-    ...payload,
-    event_type: payload.event_type || payload.type || event?.type,
-    created_at: payload.created_at || new Date().toISOString(),
-  };
-}
-
 function FindingDrawer({ finding, onClose, onTriage, onFix, busy }) {
   if (!finding) return null;
   const bugType = classifySecurityFinding(finding);
@@ -320,77 +298,70 @@ function FindingDrawer({ finding, onClose, onTriage, onFix, busy }) {
   );
 }
 
-function ScanProgressPanel({ active, events, eventsLoading, liveState, sessionId }) {
-  const visibleEvents = events.slice(-8).reverse();
+// Full-width live band under the header while a scan runs: animated radar tile, the current
+// phase headline (from the event feed), the latest event line, and a ticking elapsed clock.
+function LiveHeroBand({ hero, elapsedMs }) {
   return (
-    <section className="overflow-hidden rounded-lg border bg-card">
-      <div className="flex flex-wrap items-center gap-3 border-b px-4 py-3">
-        <Activity className="h-4 w-4 text-primary" />
+    <section className="relative overflow-hidden rounded-xl border border-sky-400/30 bg-gradient-to-r from-sky-500/10 via-sky-500/5 to-transparent px-4 py-3.5">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="relative grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-sky-400/40 bg-sky-500/10 text-sky-600 dark:text-sky-300">
+          <span className="absolute inset-0 animate-ping rounded-xl bg-sky-400/20" />
+          <Radar className="relative h-5 w-5" />
+        </span>
         <div className="min-w-0 flex-1">
-          <h2 className="text-sm font-semibold">Scan progress</h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {active
-              ? liveState
-              : sessionId
-                ? 'Persisted session activity'
-                : 'Session activity unavailable'}
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-bold uppercase tracking-wide text-sky-700 dark:text-sky-300">
+              {hero.title}
+            </span>
+            <LiveDot size="h-1.5 w-1.5" />
+          </div>
+          <p className="mt-0.5 truncate text-xs text-muted-foreground">
+            {hero.subline || 'Streaming scan events…'}
           </p>
         </div>
-        {active ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full border bg-sky-500/10 px-2.5 py-1 text-xs font-semibold text-sky-700 dark:text-sky-300">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            Live
-          </span>
-        ) : null}
-      </div>
-
-      <div className="px-4 py-3">
-        {eventsLoading ? (
-          <div className="space-y-2">
-            {[0, 1, 2].map((index) => (
-              <Skeleton key={index} className="h-10 rounded-md" />
-            ))}
-          </div>
-        ) : visibleEvents.length ? (
-          <ol className="space-y-3 border-l pl-4">
-            {visibleEvents.map((event, index) => (
-              <li key={eventKey(event, index)} className="relative">
-                <span
-                  className={cn(
-                    'absolute -left-[1.35rem] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-background',
-                    String(event.status || '').toLowerCase() === 'warning'
-                      ? 'bg-amber-500'
-                      : String(event.status || '').toLowerCase() === 'error'
-                        ? 'bg-red-500'
-                        : 'bg-primary'
-                  )}
-                />
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-medium">{eventTitle(event)}</span>
-                  {event.status ? <StatusPill value={event.status} /> : null}
-                  {eventTimestamp(event) ? (
-                    <span className="text-xs text-muted-foreground">
-                      {shortTime(eventTimestamp(event))}
-                    </span>
-                  ) : null}
-                </div>
-                {eventMessage(event) ? (
-                  <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                    {eventMessage(event)}
-                  </p>
-                ) : null}
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <div className="rounded-md border border-dashed bg-muted/20 px-3 py-4 text-sm text-muted-foreground">
-            {active
-              ? 'Waiting for the first security scan event...'
-              : 'No scan activity was recorded for this session.'}
-          </div>
-        )}
+        <span className="shrink-0 font-mono text-2xl font-semibold tabular-nums text-foreground">
+          {elapsedMs != null ? formatElapsedClock(elapsedMs) : '0:00'}
+        </span>
       </div>
     </section>
+  );
+}
+
+// Right rail while a scan runs: score plus severity counters that tick up as scanners report.
+function LiveFindingsRail({ counts }) {
+  const total = SECURITY_SEVERITIES.reduce(
+    (sum, severity) => sum + countSecuritySeverity(counts, severity),
+    0
+  );
+  return (
+    <div className="rounded-lg border bg-card">
+      <div className="flex items-center gap-2 border-b px-4 py-3">
+        <ShieldAlert className="h-4 w-4 text-primary" />
+        <h2 className="text-sm font-semibold">Findings so far</h2>
+        <span className="ml-auto rounded-full border bg-background px-2 py-0.5 text-xs font-semibold tabular-nums">
+          {total}
+        </span>
+      </div>
+      <div className="grid grid-cols-2 gap-2 p-4">
+        {SECURITY_SEVERITIES.map((severity) => (
+          <div
+            key={severity}
+            className={cn(
+              'rounded-md border px-2.5 py-2',
+              SEVERITY_TONE[severity] || SEVERITY_TONE.info
+            )}
+          >
+            <div className="text-[10px] font-bold uppercase tracking-wide">{severity}</div>
+            <div className="mt-0.5 text-xl font-semibold tabular-nums">
+              {countSecuritySeverity(counts, severity)}
+            </div>
+          </div>
+        ))}
+      </div>
+      <p className="border-t px-4 py-2.5 text-xs leading-5 text-muted-foreground">
+        Counters update live as scanner output is normalized into defects.
+      </p>
+    </div>
   );
 }
 
@@ -400,8 +371,21 @@ export default function SecurityScanDetail() {
   const [filter, setFilter] = useState('new');
   const [bugTypeFilter, setBugTypeFilter] = useState('all');
   const [selectedFinding, setSelectedFinding] = useState(null);
+  const [fixRun, setFixRun] = useState(null);
   const [eventsUrl, setEventsUrl] = useState('');
-  const scanQuery = useSecurityScan(scanId);
+  const [liveEvents, setLiveEvents] = useState([]);
+
+  const scanQuery = useSecurityScan(scanId, {
+    // Tighten polling while the scan runs so status flips (running → completed) land fast.
+    refetchInterval: (query) =>
+      ACTIVE_SCAN_STATUSES.has(String(query.state.data?.status || '').toLowerCase())
+        ? 5 * 1000
+        : 30 * 1000,
+  });
+  const scan = scanQuery.data;
+  const activeScan = ACTIVE_SCAN_STATUSES.has(String(scan?.status || '').toLowerCase());
+  const now = useLiveNow(activeScan);
+
   const params = useMemo(() => {
     if (filter === 'new') return { baseline_status: 'new', limit: 250 };
     if (filter === 'dismissed') return { triage_state: 'dismissed', limit: 250 };
@@ -411,8 +395,6 @@ export default function SecurityScanDetail() {
   const cancelScan = useCancelSecurityScan();
   const updateFinding = useUpdateSecurityFinding();
   const fixFindings = useFixSecurityFindings();
-  const scan = scanQuery.data;
-  const activeScan = ACTIVE_SCAN_STATUSES.has(String(scan?.status || '').toLowerCase());
   const findingsQuery = useSecurityFindings(scan ? scanId : '', params, {
     staleTime: activeScan ? 2 * 1000 : 15 * 1000,
     refetchInterval: activeScan ? 5 * 1000 : 30 * 1000,
@@ -429,13 +411,14 @@ export default function SecurityScanDetail() {
         : findings.filter((finding) => classifySecurityFinding(finding).key === bugTypeFilter),
     [bugTypeFilter, findings]
   );
-  const { data: sessionEventsData, isLoading: sessionEventsLoading } = useQuery({
-    queryKey: ['pulse', 'security', 'scan-events', scan?.session_id],
-    queryFn: () => pulseApi.sessionEvents(scan.session_id),
-    enabled: Boolean(scan?.session_id),
-    staleTime: 5 * 1000,
-    refetchInterval: activeScan ? 5 * 1000 : false,
-  });
+  // Reset accumulated live events when the scan's session changes — adjusted during render
+  // (React's recommended pattern) instead of in an effect.
+  const [prevSessionId, setPrevSessionId] = useState(scan?.session_id);
+  if (scan?.session_id !== prevSessionId) {
+    setPrevSessionId(scan?.session_id);
+    setLiveEvents([]);
+    setEventsUrl('');
+  }
 
   useEffect(() => {
     let mounted = true;
@@ -451,23 +434,48 @@ export default function SecurityScanDetail() {
   }, [scan?.session_id]);
 
   const sse = useSSE(eventsUrl, { transport: 'fetch' });
-  const latestEvent = normalizeLiveEvent(sse.data);
-  const progressEvents = useMemo(() => {
-    const history = sessionEventsData?.events || [];
-    if (!latestEvent) return history;
-    const latestKey = `${eventTitle(latestEvent)}|${eventMessage(latestEvent)}`;
-    const duplicate = history.some(
-      (event) => `${eventTitle(event)}|${eventMessage(event)}` === latestKey
-    );
-    return duplicate ? history : [...history, latestEvent];
-  }, [latestEvent, sessionEventsData?.events]);
-  const liveState = eventsUrl
-    ? sse.isConnected
-      ? 'Live stream connected'
-      : sse.error
-        ? 'Live stream reconnecting; showing persisted history'
-        : 'Opening live stream'
-    : 'Preparing live stream';
+
+  // Persisted event history. The SSE stream is the live channel; this REST fetch is the
+  // catch-up/fallback, so it only polls fast (5s) while the scan is active AND the stream is
+  // down — with a healthy stream it just heartbeats at 30s as a safety net.
+  const { data: sessionEventsData, isLoading: sessionEventsLoading } = useQuery({
+    queryKey: ['pulse', 'security', 'scan-events', scan?.session_id],
+    queryFn: () => pulseApi.sessionEvents(scan.session_id),
+    enabled: Boolean(scan?.session_id),
+    staleTime: 15 * 1000,
+    refetchInterval: !activeScan ? false : sse.isConnected ? 30 * 1000 : 5 * 1000,
+  });
+
+  // Accumulate every SSE frame (a frame may batch several events) and union it with the
+  // persisted history by event id — the timeline keeps the full run, not the latest window.
+  // Processed during render via the previous-value pattern so the merge lands in the same pass.
+  const [prevFrame, setPrevFrame] = useState(null);
+  if (sse.data !== prevFrame) {
+    setPrevFrame(sse.data);
+    const incoming = eventsFromSseFrame(sse.data);
+    if (incoming.length) {
+      setLiveEvents((prev) => mergeTimelineEvents(prev, incoming));
+    }
+  }
+
+  const progressEvents = useMemo(
+    () => mergeTimelineEvents(sessionEventsData?.events || [], liveEvents),
+    [sessionEventsData?.events, liveEvents]
+  );
+  const liveState = !scan?.session_id
+    ? 'Session activity unavailable'
+    : !activeScan
+      ? 'Persisted session activity'
+      : eventsUrl
+        ? sse.isConnected
+          ? 'Live stream connected'
+          : sse.error
+            ? 'Live stream reconnecting; showing persisted history'
+            : 'Opening live stream'
+        : 'Preparing live stream';
+
+  const hero = useMemo(() => securityHeroState(progressEvents, scan || {}), [progressEvents, scan]);
+  const elapsedMs = scan ? scanElapsedMs(scan, now) : null;
 
   const triage = async (finding, state) => {
     try {
@@ -490,7 +498,11 @@ export default function SecurityScanDetail() {
         provision_pod: true,
       });
       toast.success('Fix session started');
-      if (session?.id) navigate(`/pulse/sessions/${session.id}`);
+      if (session?.id) {
+        // Stay on the scan page: the drawer streams the fix run's timeline in place.
+        setSelectedFinding(null);
+        setFixRun({ sessionId: session.id, findings: [finding] });
+      }
     } catch (error) {
       toast.error(error.message || 'Failed to start fix');
     }
@@ -536,6 +548,25 @@ export default function SecurityScanDetail() {
   const counts = scan.severity_counts || {};
   const busy = updateFinding.isPending || fixFindings.isPending;
 
+  const timelineSection = (
+    <section className="overflow-hidden rounded-xl border bg-card shadow-sm">
+      {sessionEventsLoading && !progressEvents.length ? (
+        <div className="space-y-2 p-4">
+          {[0, 1, 2].map((index) => (
+            <Skeleton key={index} className="h-10 rounded-md" />
+          ))}
+        </div>
+      ) : (
+        <SecurityScanTimeline
+          events={progressEvents}
+          scan={scan}
+          active={activeScan}
+          liveState={liveState}
+        />
+      )}
+    </section>
+  );
+
   return (
     <section className="space-y-5 px-4 py-6 lg:px-8">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -554,10 +585,17 @@ export default function SecurityScanDetail() {
               {scan.repo_full_name}
             </h1>
             <StatusPill value={scan.status} />
+            {activeScan ? <LiveDot size="h-2 w-2" /> : null}
           </div>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {scan.scan_mode} · {scan.ref} · {scan.commit_sha || 'commit unresolved'}
-          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <Chip icon={Radar}>{scan.scan_mode || 'auto'} scan</Chip>
+            <Chip icon={GitBranch}>{scan.ref || 'default ref'}</Chip>
+            {shortCommit(scan.commit_sha) ? (
+              <Chip icon={GitCommitHorizontal}>
+                <span className="font-mono">{shortCommit(scan.commit_sha)}</span>
+              </Chip>
+            ) : null}
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => scanQuery.refetch()} className="gap-1.5">
@@ -584,21 +622,34 @@ export default function SecurityScanDetail() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
-        <div className="col-span-2 lg:col-span-1">
-          <SecurityScoreCard counts={counts} />
-        </div>
-        {SECURITY_SEVERITIES.map((severity) => (
-          <div key={severity} className="rounded-lg border bg-card px-4 py-3">
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-              {severity}
-            </div>
-            <div className="mt-2 text-2xl font-semibold tabular-nums">
-              {countSecuritySeverity(counts, severity)}
-            </div>
+      {activeScan ? (
+        <>
+          <LiveHeroBand hero={hero} elapsedMs={elapsedMs} />
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+            {timelineSection}
+            <aside className="space-y-4">
+              <SecurityScoreCard counts={counts} />
+              <LiveFindingsRail counts={counts} />
+            </aside>
           </div>
-        ))}
-      </div>
+        </>
+      ) : (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
+          <div className="col-span-2 lg:col-span-1">
+            <SecurityScoreCard counts={counts} />
+          </div>
+          {SECURITY_SEVERITIES.map((severity) => (
+            <div key={severity} className="rounded-lg border bg-card px-4 py-3">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                {severity}
+              </div>
+              <div className="mt-2 text-2xl font-semibold tabular-nums">
+                {countSecuritySeverity(counts, severity)}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       <BugTypeBreakdown
         rollups={bugTypeRollups}
@@ -704,13 +755,7 @@ export default function SecurityScanDetail() {
         </div>
       </section>
 
-      <ScanProgressPanel
-        active={activeScan}
-        events={progressEvents}
-        eventsLoading={sessionEventsLoading}
-        liveState={liveState}
-        sessionId={scan.session_id}
-      />
+      {!activeScan ? timelineSection : null}
 
       <section className="rounded-lg border bg-card">
         <div className="border-b px-4 py-3">
@@ -721,11 +766,6 @@ export default function SecurityScanDetail() {
                 {scan.summary || 'Summary will appear when the scan finishes.'}
               </p>
             </div>
-            {latestEvent ? (
-              <span className="rounded-full border bg-muted/40 px-2.5 py-1 text-xs text-muted-foreground">
-                {eventTitle(latestEvent)}
-              </span>
-            ) : null}
           </div>
         </div>
       </section>
@@ -736,6 +776,13 @@ export default function SecurityScanDetail() {
         onTriage={triage}
         onFix={fix}
         busy={busy}
+      />
+
+      <SecurityFixDrawer
+        open={Boolean(fixRun)}
+        sessionId={fixRun?.sessionId}
+        findings={fixRun?.findings || []}
+        onClose={() => setFixRun(null)}
       />
     </section>
   );
