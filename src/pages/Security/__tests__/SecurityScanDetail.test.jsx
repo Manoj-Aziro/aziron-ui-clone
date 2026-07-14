@@ -104,10 +104,11 @@ describe('SecurityScanDetail', () => {
     // The live unit is one card: SCAN ACTIVITY header with the live badge and the run clock.
     expect(await screen.findByText('Scan activity')).toBeInTheDocument();
     expect(screen.getByText('live')).toBeInTheDocument();
-    // The live findings rail counts severities as they land.
-    expect(screen.getByText('Findings so far')).toBeInTheDocument();
     expect(screen.getAllByText('Prepare').length).toBeGreaterThan(0);
     expect(screen.getAllByText('AI triage').length).toBeGreaterThan(0);
+    // The posture band renders with LIVE values — same layout as a finished scan.
+    expect(screen.getByText('New vs baseline')).toBeInTheDocument();
+    expect(screen.getByText('still running')).toBeInTheDocument();
     // Findings stream into the defects table below.
     expect(await screen.findByText('Hardcoded AWS key')).toBeInTheDocument();
   });
@@ -147,7 +148,7 @@ describe('SecurityScanDetail', () => {
     expect(screen.getByText('acme/payments')).toBeInTheDocument();
   });
 
-  it('moves the timeline below the findings for a finished scan', async () => {
+  it('keeps the scan activity in place as a collapsed accordion for a finished scan', async () => {
     mocks.pulseApi.securityScan.mockResolvedValue({
       ...RUNNING_SCAN,
       status: 'completed',
@@ -157,14 +158,18 @@ describe('SecurityScanDetail', () => {
     renderPage();
 
     expect(await screen.findByText('acme/payments')).toBeInTheDocument();
-    // No live hero once finished; the AI summary shows instead.
-    expect(screen.queryByText('Scanning repository')).not.toBeInTheDocument();
-    expect(await screen.findByText('Scan finished with 3 findings.')).toBeInTheDocument();
+    // The summary shows in the AI summary card and as the collapsed hero's subline recap.
+    expect((await screen.findAllByText('Scan finished with 3 findings.')).length).toBeGreaterThan(
+      0
+    );
     // The posture band summarizes the run and the hotspots panel ranks affected files.
     expect(screen.getByText('New vs baseline')).toBeInTheDocument();
     expect(screen.getByText('Hotspots')).toBeInTheDocument();
     expect(await screen.findByText('src/config.js')).toBeInTheDocument();
-    // The timeline is still available as the scan activity section.
-    expect(await screen.findByText('Scan activity')).toBeInTheDocument();
+    // Scan activity stays at the top but collapses to its accordion header once finished.
+    expect(screen.getByText('Scan activity')).toBeInTheDocument();
+    expect(screen.queryByText('Prepare')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /toggle scan activity/i }));
+    expect((await screen.findAllByText('Prepare')).length).toBeGreaterThan(0);
   });
 });

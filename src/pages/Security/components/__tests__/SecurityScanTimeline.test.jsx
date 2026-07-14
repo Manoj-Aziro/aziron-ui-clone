@@ -45,11 +45,17 @@ describe('SecurityScanTimeline', () => {
     expect(screen.getAllByText('Waiting').length).toBeGreaterThan(0);
   });
 
-  it('collapses finished phases into summary rows and opens them on click', () => {
+  it('starts collapsed for a finished scan and expands via the accordion toggle', () => {
     render(<SecurityScanTimeline events={EVENTS} scan={DONE_SCAN} active={false} />);
 
     expect(screen.queryByText('live')).not.toBeInTheDocument();
-    // Finished phases (prepare + scan) show their event counts but stay collapsed.
+    // Collapsed: only the header row with the event count summary.
+    expect(screen.getByText('4 events')).toBeInTheDocument();
+    expect(screen.queryByText('Prepare')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /toggle scan activity/i }));
+
+    // Expanded: finished phases (prepare + scan) show their per-phase counts, collapsed rows.
     expect(screen.getAllByText(/2 events/)).toHaveLength(2);
     expect(screen.queryByText(/gitleaks/i)).not.toBeInTheDocument();
 
@@ -69,10 +75,11 @@ describe('SecurityScanTimeline', () => {
 
   it('shows the empty state for a scan with no recorded activity', () => {
     render(<SecurityScanTimeline events={[]} scan={DONE_SCAN} active={false} />);
+    fireEvent.click(screen.getByRole('button', { name: /toggle scan activity/i }));
     expect(screen.getByText('No scan activity recorded')).toBeInTheDocument();
   });
 
-  it('shows the event count and stream state in the footer', () => {
+  it('shows the event count and stream state in the footer when expanded', () => {
     render(
       <SecurityScanTimeline
         events={EVENTS}
@@ -81,6 +88,7 @@ describe('SecurityScanTimeline', () => {
         liveState="Persisted session activity"
       />
     );
+    fireEvent.click(screen.getByRole('button', { name: /toggle scan activity/i }));
     // The elapsed clock lives in the page-level hero/posture band, not the timeline footer.
     expect(screen.queryByText(/elapsed/)).not.toBeInTheDocument();
     expect(screen.getByText('4 events')).toBeInTheDocument();

@@ -299,34 +299,10 @@ function SecuritySeverity({ value }) {
   );
 }
 
-// Compact score card for the live rail: risk-colored accent bar, donut, and the risk tier —
-// the ring and the accent both take the tier color so the card reads at a glance.
-function ScoreRingCard({ counts }) {
-  const score = getSecurityScore(counts);
-  return (
-    <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
-      <div className={cn('h-1 w-full', score.barClass)} />
-      <div className="flex items-center gap-4 p-4">
-        <ScoreRing score={score} size="sm" />
-        <div className="min-w-0">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Security score
-          </div>
-          <div className={cn('mt-0.5 text-base font-semibold', score.valueClass)}>
-            {score.label}
-          </div>
-          <p className="mt-1 line-clamp-3 text-xs leading-4 text-muted-foreground">
-            {score.helper}
-          </p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// Posture hero for a finished scan — same visual grammar as the overview's fleet band: score
-// ring, the numbers that matter for THIS run, and the severity distribution.
-function ScanPostureBand({ scan, counts, aiStats }) {
+// Posture band — same visual grammar as the overview's fleet band: score ring, the numbers
+// that matter for THIS run, and the severity distribution. Rendered in every scan state; the
+// values simply tick live while the scan runs.
+function ScanPostureBand({ scan, counts, aiStats, active = false }) {
   const score = getSecurityScore(counts);
   const openTotal = totalSeverityCount(counts);
   const criticalHigh = totalSeverityCount(counts, ['critical', 'high']);
@@ -368,7 +344,7 @@ function ScanPostureBand({ scan, counts, aiStats }) {
                   {formatPhaseDuration(durationMs) || '—'}
                 </span>
               }
-              helper={finishedAgo ? `finished ${finishedAgo}` : 'not finished'}
+              helper={active ? 'still running' : finishedAgo ? `finished ${finishedAgo}` : 'not finished'}
             />
             <StatBlock
               label="AI review"
@@ -715,36 +691,6 @@ function FindingDrawer({ finding, onClose, onTriage, onFix, busy }) {
 // phase headline (from the event feed), the latest event line, and a ticking elapsed clock.
 
 // Right rail while a scan runs: score plus severity counters that tick up as scanners report.
-// Live findings rail: the SAME stacked severity distribution the finished posture band uses,
-// so severity counts read identically whether the scan is running or done. The new-vs-baseline
-// note appears as soon as the backend reports a delta.
-function LiveFindingsRail({ scan, counts }) {
-  const newTotal = totalSeverityCount(scan?.new_counts || {});
-  return (
-    <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
-      <div className="flex items-center gap-2.5 border-b px-4 py-3">
-        <IconChip
-          icon={ShieldAlert}
-          size="h-7 w-7"
-          className="border border-sky-400/40 bg-sky-500/10 text-sky-600 dark:text-sky-300"
-        />
-        <div className="min-w-0 flex-1">
-          <h2 className="text-sm font-semibold">Findings so far</h2>
-          <p className="text-xs text-muted-foreground">updates live as scanners report</p>
-        </div>
-      </div>
-      <div className="p-4">
-        <SeverityDistribution counts={counts} label="Findings by severity" />
-        {newTotal > 0 ? (
-          <p className="mt-3 rounded-md border border-orange-500/40 bg-orange-500/10 px-3 py-2 text-xs font-medium text-orange-700 dark:text-orange-300">
-            {newTotal} new vs the previous baseline so far
-          </p>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
 export default function SecurityScanDetail() {
   const { scanId } = useParams();
   const navigate = useNavigate();
@@ -1043,10 +989,10 @@ export default function SecurityScanDetail() {
         scan={scan}
         active={activeScan}
         liveState={liveState}
-        // While live, the timeline header becomes the hero: SCAN ACTIVITY + live badge +
-        // latest event + the run's single elapsed clock next to the Flow/Raw toggle.
-        hero={activeScan ? { subline: hero.subline } : undefined}
-        elapsedMs={activeScan ? elapsedMs : undefined}
+        // The sky hero header is the card's identity in EVERY state — live badge and
+        // streaming subline while running, run duration and last status once finished.
+        hero={{ subline: hero.subline }}
+        elapsedMs={elapsedMs}
       />
     );
 
@@ -1105,25 +1051,17 @@ export default function SecurityScanDetail() {
         </div>
       </div>
 
-      {activeScan ? (
-        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
-          <section className="overflow-hidden rounded-xl border bg-card shadow-sm">
-            {timelineBody}
-          </section>
-          <aside className="space-y-4">
-            <ScoreRingCard counts={counts} />
-            <LiveFindingsRail scan={scan} counts={counts} />
-          </aside>
-        </div>
-      ) : (
-        <>
-          <ScanPostureBand scan={scan} counts={counts} aiStats={aiStats} />
-          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-            <AiSummaryCard summary={scan.summary} />
-            <HotspotsPanel findings={findings} filter={filter} />
-          </div>
-        </>
-      )}
+      {/* ONE layout for every scan state (running / completed / cancelled / failed): the
+          score/posture band first, the activity accordion under it (expanded while live,
+          collapsed after), then the insight cards — values tick live while the scan runs. */}
+      <ScanPostureBand scan={scan} counts={counts} aiStats={aiStats} active={activeScan} />
+      <section className="overflow-hidden rounded-xl border bg-card shadow-sm">
+        {timelineBody}
+      </section>
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+        <AiSummaryCard summary={scan.summary} />
+        <HotspotsPanel findings={findings} filter={filter} />
+      </div>
 
       <BugTypeBreakdown rollups={bugTypeRollups} />
 
@@ -1140,6 +1078,12 @@ export default function SecurityScanDetail() {
               Findings appear here as soon as scanner output is normalized.
             </p>
           </div>
+          {findingsQuery.isFetching ? (
+            <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              Refreshing defects
+            </span>
+          ) : null}
           <span className="text-xs tabular-nums text-muted-foreground">
             {visibleFindings.length} of {findings.length} shown
           </span>
@@ -1174,23 +1118,16 @@ export default function SecurityScanDetail() {
             options={reviewOptions}
             onChange={setReviewFilter}
           />
-          {filtersActive ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={resetFilters}
-              className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
-            >
-              <FilterX className="h-3.5 w-3.5" />
-              Reset
-            </Button>
-          ) : null}
-          {findingsQuery.isFetching ? (
-            <span className="ml-auto inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              Refreshing defects
-            </span>
-          ) : null}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={resetFilters}
+            disabled={!filtersActive}
+            className="ml-auto h-8 gap-1.5 px-2.5 text-xs"
+          >
+            <FilterX className="h-3.5 w-3.5" />
+            Reset filters
+          </Button>
         </div>
         <div className="overflow-x-auto">
           <table className="min-w-full text-sm">
@@ -1285,12 +1222,6 @@ export default function SecurityScanDetail() {
           onPageChange={setPage}
         />
       </section>
-
-      {!activeScan ? (
-        <section className="overflow-hidden rounded-xl border bg-card shadow-sm">
-          {timelineBody}
-        </section>
-      ) : null}
 
       <FindingDrawer
         finding={selectedFinding}

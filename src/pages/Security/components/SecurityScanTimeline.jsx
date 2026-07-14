@@ -3,6 +3,7 @@ import {
   Activity,
   ArrowDownToLine,
   Check,
+  ChevronDown,
   Clock,
   Cpu,
   Flag,
@@ -290,6 +291,11 @@ export default function SecurityScanTimeline({
   elapsedMs,
 }) {
   const [view, setView] = useState('flow');
+  // The whole card is an accordion (same behavior as the overview's "Scans in progress"):
+  // open while the scan is live, collapsed once it has finished or was cancelled — the
+  // section keeps its place on the page instead of jumping around when the scan ends.
+  const [expanded, setExpanded] = useState(Boolean(active));
+  const toggleExpanded = () => setExpanded((value) => !value);
   const [openOverrides, setOpenOverrides] = useState({});
   const [following, setFollowing] = useState(true);
   const scrollRef = useRef(null);
@@ -343,8 +349,14 @@ export default function SecurityScanTimeline({
       {hero ? (
         // Live variant: ONE header row for the whole live unit — title + live badge on the
         // left, the run's (only) elapsed clock and the view toggle on the right, with the
-        // latest event as the subline.
-        <div className="relative border-b border-sky-400/20 bg-gradient-to-r from-sky-500/10 via-sky-500/5 to-transparent px-4 py-3">
+        // latest event as the subline. The row doubles as the accordion toggle.
+        <div
+          onClick={toggleExpanded}
+          className={cn(
+            'relative cursor-pointer bg-gradient-to-r from-sky-500/10 via-sky-500/5 to-transparent px-4 py-3 transition hover:from-sky-500/15',
+            expanded && 'border-b border-sky-400/20'
+          )}
+        >
           <div className="flex flex-wrap items-center gap-3">
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-sky-400/40 bg-sky-500/10 text-sky-600 dark:text-sky-300">
               <Radar className="h-[18px] w-[18px]" />
@@ -354,22 +366,52 @@ export default function SecurityScanTimeline({
                 <h2 className="text-sm font-bold uppercase tracking-wide text-sky-700 dark:text-sky-300">
                   Scan activity
                 </h2>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-300">
-                  <LiveDot size="h-1.5 w-1.5" /> live
-                </span>
+                {active ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-300">
+                    <LiveDot size="h-1.5 w-1.5" /> live
+                  </span>
+                ) : null}
               </div>
               <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                {hero.subline || 'Streaming scan events…'}
+                {hero.subline || (active ? 'Streaming scan events…' : 'Recorded scan session')}
               </p>
             </div>
             <span className="shrink-0 font-mono text-lg font-semibold tabular-nums text-sky-600 dark:text-sky-300">
               {elapsedMs != null ? formatElapsedClock(elapsedMs) : '0:00'}
             </span>
-            <Segmented options={VIEWS} value={view} onChange={setView} />
+            {expanded ? (
+              <span onClick={(event) => event.stopPropagation()}>
+                <Segmented options={VIEWS} value={view} onChange={setView} />
+              </span>
+            ) : (
+              <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                {events.length} events
+              </span>
+            )}
+            <button
+              type="button"
+              aria-label="Toggle scan activity"
+              aria-expanded={expanded}
+              onClick={(event) => {
+                event.stopPropagation();
+                toggleExpanded();
+              }}
+              className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-muted-foreground transition hover:bg-sky-500/10 hover:text-foreground"
+            >
+              <ChevronDown
+                className={cn('h-4 w-4 transition-transform', expanded && 'rotate-180')}
+              />
+            </button>
           </div>
         </div>
       ) : (
-        <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
+        <div
+          onClick={toggleExpanded}
+          className={cn(
+            'flex cursor-pointer flex-wrap items-center gap-2 px-4 py-3 transition hover:bg-muted/40',
+            expanded && 'border-b'
+          )}
+        >
           <Activity className="h-4 w-4 shrink-0 text-primary" />
           <h2 className="text-sm font-semibold">Scan activity</h2>
           {active ? (
@@ -378,17 +420,40 @@ export default function SecurityScanTimeline({
             </span>
           ) : null}
           <div className="ml-auto flex items-center gap-2">
-            <Segmented options={VIEWS} value={view} onChange={setView} />
+            {expanded ? (
+              <span onClick={(event) => event.stopPropagation()}>
+                <Segmented options={VIEWS} value={view} onChange={setView} />
+              </span>
+            ) : (
+              <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                {events.length} events
+              </span>
+            )}
+            <button
+              type="button"
+              aria-label="Toggle scan activity"
+              aria-expanded={expanded}
+              onClick={(event) => {
+                event.stopPropagation();
+                toggleExpanded();
+              }}
+              className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-muted-foreground transition hover:bg-muted hover:text-foreground"
+            >
+              <ChevronDown
+                className={cn('h-4 w-4 transition-transform', expanded && 'rotate-180')}
+              />
+            </button>
           </div>
         </div>
       )}
 
-      {view === 'flow' ? (
+      {expanded && view === 'flow' ? (
         <div className="border-b px-3">
           <PhaseRail phases={phases} />
         </div>
       ) : null}
 
+      {expanded ? (
       <div className="relative min-h-0">
         <div
           ref={scrollRef}
@@ -443,13 +508,16 @@ export default function SecurityScanTimeline({
           </button>
         ) : null}
       </div>
+      ) : null}
 
       {/* The elapsed clock lives in the live hero (active) or the posture band (finished) —
           the footer stays lean: feed size + stream state. */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t bg-muted/30 px-4 py-2.5 text-xs text-muted-foreground dark:bg-white/[0.035]">
-        <span className="font-mono tabular-nums">{events.length} events</span>
-        {liveState ? <span className="truncate">{liveState}</span> : null}
-      </div>
+      {expanded ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t bg-muted/30 px-4 py-2.5 text-xs text-muted-foreground dark:bg-white/[0.035]">
+          <span className="font-mono tabular-nums">{events.length} events</span>
+          {liveState ? <span className="truncate">{liveState}</span> : null}
+        </div>
+      ) : null}
     </div>
   );
 }
