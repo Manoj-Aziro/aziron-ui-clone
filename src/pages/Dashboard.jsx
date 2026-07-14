@@ -26,16 +26,8 @@ import {
   getAgents,
   getAgent,
   listSkills,
-  getSkill,
 } from '@/services/apiService';
-import {
-  normalizeSkill,
-  normalizeSkillsListResponse,
-} from '@/components/skills/utils/skillNormalizers';
-import {
-  buildSkillAttachmentFiles,
-  filterSkillAttachmentFiles,
-} from '@/utils/skill-attachment-files';
+import { normalizeSkillsListResponse } from '@/components/skills/utils/skillNormalizers';
 import {
   createConversationId,
   normalizeModelSections,
@@ -193,8 +185,6 @@ const normalizeSkillPickerOptions = (value) => {
   return normalized.items.map(normalizeSkillPickerOption).filter(Boolean);
 };
 
-const buildSkillFilesPayload = (skills) => buildSkillAttachmentFiles(skills);
-
 const buildSkillMetadataPayload = (skills) => {
   if (!Array.isArray(skills)) {
     return [];
@@ -217,37 +207,6 @@ const buildSkillMetadataPayload = (skills) => {
       };
     })
     .filter(Boolean);
-};
-
-const hydrateDashboardSkill = async (skill) => {
-  const skillId = skill?.id ?? skill?.skill_id ?? skill?.uuid;
-  if (!skillId) {
-    return skill;
-  }
-
-  try {
-    const hydrated = normalizeSkill(await getSkill(skillId));
-    return normalizeSkillPickerOption({
-      ...skill,
-      ...hydrated,
-      id: hydrated.id || skillId,
-      name: hydrated.name || skill?.name,
-      slug: hydrated.slug || skill?.slug,
-      files: Array.isArray(hydrated.files) ? hydrated.files : skill?.files,
-    });
-  } catch (error) {
-    console.error('Failed to load selected skill details:', error);
-    return skill;
-  }
-};
-
-const hydrateDashboardSkills = async (skills) => {
-  if (!Array.isArray(skills) || skills.length === 0) {
-    return [];
-  }
-
-  const hydratedSkills = await Promise.all(skills.map(hydrateDashboardSkill));
-  return hydratedSkills.filter(Boolean);
 };
 
 // The agent list API returns lightweight rows without full config (e.g. databases).
@@ -275,35 +234,6 @@ export const hydrateDashboardAgent = async (agent) => {
     console.error('Failed to load selected agent details:', error);
     return agent;
   }
-};
-
-const isInlineSkillFilePayload = (value) =>
-  Boolean(
-    value &&
-    (value.file_path ||
-      value.filePath ||
-      ((value.path || value.name) && (value.content !== undefined || value.body !== undefined)))
-  );
-
-const buildInlineSkillFilesPayload = (skills) => {
-  if (!Array.isArray(skills)) {
-    return [];
-  }
-
-  return filterSkillAttachmentFiles(skills.filter(isInlineSkillFilePayload));
-};
-
-const resolveRetrySkillFilesPayload = async (skills) => {
-  if (!Array.isArray(skills) || skills.length === 0) {
-    return [];
-  }
-
-  const inlineFiles = buildInlineSkillFilesPayload(skills);
-  if (inlineFiles.length > 0) {
-    return inlineFiles;
-  }
-
-  return buildSkillFilesPayload(await hydrateDashboardSkills(skills));
 };
 
 const getDashboardProvider = ({ modelSections, selectedModel }) =>
@@ -387,7 +317,6 @@ export const buildDashboardMessagePayload = ({
   fileAttachments,
   trimmed,
 }) => {
-  const skills = voiceMode ? [] : buildSkillFilesPayload(attachedSkills);
   const skillNames = voiceMode
     ? []
     : attachedSkills
@@ -417,10 +346,6 @@ export const buildDashboardMessagePayload = ({
     messagePayload.model = selectedModel;
     messagePayload.databaseId = selectedDatabase || '';
     messagePayload.vectordbCollections = selectedDatabaseCollections;
-  }
-
-  if (skills.length > 0) {
-    messagePayload.skills = skills;
   }
 
   if (fileAttachments.length > 0) {
@@ -609,7 +534,6 @@ export const buildRetryMessagePayload = async ({
   const skillNames = originalSkills
     .map((skill) => (typeof skill?.name === 'string' ? skill.name.trim() : ''))
     .filter(Boolean);
-  const retrySkillFiles = await resolveRetrySkillFilesPayload(originalSkills);
 
   const retryPayload = {
     conversationId: routeConversationId,
@@ -617,7 +541,6 @@ export const buildRetryMessagePayload = async ({
     provider: originalMetadata.provider,
     toolCategories: originalMetadata.toolCategories || [],
     allowedTools: originalMetadata.allowedTools || [],
-    skills: retrySkillFiles,
     skillNames,
     skillMetadata: buildSkillMetadataPayload(originalSkills),
     webSearchEnabled: originalMetadata.webSearchEnabled || false,
@@ -1299,10 +1222,9 @@ export default function Dashboard() {
           handleClearUploadedFiles({ preserveRegistry: true });
         }
 
-        const resolvedAttachedSkills =
-          voiceMode || attachedSkills.length === 0
-            ? []
-            : await hydrateDashboardSkills(attachedSkills);
+        // Only skill ids are sent now; the backend resolves skill file contents.
+        // No client-side hydration (getSkill) is needed — attachedSkills already
+        // carry the id/name/slug used for config.skill_ids and display.
         const messagePayload = buildDashboardMessagePayload({
           targetConversationId,
           apiMessage,
@@ -1315,7 +1237,7 @@ export default function Dashboard() {
           webSearchEnabled,
           voiceMode,
           attachedAgent,
-          attachedSkills: resolvedAttachedSkills,
+          attachedSkills,
           allVaults,
           fileAttachments,
           trimmed,
