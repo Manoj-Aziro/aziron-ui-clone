@@ -2,19 +2,15 @@
  * Aziron Service Worker
  *
  * Strategy: injectManifest — vite-plugin-pwa injects the precache manifest
- * at build time (self.__WB_MANIFEST). At runtime this file is processed by
- * workbox-precaching to provide shell caching, and by workbox-background-sync
- * to replay any agent file-upload requests that were interrupted when the user
- * navigated away or closed the tab.
+ * at build time (self.__WB_MANIFEST). Only release-neutral PWA icons are
+ * precached. Application HTML and bundles stay network-managed so an old worker
+ * cannot pin clients to an obsolete release. Background sync replays agent
+ * file-upload requests interrupted when the user navigated away or closed the tab.
  */
 
 import { clientsClaim } from 'workbox-core';
-import {
-  cleanupOutdatedCaches,
-  precacheAndRoute,
-  createHandlerBoundToURL,
-} from 'workbox-precaching';
-import { NavigationRoute, registerRoute } from 'workbox-routing';
+import { cleanupOutdatedCaches, precacheAndRoute } from 'workbox-precaching';
+import { registerRoute } from 'workbox-routing';
 import { NetworkOnly } from 'workbox-strategies';
 import { BackgroundSyncPlugin } from 'workbox-background-sync';
 
@@ -138,28 +134,11 @@ self.addEventListener('message', (event) => {
   }
 });
 
-// Inject the Vite/Rollup-built precache manifest and set up shell caching.
+// Precache only release-neutral PWA icons configured in vite.config.js.
 precacheAndRoute(self.__WB_MANIFEST);
 
 // Remove outdated precache entries left by previous SW versions.
 cleanupOutdatedCaches();
-
-// Always prefer the network for application documents so a previous service
-// worker cannot pin clients to an obsolete HTML shell after a deployment. Keep
-// the precached shell only as an offline fallback; nginx handles online deep links.
-const offlineNavigationHandler = createHandlerBoundToURL('/index.html');
-const navigationHandler = async (options) => {
-  try {
-    return await fetch(options.event.request, { cache: 'no-store' });
-  } catch {
-    return offlineNavigationHandler(options);
-  }
-};
-registerRoute(
-  new NavigationRoute(navigationHandler, {
-    denylist: [/^\/api(?:\/|\?|$)/],
-  })
-);
 
 // ── Background Sync for agent file uploads ────────────────────────────────
 //

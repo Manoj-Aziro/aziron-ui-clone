@@ -141,7 +141,9 @@ export default defineConfig(({ mode }) => {
         },
 
         injectManifest: {
-          globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
+          // Keep the worker lightweight and release-neutral. Application HTML and
+          // hashed bundles must always follow the normal network/CDN lifecycle.
+          globPatterns: ['*.{svg,png,ico}'],
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024, // 3 MB
         },
 
