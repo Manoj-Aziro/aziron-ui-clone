@@ -195,7 +195,9 @@ describe('ConvertedDocumentViewer extra coverage', () => {
       disconnect = disconnectSpy;
     };
 
-    const { unmount } = render(<ConvertedDocumentViewer documentData={{ header: { name: 'RO' } }} />);
+    const { unmount } = render(
+      <ConvertedDocumentViewer documentData={{ header: { name: 'RO' } }} />
+    );
     vi.advanceTimersByTime(200);
 
     // Trigger the ResizeObserver callback -> calculateScale

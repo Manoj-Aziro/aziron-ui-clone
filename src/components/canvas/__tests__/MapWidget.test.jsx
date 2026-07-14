@@ -6,9 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('react-simple-maps', () => ({
   ComposableMap: ({ children }) => <div data-testid="map">{children}</div>,
   Geographies: ({ children, geography }) =>
-    typeof children === 'function'
-      ? children({ geographies: geography?.__geos || [] })
-      : children,
+    typeof children === 'function' ? children({ geographies: geography?.__geos || [] }) : children,
   Geography: ({ onClick, onMouseEnter, onMouseLeave, onMouseMove, ...rest }) => (
     <button
       type="button"
@@ -55,7 +53,12 @@ describe('MapWidget', () => {
     ];
     const onSelectRegion = vi.fn();
     const { getAllByTestId } = render(
-      <MapWidget widget={{ config: {} }} rows={rows} selected={null} onSelectRegion={onSelectRegion} />
+      <MapWidget
+        widget={{ config: {} }}
+        rows={rows}
+        selected={null}
+        onSelectRegion={onSelectRegion}
+      />
     );
     const markers = getAllByTestId('marker');
     expect(markers.length).toBe(2);

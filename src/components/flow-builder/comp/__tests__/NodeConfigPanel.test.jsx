@@ -55,7 +55,11 @@ vi.mock('../../utils', () => {
 // -- execution payload --------------------------------------------------------
 vi.mock('@/components/flow/FlowExecutionPayloadSections', () => ({
   FlowExecutionPayloadSections: ({ isFailed, isStreaming }) => (
-    <div data-testid="payload-sections" data-failed={String(isFailed)} data-streaming={String(isStreaming)} />
+    <div
+      data-testid="payload-sections"
+      data-failed={String(isFailed)}
+      data-streaming={String(isStreaming)}
+    />
   ),
 }));
 
@@ -91,7 +95,10 @@ describe('NodeConfigPanel', () => {
 
   it('falls back to Untitled Node label and Node category', () => {
     render(
-      <NodeConfigPanel node={{ id: 'n2', data: { nodeType: 'unknown_type' } }} onUpdateNode={vi.fn()} />
+      <NodeConfigPanel
+        node={{ id: 'n2', data: { nodeType: 'unknown_type' } }}
+        onUpdateNode={vi.fn()}
+      />
     );
     expect(screen.getByText('Untitled Node')).toBeInTheDocument();
     expect(screen.getByText('Node')).toBeInTheDocument();
@@ -157,7 +164,9 @@ describe('NodeConfigPanel', () => {
   });
 
   it('does not render a close button without onClose', () => {
-    render(<NodeConfigPanel node={{ id: 'n4', data: { nodeType: 'output' } }} onUpdateNode={vi.fn()} />);
+    render(
+      <NodeConfigPanel node={{ id: 'n4', data: { nodeType: 'output' } }} onUpdateNode={vi.fn()} />
+    );
     expect(screen.queryByLabelText('Close node details')).not.toBeInTheDocument();
   });
 

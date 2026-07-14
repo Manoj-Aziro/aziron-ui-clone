@@ -71,13 +71,7 @@ describe('ReviewConfirmModal', () => {
   });
 
   it('shows submitting state and submit error', () => {
-    render(
-      <ReviewConfirmModal
-        {...baseProps}
-        isSubmitting
-        submitError="Something failed"
-      />
-    );
+    render(<ReviewConfirmModal {...baseProps} isSubmitting submitError="Something failed" />);
 
     expect(screen.getByText('Submitting...')).toBeInTheDocument();
     expect(screen.getByText('Something failed')).toBeInTheDocument();

@@ -147,9 +147,7 @@ describe('RequisitionDetail', () => {
   });
 
   it('renders fallbacks when title/department/location missing', async () => {
-    mocks.get.mockImplementation(() =>
-      Promise.resolve({ data: { id: 'req-1', status: 'open' } })
-    );
+    mocks.get.mockImplementation(() => Promise.resolve({ data: { id: 'req-1', status: 'open' } }));
     renderDetail();
     expect(await screen.findByText('Requisition')).toBeInTheDocument();
     expect(screen.getByText('No department · No location')).toBeInTheDocument();

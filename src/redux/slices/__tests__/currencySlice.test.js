@@ -71,7 +71,10 @@ describe('currencySlice reducer', () => {
   });
 
   it('handles updateCurrencyRate: merges by payload id', () => {
-    let state = reducer(undefined, createCurrencyRate.fulfilled({ data: { id: 'u1', value: 1 } }, '', {}));
+    let state = reducer(
+      undefined,
+      createCurrencyRate.fulfilled({ data: { id: 'u1', value: 1 } }, '', {})
+    );
     state = reducer(
       state,
       updateCurrencyRate.fulfilled({ data: { id: 'u1', value: 9 } }, '', { id: 'u1', data: {} })
@@ -80,7 +83,10 @@ describe('currencySlice reducer', () => {
   });
 
   it('updateCurrencyRate: reconstructs from meta.arg when payload has no id', () => {
-    let state = reducer(undefined, createCurrencyRate.fulfilled({ data: { id: 'u2', value: 1 } }, '', {}));
+    let state = reducer(
+      undefined,
+      createCurrencyRate.fulfilled({ data: { id: 'u2', value: 1 } }, '', {})
+    );
     state = reducer(
       state,
       updateCurrencyRate.fulfilled(
@@ -152,7 +158,11 @@ describe('currencySlice thunks', () => {
     expect(invoiceApiMock.updateCurrencyRate).toHaveBeenCalledWith('r1', { v: 1 });
 
     invoiceApiMock.updateCurrencyRate.mockRejectedValue({ response: { data: 'nope' } });
-    const rejected = await updateCurrencyRate({ id: 'r1', data: {} })(dispatch, getState, undefined);
+    const rejected = await updateCurrencyRate({ id: 'r1', data: {} })(
+      dispatch,
+      getState,
+      undefined
+    );
     expect(rejected.type).toBe(updateCurrencyRate.rejected.type);
     expect(rejected.payload).toBe('nope');
   });

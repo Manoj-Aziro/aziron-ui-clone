@@ -20,9 +20,7 @@ afterEach(() => {
 
 describe('useFlowExecutionStrip', () => {
   it('returns defaults when no execution data', () => {
-    const { result } = renderHook(() =>
-      useFlowExecutionStrip({ flowExecution: null, nodes })
-    );
+    const { result } = renderHook(() => useFlowExecutionStrip({ flowExecution: null, nodes }));
     expect(result.current.isFlowDone).toBe(false);
     expect(result.current.runningNodeId).toBe('');
     expect(result.current.completedNodeCount).toBe(0);
@@ -35,7 +33,12 @@ describe('useFlowExecutionStrip', () => {
       currentNode: 'n1',
       nodeStatuses: { n2: 'Completed' },
       events: [
-        { eventType: 'node_started', nodeId: 'n1', nodeName: 'First Node', timestamp: '2026-01-01T00:00:00Z' },
+        {
+          eventType: 'node_started',
+          nodeId: 'n1',
+          nodeName: 'First Node',
+          timestamp: '2026-01-01T00:00:00Z',
+        },
       ],
     };
     const { result } = renderHook(() => useFlowExecutionStrip({ flowExecution, nodes }));

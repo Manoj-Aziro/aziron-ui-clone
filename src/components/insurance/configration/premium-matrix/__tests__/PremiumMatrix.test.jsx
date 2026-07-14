@@ -104,7 +104,10 @@ function baseHook(overrides = {}) {
     addBandMode: false,
     addCoverageMode: false,
     matrixError: '',
-    coverageColumns: [{ id: 'si-1', lakh: 1 }, { id: 'si-2', lakh: 2 }],
+    coverageColumns: [
+      { id: 'si-1', lakh: 1 },
+      { id: 'si-2', lakh: 2 },
+    ],
     ageBands: [{ id: 'ag-1', ageFrom: 0, ageTo: 35, premiums: {} }],
     matrix: {},
     manageCoveragesOpen: false,

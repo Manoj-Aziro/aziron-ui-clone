@@ -42,7 +42,6 @@ describe('counterActions', () => {
 
   it('rejects with the default message when the thrown error has no message', async () => {
     const setTimeoutSpy = vi.spyOn(global, 'setTimeout').mockImplementation(() => {
-      // eslint-disable-next-line no-throw-literal
       throw { code: 'NO_MESSAGE' };
     });
 

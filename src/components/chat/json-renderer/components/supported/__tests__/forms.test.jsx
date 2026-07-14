@@ -43,7 +43,11 @@ describe('forms renderers', () => {
   it('SelectRenderer renders placeholder option and options', () => {
     render(
       <SelectRenderer
-        element={el({ placeholder: 'Pick', options: [{ value: '1', label: 'One' }], required: true })}
+        element={el({
+          placeholder: 'Pick',
+          options: [{ value: '1', label: 'One' }],
+          required: true,
+        })}
       />
     );
     expect(screen.getByText('Pick')).toBeInTheDocument();
@@ -53,7 +57,13 @@ describe('forms renderers', () => {
   it('MultiSelectRenderer renders multiple options', () => {
     const { container } = render(
       <MultiSelectRenderer
-        element={el({ value: ['a'], options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }] })}
+        element={el({
+          value: ['a'],
+          options: [
+            { value: 'a', label: 'A' },
+            { value: 'b', label: 'B' },
+          ],
+        })}
       />
     );
     expect(container.querySelector('select[multiple]')).toBeTruthy();
@@ -70,7 +80,14 @@ describe('forms renderers', () => {
   it('RadioRenderer renders option set', () => {
     render(
       <RadioRenderer
-        element={el({ name: 'g', value: 'b', options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }] })}
+        element={el({
+          name: 'g',
+          value: 'b',
+          options: [
+            { value: 'a', label: 'A' },
+            { value: 'b', label: 'B' },
+          ],
+        })}
       />
     );
     expect(screen.getByText('A')).toBeInTheDocument();
@@ -85,7 +102,9 @@ describe('forms renderers', () => {
   it('DatePickerRenderer and TimePickerRenderer render typed inputs', () => {
     const { container: d } = render(<DatePickerRenderer element={el({ value: '2024-01-01' })} />);
     expect(d.querySelector('input[type="date"]')).toBeTruthy();
-    const { container: t } = render(<TimePickerRenderer element={el({ value: '12:00', required: true })} />);
+    const { container: t } = render(
+      <TimePickerRenderer element={el({ value: '12:00', required: true })} />
+    );
     expect(t.querySelector('input[type="time"]')).toBeTruthy();
   });
 

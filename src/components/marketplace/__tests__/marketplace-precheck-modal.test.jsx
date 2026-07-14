@@ -264,9 +264,7 @@ describe('MarketplacePrecheckModal', () => {
 
   it('renders blocked checks section', () => {
     hookReturn.precheckResult = { overall_status: 'blocked', summary: {} };
-    hookReturn.blockedChecks = [
-      { id: 'b1', title: 'Blocked check', message: 'You are blocked' },
-    ];
+    hookReturn.blockedChecks = [{ id: 'b1', title: 'Blocked check', message: 'You are blocked' }];
     renderModal();
     expect(screen.getByText('Blocked check')).toBeInTheDocument();
     expect(screen.getByText('You are blocked')).toBeInTheDocument();
@@ -377,9 +375,7 @@ describe('MarketplacePrecheckModal', () => {
 
   it('renders default optional hint when no message provided', () => {
     hookReturn.precheckResult = { overall_status: 'failed', summary: {} };
-    hookReturn.variableChecks = [
-      { code: 'optional_variable', metadata: { variable_key: 'OPT2' } },
-    ];
+    hookReturn.variableChecks = [{ code: 'optional_variable', metadata: { variable_key: 'OPT2' } }];
     hookReturn.showSaveVariables = true;
     renderModal();
     expect(screen.getByText("Use owner's variable")).toBeInTheDocument();
@@ -402,9 +398,7 @@ describe('MarketplacePrecheckModal', () => {
 
   it('renders a row status error message', () => {
     hookReturn.precheckResult = { overall_status: 'failed', summary: {} };
-    hookReturn.variableChecks = [
-      { code: 'missing_variable', metadata: { variable_key: 'KEY' } },
-    ];
+    hookReturn.variableChecks = [{ code: 'missing_variable', metadata: { variable_key: 'KEY' } }];
     hookReturn.variableRowStatus = { KEY: { status: 'error', message: 'Value is required.' } };
     hookReturn.showSaveVariables = true;
     renderModal();
@@ -413,9 +407,7 @@ describe('MarketplacePrecheckModal', () => {
 
   it('renders a row status success message', () => {
     hookReturn.precheckResult = { overall_status: 'failed', summary: {} };
-    hookReturn.variableChecks = [
-      { code: 'missing_variable', metadata: { variable_key: 'KEY' } },
-    ];
+    hookReturn.variableChecks = [{ code: 'missing_variable', metadata: { variable_key: 'KEY' } }];
     hookReturn.variableRowStatus = { KEY: { status: 'success', message: 'Saved.' } };
     hookReturn.showSaveVariables = true;
     renderModal();
@@ -425,9 +417,7 @@ describe('MarketplacePrecheckModal', () => {
   it('renders the partial save error message', () => {
     hookReturn.uiState = PRECHECK_STATES.VARIABLE_SAVE_PARTIAL_ERROR;
     hookReturn.precheckResult = { overall_status: 'failed', summary: {} };
-    hookReturn.variableChecks = [
-      { code: 'missing_variable', metadata: { variable_key: 'KEY' } },
-    ];
+    hookReturn.variableChecks = [{ code: 'missing_variable', metadata: { variable_key: 'KEY' } }];
     hookReturn.showSaveVariables = true;
     renderModal();
     expect(screen.getByText('Some variables failed to save')).toBeInTheDocument();
@@ -435,9 +425,7 @@ describe('MarketplacePrecheckModal', () => {
 
   it('renders the rerun hint when not in partial error', () => {
     hookReturn.precheckResult = { overall_status: 'failed', summary: {} };
-    hookReturn.variableChecks = [
-      { code: 'missing_variable', metadata: { variable_key: 'KEY' } },
-    ];
+    hookReturn.variableChecks = [{ code: 'missing_variable', metadata: { variable_key: 'KEY' } }];
     hookReturn.showSaveVariables = true;
     renderModal();
     expect(screen.getByText('Save then rerun')).toBeInTheDocument();
@@ -514,9 +502,7 @@ describe('MarketplacePrecheckModal', () => {
   it('does not auto-continue when variable checks remain', () => {
     hookReturn.precheckResult = { overall_status: 'passed', summary: {} };
     hookReturn.canContinue = true;
-    hookReturn.variableChecks = [
-      { code: 'missing_variable', metadata: { variable_key: 'K' } },
-    ];
+    hookReturn.variableChecks = [{ code: 'missing_variable', metadata: { variable_key: 'K' } }];
     hookReturn.showSaveVariables = true;
     const onContinue = vi.fn();
     renderModal({ action: 'execute', onContinue });
@@ -538,9 +524,7 @@ describe('MarketplacePrecheckModal', () => {
 
   it('disables save for an expanded optional variable with empty value', () => {
     hookReturn.precheckResult = { overall_status: 'failed', summary: {} };
-    hookReturn.variableChecks = [
-      { code: 'optional_variable', metadata: { variable_key: 'OPT' } },
-    ];
+    hookReturn.variableChecks = [{ code: 'optional_variable', metadata: { variable_key: 'OPT' } }];
     // pre-expanded via existing row message so the input renders
     hookReturn.variableRowStatus = { OPT: { status: 'idle', message: 'note' } };
     hookReturn.showSaveVariables = true;
@@ -551,9 +535,7 @@ describe('MarketplacePrecheckModal', () => {
 
   it('marks the input as aria-invalid when the row has an error', () => {
     hookReturn.precheckResult = { overall_status: 'failed', summary: {} };
-    hookReturn.variableChecks = [
-      { code: 'missing_variable', metadata: { variable_key: 'KEY' } },
-    ];
+    hookReturn.variableChecks = [{ code: 'missing_variable', metadata: { variable_key: 'KEY' } }];
     hookReturn.variableValues = { KEY: 'x' };
     hookReturn.variableRowStatus = { KEY: { status: 'error', message: 'Bad value' } };
     hookReturn.showSaveVariables = true;
@@ -565,9 +547,7 @@ describe('MarketplacePrecheckModal', () => {
   it('disables save when saving is in progress (canSaveVariables false)', () => {
     hookReturn.uiState = PRECHECK_STATES.VARIABLE_SAVE_IN_PROGRESS;
     hookReturn.precheckResult = { overall_status: 'failed', summary: {} };
-    hookReturn.variableChecks = [
-      { code: 'missing_variable', metadata: { variable_key: 'KEY' } },
-    ];
+    hookReturn.variableChecks = [{ code: 'missing_variable', metadata: { variable_key: 'KEY' } }];
     hookReturn.variableValues = { KEY: 'val' };
     hookReturn.showSaveVariables = true;
     renderModal();
@@ -578,9 +558,7 @@ describe('MarketplacePrecheckModal', () => {
 
   it('clears expanded keys and resets when reopened', () => {
     hookReturn.precheckResult = { overall_status: 'failed', summary: {} };
-    hookReturn.variableChecks = [
-      { code: 'missing_variable', metadata: { variable_key: 'KEY' } },
-    ];
+    hookReturn.variableChecks = [{ code: 'missing_variable', metadata: { variable_key: 'KEY' } }];
     hookReturn.showSaveVariables = true;
     const { rerender } = renderModal();
 

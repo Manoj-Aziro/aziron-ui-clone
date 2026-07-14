@@ -109,7 +109,9 @@ describe('useFlowNodeInsertion', () => {
     const args = makeArgs();
     const { result } = renderHook(() => useFlowNodeInsertion(args));
     act(() => result.current.handleAddBranchRight('b'));
-    act(() => result.current.handleAddBranchSelection('agent', { id: 'agent-2', agentAvatar: 'x' }));
+    act(() =>
+      result.current.handleAddBranchSelection('agent', { id: 'agent-2', agentAvatar: 'x' })
+    );
     expect(args.setNodes).toHaveBeenCalled();
   });
 

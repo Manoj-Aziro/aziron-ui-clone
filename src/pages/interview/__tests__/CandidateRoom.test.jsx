@@ -41,9 +41,7 @@ vi.mock('@/hooks/use-live-voice', () => ({
 }));
 
 function renderRoom(token = 'token-123') {
-  const entry = token
-    ? `/interview/room/sess-1?t=${token}`
-    : '/interview/room/sess-1';
+  const entry = token ? `/interview/room/sess-1?t=${token}` : '/interview/room/sess-1';
   return render(
     <MemoryRouter initialEntries={[entry]}>
       <Routes>
@@ -147,9 +145,7 @@ describe('CandidateRoom', () => {
     await screen.findByText(/Enable your camera and screen/i);
     await user.click(screen.getByRole('button', { name: /grant camera/i }));
 
-    expect(
-      await screen.findByText(/does not support screen sharing/i)
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/does not support screen sharing/i)).toBeInTheDocument();
 
     Object.defineProperty(navigator, 'mediaDevices', { value: original, configurable: true });
   });
@@ -158,7 +154,11 @@ describe('CandidateRoom', () => {
     const user = userEvent.setup();
     mocks.client.bootstrap.mockResolvedValue({ consent_status: 'granted', question_count: 4 });
 
-    const track = { stop: vi.fn(), getSettings: () => ({ displaySurface: 'monitor' }), addEventListener: vi.fn() };
+    const track = {
+      stop: vi.fn(),
+      getSettings: () => ({ displaySurface: 'monitor' }),
+      addEventListener: vi.fn(),
+    };
     const stream = { getTracks: () => [track], getVideoTracks: () => [track] };
     Object.defineProperty(navigator, 'mediaDevices', {
       value: {
@@ -194,7 +194,11 @@ describe('CandidateRoom', () => {
     const user = userEvent.setup();
     mocks.client.bootstrap.mockResolvedValue({ consent_status: 'granted', question_count: 4 });
 
-    const track = { stop: vi.fn(), getSettings: () => ({ displaySurface: 'monitor' }), addEventListener: vi.fn() };
+    const track = {
+      stop: vi.fn(),
+      getSettings: () => ({ displaySurface: 'monitor' }),
+      addEventListener: vi.fn(),
+    };
     const stream = { getTracks: () => [track], getVideoTracks: () => [track] };
     Object.defineProperty(navigator, 'mediaDevices', {
       value: {
@@ -232,7 +236,11 @@ describe('CandidateRoom', () => {
       done: true,
     });
 
-    const track = { stop: vi.fn(), getSettings: () => ({ displaySurface: 'monitor' }), addEventListener: vi.fn() };
+    const track = {
+      stop: vi.fn(),
+      getSettings: () => ({ displaySurface: 'monitor' }),
+      addEventListener: vi.fn(),
+    };
     const stream = { getTracks: () => [track], getVideoTracks: () => [track] };
     Object.defineProperty(navigator, 'mediaDevices', {
       value: {
@@ -254,9 +262,7 @@ describe('CandidateRoom', () => {
       },
       { timeout: 4000 }
     );
-    expect(
-      await screen.findByText(/your interview is complete/i)
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/your interview is complete/i)).toBeInTheDocument();
   });
 
   it('shows an error when recording consent fails', async () => {

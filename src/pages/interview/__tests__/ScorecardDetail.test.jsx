@@ -154,7 +154,9 @@ describe('ScorecardDetail', () => {
         case '/api/v1/ta/evaluations/eval-1':
           return Promise.resolve({ data: reviewable });
         case '/api/v1/ta/applications/app-1':
-          return Promise.resolve({ data: { ...application, external_source: '', external_id: '' } });
+          return Promise.resolve({
+            data: { ...application, external_source: '', external_id: '' },
+          });
         case '/api/v1/ta/candidates/candidate-1':
           return Promise.resolve({ data: { id: 'candidate-1', name: 'Asha Rao', cv_text: 'cv' } });
         case '/api/v1/ta/requisitions/req-1':

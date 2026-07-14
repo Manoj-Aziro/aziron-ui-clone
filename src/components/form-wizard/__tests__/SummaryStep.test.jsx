@@ -207,7 +207,9 @@ describe('SummaryStep', () => {
 
     // getVectorCollectionsSummary returns fallbackNoDatabase when no vectorDbIds.
     // Both cardVectorDatabase and cardCollections use a no-DB message; assert collections fallback text.
-    expect(screen.getByText('Enable knowledge once Agent Details are complete.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Enable knowledge once Agent Details are complete.')
+    ).toBeInTheDocument();
   });
 
   it('renders knowledge-access boolean when an agent name is present', () => {

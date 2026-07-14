@@ -4,23 +4,29 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NotificationItem } from '../item';
 
-const { dispatch, markNotificationRead, dismissNotification, badgeState, visualState, measurementState } =
-  vi.hoisted(() => ({
-    dispatch: vi.fn(),
-    markNotificationRead: vi.fn((id) => ({
-      type: 'notifications/markNotificationRead',
-      payload: id,
-    })),
-    dismissNotification: vi.fn((id) => ({
-      type: 'notifications/dismissNotification',
-      payload: id,
-    })),
-    badgeState: { show: false, label: '', type: 'info' },
-    visualState: { type: 'info' },
-    measurementState: {
-      scrollHeight: 80,
-    },
-  }));
+const {
+  dispatch,
+  markNotificationRead,
+  dismissNotification,
+  badgeState,
+  visualState,
+  measurementState,
+} = vi.hoisted(() => ({
+  dispatch: vi.fn(),
+  markNotificationRead: vi.fn((id) => ({
+    type: 'notifications/markNotificationRead',
+    payload: id,
+  })),
+  dismissNotification: vi.fn((id) => ({
+    type: 'notifications/dismissNotification',
+    payload: id,
+  })),
+  badgeState: { show: false, label: '', type: 'info' },
+  visualState: { type: 'info' },
+  measurementState: {
+    scrollHeight: 80,
+  },
+}));
 
 vi.mock('@/hooks/useRedux', () => ({
   useAppDispatch: () => dispatch,
@@ -317,9 +323,7 @@ describe('NotificationItem', () => {
     await user.click(item);
     expect(onSelect).toHaveBeenCalledWith('notification-controlled');
 
-    rerender(
-      <NotificationItem notification={notification} selected onSelect={onSelect} />
-    );
+    rerender(<NotificationItem notification={notification} selected onSelect={onSelect} />);
     expect(screen.getByTestId('notification-actions')).toBeInTheDocument();
   });
 

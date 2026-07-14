@@ -22,7 +22,9 @@ describe('ForkFlowDialog', () => {
   beforeEach(() => vi.clearAllMocks());
 
   it('renders nothing-visible content when closed', () => {
-    render(<ForkFlowDialog open={false} onOpenChange={vi.fn()} sourceFlow={null} onConfirm={vi.fn()} />);
+    render(
+      <ForkFlowDialog open={false} onOpenChange={vi.fn()} sourceFlow={null} onConfirm={vi.fn()} />
+    );
     expect(screen.queryByTestId('dialog')).not.toBeInTheDocument();
   });
 
@@ -58,7 +60,12 @@ describe('ForkFlowDialog', () => {
   it('does not confirm when name is blank', () => {
     const onConfirm = vi.fn();
     render(
-      <ForkFlowDialog open onOpenChange={vi.fn()} sourceFlow={{ name: 'X' }} onConfirm={onConfirm} />
+      <ForkFlowDialog
+        open
+        onOpenChange={vi.fn()}
+        sourceFlow={{ name: 'X' }}
+        onConfirm={onConfirm}
+      />
     );
     const nameInput = screen.getByPlaceholderText('Flow copy name');
     fireEvent.change(nameInput, { target: { value: '   ' } });
@@ -68,13 +75,17 @@ describe('ForkFlowDialog', () => {
 
   it('cancel button closes the dialog', () => {
     const onOpenChange = vi.fn();
-    render(<ForkFlowDialog open onOpenChange={onOpenChange} sourceFlow={null} onConfirm={vi.fn()} />);
+    render(
+      <ForkFlowDialog open onOpenChange={onOpenChange} sourceFlow={null} onConfirm={vi.fn()} />
+    );
     fireEvent.click(screen.getByText('Cancel'));
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
   it('falls back to default name when source has no name', () => {
-    render(<ForkFlowDialog open onOpenChange={vi.fn()} sourceFlow={undefined} onConfirm={vi.fn()} />);
+    render(
+      <ForkFlowDialog open onOpenChange={vi.fn()} sourceFlow={undefined} onConfirm={vi.fn()} />
+    );
     expect(screen.getByPlaceholderText('Flow copy name').value).toBe('Flow copy');
   });
 });

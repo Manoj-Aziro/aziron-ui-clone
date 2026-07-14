@@ -60,7 +60,13 @@ function createFakeIndexedDB() {
 
   const indexedDB = {
     open: vi.fn(() => {
-      const req = { onsuccess: null, onerror: null, onupgradeneeded: null, error: null, result: db };
+      const req = {
+        onsuccess: null,
+        onerror: null,
+        onupgradeneeded: null,
+        error: null,
+        result: db,
+      };
       queueMicrotask(() => {
         req.onupgradeneeded?.({ target: { result: db } });
         req.onsuccess?.({ target: { result: db } });

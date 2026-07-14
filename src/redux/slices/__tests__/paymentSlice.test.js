@@ -99,10 +99,16 @@ describe('paymentSlice reducer', () => {
     state = reducer(state, updatePayment.fulfilled({ data: { id: 'nope' } }, '', {}));
     expect(state.payments.some((p) => p.id === 'nope')).toBe(false);
 
-    state = reducer(state, allocatePayment.fulfilled({ data: { id: 'p2', allocated: true } }, '', {}));
+    state = reducer(
+      state,
+      allocatePayment.fulfilled({ data: { id: 'p2', allocated: true } }, '', {})
+    );
     expect(state.currentPayment.allocated).toBe(true);
 
-    state = reducer(state, reversePayment.fulfilled({ data: { id: 'p2', reversed: true } }, '', {}));
+    state = reducer(
+      state,
+      reversePayment.fulfilled({ data: { id: 'p2', reversed: true } }, '', {})
+    );
     expect(state.currentPayment.reversed).toBe(true);
 
     state = reducer(state, fetchAdvancePayments.fulfilled({ data: [{ id: 'a1' }] }, '', 'c'));
@@ -200,9 +206,18 @@ describe('paymentSlice thunks', () => {
     const cases = [
       [() => fetchPayment('p')(dispatch, getState), invoiceApiMock.getPayment],
       [() => recordPayment({})(dispatch, getState), invoiceApiMock.recordPayment],
-      [() => allocatePayment({ id: 'p', allocations: [] })(dispatch, getState), invoiceApiMock.allocatePayment],
-      [() => reversePayment({ id: 'p', reason: 'r' })(dispatch, getState), invoiceApiMock.reversePayment],
-      [() => updatePayment({ id: 'p', data: {} })(dispatch, getState), invoiceApiMock.updatePayment],
+      [
+        () => allocatePayment({ id: 'p', allocations: [] })(dispatch, getState),
+        invoiceApiMock.allocatePayment,
+      ],
+      [
+        () => reversePayment({ id: 'p', reason: 'r' })(dispatch, getState),
+        invoiceApiMock.reversePayment,
+      ],
+      [
+        () => updatePayment({ id: 'p', data: {} })(dispatch, getState),
+        invoiceApiMock.updatePayment,
+      ],
       [() => fetchAdvancePayments('c')(dispatch, getState), invoiceApiMock.getAdvancePayments],
     ];
 

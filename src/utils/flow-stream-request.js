@@ -96,8 +96,7 @@ export const prepareFlowStream = async ({
         ...(typeof webSearchEnabled === 'boolean' && {
           web_search_enabled: webSearchEnabled,
         }),
-        ...(Array.isArray(databaseIds) &&
-          databaseIds.length > 0 && { database_ids: databaseIds }),
+        ...(Array.isArray(databaseIds) && databaseIds.length > 0 && { database_ids: databaseIds }),
         ...(Array.isArray(resolvedVectorDbCollections) &&
           resolvedVectorDbCollections.length > 0 && {
             vectordb_collections: resolvedVectorDbCollections,

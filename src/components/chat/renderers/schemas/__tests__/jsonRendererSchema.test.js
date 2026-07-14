@@ -20,10 +20,7 @@ describe('jsonRendererSchema', () => {
     ['text', { type: 'text', text: 'hi' }],
     ['list', { type: 'list', title: 'L', items: ['a', 'b'] }],
     ['list without title', { type: 'list', items: [] }],
-    [
-      'metrics',
-      { type: 'metrics', metrics: [{ label: 'X', value: 1, unit: 'ms', trend: 'up' }] },
-    ],
+    ['metrics', { type: 'metrics', metrics: [{ label: 'X', value: 1, unit: 'ms', trend: 'up' }] }],
     ['metrics with string value', { type: 'metrics', metrics: [{ label: 'X', value: 'high' }] }],
     ['section', { type: 'section', title: 'S', children: [{ type: 'text', text: 'c' }] }],
     ['card', { type: 'card', children: [] }],
@@ -37,7 +34,10 @@ describe('jsonRendererSchema', () => {
           {
             type: 'card',
             children: [
-              { type: 'row', children: [{ type: 'column', children: [{ type: 'text', text: 'deep' }] }] },
+              {
+                type: 'row',
+                children: [{ type: 'column', children: [{ type: 'text', text: 'deep' }] }],
+              },
             ],
           },
         ],
@@ -50,7 +50,10 @@ describe('jsonRendererSchema', () => {
   it.each([
     ['unknown type', { type: 'mystery' }],
     ['text missing text', { type: 'text' }],
-    ['metric bad trend', { type: 'metrics', metrics: [{ label: 'X', value: 1, trend: 'sideways' }] }],
+    [
+      'metric bad trend',
+      { type: 'metrics', metrics: [{ label: 'X', value: 1, trend: 'sideways' }] },
+    ],
     ['list non-array items', { type: 'list', items: 'nope' }],
     ['extra key (strict)', { type: 'text', text: 'a', extra: 1 }],
   ])('JsonBlockSchema rejects invalid %s', (_name, block) => {

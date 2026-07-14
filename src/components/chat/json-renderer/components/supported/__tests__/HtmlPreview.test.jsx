@@ -36,12 +36,7 @@ describe('HtmlPreview', () => {
   });
 
   it('resolves backend-relative links and fetches resources as blobs', async () => {
-    render(
-      <HtmlPreview
-        html={'<a href="/page">L</a><img src="/api/v1/img.png" />'}
-        title="P"
-      />
-    );
+    render(<HtmlPreview html={'<a href="/page">L</a><img src="/api/v1/img.png" />'} title="P" />);
     await waitFor(() => {
       expect(global.fetch).toHaveBeenCalledWith(
         'http://api/api/v1/img.png',

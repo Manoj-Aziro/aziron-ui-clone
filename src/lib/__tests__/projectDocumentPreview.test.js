@@ -21,11 +21,7 @@ describe('getDocumentPreviewKind', () => {
     ['report', 'something/pdf-ish', 'pdf'],
     ['old.doc', '', 'doc-legacy'],
     ['new.docx', '', 'docx'],
-    [
-      'new',
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      'docx',
-    ],
+    ['new', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'docx'],
     ['new', 'application/wordprocessingml.foo', 'docx'],
     ['data.xlsx', '', 'unsupported'],
     ['data', 'application/vnd.ms-excel', 'unsupported'],

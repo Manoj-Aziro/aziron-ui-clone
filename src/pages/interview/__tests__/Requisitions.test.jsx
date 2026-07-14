@@ -39,11 +39,7 @@ vi.mock('sonner', () => ({
 
 vi.mock('@/components/notebooks/cell/CellEditor', () => ({
   CellEditor: ({ value, onChange }) => (
-    <textarea
-      data-testid="cell-editor"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-    />
+    <textarea data-testid="cell-editor" value={value} onChange={(e) => onChange(e.target.value)} />
   ),
 }));
 

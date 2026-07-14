@@ -712,7 +712,11 @@ describe('FlowBuilder', () => {
       cb(1000);
       return 1;
     });
-    const inspected = { id: 'node-7', position: { x: 50, y: 60 }, measured: { width: 100, height: 50 } };
+    const inspected = {
+      id: 'node-7',
+      position: { x: 50, y: 60 },
+      measured: { width: 100, height: 50 },
+    };
     mockGraphState.nodes = [inspected];
     mockReactFlowInstance = {
       screenToFlowPosition: vi.fn(() => ({ x: 0, y: 0 })),
@@ -734,12 +738,8 @@ describe('FlowBuilder', () => {
   });
 
   it('onChatNodeInspect animates the viewport when canvas dimensions are available', () => {
-    const wSpy = vi
-      .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
-      .mockReturnValue(800);
-    const hSpy = vi
-      .spyOn(HTMLElement.prototype, 'clientHeight', 'get')
-      .mockReturnValue(600);
+    const wSpy = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
+    const hSpy = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
     // Use a timestamp far beyond startAt so the eased progress hits 1 on the
     // first frame and the step function does not re-register requestAnimationFrame.
     const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {

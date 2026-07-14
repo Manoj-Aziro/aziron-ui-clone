@@ -198,9 +198,9 @@ describe('backfillCompletedAncestorEvents branches', () => {
   it('returns events unchanged when no edges or events', () => {
     const events = [{ nodeId: 'a', nodeStatus: 'Completed' }];
     expect(backfillCompletedAncestorEvents({ events, edges: [], nodes: [] })).toBe(events);
-    expect(backfillCompletedAncestorEvents({ events: [], edges: [{ source: 'a', target: 'b' }] })).toEqual(
-      []
-    );
+    expect(
+      backfillCompletedAncestorEvents({ events: [], edges: [{ source: 'a', target: 'b' }] })
+    ).toEqual([]);
   });
 
   it('returns events unchanged when there are no completed seeds', () => {

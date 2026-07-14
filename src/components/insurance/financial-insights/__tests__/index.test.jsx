@@ -6,15 +6,26 @@ const qMocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@tanstack/react-query', () => ({
-  useQuery: ({ queryKey }) => qMocks.byKey[queryKey[0]] ?? { data: undefined, isLoading: false, isError: false, error: null, refetch: vi.fn() },
+  useQuery: ({ queryKey }) =>
+    qMocks.byKey[queryKey[0]] ?? {
+      data: undefined,
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    },
 }));
 
 vi.mock('../FinancialStats', () => ({
-  FinancialStats: (p) => <div data-testid="financial-stats">{p.isLoading ? 'loading' : `tp:${p.totalPremium}`}</div>,
+  FinancialStats: (p) => (
+    <div data-testid="financial-stats">{p.isLoading ? 'loading' : `tp:${p.totalPremium}`}</div>
+  ),
 }));
 
 vi.mock('../PremiumTrendChart', () => ({
-  PremiumTrendChart: (p) => <div data-testid="trend-chart">{p.isLoading ? 'loading' : 'chart'}</div>,
+  PremiumTrendChart: (p) => (
+    <div data-testid="trend-chart">{p.isLoading ? 'loading' : 'chart'}</div>
+  ),
 }));
 
 vi.mock('../DependentCostTable', () => ({
@@ -59,7 +70,11 @@ vi.mock('../api-financials', () => ({
 
 vi.mock('../../common/api-batches', () => ({
   fetchBatchConfigs: vi.fn(),
-  getActiveBatchConfig: () => ({ label: 'Batch 1', dateRange: 'Apr 2026', batchMonth: '2026-04-01' }),
+  getActiveBatchConfig: () => ({
+    label: 'Batch 1',
+    dateRange: 'Apr 2026',
+    batchMonth: '2026-04-01',
+  }),
 }));
 
 import FinancialTab from '../index';

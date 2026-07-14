@@ -279,7 +279,13 @@ describe('ExecutionLogsPanel', () => {
     mockFlowExecution = {
       executionId: 'exec-old',
       events: [
-        { id: 'a', executionId: 'exec-old', timestamp: '1', eventType: 'info', message: 'old-flow' },
+        {
+          id: 'a',
+          executionId: 'exec-old',
+          timestamp: '1',
+          eventType: 'info',
+          message: 'old-flow',
+        },
       ],
     };
     const { rerender } = render(<ExecutionLogsPanel />);
@@ -291,7 +297,13 @@ describe('ExecutionLogsPanel', () => {
     mockFlowExecution = {
       executionId: 'exec-new',
       events: [
-        { id: 'b', executionId: 'exec-new', timestamp: '2', eventType: 'info', message: 'new-flow' },
+        {
+          id: 'b',
+          executionId: 'exec-new',
+          timestamp: '2',
+          eventType: 'info',
+          message: 'new-flow',
+        },
       ],
     };
     rerender(<ExecutionLogsPanel />);

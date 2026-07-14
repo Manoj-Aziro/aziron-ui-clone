@@ -98,10 +98,7 @@ describe('flow-builder serialization', () => {
   });
 
   it('applies defaults including agentName label fallback', () => {
-    const steps = buildSerializableFlowOverviewSteps([
-      { data: { agentName: 'Agent X' } },
-      {},
-    ]);
+    const steps = buildSerializableFlowOverviewSteps([{ data: { agentName: 'Agent X' } }, {}]);
     expect(steps[0]).toEqual({
       id: null,
       type: null,

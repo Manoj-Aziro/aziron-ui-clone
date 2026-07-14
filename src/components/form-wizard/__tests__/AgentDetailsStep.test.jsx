@@ -54,11 +54,7 @@ vi.mock('@/components/ui/slider', () => ({
       >
         slider
       </button>
-      <button
-        type="button"
-        data-testid="mock-slider-invalid"
-        onClick={() => onValueChange?.([5])}
-      >
+      <button type="button" data-testid="mock-slider-invalid" onClick={() => onValueChange?.([5])}>
         slider-invalid
       </button>
     </>

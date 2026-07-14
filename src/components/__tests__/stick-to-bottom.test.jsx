@@ -338,9 +338,7 @@ describe('StickToBottom', () => {
     fireEvent.wheel(container, { deltaY: -100 });
 
     rerender(
-      <ChatScroller
-        messages={[...messages, { id: 'm2', role: 'assistant', content: 'Second' }]}
-      />
+      <ChatScroller messages={[...messages, { id: 'm2', role: 'assistant', content: 'Second' }]} />
     );
 
     // Paused, so no smooth auto scroll for the new message

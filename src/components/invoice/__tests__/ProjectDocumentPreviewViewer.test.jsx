@@ -88,9 +88,7 @@ describe('ProjectDocumentPreviewViewer', () => {
 
   it('shows an error when the stored file cannot be found', async () => {
     mocks.getFileFromStorage.mockResolvedValue(null);
-    render(
-      <ProjectDocumentPreviewViewer upload={{ id: 'u2', fileName: 'missing.pdf' }} />
-    );
+    render(<ProjectDocumentPreviewViewer upload={{ id: 'u2', fileName: 'missing.pdf' }} />);
     await waitFor(() => {
       expect(screen.getByText(/File not found/i)).toBeInTheDocument();
     });

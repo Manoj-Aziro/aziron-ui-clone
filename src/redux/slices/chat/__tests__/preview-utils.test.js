@@ -146,7 +146,9 @@ describe('parseSseLikeEvents', () => {
 
   it('parses valid data lines and skips blank/invalid ones', () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const body = ['data: {"content":"hi"}', 'data:', 'data: {bad json}', 'data: {"x":1}'].join('\n');
+    const body = ['data: {"content":"hi"}', 'data:', 'data: {bad json}', 'data: {"x":1}'].join(
+      '\n'
+    );
     const events = parseSseLikeEvents(body);
     expect(events).toEqual([{ content: 'hi' }, { x: 1 }]);
     expect(spy).toHaveBeenCalled();

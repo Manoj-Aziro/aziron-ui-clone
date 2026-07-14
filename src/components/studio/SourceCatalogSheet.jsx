@@ -180,7 +180,8 @@ export default function SourceCatalogSheet({ open, onOpenChange, onSave }) {
         cfg.mcpProvider = selected.mcpProvider || selected.provider || account.provider;
         if (selected.toolCategory) cfg.toolCategory = selected.toolCategory;
         if (Array.isArray(selected.toolCategories)) cfg.toolCategories = selected.toolCategories;
-        if (Array.isArray(selected.tools)) cfg.tools = selected.tools.map((t) => t.name).filter(Boolean);
+        if (Array.isArray(selected.tools))
+          cfg.tools = selected.tools.map((t) => t.name).filter(Boolean);
       }
       Object.entries(form).forEach(([k, v]) => {
         if (String(v ?? '').trim() !== '') cfg[k] = v;
@@ -350,7 +351,9 @@ export default function SourceCatalogSheet({ open, onOpenChange, onSave }) {
                       </div>
                     </div>
                   ) : (
-                    <p>MCP tool discovery is unavailable or no tools were reported for this provider.</p>
+                    <p>
+                      MCP tool discovery is unavailable or no tools were reported for this provider.
+                    </p>
                   )}
                 </div>
               ) : selected.kind === 'kb' ? (

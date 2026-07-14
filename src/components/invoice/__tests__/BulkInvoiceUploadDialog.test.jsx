@@ -52,9 +52,7 @@ vi.mock('@/components/drop-zone', () => ({
       <button
         type="button"
         data-testid="trigger-drop"
-        onClick={() =>
-          onDrop([new File(['a,b'], 'dropped.csv', { type: 'text/csv' })])
-        }
+        onClick={() => onDrop([new File(['a,b'], 'dropped.csv', { type: 'text/csv' })])}
       >
         drop
       </button>
@@ -359,9 +357,7 @@ describe('BulkInvoiceUploadDialog', () => {
     const onSuccess = vi.fn();
     const onOpenChange = vi.fn();
     try {
-      render(
-        <BulkInvoiceUploadDialog open onOpenChange={onOpenChange} onSuccess={onSuccess} />
-      );
+      render(<BulkInvoiceUploadDialog open onOpenChange={onOpenChange} onSuccess={onSuccess} />);
       await uploadAndPollOnce();
       await vi.runOnlyPendingTimersAsync();
     } finally {

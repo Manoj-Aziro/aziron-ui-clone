@@ -101,9 +101,7 @@ describe('EmpBreakDownTable', () => {
   });
 
   it('renders the table with subtitle in batch mode without download button', () => {
-    render(
-      <EmpBreakDownTable employees={[]} filterMode="batch" batch={{ label: 'Batch 1' }} />
-    );
+    render(<EmpBreakDownTable employees={[]} filterMode="batch" batch={{ label: 'Batch 1' }} />);
     expect(screen.getByText('Subtitle')).toBeInTheDocument();
     expect(screen.getByTestId('emp-table')).toBeInTheDocument();
     expect(screen.queryByText('Download')).not.toBeInTheDocument();

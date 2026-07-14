@@ -76,16 +76,10 @@ vi.mock('@/components/invoice/DateDisplay', () => ({
 vi.mock('@/components/ui/pagination', () => ({
   DataTablePagination: ({ table }) => (
     <div data-testid="pagination">
-      <button
-        data-testid="page-obj"
-        onClick={() => table?.setPageIndex?.(1)}
-      >
+      <button data-testid="page-obj" onClick={() => table?.setPageIndex?.(1)}>
         page-obj
       </button>
-      <button
-        data-testid="page-next"
-        onClick={() => table?.nextPage?.()}
-      >
+      <button data-testid="page-next" onClick={() => table?.nextPage?.()}>
         page-next
       </button>
     </div>
@@ -94,7 +88,11 @@ vi.mock('@/components/ui/pagination', () => ({
 
 vi.mock('@/components/ui/select', () => ({
   Select: ({ value, onValueChange, children }) => (
-    <select data-testid="division-filter" value={value} onChange={(e) => onValueChange(e.target.value)}>
+    <select
+      data-testid="division-filter"
+      value={value}
+      onChange={(e) => onValueChange(e.target.value)}
+    >
       <option value="">all</option>
       <option value="Aziro India">Aziro India</option>
       <option value="Aziro US">Aziro US</option>

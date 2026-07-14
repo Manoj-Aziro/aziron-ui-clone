@@ -62,7 +62,11 @@ describe('useExecutionAutoCenter', () => {
   });
 
   it('does nothing without a running node', () => {
-    const args = makeArgs({ runningNodeId: null, flowExecutionId: null, flowExecutionStatus: 'idle' });
+    const args = makeArgs({
+      runningNodeId: null,
+      flowExecutionId: null,
+      flowExecutionStatus: 'idle',
+    });
     renderHook(() => useExecutionAutoCenter(args));
     vi.advanceTimersByTime(200);
     expect(args.reactFlowInstance.setCenter).not.toHaveBeenCalled();

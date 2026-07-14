@@ -105,7 +105,13 @@ function setQuery(overrides) {
 
 describe('BatchDurationSection', () => {
   beforeEach(() => {
-    rqMocks.query = { data: undefined, isLoading: false, isError: false, error: null, refetch: vi.fn() };
+    rqMocks.query = {
+      data: undefined,
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
     rqMocks.mutate = vi.fn();
     rqMocks.isPending = false;
     rqMocks.invalidateQueries = vi.fn();
@@ -184,9 +190,7 @@ describe('BatchDurationSection', () => {
   it('hides reminder field when autoReminders is off', () => {
     setQuery({ data: { ...DATA, autoReminders: false } });
     render(<BatchDurationSection />);
-    expect(
-      screen.queryByText('Remind how many days before close?')
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText('Remind how many days before close?')).not.toBeInTheDocument();
   });
 
   it('renders inner field skeletons when data present and isLoading true', () => {

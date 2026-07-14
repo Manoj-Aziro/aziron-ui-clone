@@ -15,8 +15,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('react-redux', () => ({
   useDispatch: () => mocks.dispatch,
-  useSelector: (selector) =>
-    selector({ kHub: mocks.selectorState, auth: mocks.authState }),
+  useSelector: (selector) => selector({ kHub: mocks.selectorState, auth: mocks.authState }),
 }));
 
 vi.mock('sonner', () => ({
@@ -219,8 +218,7 @@ describe('KHubDocViewer', () => {
     global.fetch = vi.fn(() =>
       Promise.resolve({
         ok: true,
-        arrayBuffer: () =>
-          Promise.resolve(new TextEncoder().encode('a,b\n1,2').buffer),
+        arrayBuffer: () => Promise.resolve(new TextEncoder().encode('a,b\n1,2').buffer),
       })
     );
     render(<KHubDocViewer />);

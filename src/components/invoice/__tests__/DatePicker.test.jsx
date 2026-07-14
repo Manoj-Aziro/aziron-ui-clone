@@ -30,9 +30,7 @@ vi.mock('@/components/ui/calendar', () => ({
     return (
       <div data-testid="calendar">
         <span data-testid="selected">{selected ? String(selected) : 'none'}</span>
-        <span data-testid="future-disabled">
-          {isFn ? String(disabled(futureDate)) : 'n/a'}
-        </span>
+        <span data-testid="future-disabled">{isFn ? String(disabled(futureDate)) : 'n/a'}</span>
         <span data-testid="past-disabled">{isFn ? String(disabled(pastDate)) : 'n/a'}</span>
         <button data-testid="select-btn" onClick={() => onSelect && onSelect(pastDate)}>
           select

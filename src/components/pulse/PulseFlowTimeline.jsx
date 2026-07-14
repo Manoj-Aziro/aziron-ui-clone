@@ -745,7 +745,7 @@ export default function PulseFlowTimeline({
     const el = lastKey && nodeRefs.current[lastKey];
     // Measure-then-commit is the legitimate use of setState in a LAYOUT effect: it runs before
     // paint (no flicker) and bails out when the height is unchanged, so it can't cascade.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+
     setFillH(el ? el.offsetTop + 6 : 0);
   }, [ordered, openByKey, eventsByStage, now]);
 

@@ -29,7 +29,6 @@
     "dup:check": "jscpd --min-lines 5 --min-tokens 50 --threshold 6 src",
     "dup:invoice": "jscpd --min-lines 5 --min-tokens 50 src/pages/invoice src/components/invoice",
     "watch": "vite build --watch --outDir dist-watch",
-    "prepare": "husky",
     "doctor": "react-doctor --no-telemetry"
   },
   "dependencies": {

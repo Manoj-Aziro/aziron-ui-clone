@@ -15,7 +15,12 @@ import { GENERATION_STATUS } from '@/constants/canvas-constants';
 describe('ChatPanel', () => {
   it('renders the header and an empty message list', () => {
     const { getByText } = render(
-      <ChatPanel messages={[]} generationStatus={GENERATION_STATUS.IDLE} sending={false} onSend={vi.fn()} />
+      <ChatPanel
+        messages={[]}
+        generationStatus={GENERATION_STATUS.IDLE}
+        sending={false}
+        onSend={vi.fn()}
+      />
     );
     expect(getByText('Chat')).toBeInTheDocument();
     expect(getByText(/Describe changes/i)).toBeInTheDocument();
@@ -32,7 +37,12 @@ describe('ChatPanel', () => {
       },
     ];
     const { getByText } = render(
-      <ChatPanel messages={messages} generationStatus={GENERATION_STATUS.IDLE} sending={false} onSend={vi.fn()} />
+      <ChatPanel
+        messages={messages}
+        generationStatus={GENERATION_STATUS.IDLE}
+        sending={false}
+        onSend={vi.fn()}
+      />
     );
     expect(getByText('Add a chart')).toBeInTheDocument();
     expect(getByText('Done')).toBeInTheDocument();
@@ -47,7 +57,12 @@ describe('ChatPanel', () => {
       { id: 'b', role: 'assistant', content: 'y', edits: 'not-json' },
     ];
     const { getByText } = render(
-      <ChatPanel messages={messages} generationStatus={GENERATION_STATUS.IDLE} sending={false} onSend={vi.fn()} />
+      <ChatPanel
+        messages={messages}
+        generationStatus={GENERATION_STATUS.IDLE}
+        sending={false}
+        onSend={vi.fn()}
+      />
     );
     fireEvent.click(getByText('1 edit made'));
     expect(getByText('a.js')).toBeInTheDocument();
@@ -55,7 +70,12 @@ describe('ChatPanel', () => {
 
   it('shows the generating indicator and disables submit while busy', () => {
     const { getByText } = render(
-      <ChatPanel messages={[]} generationStatus={GENERATION_STATUS.GENERATING} sending={false} onSend={vi.fn()} />
+      <ChatPanel
+        messages={[]}
+        generationStatus={GENERATION_STATUS.GENERATING}
+        sending={false}
+        onSend={vi.fn()}
+      />
     );
     expect(getByText(/Generating/i)).toBeInTheDocument();
   });
@@ -63,7 +83,12 @@ describe('ChatPanel', () => {
   it('submits text on Enter and clears the textarea', () => {
     const onSend = vi.fn();
     const { getByPlaceholderText } = render(
-      <ChatPanel messages={[]} generationStatus={GENERATION_STATUS.IDLE} sending={false} onSend={onSend} />
+      <ChatPanel
+        messages={[]}
+        generationStatus={GENERATION_STATUS.IDLE}
+        sending={false}
+        onSend={onSend}
+      />
     );
     const ta = getByPlaceholderText(/Add a pie chart/i);
     fireEvent.change(ta, { target: { value: 'Make it blue' } });

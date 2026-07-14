@@ -147,9 +147,7 @@ describe('Payments page', () => {
   it('renders empty state with an active filter and a clear button', () => {
     render(<Payments />);
     fireEvent.change(screen.getByTestId('customer-filter'), { target: { value: 'c1' } });
-    expect(
-      screen.getByText('Try adjusting your filters to see more results')
-    ).toBeInTheDocument();
+    expect(screen.getByText('Try adjusting your filters to see more results')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Clear Filters'));
     expect(mocks.setPagination).toHaveBeenCalled();
   });

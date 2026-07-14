@@ -58,8 +58,22 @@ vi.mock('lucide-react', () => ({
 import { DocumentsSection } from '../DocumentsSection';
 
 const DOCS = [
-  { id: 1, name: 'Policy.pdf', type: 'Policy', size: '1.2 MB', date: '2026-01-01', status: 'verified' },
-  { id: 2, name: 'Form.docx', type: 'Other', size: '300 KB', date: '2026-01-02', status: 'pending' },
+  {
+    id: 1,
+    name: 'Policy.pdf',
+    type: 'Policy',
+    size: '1.2 MB',
+    date: '2026-01-01',
+    status: 'verified',
+  },
+  {
+    id: 2,
+    name: 'Form.docx',
+    type: 'Other',
+    size: '300 KB',
+    date: '2026-01-02',
+    status: 'pending',
+  },
 ];
 
 function setQuery(overrides) {
@@ -68,7 +82,13 @@ function setQuery(overrides) {
 
 describe('DocumentsSection', () => {
   beforeEach(() => {
-    rqMocks.query = { data: undefined, isLoading: false, isError: false, error: null, refetch: vi.fn() };
+    rqMocks.query = {
+      data: undefined,
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    };
     rqMocks.mutate = vi.fn();
     rqMocks.invalidateQueries = vi.fn();
     rqMocks.queryData = undefined;

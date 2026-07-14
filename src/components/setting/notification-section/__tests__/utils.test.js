@@ -145,9 +145,7 @@ describe('settings notification utils', () => {
   });
 
   it('returns empty when status filter matches nothing', () => {
-    const allReadNotifications = [
-      { id: 'x', is_read: true, status: 'done', tags: [] },
-    ];
+    const allReadNotifications = [{ id: 'x', is_read: true, status: 'done', tags: [] }];
     expect(
       applyNotificationFilters(allReadNotifications, {
         types: [],

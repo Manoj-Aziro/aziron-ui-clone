@@ -52,7 +52,11 @@ vi.mock('@/components/invoice/CurrencySelector', () => ({
 
 vi.mock('@/components/invoice/EntitySearchSelect', () => ({
   EntitySearchSelect: ({ value, onValueChange, options = [] }) => (
-    <select data-testid="customer-filter" value={value} onChange={(e) => onValueChange(e.target.value)}>
+    <select
+      data-testid="customer-filter"
+      value={value}
+      onChange={(e) => onValueChange(e.target.value)}
+    >
       {options.map((o) => (
         <option key={o.value} value={o.value}>
           {o.label}

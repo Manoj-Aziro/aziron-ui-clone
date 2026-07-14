@@ -58,12 +58,7 @@ describe('flow-completion', () => {
   });
 
   it('parses legacy completed messages without metadata', () => {
-    expect(
-      parseFlowStatusMessage(
-        { model: 'flow' },
-        '✅ Flow execution completed'
-      )
-    ).toMatchObject({
+    expect(parseFlowStatusMessage({ model: 'flow' }, '✅ Flow execution completed')).toMatchObject({
       status: 'completed',
       text: 'Flow execution completed',
     });
@@ -130,9 +125,10 @@ describe('flow-completion', () => {
     });
 
     it('marks failed and extracts error message for flow_failed event', () => {
-      expect(
-        extractFlowEventState({ event: { error: 'boom' } }, 'flow_failed')
-      ).toEqual({ flowStatus: 'failed', errorMessage: 'boom' });
+      expect(extractFlowEventState({ event: { error: 'boom' } }, 'flow_failed')).toEqual({
+        flowStatus: 'failed',
+        errorMessage: 'boom',
+      });
     });
 
     it('treats status failed as failed and falls through message content for error', () => {
@@ -151,9 +147,9 @@ describe('flow-completion', () => {
     });
 
     it('extracts node error from generic error for node_error events', () => {
-      expect(
-        extractFlowEventState({ event: { error: 'oops' } }, 'node_error')
-      ).toEqual({ errorMessage: 'oops' });
+      expect(extractFlowEventState({ event: { error: 'oops' } }, 'node_error')).toEqual({
+        errorMessage: 'oops',
+      });
     });
 
     it('returns empty object for benign events', () => {
@@ -168,7 +164,10 @@ describe('flow-completion', () => {
 
     it('maps cancelled metadata status', () => {
       expect(
-        parseFlowStatusMessage({ model: 'flow', metadata: { flowStatus: 'cancelled' } }, 'Run cancelled')
+        parseFlowStatusMessage(
+          { model: 'flow', metadata: { flowStatus: 'cancelled' } },
+          'Run cancelled'
+        )
       ).toEqual({ status: 'cancelled', text: 'Run cancelled' });
     });
 
@@ -199,7 +198,9 @@ describe('flow-completion', () => {
     });
 
     it('detects "with errors" content', () => {
-      expect(parseFlowStatusMessage({ model: 'flow' }, 'Flow execution completed with errors')).toEqual({
+      expect(
+        parseFlowStatusMessage({ model: 'flow' }, 'Flow execution completed with errors')
+      ).toEqual({
         status: 'error',
         text: 'Flow execution completed with errors',
       });

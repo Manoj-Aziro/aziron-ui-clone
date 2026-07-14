@@ -79,7 +79,8 @@ export function useVoiceDashboard({
   const { deactivate: deactivateLiveVoice, ...liveVoiceState } = liveVoice;
 
   const deactivateVoice = useCallback(() => {
-    const targetConversationId = resolvedConversationId ?? liveVoiceState.currentConversationId ?? null;
+    const targetConversationId =
+      resolvedConversationId ?? liveVoiceState.currentConversationId ?? null;
     onAbortCurrentTurn?.();
     deactivateLiveVoice();
     if (targetConversationId) {
@@ -97,7 +98,13 @@ export function useVoiceDashboard({
         })
       );
     }
-  }, [deactivateLiveVoice, dispatch, onAbortCurrentTurn, resolvedConversationId, liveVoiceState.currentConversationId]);
+  }, [
+    deactivateLiveVoice,
+    dispatch,
+    onAbortCurrentTurn,
+    resolvedConversationId,
+    liveVoiceState.currentConversationId,
+  ]);
 
   return {
     isVoiceActive: liveVoiceState.isActive,

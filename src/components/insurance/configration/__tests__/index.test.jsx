@@ -17,13 +17,21 @@ vi.mock('lucide-react', () => ({
 }));
 
 vi.mock('../InsurerSection', () => ({ InsurerSection: () => <div data-testid="insurer" /> }));
-vi.mock('../PremiumSlabsSection', () => ({ PremiumSlabsSection: () => <div data-testid="slabs" /> }));
+vi.mock('../PremiumSlabsSection', () => ({
+  PremiumSlabsSection: () => <div data-testid="slabs" />,
+}));
 vi.mock('../DocumentsSection', () => ({ DocumentsSection: () => <div data-testid="docs" /> }));
-vi.mock('../BatchDurationSection', () => ({ BatchDurationSection: () => <div data-testid="batch" /> }));
-vi.mock('../DefaultCoverageSection', () => ({ DefaultCoverageSection: () => <div data-testid="default-cov" /> }));
+vi.mock('../BatchDurationSection', () => ({
+  BatchDurationSection: () => <div data-testid="batch" />,
+}));
+vi.mock('../DefaultCoverageSection', () => ({
+  DefaultCoverageSection: () => <div data-testid="default-cov" />,
+}));
 vi.mock('../SetupProgress', () => ({ default: () => <div data-testid="setup-progress" /> }));
 vi.mock('../SectionJump', () => ({ default: () => <div data-testid="section-jump" /> }));
-vi.mock('../premium-matrix/PremiumMatrix', () => ({ default: () => <div data-testid="premium-matrix" /> }));
+vi.mock('../premium-matrix/PremiumMatrix', () => ({
+  default: () => <div data-testid="premium-matrix" />,
+}));
 vi.mock('../premium-matrix/utils', () => ({ DEFAULT_PREMIUM_MATRIX: {} }));
 
 vi.mock('../../common/Container', () => ({ default: ({ children }) => <div>{children}</div> }));
@@ -32,7 +40,7 @@ vi.mock('@/components/ui/text', () => ({ default: ({ children }) => <p>{children
 
 vi.mock('../../common/api-batches', () => ({
   fetchBatchConfigs: vi.fn(),
-  getBatchList: (configs) => (configs?.list ?? []),
+  getBatchList: (configs) => configs?.list ?? [],
 }));
 
 import InsuranceConfigPage from '../index';

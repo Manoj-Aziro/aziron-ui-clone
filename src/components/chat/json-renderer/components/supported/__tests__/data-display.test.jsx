@@ -51,19 +51,13 @@ describe('data-display renderers', () => {
   });
 
   it('TimelineRenderer renders events', () => {
-    render(
-      <TimelineRenderer
-        element={el({ events: [{ title: 'Start', description: 'go' }] })}
-      />
-    );
+    render(<TimelineRenderer element={el({ events: [{ title: 'Start', description: 'go' }] })} />);
     expect(screen.getByText('Start')).toBeInTheDocument();
     expect(screen.getByText('go')).toBeInTheDocument();
   });
 
   it('AccordionRenderer renders details/summary', () => {
-    render(
-      <AccordionRenderer element={el({ items: [{ title: 'Q', content: 'A' }] })} />
-    );
+    render(<AccordionRenderer element={el({ items: [{ title: 'Q', content: 'A' }] })} />);
     expect(screen.getByText('Q')).toBeInTheDocument();
     expect(screen.getByText('A')).toBeInTheDocument();
   });
@@ -108,11 +102,7 @@ describe('data-display renderers', () => {
   });
 
   it('TableRenderer resolves header key from id', () => {
-    render(
-      <TableRenderer
-        element={el({ headers: [{ id: 'idcol' }], rows: [{ idcol: 'v' }] })}
-      />
-    );
+    render(<TableRenderer element={el({ headers: [{ id: 'idcol' }], rows: [{ idcol: 'v' }] })} />);
     // label falls back to the key (id) value
     expect(screen.getByText('idcol')).toBeInTheDocument();
     expect(screen.getByText('v')).toBeInTheDocument();
@@ -138,9 +128,7 @@ describe('data-display renderers', () => {
   // -- TimelineRenderer label/content fallback paths ---------------------------
 
   it('TimelineRenderer falls back to label and content fields', () => {
-    render(
-      <TimelineRenderer element={el({ items: [{ label: 'L', content: 'C' }] })} />
-    );
+    render(<TimelineRenderer element={el({ items: [{ label: 'L', content: 'C' }] })} />);
     expect(screen.getByText('L')).toBeInTheDocument();
     expect(screen.getByText('C')).toBeInTheDocument();
   });
@@ -148,9 +136,7 @@ describe('data-display renderers', () => {
   // -- AccordionRenderer label/description fallback paths -----------------------
 
   it('AccordionRenderer falls back to label and description fields', () => {
-    render(
-      <AccordionRenderer element={el({ items: [{ label: 'AL', description: 'AD' }] })} />
-    );
+    render(<AccordionRenderer element={el({ items: [{ label: 'AL', description: 'AD' }] })} />);
     expect(screen.getByText('AL')).toBeInTheDocument();
     expect(screen.getByText('AD')).toBeInTheDocument();
   });

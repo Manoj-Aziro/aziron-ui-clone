@@ -316,7 +316,10 @@ describe('FileUploadPreview', () => {
     validateFile.mockReturnValueOnce('Invalid file');
 
     const { container } = render(
-      <FileUploadPreview onFileSelect={mockOnFileSelect} onValidationError={mockOnValidationError} />
+      <FileUploadPreview
+        onFileSelect={mockOnFileSelect}
+        onValidationError={mockOnValidationError}
+      />
     );
 
     const input = container.querySelector('input[type="file"]');

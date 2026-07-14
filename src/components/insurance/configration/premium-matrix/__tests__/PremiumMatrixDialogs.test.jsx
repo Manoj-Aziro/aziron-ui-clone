@@ -81,7 +81,10 @@ describe('PremiumMatrixDialogs', () => {
   });
 
   it('renders the delete-column dialog and confirms with id', () => {
-    const props = baseProps({ confirmDeleteColumn: { id: 'c2', label: '₹2L' }, isDeletingColumn: true });
+    const props = baseProps({
+      confirmDeleteColumn: { id: 'c2', label: '₹2L' },
+      isDeletingColumn: true,
+    });
     render(<PremiumMatrixDialogs {...props} />);
     expect(screen.getByText('Remove coverage column?')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Remove'));

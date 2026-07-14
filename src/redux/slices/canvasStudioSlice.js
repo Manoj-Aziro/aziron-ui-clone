@@ -184,7 +184,7 @@ const canvasStudioSlice = createSlice({
                   status: payload.status || 'queued',
                   title: payload.title || null,
                 },
-            ];
+              ];
         }
       })
       .addCase(loadActiveFlowRun.pending, (state) => {

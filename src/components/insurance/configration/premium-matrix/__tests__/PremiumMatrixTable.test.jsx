@@ -33,11 +33,7 @@ vi.mock('../AgeBandCell', () => ({
 
 vi.mock('../MatrixPremiumInput', () => ({
   default: ({ value, onChange, ariaLabel }) => (
-    <input
-      aria-label={ariaLabel}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-    />
+    <input aria-label={ariaLabel} value={value} onChange={(e) => onChange(e.target.value)} />
   ),
 }));
 
@@ -128,16 +124,12 @@ describe('PremiumMatrixTable', () => {
   it('global editing renders header num inputs and premium inputs', () => {
     render(<PremiumMatrixTable {...makeProps({ globalEditing: true })} />);
     expect(screen.getByLabelText('Edit sum insured 1L')).toBeInTheDocument();
-    expect(
-      screen.getByLabelText('Premium for ages 0–35, 1L')
-    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Premium for ages 0–35, 1L')).toBeInTheDocument();
   });
 
   it('header change + blur triggers onCoverageDraftChange when lakh differs', () => {
     const onCoverageDraftChange = vi.fn();
-    render(
-      <PremiumMatrixTable {...makeProps({ globalEditing: true, onCoverageDraftChange })} />
-    );
+    render(<PremiumMatrixTable {...makeProps({ globalEditing: true, onCoverageDraftChange })} />);
     const input = screen.getByLabelText('Edit sum insured 1L');
     fireEvent.change(input, { target: { value: '500000' } });
     fireEvent.blur(input);
@@ -146,9 +138,7 @@ describe('PremiumMatrixTable', () => {
 
   it('header blur with empty value is a no-op', () => {
     const onCoverageDraftChange = vi.fn();
-    render(
-      <PremiumMatrixTable {...makeProps({ globalEditing: true, onCoverageDraftChange })} />
-    );
+    render(<PremiumMatrixTable {...makeProps({ globalEditing: true, onCoverageDraftChange })} />);
     const input = screen.getByLabelText('Edit sum insured 1L');
     fireEvent.change(input, { target: { value: '' } });
     fireEvent.blur(input);
@@ -157,9 +147,7 @@ describe('PremiumMatrixTable', () => {
 
   it('header blur with invalid number is a no-op', () => {
     const onCoverageDraftChange = vi.fn();
-    render(
-      <PremiumMatrixTable {...makeProps({ globalEditing: true, onCoverageDraftChange })} />
-    );
+    render(<PremiumMatrixTable {...makeProps({ globalEditing: true, onCoverageDraftChange })} />);
     const input = screen.getByLabelText('Edit sum insured 1L');
     fireEvent.change(input, { target: { value: '-5' } });
     fireEvent.blur(input);
@@ -168,9 +156,7 @@ describe('PremiumMatrixTable', () => {
 
   it('header blur with same lakh value does not call onCoverageDraftChange', () => {
     const onCoverageDraftChange = vi.fn();
-    render(
-      <PremiumMatrixTable {...makeProps({ globalEditing: true, onCoverageDraftChange })} />
-    );
+    render(<PremiumMatrixTable {...makeProps({ globalEditing: true, onCoverageDraftChange })} />);
     const input = screen.getByLabelText('Edit sum insured 1L');
     // 100000 -> 1L == col.lakh (1)
     fireEvent.change(input, { target: { value: '100000' } });
@@ -190,27 +176,21 @@ describe('PremiumMatrixTable', () => {
 
   it('delete-column button calls onConfirmDeleteCoverage when more than one column', () => {
     const onConfirmDeleteCoverage = vi.fn();
-    render(
-      <PremiumMatrixTable {...makeProps({ globalEditing: true, onConfirmDeleteCoverage })} />
-    );
+    render(<PremiumMatrixTable {...makeProps({ globalEditing: true, onConfirmDeleteCoverage })} />);
     fireEvent.click(screen.getByLabelText('Delete sum insured 1L'));
     expect(onConfirmDeleteCoverage).toHaveBeenCalledWith({ id: 'si-1', label: '1L' });
   });
 
   it('single column hides delete-column button', () => {
     render(
-      <PremiumMatrixTable
-        {...makeProps({ globalEditing: true, coverageColumns: [COLUMNS[0]] })}
-      />
+      <PremiumMatrixTable {...makeProps({ globalEditing: true, coverageColumns: [COLUMNS[0]] })} />
     );
     expect(screen.queryByLabelText('Delete sum insured 1L')).not.toBeInTheDocument();
   });
 
   it('global premium input change calls onGlobalPremiumChange', () => {
     const onGlobalPremiumChange = vi.fn();
-    render(
-      <PremiumMatrixTable {...makeProps({ globalEditing: true, onGlobalPremiumChange })} />
-    );
+    render(<PremiumMatrixTable {...makeProps({ globalEditing: true, onGlobalPremiumChange })} />);
     const input = screen.getByLabelText('Premium for ages 0–35, 1L');
     fireEvent.change(input, { target: { value: '8000' } });
     expect(onGlobalPremiumChange).toHaveBeenCalledWith('ag-1', 'si-1', '8000');
@@ -218,18 +198,14 @@ describe('PremiumMatrixTable', () => {
 
   it('shows edit button per band in global editing and triggers start edit', () => {
     const onAgeBandStartEdit = vi.fn();
-    render(
-      <PremiumMatrixTable {...makeProps({ globalEditing: true, onAgeBandStartEdit })} />
-    );
+    render(<PremiumMatrixTable {...makeProps({ globalEditing: true, onAgeBandStartEdit })} />);
     fireEvent.click(screen.getByLabelText('start-edit-ag-1'));
     expect(onAgeBandStartEdit).toHaveBeenCalledWith(BANDS[0]);
   });
 
   it('delete-band button calls onConfirmDeleteBand', () => {
     const onConfirmDeleteBand = vi.fn();
-    render(
-      <PremiumMatrixTable {...makeProps({ globalEditing: true, onConfirmDeleteBand })} />
-    );
+    render(<PremiumMatrixTable {...makeProps({ globalEditing: true, onConfirmDeleteBand })} />);
     fireEvent.click(screen.getByLabelText('Delete age band 0–35'));
     expect(onConfirmDeleteBand).toHaveBeenCalledWith({ id: 'ag-1', label: '0–35' });
   });

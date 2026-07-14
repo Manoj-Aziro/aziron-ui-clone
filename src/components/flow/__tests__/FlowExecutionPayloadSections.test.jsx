@@ -49,9 +49,7 @@ describe('FlowExecutionPayloadSections', () => {
   });
 
   it('renders Node Output section when an output is provided', () => {
-    render(
-      <FlowExecutionPayloadSections nodeInput={{ a: 1 }} nodeOutput={{ result: 'ok' }} />
-    );
+    render(<FlowExecutionPayloadSections nodeInput={{ a: 1 }} nodeOutput={{ result: 'ok' }} />);
 
     expect(screen.getByText('Node Input')).toBeInTheDocument();
     expect(screen.getByText('Node Output')).toBeInTheDocument();
@@ -71,9 +69,7 @@ describe('FlowExecutionPayloadSections', () => {
   });
 
   it('renders a failed-output section even when nodeOutput is null', () => {
-    render(
-      <FlowExecutionPayloadSections nodeInput={{ a: 1 }} nodeOutput={null} isFailed />
-    );
+    render(<FlowExecutionPayloadSections nodeInput={{ a: 1 }} nodeOutput={null} isFailed />);
 
     expect(screen.getByText('Node Output')).toBeInTheDocument();
     // resolvedNodeOutput becomes { error: 'Execution failed' }

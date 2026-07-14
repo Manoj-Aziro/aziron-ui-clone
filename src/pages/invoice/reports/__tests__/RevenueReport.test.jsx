@@ -36,11 +36,7 @@ vi.mock('recharts', () => {
       const Comp = content.type;
       return (
         <div data-testid="tooltip">
-          <Comp
-            active
-            label="Jan"
-            payload={[{ value: 1000, payload: { total_invoices: 4 } }]}
-          />
+          <Comp active label="Jan" payload={[{ value: 1000, payload: { total_invoices: 4 } }]} />
         </div>
       );
     }
@@ -131,7 +127,10 @@ describe('RevenueReport', () => {
 
   it('renders the bar chart when grouping by division', () => {
     mocks.state = {
-      report: { revenue: [{ period: 'D1', total_revenue: 500, total_invoices: 2 }], loading: false },
+      report: {
+        revenue: [{ period: 'D1', total_revenue: 500, total_invoices: 2 }],
+        loading: false,
+      },
     };
     render(<RevenueReport />);
     fireEvent.change(screen.getByTestId('group-by-select'), { target: { value: 'division' } });
@@ -141,7 +140,10 @@ describe('RevenueReport', () => {
 
   it('renders the team grouping header', () => {
     mocks.state = {
-      report: { revenue: [{ period: 'T1', total_revenue: 100, total_invoices: 1 }], loading: false },
+      report: {
+        revenue: [{ period: 'T1', total_revenue: 100, total_invoices: 1 }],
+        loading: false,
+      },
     };
     render(<RevenueReport />);
     fireEvent.change(screen.getByTestId('group-by-select'), { target: { value: 'team' } });
@@ -169,7 +171,10 @@ describe('RevenueReport', () => {
 
   it('handles revenue payload that is a bare array', async () => {
     mocks.state = {
-      report: { revenue: [{ period: 'Mar', total_revenue: 300, total_invoices: 1 }], loading: false },
+      report: {
+        revenue: [{ period: 'Mar', total_revenue: 300, total_invoices: 1 }],
+        loading: false,
+      },
     };
     render(<RevenueReport />);
     await waitFor(() => expect(screen.getByText('Mar')).toBeInTheDocument());

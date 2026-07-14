@@ -8,9 +8,7 @@ const mocks = vi.hoisted(() => ({
   getProjects: vi.fn(),
   state: {
     customer: {
-      allCustomers: [
-        { id: 'c1', name: 'Acme', supported_currencies: ['INR', 'USD'] },
-      ],
+      allCustomers: [{ id: 'c1', name: 'Acme', supported_currencies: ['INR', 'USD'] }],
     },
     project: {
       allProjects: [
@@ -34,7 +32,7 @@ vi.mock('react-router-dom', async () => {
 });
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (k, opts) => (opts?.defaultValue ?? k) }),
+  useTranslation: () => ({ t: (k, opts) => opts?.defaultValue ?? k }),
 }));
 
 vi.mock('sonner', () => ({
@@ -148,9 +146,7 @@ describe('InvoiceCreate', () => {
   });
 
   it('walks through all steps and submits the invoice', async () => {
-    mocks.state.customer.allCustomers = [
-      { id: 'c1', name: 'Acme', supported_currencies: ['USD'] },
-    ];
+    mocks.state.customer.allCustomers = [{ id: 'c1', name: 'Acme', supported_currencies: ['USD'] }];
     render(<InvoiceCreate />);
 
     // Step 1: fill required fields
@@ -202,16 +198,12 @@ describe('InvoiceCreate', () => {
       }
       return { unwrap: () => Promise.resolve({ id: 'inv-1' }) };
     });
-    mocks.state.customer.allCustomers = [
-      { id: 'c1', name: 'Acme', supported_currencies: ['INR'] },
-    ];
+    mocks.state.customer.allCustomers = [{ id: 'c1', name: 'Acme', supported_currencies: ['INR'] }];
     render(<InvoiceCreate />);
     const selects = screen.getAllByTestId('entity-select');
     fireEvent.change(selects[0], { target: { value: 'c1' } });
     await waitFor(() =>
-      expect(
-        mocks.dispatch.mock.calls.some(([a]) => a?.type === 'currency/fetchRate')
-      ).toBe(true)
+      expect(mocks.dispatch.mock.calls.some(([a]) => a?.type === 'currency/fetchRate')).toBe(true)
     );
   });
 
@@ -219,9 +211,7 @@ describe('InvoiceCreate', () => {
     mocks.dispatch.mockImplementation(() => ({
       unwrap: () => Promise.reject(new Error('create failed')),
     }));
-    mocks.state.customer.allCustomers = [
-      { id: 'c1', name: 'Acme', supported_currencies: ['USD'] },
-    ];
+    mocks.state.customer.allCustomers = [{ id: 'c1', name: 'Acme', supported_currencies: ['USD'] }];
     render(<InvoiceCreate />);
     fireEvent.change(screen.getByPlaceholderText('create.fields.invoiceNumber.placeholder'), {
       target: { value: 'INV-ERR' },
@@ -264,9 +254,7 @@ describe('InvoiceCreate', () => {
       }
       return { unwrap: () => Promise.resolve({ id: 'inv-1' }) };
     });
-    mocks.state.customer.allCustomers = [
-      { id: 'c1', name: 'Acme', supported_currencies: ['USD'] },
-    ];
+    mocks.state.customer.allCustomers = [{ id: 'c1', name: 'Acme', supported_currencies: ['USD'] }];
     render(<InvoiceCreate />);
     fireEvent.change(screen.getByPlaceholderText('create.fields.invoiceNumber.placeholder'), {
       target: { value: 'INV-NOID' },
@@ -293,9 +281,7 @@ describe('InvoiceCreate', () => {
   });
 
   it('can navigate back from step 2 to step 1', async () => {
-    mocks.state.customer.allCustomers = [
-      { id: 'c1', name: 'Acme', supported_currencies: ['USD'] },
-    ];
+    mocks.state.customer.allCustomers = [{ id: 'c1', name: 'Acme', supported_currencies: ['USD'] }];
     render(<InvoiceCreate />);
     fireEvent.change(screen.getByPlaceholderText('create.fields.invoiceNumber.placeholder'), {
       target: { value: 'INV-200' },

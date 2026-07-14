@@ -71,9 +71,7 @@ const customers = [
   { id: 'c2', name: 'Globex', billing_book: 'IN' },
 ];
 
-const projects = [
-  { id: 'p1', name: 'Migration', customer_id: 'c1', billing_book: 'US' },
-];
+const projects = [{ id: 'p1', name: 'Migration', customer_id: 'c1', billing_book: 'US' }];
 
 const revenuePayload = {
   currency: 'USD',

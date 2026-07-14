@@ -66,7 +66,15 @@ vi.mock('@/components/canvas/ChatPanel', () => ({
 }));
 
 vi.mock('@/components/canvas/PreviewPane', () => ({
-  default: ({ onPreviewMode, onDeviceSize, onHost, onPublish, onSelectFile, ideUrl, previewUrl }) => (
+  default: ({
+    onPreviewMode,
+    onDeviceSize,
+    onHost,
+    onPublish,
+    onSelectFile,
+    ideUrl,
+    previewUrl,
+  }) => (
     <div data-testid="preview-pane" data-ide={ideUrl || ''} data-url={previewUrl || ''}>
       <button type="button" data-testid="pp-mode" onClick={() => onPreviewMode('code')}>
         mode
@@ -219,9 +227,7 @@ describe('CanvasBuilder', () => {
     mocks.hostProject.mockReturnValue({ unwrap: () => Promise.reject(new Error('x')) });
     const { getByTestId } = render(<CanvasBuilder />);
     fireEvent.click(getByTestId('pp-host'));
-    await waitFor(() =>
-      expect(mocks.toast.error).toHaveBeenCalledWith('Failed to host dashboard')
-    );
+    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith('Failed to host dashboard'));
   });
 
   it('handlePublish success with returned url toasts that url', async () => {
@@ -240,9 +246,7 @@ describe('CanvasBuilder', () => {
     mocks.publishProject.mockReturnValue({ unwrap: () => Promise.resolve({}) });
     const { getByTestId } = render(<CanvasBuilder />);
     fireEvent.click(getByTestId('pp-publish'));
-    await waitFor(() =>
-      expect(mocks.toast.success).toHaveBeenCalledWith('Dashboard published!')
-    );
+    await waitFor(() => expect(mocks.toast.success).toHaveBeenCalledWith('Dashboard published!'));
   });
 
   it('handlePublish failure toasts the string error', async () => {

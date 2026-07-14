@@ -90,9 +90,7 @@ describe('DefaultCoverageSection', () => {
     fireEvent.click(screen.getByLabelText('Save'));
     await waitFor(() => expect(rqMocks.mutate).toHaveBeenCalled());
     // onSuccess sets saved + back to non-editing
-    await waitFor(() =>
-      expect(screen.getByLabelText('Edit default coverage')).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByLabelText('Edit default coverage')).toBeInTheDocument());
     expect(screen.getByLabelText('Saved')).toBeInTheDocument();
   });
 

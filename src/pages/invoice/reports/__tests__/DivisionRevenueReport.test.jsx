@@ -74,11 +74,7 @@ vi.mock('@/components/invoice/CurrencyDisplay', () => ({
 
 vi.mock('@/components/invoice/MonthSelect', () => ({
   MonthSelect: ({ value, onChange }) => (
-    <input
-      type="month"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-    />
+    <input type="month" value={value} onChange={(e) => onChange(e.target.value)} />
   ),
 }));
 

@@ -119,9 +119,7 @@ describe('KnowledgeHubInitial', () => {
   it('renders intro copy and create icon when not a title button', () => {
     render(<KnowledgeHubInitial isTitleBtn={false} />);
 
-    expect(
-      screen.getByText(/Create your first Knowledge Hub/)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Create your first Knowledge Hub/)).toBeInTheDocument();
   });
 
   it('forwards file picker changes to handleInput', () => {

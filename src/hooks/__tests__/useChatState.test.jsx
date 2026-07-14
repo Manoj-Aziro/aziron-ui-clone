@@ -51,7 +51,9 @@ describe('useChatState', () => {
   });
 
   it('selects the unified chat state', () => {
-    const state = { chat: { activeAgent: { id: 'a1' }, activeAgentId: 'a1', chat: { messages: [] } } };
+    const state = {
+      chat: { activeAgent: { id: 'a1' }, activeAgentId: 'a1', chat: { messages: [] } },
+    };
     useSelectorMock.mockImplementation((sel) => sel(state));
 
     const { result } = renderHook(() => useChatState());

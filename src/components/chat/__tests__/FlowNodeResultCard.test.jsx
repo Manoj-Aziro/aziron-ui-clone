@@ -73,9 +73,7 @@ describe('FlowNodeResultCard', () => {
   });
 
   it('renders executionId suffix when nodeType present', () => {
-    render(
-      <FlowNodeResultCard nodeOutput={{}} nodeType="vision" executionId="abcdef123456" />
-    );
+    render(<FlowNodeResultCard nodeOutput={{}} nodeType="vision" executionId="abcdef123456" />);
     expect(screen.getByText('#123456')).toBeInTheDocument();
   });
 
@@ -117,9 +115,7 @@ describe('FlowNodeResultCard', () => {
   });
 
   it('uses inference_metrics when present', () => {
-    render(
-      <FlowNodeResultCard nodeOutput={{ inference_metrics: { violations_count: 0 } }} />
-    );
+    render(<FlowNodeResultCard nodeOutput={{ inference_metrics: { violations_count: 0 } }} />);
     expect(screen.getByText('Violations')).toBeInTheDocument();
     // fmt(0) => '0'
     expect(screen.getByText('0')).toBeInTheDocument();
@@ -169,11 +165,7 @@ describe('FlowNodeResultCard', () => {
   });
 
   it('formats array and object metadata values', () => {
-    render(
-      <FlowNodeResultCard
-        nodeOutput={{ upload_summary: ['a', 'b'], batch_id: { id: 1 } }}
-      />
-    );
+    render(<FlowNodeResultCard nodeOutput={{ upload_summary: ['a', 'b'], batch_id: { id: 1 } }} />);
     expect(screen.getByText('a, b')).toBeInTheDocument();
     expect(screen.getByText('{"id":1}')).toBeInTheDocument();
   });
@@ -214,9 +206,7 @@ describe('FlowNodeResultCard', () => {
 
   it('renders data:// video via declared media_type', () => {
     const { container } = render(
-      <FlowNodeResultCard
-        nodeOutput={{ artifact_path: 'data://xyz', media_type: 'VIDEO' }}
-      />
+      <FlowNodeResultCard nodeOutput={{ artifact_path: 'data://xyz', media_type: 'VIDEO' }} />
     );
     expect(container.querySelector('video')).toBeTruthy();
     expect(container.querySelector('video').getAttribute('src')).toContain(
@@ -226,9 +216,7 @@ describe('FlowNodeResultCard', () => {
 
   it('renders data:// image via declared media_type', () => {
     const { container } = render(
-      <FlowNodeResultCard
-        nodeOutput={{ artifact_path: 'data://img1', media_type: 'image' }}
-      />
+      <FlowNodeResultCard nodeOutput={{ artifact_path: 'data://img1', media_type: 'image' }} />
     );
     expect(container.querySelector('img')).toBeTruthy();
   });
@@ -298,7 +286,10 @@ describe('FlowNodeResultCard', () => {
               type: 'table',
               title: 'Data',
               columns: ['Name', 'Score'],
-              rows: [['Bob', 90], ['Al', null]],
+              rows: [
+                ['Bob', 90],
+                ['Al', null],
+              ],
             },
           ],
         }}
@@ -383,9 +374,7 @@ describe('FlowNodeResultCard', () => {
   });
 
   it('renders unknown panel type as JSON dump', () => {
-    render(
-      <FlowNodeResultCard nodeOutput={{ panels: [{ type: 'mystery', foo: 'bar' }] }} />
-    );
+    render(<FlowNodeResultCard nodeOutput={{ panels: [{ type: 'mystery', foo: 'bar' }] }} />);
     expect(screen.getByText(/"type": "mystery"/)).toBeInTheDocument();
   });
 

@@ -4,20 +4,36 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('recharts', () => {
   const P = () => null;
   return {
-    ResponsiveContainer: P, LineChart: P, BarChart: P, AreaChart: P, PieChart: P,
-    ScatterChart: P, RadarChart: P, ComposedChart: P, Line: P, Bar: P, Area: P,
-    Pie: P, Scatter: P, Radar: P, Cell: P, CartesianGrid: P, PolarGrid: P,
-    PolarAngleAxis: P, PolarRadiusAxis: P, XAxis: P, YAxis: P, ZAxis: P,
-    Tooltip: P, Legend: P,
+    ResponsiveContainer: P,
+    LineChart: P,
+    BarChart: P,
+    AreaChart: P,
+    PieChart: P,
+    ScatterChart: P,
+    RadarChart: P,
+    ComposedChart: P,
+    Line: P,
+    Bar: P,
+    Area: P,
+    Pie: P,
+    Scatter: P,
+    Radar: P,
+    Cell: P,
+    CartesianGrid: P,
+    PolarGrid: P,
+    PolarAngleAxis: P,
+    PolarRadiusAxis: P,
+    XAxis: P,
+    YAxis: P,
+    ZAxis: P,
+    Tooltip: P,
+    Legend: P,
   };
 });
 
 vi.mock('../../../generated-image/ChatImage', () => ({ ChatImage: () => null }));
 
-import FENCE_RENDERERS, {
-  FENCE_RENDERERS as named,
-  getFenceRenderer,
-} from '../fenceRenderers';
+import FENCE_RENDERERS, { FENCE_RENDERERS as named, getFenceRenderer } from '../fenceRenderers';
 
 describe('fenceRenderers registry', () => {
   it('default and named export reference the same registry', () => {

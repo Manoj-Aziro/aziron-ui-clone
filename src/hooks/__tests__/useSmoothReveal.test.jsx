@@ -118,10 +118,9 @@ describe('useSmoothReveal', () => {
   });
 
   it('no-ops when streaming but text already matches displayed', () => {
-    const { result } = renderHook(
-      ({ text, isStreaming }) => useSmoothReveal(text, isStreaming),
-      { initialProps: { text: 'Same', isStreaming: true } }
-    );
+    const { result } = renderHook(({ text, isStreaming }) => useSmoothReveal(text, isStreaming), {
+      initialProps: { text: 'Same', isStreaming: true },
+    });
     expect(result.current).toBe('Same');
   });
 

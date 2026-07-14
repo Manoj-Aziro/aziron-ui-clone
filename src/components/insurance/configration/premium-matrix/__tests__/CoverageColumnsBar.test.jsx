@@ -110,7 +110,13 @@ describe('CoverageColumnsBar', () => {
   });
 
   it('removing a column auto-closes the dialog at the minimum threshold', () => {
-    const { props } = setup({ manageOpen: true, columns: [{ id: 'c1', lakh: 1 }, { id: 'c2', lakh: 2 }] });
+    const { props } = setup({
+      manageOpen: true,
+      columns: [
+        { id: 'c1', lakh: 1 },
+        { id: 'c2', lakh: 2 },
+      ],
+    });
     fireEvent.click(screen.getByText('remove-col'));
     expect(props.onManageOpenChange).toHaveBeenCalledWith(false);
   });

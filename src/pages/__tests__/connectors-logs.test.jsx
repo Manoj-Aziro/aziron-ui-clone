@@ -38,9 +38,7 @@ describe('Connectors and Logs pages', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'GitHub' })).toBeInTheDocument();
     expect(
-      screen.getByText(
-        'Connected repositories provide code context, issue sync, and PR creation.'
-      )
+      screen.getByText('Connected repositories provide code context, issue sync, and PR creation.')
     ).toBeInTheDocument();
     expect(screen.getByText('Manage in Pulse')).toBeInTheDocument();
     expect(screen.getByText('Loading connections…')).toBeInTheDocument();

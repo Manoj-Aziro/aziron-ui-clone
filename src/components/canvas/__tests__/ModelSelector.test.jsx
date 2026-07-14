@@ -21,13 +21,21 @@ vi.mock('@/redux/slices/canvasSlice', () => ({
 // Stub the Radix Select primitives to plain passthroughs so the grouping/render logic runs
 // without portals.
 vi.mock('@/components/ui/select', () => ({
-  Select: ({ children, value }) => <div data-testid="select" data-value={value}>{children}</div>,
+  Select: ({ children, value }) => (
+    <div data-testid="select" data-value={value}>
+      {children}
+    </div>
+  ),
   SelectTrigger: ({ children }) => <div>{children}</div>,
   SelectValue: ({ children, placeholder }) => <div>{children ?? placeholder}</div>,
   SelectContent: ({ children }) => <div>{children}</div>,
   SelectGroup: ({ children }) => <div>{children}</div>,
   SelectLabel: ({ children }) => <div data-testid="group-label">{children}</div>,
-  SelectItem: ({ children, value }) => <div data-testid="item" data-value={value}>{children}</div>,
+  SelectItem: ({ children, value }) => (
+    <div data-testid="item" data-value={value}>
+      {children}
+    </div>
+  ),
 }));
 
 import ModelSelector from '../ModelSelector';

@@ -24,7 +24,13 @@ vi.mock('@opentelemetry/api', () => ({
 
 import { useMarketplacePrecheck, PRECHECK_STATES } from '../useMarketplacePrecheck';
 
-const baseProps = { open: true, assetId: 'asset-1', action: 'execute', message: '', assetType: 'agent' };
+const baseProps = {
+  open: true,
+  assetId: 'asset-1',
+  action: 'execute',
+  message: '',
+  assetType: 'agent',
+};
 
 describe('useMarketplacePrecheck', () => {
   beforeEach(() => {
@@ -62,7 +68,10 @@ describe('useMarketplacePrecheck', () => {
   });
 
   it('uses the flow precheck endpoint and trims the message', async () => {
-    apiMock.precheckMarketplaceFlow.mockResolvedValue({ overall_status: 'passed', can_execute: true });
+    apiMock.precheckMarketplaceFlow.mockResolvedValue({
+      overall_status: 'passed',
+      can_execute: true,
+    });
 
     renderHook(() =>
       useMarketplacePrecheck({ ...baseProps, assetType: 'flow', message: '  hi  ' })
@@ -103,12 +112,17 @@ describe('useMarketplacePrecheck', () => {
     apiMock.precheckMarketplaceAgent.mockRejectedValue({});
     const { result } = renderHook(() => useMarketplacePrecheck(baseProps));
     await waitFor(() =>
-      expect(result.current.precheckError).toBe('Unable to run precheck right now. Please try again.')
+      expect(result.current.precheckError).toBe(
+        'Unable to run precheck right now. Please try again.'
+      )
     );
   });
 
   it('rerunPrecheck re-invokes the API', async () => {
-    apiMock.precheckMarketplaceAgent.mockResolvedValue({ overall_status: 'passed', can_execute: true });
+    apiMock.precheckMarketplaceAgent.mockResolvedValue({
+      overall_status: 'passed',
+      can_execute: true,
+    });
     const { result } = renderHook(() => useMarketplacePrecheck(baseProps));
     await waitFor(() => expect(result.current.uiState).toBe(PRECHECK_STATES.PRECHECK_PASSED));
 
@@ -120,7 +134,10 @@ describe('useMarketplacePrecheck', () => {
   });
 
   it('updateVariableValue tracks values and resets row status', async () => {
-    apiMock.precheckMarketplaceAgent.mockResolvedValue({ overall_status: 'passed', can_execute: true });
+    apiMock.precheckMarketplaceAgent.mockResolvedValue({
+      overall_status: 'passed',
+      can_execute: true,
+    });
     const { result } = renderHook(() => useMarketplacePrecheck(baseProps));
     await waitFor(() => expect(result.current.uiState).toBe(PRECHECK_STATES.PRECHECK_PASSED));
 
@@ -135,24 +152,23 @@ describe('useMarketplacePrecheck', () => {
       can_fork: true,
       checks: [],
     });
-    const { result } = renderHook(() =>
-      useMarketplacePrecheck({ ...baseProps, action: 'fork' })
-    );
+    const { result } = renderHook(() => useMarketplacePrecheck({ ...baseProps, action: 'fork' }));
     await waitFor(() => expect(result.current.precheckResult).not.toBeNull());
     expect(result.current.canContinue).toBe(true);
   });
 
   it('canContinue false for fork when blocked', async () => {
     apiMock.precheckMarketplaceAgent.mockResolvedValue({ overall_status: 'blocked', checks: [] });
-    const { result } = renderHook(() =>
-      useMarketplacePrecheck({ ...baseProps, action: 'fork' })
-    );
+    const { result } = renderHook(() => useMarketplacePrecheck({ ...baseProps, action: 'fork' }));
     await waitFor(() => expect(result.current.precheckResult).not.toBeNull());
     expect(result.current.canContinue).toBe(false);
   });
 
   it('markContinueClicked records a telemetry event without throwing', async () => {
-    apiMock.precheckMarketplaceAgent.mockResolvedValue({ overall_status: 'passed', can_execute: true });
+    apiMock.precheckMarketplaceAgent.mockResolvedValue({
+      overall_status: 'passed',
+      can_execute: true,
+    });
     const { result } = renderHook(() => useMarketplacePrecheck(baseProps));
     await waitFor(() => expect(result.current.uiState).toBe(PRECHECK_STATES.PRECHECK_PASSED));
     act(() => result.current.markContinueClicked());
@@ -226,7 +242,10 @@ describe('useMarketplacePrecheck', () => {
         await result.current.saveVariables();
       });
 
-      expect(apiMock.updateVault).toHaveBeenCalledWith('VK', expect.objectContaining({ value: 'secret' }));
+      expect(apiMock.updateVault).toHaveBeenCalledWith(
+        'VK',
+        expect.objectContaining({ value: 'secret' })
+      );
       expect(result.current.variableRowStatus.VK.status).toBe('success');
       expect(result.current.variableRowStatus.VK.message).toBe('Updated.');
     });

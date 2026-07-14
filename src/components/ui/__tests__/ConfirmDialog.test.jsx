@@ -45,9 +45,7 @@ describe('ConfirmDialog', () => {
   });
 
   it('shows processing text and disables buttons when loading', () => {
-    render(
-      <ConfirmDialog open onClose={vi.fn()} onConfirm={vi.fn()} loading size="md" />
-    );
+    render(<ConfirmDialog open onClose={vi.fn()} onConfirm={vi.fn()} loading size="md" />);
     expect(screen.getByText('status.processing')).toBeInTheDocument();
   });
 

@@ -75,14 +75,7 @@ describe('ExtractedMetadataForm', () => {
   });
 
   it('renders saving state on the save button', () => {
-    render(
-      <ExtractedMetadataForm
-        docType="PO"
-        metadata={{}}
-        edits={{ title: 'x' }}
-        saving
-      />
-    );
+    render(<ExtractedMetadataForm docType="PO" metadata={{}} edits={{ title: 'x' }} saving />);
     expect(screen.getByText('Saving…')).toBeDisabled();
   });
 
@@ -162,7 +155,12 @@ describe('ExtractedMetadataForm', () => {
   it('adds a tag on comma key and on blur', () => {
     const onChange = vi.fn();
     render(
-      <ExtractedMetadataForm docType="PO" metadata={{ labels: '' }} edits={{}} onChange={onChange} />
+      <ExtractedMetadataForm
+        docType="PO"
+        metadata={{ labels: '' }}
+        edits={{}}
+        onChange={onChange}
+      />
     );
     const inputs = screen.getAllByRole('textbox');
     const tagInput = inputs[inputs.length - 1];
@@ -199,12 +197,7 @@ describe('ExtractedMetadataForm', () => {
 
   it('renders tags from an array value and hides controls when disabled', () => {
     render(
-      <ExtractedMetadataForm
-        docType="PO"
-        metadata={{ labels: ['x', 'y'] }}
-        edits={{}}
-        readOnly
-      />
+      <ExtractedMetadataForm docType="PO" metadata={{ labels: ['x', 'y'] }} edits={{}} readOnly />
     );
     expect(screen.getByText('x')).toBeInTheDocument();
     expect(screen.getByText('y')).toBeInTheDocument();

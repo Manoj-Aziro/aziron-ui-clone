@@ -25,9 +25,7 @@ export function UploadedFilesStrip({
   const totalBytes = calculateTotalFileSize(uploadedFiles);
   const totalMB = totalBytes / (1024 * 1024);
   const sizeDisplay =
-    totalMB < 0.1
-      ? `${(totalBytes / 1024).toFixed(1)} KB`
-      : `${totalMB.toFixed(2)} MB`;
+    totalMB < 0.1 ? `${(totalBytes / 1024).toFixed(1)} KB` : `${totalMB.toFixed(2)} MB`;
 
   const savableFiles = uploadedFiles.filter(
     (f) => f.status === 'uploaded' || f.status === 'completed'

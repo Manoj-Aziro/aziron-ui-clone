@@ -107,11 +107,7 @@ describe('DynamicForm', () => {
 
   it('renders input error message when formState has an error', () => {
     render(
-      <Harness
-        label="api_key"
-        valObj={{ type: 'string', 'x-preconfigured': true }}
-        withErrors
-      />
+      <Harness label="api_key" valObj={{ type: 'string', 'x-preconfigured': true }} withErrors />
     );
 
     expect(screen.getByText('api_key error')).toBeInTheDocument();
@@ -119,11 +115,7 @@ describe('DynamicForm', () => {
 
   it('renders switch error message when formState has an error', () => {
     render(
-      <Harness
-        label="verbose"
-        valObj={{ type: 'boolean', 'x-preconfigured': true }}
-        withErrors
-      />
+      <Harness label="verbose" valObj={{ type: 'boolean', 'x-preconfigured': true }} withErrors />
     );
 
     expect(screen.getByText('verbose error')).toBeInTheDocument();

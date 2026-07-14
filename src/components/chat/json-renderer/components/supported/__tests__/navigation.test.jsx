@@ -17,11 +17,7 @@ describe('navigation renderers', () => {
       <NavBarRenderer
         element={el({
           brand: 'Brand',
-          links: [
-            { label: 'Home', href: 'https://x.com' },
-            { href: '/rel' },
-            'Plain',
-          ],
+          links: [{ label: 'Home', href: 'https://x.com' }, { href: '/rel' }, 'Plain'],
         })}
       >
         extra

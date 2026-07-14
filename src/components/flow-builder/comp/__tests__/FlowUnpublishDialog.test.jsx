@@ -41,7 +41,9 @@ describe('FlowUnpublishDialog', () => {
 
   it('renders with flow name and confirms', () => {
     const onConfirm = vi.fn();
-    render(<FlowUnpublishDialog open onOpenChange={vi.fn()} flowName="My Flow" onConfirm={onConfirm} />);
+    render(
+      <FlowUnpublishDialog open onOpenChange={vi.fn()} flowName="My Flow" onConfirm={onConfirm} />
+    );
     expect(screen.getByText(/Unpublish "My Flow"/)).toBeInTheDocument();
     fireEvent.click(screen.getByText('Unpublish'));
     expect(onConfirm).toHaveBeenCalled();
@@ -53,26 +55,34 @@ describe('FlowUnpublishDialog', () => {
   });
 
   it('shows loader and disables when busy', () => {
-    render(<FlowUnpublishDialog open busy onOpenChange={vi.fn()} flowName="X" onConfirm={vi.fn()} />);
+    render(
+      <FlowUnpublishDialog open busy onOpenChange={vi.fn()} flowName="X" onConfirm={vi.fn()} />
+    );
     expect(screen.getByTestId('loader')).toBeInTheDocument();
     screen.getAllByRole('button').forEach((b) => expect(b).toBeDisabled());
   });
 
   it('cancel closes the dialog', () => {
     const onOpenChange = vi.fn();
-    render(<FlowUnpublishDialog open onOpenChange={onOpenChange} flowName="X" onConfirm={vi.fn()} />);
+    render(
+      <FlowUnpublishDialog open onOpenChange={onOpenChange} flowName="X" onConfirm={vi.fn()} />
+    );
     fireEvent.click(screen.getByText('Keep published'));
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
   it('does not render when closed', () => {
-    render(<FlowUnpublishDialog open={false} onOpenChange={vi.fn()} flowName="X" onConfirm={vi.fn()} />);
+    render(
+      <FlowUnpublishDialog open={false} onOpenChange={vi.fn()} flowName="X" onConfirm={vi.fn()} />
+    );
     expect(screen.queryByTestId('dialog')).not.toBeInTheDocument();
   });
 
   it('forwards dialog onOpenChange when not busy', () => {
     const onOpenChange = vi.fn();
-    render(<FlowUnpublishDialog open onOpenChange={onOpenChange} flowName="X" onConfirm={vi.fn()} />);
+    render(
+      <FlowUnpublishDialog open onOpenChange={onOpenChange} flowName="X" onConfirm={vi.fn()} />
+    );
     fireEvent.click(screen.getByTestId('dialog-overlay-close'));
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });

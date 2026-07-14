@@ -65,7 +65,10 @@ describe('sortInbox', () => {
   });
 
   it('handles missing created_at', () => {
-    const items = [{ id: 'x', labels: [] }, { id: 'y', labels: [] }];
+    const items = [
+      { id: 'x', labels: [] },
+      { id: 'y', labels: [] },
+    ];
     const sorted = sortInbox(items);
     expect(sorted).toHaveLength(2);
   });

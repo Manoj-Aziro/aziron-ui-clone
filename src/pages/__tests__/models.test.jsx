@@ -163,24 +163,16 @@ describe('Models page', () => {
 
     // beta-model (dev) -> Promote + History + Delete; alpha (staging) -> Predict
     fireEvent.click(screen.getAllByText('Promote')[0]);
-    await waitFor(() =>
-      expect(screen.getByText(/Promote model/)).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByText(/Promote model/)).toBeInTheDocument());
 
     fireEvent.click(screen.getAllByText('History')[0]);
-    await waitFor(() =>
-      expect(screen.getByText(/Version history/)).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByText(/Version history/)).toBeInTheDocument());
 
     fireEvent.click(screen.getAllByText('Predict')[0]);
-    await waitFor(() =>
-      expect(screen.getByText(/Run Prediction/)).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByText(/Run Prediction/)).toBeInTheDocument());
 
     fireEvent.click(screen.getAllByText('Delete')[0]);
-    await waitFor(() =>
-      expect(screen.getByText(/Delete model/)).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByText(/Delete model/)).toBeInTheDocument());
   });
 
   it('promotes a model and reloads', async () => {
@@ -320,9 +312,7 @@ describe('Models page', () => {
     fireEvent.click(predictButtons[predictButtons.length - 1]);
 
     await waitFor(() => {
-      expect(
-        screen.getByText('Input must be valid JSON for non-text types.')
-      ).toBeInTheDocument();
+      expect(screen.getByText('Input must be valid JSON for non-text types.')).toBeInTheDocument();
     });
     expect(mocks.predictModel).not.toHaveBeenCalled();
   });
@@ -481,7 +471,8 @@ describe('Models page', () => {
     fireEvent.click(screen.getByText('From notebook'));
 
     // select the notebook (the dialog notebook select)
-    const notebookSelect = screen.getByRole('combobox', { name: '' }) || screen.getAllByRole('combobox').pop();
+    const notebookSelect =
+      screen.getByRole('combobox', { name: '' }) || screen.getAllByRole('combobox').pop();
     const selects = screen.getAllByRole('combobox');
     fireEvent.change(selects[selects.length - 1], { target: { value: 'nb-one' } });
 
@@ -870,9 +861,7 @@ describe('Models page', () => {
 
     fireEvent.click(screen.getByText('Cancel'));
 
-    await waitFor(() =>
-      expect(screen.queryByText('Register new model')).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByText('Register new model')).not.toBeInTheDocument());
   });
 
   it('closes the history dialog via the Close button', async () => {
@@ -884,9 +873,7 @@ describe('Models page', () => {
 
     fireEvent.click(screen.getByText('Close'));
 
-    await waitFor(() =>
-      expect(screen.queryByText(/Version history/)).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByText(/Version history/)).not.toBeInTheDocument());
   });
 
   it('renders a notebook link and updated-at timestamp in the table', async () => {

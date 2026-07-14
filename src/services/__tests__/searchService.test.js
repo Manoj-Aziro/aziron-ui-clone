@@ -104,9 +104,7 @@ describe('searchService.sendMessage', () => {
     const onChunk = vi.fn();
     await sendMessage({}, { onChunk });
 
-    const streamEvents = onChunk.mock.calls
-      .map((c) => c[0])
-      .filter((e) => e.isStreamEvent);
+    const streamEvents = onChunk.mock.calls.map((c) => c[0]).filter((e) => e.isStreamEvent);
     expect(streamEvents).toHaveLength(3);
     expect(streamEvents[0]).toMatchObject({ eventType: 'thinking', content: 'pondering' });
   });
@@ -147,7 +145,9 @@ describe('searchService.sendMessage', () => {
     );
     const onChunk = vi.fn();
     const result = await sendMessage({}, { onChunk });
-    const voiceChunk = onChunk.mock.calls.map((c) => c[0]).find((e) => e.eventType === 'voice_summary');
+    const voiceChunk = onChunk.mock.calls
+      .map((c) => c[0])
+      .find((e) => e.eventType === 'voice_summary');
     expect(voiceChunk.delta).toBe('spoken text');
     expect(result.content).toBe('written answer');
   });
@@ -156,7 +156,11 @@ describe('searchService.sendMessage', () => {
     authFetchMock.mockResolvedValue(
       sseResponse([
         sse({ content: 'answer', id: 'm' }),
-        sse({ event_type: 'stream_complete', id: 'final', metadata: { conversation_id: 'conv-9' } }),
+        sse({
+          event_type: 'stream_complete',
+          id: 'final',
+          metadata: { conversation_id: 'conv-9' },
+        }),
       ])
     );
     const result = await sendMessage({});
@@ -176,7 +180,12 @@ describe('searchService.sendMessage', () => {
 
   it('ignores comment lines, [DONE], and blank data', async () => {
     authFetchMock.mockResolvedValue(
-      sseResponse([': keep-alive comment\n', 'data: \n\n', 'data: [DONE]\n\n', sse({ content: 'ok', id: 'm' })])
+      sseResponse([
+        ': keep-alive comment\n',
+        'data: \n\n',
+        'data: [DONE]\n\n',
+        sse({ content: 'ok', id: 'm' }),
+      ])
     );
     const result = await sendMessage({});
     expect(result.content).toBe('ok');
@@ -239,7 +248,9 @@ describe('searchService.sendMessage', () => {
 
   it('processes a trailing buffered line after the stream closes', async () => {
     // Final chunk has no trailing newline, so it stays in the buffer until flush
-    authFetchMock.mockResolvedValue(sseResponse([`data: ${JSON.stringify({ content: 'tail', id: 'm' })}`]));
+    authFetchMock.mockResolvedValue(
+      sseResponse([`data: ${JSON.stringify({ content: 'tail', id: 'm' })}`])
+    );
     const result = await sendMessage({});
     expect(result.content).toBe('tail');
   });

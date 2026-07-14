@@ -137,7 +137,9 @@ describe('InsurerSection', () => {
     rqMocks.mutate = vi.fn();
     rqMocks.isPending = false;
     rqMocks.invalidateQueries = vi.fn();
-    rqMocks.apiGet = vi.fn().mockResolvedValue({ data: { policies: [{ ...POLICY, is_active: true }] } });
+    rqMocks.apiGet = vi
+      .fn()
+      .mockResolvedValue({ data: { policies: [{ ...POLICY, is_active: true }] } });
     rqMocks.apiPut = vi.fn().mockResolvedValue({ data: { id: 'pol-1' } });
   });
 

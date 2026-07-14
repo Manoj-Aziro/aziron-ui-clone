@@ -1,13 +1,18 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
-const { downloadBlobMock, extractDocumentDataMock, resolveHistorySelectionMock, toastMock, pdfMock } =
-  vi.hoisted(() => ({
-    downloadBlobMock: vi.fn(),
-    extractDocumentDataMock: vi.fn(),
-    resolveHistorySelectionMock: vi.fn(),
-    toastMock: { error: vi.fn() },
-    pdfMock: vi.fn(() => ({ toBlob: vi.fn(async () => 'pdf-blob') })),
-  }));
+const {
+  downloadBlobMock,
+  extractDocumentDataMock,
+  resolveHistorySelectionMock,
+  toastMock,
+  pdfMock,
+} = vi.hoisted(() => ({
+  downloadBlobMock: vi.fn(),
+  extractDocumentDataMock: vi.fn(),
+  resolveHistorySelectionMock: vi.fn(),
+  toastMock: { error: vi.fn() },
+  pdfMock: vi.fn(() => ({ toBlob: vi.fn(async () => 'pdf-blob') })),
+}));
 
 vi.mock('../download-util', () => ({ downloadBlob: downloadBlobMock }));
 vi.mock('../document-data', () => ({ extractDocumentData: extractDocumentDataMock }));

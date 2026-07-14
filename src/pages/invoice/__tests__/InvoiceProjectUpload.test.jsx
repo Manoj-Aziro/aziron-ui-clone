@@ -327,7 +327,9 @@ describe('InvoiceProjectUpload', () => {
     const textarea = document.querySelector('textarea');
     fireEvent.change(textarea, { target: { value: 'not-json{' } });
     fireEvent.click(await screen.findByRole('button', { name: /Save changes/ }));
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('Invalid JSON')));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('Invalid JSON'))
+    );
   });
 
   it('deletes a completed document from the file card', async () => {

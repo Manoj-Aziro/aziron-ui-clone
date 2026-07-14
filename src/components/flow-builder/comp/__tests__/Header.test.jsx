@@ -105,8 +105,7 @@ const baseFlow = {
   user_id: 'user-1',
 };
 
-const renderTopBar = (props = {}) =>
-  render(<TopBar flow={baseFlow} {...props} />);
+const renderTopBar = (props = {}) => render(<TopBar flow={baseFlow} {...props} />);
 
 beforeEach(() => {
   mocks.authUser = { id: 'user-1' };

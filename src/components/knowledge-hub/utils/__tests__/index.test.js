@@ -114,5 +114,4 @@ describe('knowledge-hub utils/index', () => {
     expect(formatToDDMMYYYY(null, 'NA')).toBe('NA');
     expect(convertBytesToMB(512)).toBe('0.50 KB');
   });
-
 });

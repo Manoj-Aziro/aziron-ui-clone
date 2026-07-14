@@ -58,7 +58,12 @@ afterEach(() => {
 describe('useFlowGraphState', () => {
   it('initializes default state for a new flow (no flowId)', () => {
     const { result } = renderHook(() =>
-      useFlowGraphState({ flowId: null, initialNodes: null, initialEdges: null, initialFlowData: null })
+      useFlowGraphState({
+        flowId: null,
+        initialNodes: null,
+        initialEdges: null,
+        initialFlowData: null,
+      })
     );
     expect(result.current.isFlowHydrationLoading).toBe(false);
     expect(result.current.hasUnsavedChanges).toBe(true);
@@ -91,12 +96,23 @@ describe('useFlowGraphState', () => {
 
   it('hydrates a flow payload into nodes, edges and metadata', () => {
     const { result } = renderHook(() =>
-      useFlowGraphState({ flowId: 'flow-1', initialNodes: null, initialEdges: null, initialFlowData: null })
+      useFlowGraphState({
+        flowId: 'flow-1',
+        initialNodes: null,
+        initialEdges: null,
+        initialFlowData: null,
+      })
     );
     let outcome;
     act(() => {
       outcome = result.current.hydrateFlowData(
-        { name: 'Hydrated', description: 'desc', nodes: [{ id: 'h', position: { x: 1, y: 1 }, data: {} }], edges: [], visibility: 'public' },
+        {
+          name: 'Hydrated',
+          description: 'desc',
+          nodes: [{ id: 'h', position: { x: 1, y: 1 }, data: {} }],
+          edges: [],
+          visibility: 'public',
+        },
         { selectedVersionOverride: '3' }
       );
     });
@@ -109,7 +125,12 @@ describe('useFlowGraphState', () => {
 
   it('returns false for invalid hydration payloads', () => {
     const { result } = renderHook(() =>
-      useFlowGraphState({ flowId: 'flow-1', initialNodes: null, initialEdges: null, initialFlowData: null })
+      useFlowGraphState({
+        flowId: 'flow-1',
+        initialNodes: null,
+        initialEdges: null,
+        initialFlowData: null,
+      })
     );
     let outcome;
     act(() => {
@@ -120,7 +141,12 @@ describe('useFlowGraphState', () => {
 
   it('clears the selected node', () => {
     const { result } = renderHook(() =>
-      useFlowGraphState({ flowId: null, initialNodes: null, initialEdges: null, initialFlowData: null })
+      useFlowGraphState({
+        flowId: null,
+        initialNodes: null,
+        initialEdges: null,
+        initialFlowData: null,
+      })
     );
     act(() => result.current.setSelectedNode({ id: 'n1', data: {} }));
     expect(result.current.selectedNode).not.toBeNull();
@@ -133,7 +159,12 @@ describe('useFlowGraphState', () => {
       flowExecution: { flowStatus: 'running' },
     };
     const { result } = renderHook(() =>
-      useFlowGraphState({ flowId: 'flow-9', initialNodes: null, initialEdges: null, initialFlowData: null })
+      useFlowGraphState({
+        flowId: 'flow-9',
+        initialNodes: null,
+        initialEdges: null,
+        initialFlowData: null,
+      })
     );
     expect(result.current.flowExecution).toEqual({ flowStatus: 'running' });
   });
@@ -165,7 +196,12 @@ describe('useFlowGraphState', () => {
   it('skips the restore toast when no version override is provided', async () => {
     const { toast } = await import('sonner');
     const { result } = renderHook(() =>
-      useFlowGraphState({ flowId: 'flow-1', initialNodes: null, initialEdges: null, initialFlowData: null })
+      useFlowGraphState({
+        flowId: 'flow-1',
+        initialNodes: null,
+        initialEdges: null,
+        initialFlowData: null,
+      })
     );
     act(() => {
       result.current.hydrateFlowData({ name: 'NoVersion', nodes: [], edges: [] });
@@ -176,7 +212,12 @@ describe('useFlowGraphState', () => {
 
   it('does not update the raw snapshot when updateRawSnapshot is false', () => {
     const { result } = renderHook(() =>
-      useFlowGraphState({ flowId: 'flow-1', initialNodes: null, initialEdges: null, initialFlowData: null })
+      useFlowGraphState({
+        flowId: 'flow-1',
+        initialNodes: null,
+        initialEdges: null,
+        initialFlowData: null,
+      })
     );
     act(() => {
       result.current.hydrateFlowData(
@@ -195,7 +236,12 @@ describe('useFlowGraphState', () => {
       throw new Error('boom');
     });
     const { result } = renderHook(() =>
-      useFlowGraphState({ flowId: 'flow-1', initialNodes: null, initialEdges: null, initialFlowData: null })
+      useFlowGraphState({
+        flowId: 'flow-1',
+        initialNodes: null,
+        initialEdges: null,
+        initialFlowData: null,
+      })
     );
     let outcome;
     act(() => {
@@ -212,7 +258,12 @@ describe('useFlowGraphState', () => {
     // keeps isFlowHydrationLoading false so the effect is not short-circuited.
     utils.buildBackendFlowPayload.mockReturnValue({ payload: 'baseline' });
     const { result } = renderHook(() =>
-      useFlowGraphState({ flowId: null, initialNodes: null, initialEdges: null, initialFlowData: null })
+      useFlowGraphState({
+        flowId: null,
+        initialNodes: null,
+        initialEdges: null,
+        initialFlowData: null,
+      })
     );
     act(() => {
       result.current.hydrateFlowData({ name: 'Base', nodes: [], edges: [] });
@@ -232,7 +283,12 @@ describe('useFlowGraphState', () => {
   it('ignores serialisation errors in change detection', async () => {
     const utils = await import('../../utils');
     const { result } = renderHook(() =>
-      useFlowGraphState({ flowId: null, initialNodes: null, initialEdges: null, initialFlowData: null })
+      useFlowGraphState({
+        flowId: null,
+        initialNodes: null,
+        initialEdges: null,
+        initialFlowData: null,
+      })
     );
     act(() => {
       result.current.hydrateFlowData({ name: 'Base', nodes: [], edges: [] });
@@ -255,7 +311,12 @@ describe('useFlowGraphState', () => {
     // on mount, then flip it to null to trigger the mirror-to-null path.
     mocks.selectorState.flowBuilder.selectedNode = { id: 'redux-node' };
     const { result, rerender } = renderHook(() =>
-      useFlowGraphState({ flowId: null, initialNodes: null, initialEdges: null, initialFlowData: null })
+      useFlowGraphState({
+        flowId: null,
+        initialNodes: null,
+        initialEdges: null,
+        initialFlowData: null,
+      })
     );
     act(() => result.current.setSelectedNode({ id: 'n1', data: {} }));
     expect(result.current.selectedNode).not.toBeNull();
@@ -267,7 +328,12 @@ describe('useFlowGraphState', () => {
 
   it('resets visibility and read-only state when flowId is absent', () => {
     const { result } = renderHook(() =>
-      useFlowGraphState({ flowId: null, initialNodes: null, initialEdges: null, initialFlowData: null })
+      useFlowGraphState({
+        flowId: null,
+        initialNodes: null,
+        initialEdges: null,
+        initialFlowData: null,
+      })
     );
     expect(result.current.flowVisibility).toBe('private');
     expect(result.current.flowReadOnly).toBe(false);

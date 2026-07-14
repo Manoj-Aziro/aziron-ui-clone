@@ -1,10 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
-import ImagePreviewContext, {
-  ImagePreviewProvider,
-  useImagePreview,
-} from '../ImagePreviewContext';
+import ImagePreviewContext, { ImagePreviewProvider, useImagePreview } from '../ImagePreviewContext';
 
 function Consumer() {
   const cb = useImagePreview();

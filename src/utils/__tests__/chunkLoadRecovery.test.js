@@ -190,9 +190,7 @@ describe('chunkLoadRecovery', () => {
   });
 
   it('detects chunk errors nested inside reason/payload candidate fields', () => {
-    expect(
-      isDynamicImportChunkError({ reason: { message: 'Loading chunk 5 failed' } })
-    ).toBe(true);
+    expect(isDynamicImportChunkError({ reason: { message: 'Loading chunk 5 failed' } })).toBe(true);
     expect(isDynamicImportChunkError({ payload: { message: 'ChunkLoadError' } })).toBe(true);
     expect(isDynamicImportChunkError(null)).toBe(false);
   });

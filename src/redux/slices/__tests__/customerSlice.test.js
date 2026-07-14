@@ -118,7 +118,9 @@ describe('customerSlice — fetchAllCustomers thunk + condition', () => {
   });
 
   it('is skipped by condition when allCustomers already present', async () => {
-    const getState = () => ({ customer: { allCustomers: [{ id: 'x' }], allCustomersLoading: false } });
+    const getState = () => ({
+      customer: { allCustomers: [{ id: 'x' }], allCustomersLoading: false },
+    });
     const action = await fetchAllCustomers()(dispatch, getState, undefined);
     // condition returning false produces a rejected/condition meta action
     expect(action.meta.condition).toBe(true);
@@ -237,8 +239,15 @@ describe('customerSlice — updateCustomer thunk + reducer', () => {
   });
 
   it('does nothing when ids do not match', () => {
-    const seeded = { ...initialCustomerState, customers: [{ id: 'x' }], allCustomers: [{ id: 'x' }] };
-    const state = customerReducer(seeded, updateCustomer.fulfilled({ data: { id: 'zzz' } }, '', {}));
+    const seeded = {
+      ...initialCustomerState,
+      customers: [{ id: 'x' }],
+      allCustomers: [{ id: 'x' }],
+    };
+    const state = customerReducer(
+      seeded,
+      updateCustomer.fulfilled({ data: { id: 'zzz' } }, '', {})
+    );
     expect(state.customers).toEqual([{ id: 'x' }]);
   });
 

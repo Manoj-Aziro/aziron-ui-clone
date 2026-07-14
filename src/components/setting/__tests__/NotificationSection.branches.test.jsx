@@ -101,16 +101,12 @@ vi.mock('../notification-section/NotificationToolbar', () => ({
         <button onClick={props.onFilterToggle}>toggle-filter</button>
         <button onClick={props.onFilterClose}>close-filter</button>
         <button
-          onClick={() =>
-            props.onFiltersChange({ types: ['approval'], tags: [], statuses: [] })
-          }
+          onClick={() => props.onFiltersChange({ types: ['approval'], tags: [], statuses: [] })}
         >
           set-filter
         </button>
         <button
-          onClick={() =>
-            props.onFiltersChange((prev) => ({ ...prev, statuses: ['unread'] }))
-          }
+          onClick={() => props.onFiltersChange((prev) => ({ ...prev, statuses: ['unread'] }))}
         >
           set-filter-fn
         </button>

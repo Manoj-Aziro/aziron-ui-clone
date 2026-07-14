@@ -76,9 +76,7 @@ describe('usePanZoom', () => {
 
     // simulate a global mousemove (the effect wires it to document)
     act(() => {
-      document.dispatchEvent(
-        Object.assign(new Event('mousemove'), { clientX: 30, clientY: 40 })
-      );
+      document.dispatchEvent(Object.assign(new Event('mousemove'), { clientX: 30, clientY: 40 }));
     });
     // dx = 30-50 = -20, dy = 40-60 = -20 -> scrollLeft = 100-(-20)=120
     expect(container.scrollLeft).toBe(120);
@@ -114,13 +112,9 @@ describe('usePanZoom', () => {
     const { result } = renderHook(() => usePanZoom({ enabled: true }));
     const container = attachContainer(result, { scrollLeft: 0, scrollTop: 0 });
     act(() => result.current.handlers.onDoubleClick(evt()));
-    act(() =>
-      result.current.handlers.onTouchStart({ touches: [{ clientX: 100, clientY: 100 }] })
-    );
+    act(() => result.current.handlers.onTouchStart({ touches: [{ clientX: 100, clientY: 100 }] }));
     expect(result.current.isPanning).toBe(true);
-    act(() =>
-      result.current.handlers.onTouchMove({ touches: [{ clientX: 80, clientY: 70 }] })
-    );
+    act(() => result.current.handlers.onTouchMove({ touches: [{ clientX: 80, clientY: 70 }] }));
     expect(container.scrollLeft).toBe(20);
     expect(container.scrollTop).toBe(30);
     act(() => result.current.handlers.onTouchEnd());
@@ -131,27 +125,21 @@ describe('usePanZoom', () => {
     const { result } = renderHook(() => usePanZoom({ enabled: true }));
     attachContainer(result);
     act(() => result.current.handlers.onDoubleClick(evt()));
-    act(() =>
-      result.current.handlers.onTouchStart({ touches: [{}, {}] })
-    );
+    act(() => result.current.handlers.onTouchStart({ touches: [{}, {}] }));
     expect(result.current.isPanning).toBe(false);
   });
 
   it('touchStart with no container does not pan', () => {
     const { result } = renderHook(() => usePanZoom({ enabled: true }));
     act(() => result.current.handlers.onDoubleClick(evt()));
-    act(() =>
-      result.current.handlers.onTouchStart({ touches: [{ clientX: 1, clientY: 1 }] })
-    );
+    act(() => result.current.handlers.onTouchStart({ touches: [{ clientX: 1, clientY: 1 }] }));
     expect(result.current.isPanning).toBe(false);
   });
 
   it('touchStart disabled when pan mode inactive', () => {
     const { result } = renderHook(() => usePanZoom({ enabled: true }));
     attachContainer(result);
-    act(() =>
-      result.current.handlers.onTouchStart({ touches: [{ clientX: 1, clientY: 1 }] })
-    );
+    act(() => result.current.handlers.onTouchStart({ touches: [{ clientX: 1, clientY: 1 }] }));
     expect(result.current.isPanning).toBe(false);
   });
 

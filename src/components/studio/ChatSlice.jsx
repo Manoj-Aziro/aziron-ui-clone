@@ -122,10 +122,15 @@ function parseXMLQuestion(text) {
   // <follow_up>/<option> for other shapes.
   const matchAll = (re) =>
     [...text.matchAll(re)]
-      .map((m) => unescapeBasic(m[1]).replace(/^\s*[-*]\s*/, '').trim())
+      .map((m) =>
+        unescapeBasic(m[1])
+          .replace(/^\s*[-*]\s*/, '')
+          .trim()
+      )
       .filter(Boolean);
   let options = matchAll(/<suggest[^>]*>([\s\S]*?)<\/suggest>/gi);
-  if (!options.length) options = matchAll(/<(?:follow_up|option)[^>]*>([\s\S]*?)<\/(?:follow_up|option)>/gi);
+  if (!options.length)
+    options = matchAll(/<(?:follow_up|option)[^>]*>([\s\S]*?)<\/(?:follow_up|option)>/gi);
   options = options.slice(0, 4);
   return question ? { question, options } : null;
 }
@@ -164,7 +169,9 @@ function isPlaceholderQuestion(question) {
     /^[{[]/.test(clean) ||
     /"(apiprotocol|tokensin|tokensout|cachereads|cachewrites|cost|totalcost)"/.test(clean) ||
     /^[0-9a-f]{16,}$/.test(clean.replace(/\s+/g, '')) ||
-    /^(#+\s*)?(\*+\s*)?(intent|datasource|data|layout|builder|coder|qa|reviewer|review)\b[^?]*\bstage\s+complete/.test(clean)
+    /^(#+\s*)?(\*+\s*)?(intent|datasource|data|layout|builder|coder|qa|reviewer|review)\b[^?]*\bstage\s+complete/.test(
+      clean
+    )
   );
 }
 
@@ -1228,7 +1235,7 @@ export default function ChatSlice({
     const cardPrompts = new Set(
       flowCards
         .map((t) => String(t.text || flowPromptByRun[t.flowRunId] || '').trim())
-        .filter(Boolean),
+        .filter(Boolean)
     );
     return persistedUserMessages.filter((m, index) => {
       const isLatest = index === persistedUserMessages.length - 1;

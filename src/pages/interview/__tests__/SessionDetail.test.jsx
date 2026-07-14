@@ -81,8 +81,7 @@ function mockLoad(overrides = {}) {
   mocks.get.mockImplementation((url) => {
     if (url === '/api/v1/ta/sessions/sess-1') return Promise.resolve({ data: session });
     if (url === '/api/v1/ta/applications/app-1') return Promise.resolve({ data: application });
-    if (url === '/api/v1/ta/evaluations')
-      return Promise.resolve({ data: { data: evaluations } });
+    if (url === '/api/v1/ta/evaluations') return Promise.resolve({ data: { data: evaluations } });
     if (url === '/api/v1/ta/sessions/sess-1/live-bot/status')
       return Promise.resolve({ data: liveBot });
     if (url === '/api/v1/ta/sessions/sess-1/live-bot/manifest')
@@ -203,10 +202,7 @@ describe('SessionDetail', () => {
     await user.click(screen.getByRole('button', { name: /finish interview/i }));
 
     await waitFor(() => {
-      expect(mocks.post).toHaveBeenCalledWith(
-        '/api/v1/ta/sessions/sess-1/complete-interview',
-        {}
-      );
+      expect(mocks.post).toHaveBeenCalledWith('/api/v1/ta/sessions/sess-1/complete-interview', {});
     });
     expect(mocks.toastSuccess).toHaveBeenCalledWith('Interview completed and scorecard generated');
   });
@@ -235,10 +231,7 @@ describe('SessionDetail', () => {
     await user.click(screen.getByRole('button', { name: /validate bot/i }));
 
     await waitFor(() => {
-      expect(mocks.post).toHaveBeenCalledWith(
-        '/api/v1/ta/sessions/sess-1/live-bot/validate',
-        {}
-      );
+      expect(mocks.post).toHaveBeenCalledWith('/api/v1/ta/sessions/sess-1/live-bot/validate', {});
     });
     expect(mocks.toastSuccess).toHaveBeenCalledWith('Live bot validation passed');
   });
@@ -291,11 +284,9 @@ describe('SessionDetail', () => {
     mockLoad({ session: {} });
     // Override status to joined so leave is enabled
     mocks.get.mockImplementation((url) => {
-      if (url === '/api/v1/ta/sessions/sess-1')
-        return Promise.resolve({ data: baseSession });
+      if (url === '/api/v1/ta/sessions/sess-1') return Promise.resolve({ data: baseSession });
       if (url === '/api/v1/ta/applications/app-1') return Promise.resolve({ data: application });
-      if (url === '/api/v1/ta/evaluations')
-        return Promise.resolve({ data: { data: evaluations } });
+      if (url === '/api/v1/ta/evaluations') return Promise.resolve({ data: { data: evaluations } });
       if (url === '/api/v1/ta/sessions/sess-1/live-bot/status')
         return Promise.resolve({ data: { ...liveBot, status: 'joined' } });
       if (url === '/api/v1/ta/sessions/sess-1/live-bot/manifest')
@@ -326,10 +317,7 @@ describe('SessionDetail', () => {
     await user.click(screen.getByRole('button', { name: /fetch from teams/i }));
 
     await waitFor(() => {
-      expect(mocks.post).toHaveBeenCalledWith(
-        '/api/v1/ta/sessions/sess-1/transcript-fetch',
-        {}
-      );
+      expect(mocks.post).toHaveBeenCalledWith('/api/v1/ta/sessions/sess-1/transcript-fetch', {});
     });
     expect(mocks.toastSuccess).toHaveBeenCalledWith('Transcript fetched');
   });
@@ -467,15 +455,11 @@ describe('SessionDetail', () => {
     const user = userEvent.setup();
     renderDetail();
     await screen.findByText('Asha Rao · Technical');
-    const urlInput = screen.getByPlaceholderText(
-      'https://teams.microsoft.com/l/meetup-join/...'
-    );
+    const urlInput = screen.getByPlaceholderText('https://teams.microsoft.com/l/meetup-join/...');
     await user.clear(urlInput);
     await user.type(urlInput, 'https://teams/new');
     expect(urlInput).toHaveValue('https://teams/new');
-    const consentInput = screen.getByPlaceholderText(
-      'Consent method, timestamp, or reference...'
-    );
+    const consentInput = screen.getByPlaceholderText('Consent method, timestamp, or reference...');
     await user.type(consentInput, 'verbal');
     expect(consentInput).toHaveValue('verbal');
   });
@@ -591,8 +575,7 @@ describe('SessionDetail', () => {
     mocks.get.mockImplementation((url) => {
       if (url === '/api/v1/ta/sessions/sess-1') return Promise.resolve({ data: baseSession });
       if (url === '/api/v1/ta/applications/app-1') return Promise.resolve({ data: application });
-      if (url === '/api/v1/ta/evaluations')
-        return Promise.resolve({ data: { data: evaluations } });
+      if (url === '/api/v1/ta/evaluations') return Promise.resolve({ data: { data: evaluations } });
       if (url === '/api/v1/ta/sessions/sess-1/live-bot/status')
         return Promise.resolve({ data: { ...liveBot, status: 'joined' } });
       if (url === '/api/v1/ta/sessions/sess-1/live-bot/manifest')

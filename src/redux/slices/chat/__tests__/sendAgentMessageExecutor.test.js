@@ -59,9 +59,11 @@ const fetchStream = (chunks, { ok = true, statusText = 'OK' } = {}) => {
   return { ok, statusText, body: { getReader: () => ({ read }) } };
 };
 
-const getState = (agentId, chat = {}) => () => ({
-  chat: { agentChats: { [agentId]: chat } },
-});
+const getState =
+  (agentId, chat = {}) =>
+  () => ({
+    chat: { agentChats: { [agentId]: chat } },
+  });
 
 // Real File so FormData.append accepts it as a Blob.
 const makePdf = () => new File(['pdf-bytes'], 'r.pdf', { type: 'application/pdf' });
@@ -71,7 +73,9 @@ describe('executeSendAgentMessage', () => {
     vi.clearAllMocks();
     mocks.convertVaultMentions.mockImplementation((x) => x);
     mocks.sanitizeFileName.mockImplementation((x) => x);
-    mocks.resolveFlowEventType.mockImplementation((parsed) => parsed?.event_type || parsed?.type || '');
+    mocks.resolveFlowEventType.mockImplementation(
+      (parsed) => parsed?.event_type || parsed?.type || ''
+    );
     mocks.extractFlowEventState.mockReturnValue({ flowStatus: null, errorMessage: null });
     mocks.normalizePreviewContent.mockImplementation((content) => ({
       documentData: null,
@@ -363,9 +367,7 @@ describe('executeSendAgentMessage', () => {
     });
 
     it('returns a default completion when the stream ends without a terminal event', async () => {
-      mocks.authFetch.mockResolvedValue(
-        fetchStream([['data: {"type":"progress","step":1}', '']])
-      );
+      mocks.authFetch.mockResolvedValue(fetchStream([['data: {"type":"progress","step":1}', '']]));
       const result = await executeSendAgentMessage(
         { agentId: 'f5', message: 'run', agent: { isFlow: true } },
         { getState: getState('f5'), signal: undefined },
@@ -410,8 +412,14 @@ describe('executeSendAgentMessage', () => {
     it('shows medium-priority and event-flagged flow notifications', async () => {
       mocks.authFetch.mockResolvedValue(
         fetchStream([
-          ['data: {"type":"notification","event":{"priority":"medium"},"message":{"content":"m"}}', ''],
-          ['data: {"type":"notification","event":{"show_in_conversation":true},"message":{"content":"e"}}', ''],
+          [
+            'data: {"type":"notification","event":{"priority":"medium"},"message":{"content":"m"}}',
+            '',
+          ],
+          [
+            'data: {"type":"notification","event":{"show_in_conversation":true},"message":{"content":"e"}}',
+            '',
+          ],
           ['data: {"type":"complete","status":"completed"}', ''],
         ])
       );

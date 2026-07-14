@@ -51,7 +51,12 @@ describe('MatrixPremiumInput', () => {
   it('Enter key calls onEnterDown', () => {
     const onEnterDown = vi.fn();
     render(
-      <MatrixPremiumInput value={5000} onChange={vi.fn()} ariaLabel="prem" onEnterDown={onEnterDown} />
+      <MatrixPremiumInput
+        value={5000}
+        onChange={vi.fn()}
+        ariaLabel="prem"
+        onEnterDown={onEnterDown}
+      />
     );
     fireEvent.keyDown(screen.getByLabelText('prem'), { key: 'Enter' });
     expect(onEnterDown).toHaveBeenCalled();
@@ -66,7 +71,12 @@ describe('MatrixPremiumInput', () => {
   it('other keys do not call onEnterDown', () => {
     const onEnterDown = vi.fn();
     render(
-      <MatrixPremiumInput value={5000} onChange={vi.fn()} ariaLabel="prem" onEnterDown={onEnterDown} />
+      <MatrixPremiumInput
+        value={5000}
+        onChange={vi.fn()}
+        ariaLabel="prem"
+        onEnterDown={onEnterDown}
+      />
     );
     fireEvent.keyDown(screen.getByLabelText('prem'), { key: 'a' });
     expect(onEnterDown).not.toHaveBeenCalled();

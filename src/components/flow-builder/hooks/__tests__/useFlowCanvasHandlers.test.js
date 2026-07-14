@@ -95,7 +95,9 @@ describe('useFlowCanvasHandlers', () => {
     utilsMock.validation = 'branch-occupied';
     const { hook, setEdges } = setup();
     act(() => hook.result.current.onConnect({ source: 'n1', target: 'n1' }));
-    expect(toastMock.error).toHaveBeenCalledWith(expect.stringContaining('branch is already mapped'));
+    expect(toastMock.error).toHaveBeenCalledWith(
+      expect.stringContaining('branch is already mapped')
+    );
     expect(setEdges).not.toHaveBeenCalled();
   });
 

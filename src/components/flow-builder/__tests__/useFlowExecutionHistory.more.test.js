@@ -63,7 +63,10 @@ afterEach(() => {
 describe('useFlowExecutionHistory (more)', () => {
   it('fetches execution history on mount when enabled', async () => {
     mockGetFlowExecutions.mockResolvedValue({
-      data: { executions: [{ id: 'e1', status: 'completed', created_at: '2026-01-01T00:00:00Z' }], has_more: true },
+      data: {
+        executions: [{ id: 'e1', status: 'completed', created_at: '2026-01-01T00:00:00Z' }],
+        has_more: true,
+      },
     });
     const { result } = renderHook(() => useFlowExecutionHistory(baseArgs));
     await waitFor(() => expect(result.current.executionHistory.length).toBe(1));
@@ -71,9 +74,7 @@ describe('useFlowExecutionHistory (more)', () => {
   });
 
   it('clears state when there is no flowId', async () => {
-    const { result } = renderHook(() =>
-      useFlowExecutionHistory({ ...baseArgs, flowId: null })
-    );
+    const { result } = renderHook(() => useFlowExecutionHistory({ ...baseArgs, flowId: null }));
     await act(async () => {
       await result.current.fetchExecutionHistory();
     });
@@ -99,7 +100,10 @@ describe('useFlowExecutionHistory (more)', () => {
   it('loads more executions and appends deduped rows', async () => {
     mockGetFlowExecutions
       .mockResolvedValueOnce({
-        data: { executions: [{ id: 'e1', status: 'completed', created_at: '2026-01-01T00:00:00Z' }], has_more: true },
+        data: {
+          executions: [{ id: 'e1', status: 'completed', created_at: '2026-01-01T00:00:00Z' }],
+          has_more: true,
+        },
       })
       .mockResolvedValueOnce({
         data: {
@@ -123,7 +127,12 @@ describe('useFlowExecutionHistory (more)', () => {
       data: { executions: [{ id: 'e1', status: 'completed', created_at: '2026-01-01T00:00:00Z' }] },
     });
     mockGetExecutionDetail.mockResolvedValue({
-      data: { id: 'e1', status: 'completed', node_statuses: { 'node-1': 'completed' }, variables: { v: 1 } },
+      data: {
+        id: 'e1',
+        status: 'completed',
+        node_statuses: { 'node-1': 'completed' },
+        variables: { v: 1 },
+      },
     });
     mockGetExecutionConversation.mockResolvedValue({ data: { messages: [] } });
     const onExecutionVariablesLoaded = vi.fn();

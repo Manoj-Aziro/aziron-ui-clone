@@ -82,7 +82,10 @@ describe('creditNoteSlice — fetch reducer cases', () => {
     expect(state.pagination.page).toBe(2);
 
     // fulfilled without data/pagination falls back to defaults
-    const fallback = creditNoteReducer(undefined, fetchCreditNotesByInvoice.fulfilled({}, '', 'inv'));
+    const fallback = creditNoteReducer(
+      undefined,
+      fetchCreditNotesByInvoice.fulfilled({}, '', 'inv')
+    );
     expect(fallback.creditNotes).toEqual([]);
     expect(fallback.pagination).toEqual(initialCreditNoteState.pagination);
 
@@ -146,7 +149,10 @@ describe('creditNoteSlice — updateCreditNote thunk + reducer', () => {
 
   it('does nothing when no matching id', () => {
     const seeded = { ...initialCreditNoteState, creditNotes: [{ id: 'c1' }] };
-    const state = creditNoteReducer(seeded, updateCreditNote.fulfilled({ data: { id: 'zzz' } }, '', {}));
+    const state = creditNoteReducer(
+      seeded,
+      updateCreditNote.fulfilled({ data: { id: 'zzz' } }, '', {})
+    );
     expect(state.creditNotes).toEqual([{ id: 'c1' }]);
   });
 
@@ -158,7 +164,11 @@ describe('creditNoteSlice — updateCreditNote thunk + reducer', () => {
 
   it('rejects with message', async () => {
     mocks.updateCreditNote.mockRejectedValue(new Error('upd err'));
-    const action = await updateCreditNote({ id: 'c1', data: {} })(dispatch, noopGetState, undefined);
+    const action = await updateCreditNote({ id: 'c1', data: {} })(
+      dispatch,
+      noopGetState,
+      undefined
+    );
     expect(action.payload).toBe('upd err');
   });
 });

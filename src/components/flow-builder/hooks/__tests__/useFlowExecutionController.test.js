@@ -132,9 +132,7 @@ describe('useFlowExecutionController', () => {
     await act(async () => {
       await result.current.handleExecuteFlow();
     });
-    expect(mocks.toastError).toHaveBeenCalledWith(
-      expect.stringContaining('cyclic dependencies')
-    );
+    expect(mocks.toastError).toHaveBeenCalledWith(expect.stringContaining('cyclic dependencies'));
   });
 
   it('runs the local executor across nodes with a formula', async () => {
@@ -178,14 +176,17 @@ describe('useFlowExecutionController', () => {
       hasCycle: false,
       unresolvedNodeIds: [],
     });
-    const args = makeArgs({ nodes: [{ id: 'a', data: {} }, { id: 'b', data: {} }] });
+    const args = makeArgs({
+      nodes: [
+        { id: 'a', data: {} },
+        { id: 'b', data: {} },
+      ],
+    });
     const { result } = renderHook(() => useFlowExecutionController(args));
     await act(async () => {
       await result.current.handleExecuteFlow();
     });
-    expect(mocks.toastError).toHaveBeenCalledWith(
-      expect.stringContaining('cyclic dependencies')
-    );
+    expect(mocks.toastError).toHaveBeenCalledWith(expect.stringContaining('cyclic dependencies'));
   });
 
   it('skips terminal nodes and runs nodes without a formula', async () => {
@@ -291,7 +292,9 @@ describe('useFlowExecutionController', () => {
     });
 
     // setNodes updaters: reset-to-idle, set-executing, set-completed
-    const nodeUpdaters = args.setNodes.mock.calls.map((c) => c[0]).filter((u) => typeof u === 'function');
+    const nodeUpdaters = args.setNodes.mock.calls
+      .map((c) => c[0])
+      .filter((u) => typeof u === 'function');
     expect(nodeUpdaters.length).toBeGreaterThan(0);
     nodeUpdaters.forEach((u) => {
       const out = u(nodes);
@@ -301,7 +304,9 @@ describe('useFlowExecutionController', () => {
     });
 
     // setExecutedNodes updater appends to previous list
-    const execUpdater = args.setExecutedNodes.mock.calls.map((c) => c[0]).find((u) => typeof u === 'function');
+    const execUpdater = args.setExecutedNodes.mock.calls
+      .map((c) => c[0])
+      .find((u) => typeof u === 'function');
     expect(execUpdater([])).toHaveLength(1);
 
     // setSelectedNode updaters for matching, non-matching and null prev

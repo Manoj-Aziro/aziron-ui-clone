@@ -3,7 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   dispatch: vi.fn(),
-  fetchPaymentTrendsReport: vi.fn((params) => ({ type: 'report/fetchPaymentTrends', payload: params })),
+  fetchPaymentTrendsReport: vi.fn((params) => ({
+    type: 'report/fetchPaymentTrends',
+    payload: params,
+  })),
   toastInfo: vi.fn(),
   state: {
     report: { paymentTrends: null, loading: false },
@@ -109,7 +112,10 @@ describe('PaymentTrends', () => {
 
   it('handles a bare-array payload', () => {
     mocks.state = {
-      report: { paymentTrends: [{ period: 'Mar', total_payments: 1, total_amount: 100 }], loading: false },
+      report: {
+        paymentTrends: [{ period: 'Mar', total_payments: 1, total_amount: 100 }],
+        loading: false,
+      },
     };
     render(<PaymentTrends />);
     expect(screen.getAllByText('Mar').length).toBeGreaterThan(0);

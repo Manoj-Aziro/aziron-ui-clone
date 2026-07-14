@@ -131,9 +131,7 @@ describe('Notebooks page', () => {
 
     render(<Notebooks />);
 
-    await waitFor(() =>
-      expect(mocks.jupyterProps?.initialNotebook?.name).toBe('Analysis')
-    );
+    await waitFor(() => expect(mocks.jupyterProps?.initialNotebook?.name).toBe('Analysis'));
 
     mocks.listProps.onDeleted('Analysis');
     expect(mocks.navigate).toHaveBeenCalledWith('/notebooks', { replace: true });

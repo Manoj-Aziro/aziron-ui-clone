@@ -49,7 +49,11 @@ describe('useDecoratedGraph', () => {
     expect(e1['data-status']).toBe('executing');
     expect(typeof e1.data.onRequestInsert).toBe('function');
     e1.data.onRequestInsert();
-    expect(args.handleOpenAddNodeModal).toHaveBeenCalledWith({ id: 'e1', source: 'a', target: 'b' });
+    expect(args.handleOpenAddNodeModal).toHaveBeenCalledWith({
+      id: 'e1',
+      source: 'a',
+      target: 'b',
+    });
   });
 
   it('decorates nodes with index and action callbacks', () => {

@@ -64,9 +64,7 @@ describe('Connectors page (data states)', () => {
     render(<Connectors />);
 
     await waitFor(() => {
-      expect(
-        screen.getByText(/No repositories connected yet/)
-      ).toBeInTheDocument();
+      expect(screen.getByText(/No repositories connected yet/)).toBeInTheDocument();
     });
   });
 
@@ -76,9 +74,7 @@ describe('Connectors page (data states)', () => {
     render(<Connectors />);
 
     await waitFor(() => {
-      expect(
-        screen.getByText(/No repositories connected yet/)
-      ).toBeInTheDocument();
+      expect(screen.getByText(/No repositories connected yet/)).toBeInTheDocument();
     });
   });
 });

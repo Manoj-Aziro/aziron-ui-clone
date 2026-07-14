@@ -16,9 +16,7 @@ describe('VersionHistoryPanel', () => {
   });
 
   it('renders versions with savedAt timestamp and stepCount', () => {
-    const versions = [
-      { id: '1', label: 'v1', savedAt: '2024-01-01T10:00:00Z', stepCount: 3 },
-    ];
+    const versions = [{ id: '1', label: 'v1', savedAt: '2024-01-01T10:00:00Z', stepCount: 3 }];
     render(<VersionHistoryPanel versionHistory={versions} />);
     expect(screen.getByText('v1')).toBeInTheDocument();
     expect(screen.getByText(/· 3 steps/)).toBeInTheDocument();

@@ -254,9 +254,7 @@ describe('usePremiumMatrix', () => {
       result.current.saveNewCoverageColumn();
     });
     await waitFor(() => expect(apiMocks.post).toHaveBeenCalled());
-    await waitFor(() =>
-      expect(result.current.addCoverageColumnMutation.isPending).toBe(false)
-    );
+    await waitFor(() => expect(result.current.addCoverageColumnMutation.isPending).toBe(false));
   });
 
   it('removeCoverageColumn deletes when more than one column', async () => {
@@ -391,9 +389,7 @@ describe('usePremiumMatrix', () => {
     const { result } = await renderReady();
     act(() => result.current.startAddBandMode());
     // Force an overlapping/invalid band by overwriting newBand age range
-    act(() =>
-      result.current.setNewBand((b) => ({ ...b, ageFrom: '0', ageTo: '35' }))
-    );
+    act(() => result.current.setNewBand((b) => ({ ...b, ageFrom: '0', ageTo: '35' })));
     act(() => result.current.addAgeBand());
     expect(result.current.matrixError).toBeTruthy();
   });
@@ -641,9 +637,7 @@ describe('usePremiumMatrix', () => {
       result.current.addCoverageColumn();
     });
     await waitFor(() => expect(apiMocks.post).toHaveBeenCalled());
-    await waitFor(() =>
-      expect(result.current.addCoverageColumnMutation.isPending).toBe(false)
-    );
+    await waitFor(() => expect(result.current.addCoverageColumnMutation.isPending).toBe(false));
   });
 
   it('addCoverageColumn handleSaveFlow error sets matrixError (no id returned)', async () => {
@@ -671,9 +665,7 @@ describe('usePremiumMatrix', () => {
     act(() =>
       result.current.setDraft((d) => ({
         ...d,
-        coverageColumns: d.coverageColumns.map((c) =>
-          c.id === col.id ? { ...c, lakh: 7 } : c
-        ),
+        coverageColumns: d.coverageColumns.map((c) => (c.id === col.id ? { ...c, lakh: 7 } : c)),
       }))
     );
     await act(async () => {

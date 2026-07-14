@@ -341,9 +341,7 @@ describe('InvoiceDetail page', () => {
     // Submit with an empty reason -> handler returns early, no lock dispatch.
     fireEvent.submit(reason.closest('form'));
     await waitFor(() => {
-      expect(
-        mocks.dispatch.mock.calls.some(([a]) => a?.type === 'invoice/lock')
-      ).toBe(false);
+      expect(mocks.dispatch.mock.calls.some(([a]) => a?.type === 'invoice/lock')).toBe(false);
     });
   });
 

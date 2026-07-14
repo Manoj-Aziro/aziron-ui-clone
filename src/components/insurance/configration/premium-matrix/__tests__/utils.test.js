@@ -70,7 +70,10 @@ describe('premium-matrix utils', () => {
   });
 
   it('loadPremiumMatrixFromStorage returns null for incomplete data', () => {
-    window.localStorage.setItem(PREMIUM_MATRIX_STORAGE_KEY, JSON.stringify({ coverageColumns: [] }));
+    window.localStorage.setItem(
+      PREMIUM_MATRIX_STORAGE_KEY,
+      JSON.stringify({ coverageColumns: [] })
+    );
     expect(loadPremiumMatrixFromStorage()).toBeNull();
   });
 

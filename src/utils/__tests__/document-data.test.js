@@ -94,9 +94,7 @@ describe('document-data utils', () => {
 
   it('extracts via fallback substring scanning', () => {
     const fallback = 'preamble {"name":"f.txt","data":"d"} trailing';
-    expect(extractDocumentData(fallback)).toEqual(
-      expect.objectContaining({ name: 'f.txt' })
-    );
+    expect(extractDocumentData(fallback)).toEqual(expect.objectContaining({ name: 'f.txt' }));
   });
 
   it('returns null when no braces in fallback scanning', () => {
@@ -118,9 +116,7 @@ describe('hasDocumentDataMarkers edge cases', () => {
     expect(hasDocumentDataMarkers('"viewType" "preview"')).toBe(false);
     expect(hasDocumentDataMarkers('"viewType" "metadata"')).toBe(false);
     expect(hasDocumentDataMarkers('"preview" "metadata"')).toBe(false);
-    expect(
-      hasDocumentDataMarkers('{"viewType":"preview","metadata":{}}')
-    ).toBe(true);
+    expect(hasDocumentDataMarkers('{"viewType":"preview","metadata":{}}')).toBe(true);
   });
 
   it('returns false for non-string input', () => {

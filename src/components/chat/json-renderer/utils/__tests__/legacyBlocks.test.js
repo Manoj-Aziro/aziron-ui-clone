@@ -42,7 +42,11 @@ describe('legacyBlockToElement', () => {
   });
 
   it('maps section and card blocks with children', () => {
-    const section = legacyBlockToElement({ type: 'section', title: 'S', children: [{ type: 'text' }] });
+    const section = legacyBlockToElement({
+      type: 'section',
+      title: 'S',
+      children: [{ type: 'text' }],
+    });
     expect(section.type).toBe('section');
     expect(section.children).toHaveLength(1);
 

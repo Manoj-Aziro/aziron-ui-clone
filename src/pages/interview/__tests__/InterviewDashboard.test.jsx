@@ -117,9 +117,7 @@ describe('InterviewDashboard', () => {
     expect(screen.getByText('Needs App Connect')).toBeInTheDocument();
     expect(screen.getByText('Connect MyNextHire in App Connect')).toBeInTheDocument();
     expect(screen.getByText('No applications loaded.')).toBeInTheDocument();
-    expect(
-      screen.getByText(/No MyNextHire applications are loaded yet/i)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/No MyNextHire applications are loaded yet/i)).toBeInTheDocument();
   });
 
   it('handles load error by showing an error toast', async () => {

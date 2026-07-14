@@ -70,11 +70,22 @@ describe('PulseAgent', () => {
     });
     mocks.pulseApi.sessionEvents.mockResolvedValue({
       events: [
-        { id: 'e1', event_type: 'agent.message', message: 'Looking into it', occurred_at: '2026-06-01T00:00:00Z' },
+        {
+          id: 'e1',
+          event_type: 'agent.message',
+          message: 'Looking into it',
+          occurred_at: '2026-06-01T00:00:00Z',
+        },
         { id: 'e2', event_type: 'agent.tool_call', title: 'Ran tool', message: 'ls -la' },
         { id: 'e3', event_type: 'agent.pr_opened', message: 'Opened PR' },
         { id: 'e4', event_type: 'lifecycle', title: 'Started', status: 'info' },
-        { id: 'e5', event_type: 'fix.error', title: 'Failed step', message: 'oops', status: 'error' },
+        {
+          id: 'e5',
+          event_type: 'fix.error',
+          title: 'Failed step',
+          message: 'oops',
+          status: 'error',
+        },
         { id: 'e6', event_type: 'agent.message', message: '+ added line\n- removed line' },
       ],
     });

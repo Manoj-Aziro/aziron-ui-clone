@@ -94,8 +94,22 @@ describe('transformPremiumData', () => {
       expiry_date: '2027-01-01',
     },
     sum_insured: [
-      { id: 'si2', amount: 200000, name: 'High', description: 'd2', is_active: true, is_default: false },
-      { id: 'si1', amount: 100000, name: 'Low', description: 'd1', is_active: true, is_default: true },
+      {
+        id: 'si2',
+        amount: 200000,
+        name: 'High',
+        description: 'd2',
+        is_active: true,
+        is_default: false,
+      },
+      {
+        id: 'si1',
+        amount: 100000,
+        name: 'Low',
+        description: 'd1',
+        is_active: true,
+        is_default: true,
+      },
       { id: 'si3', amount: 300000, name: 'Inactive', is_active: false },
     ],
     age_groups: [

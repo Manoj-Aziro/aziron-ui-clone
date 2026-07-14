@@ -211,7 +211,9 @@ describe('InsuranceHeader', () => {
 
   it('selecting a batch slot calls setActiveBatch', () => {
     const setActiveBatch = vi.fn();
-    render(<InsuranceHeader {...baseProps} activeBatch="batch_1" setActiveBatch={setActiveBatch} />);
+    render(
+      <InsuranceHeader {...baseProps} activeBatch="batch_1" setActiveBatch={setActiveBatch} />
+    );
     // batch_2 slot is not selected; clicking it triggers onSelect -> setActiveBatch
     fireEvent.click(screen.getByText('Batch 2'));
     expect(setActiveBatch).toHaveBeenCalledWith('batch_2');
@@ -274,7 +276,10 @@ describe('InsuranceHeader', () => {
 
   it('enrollmentYear falls back to current year when no month and no batch config value', () => {
     const prev = mocks.batchConfigs;
-    mocks.batchConfigs = { ...prev, monthPickerData: { ...prev.monthPickerData, value: undefined } };
+    mocks.batchConfigs = {
+      ...prev,
+      monthPickerData: { ...prev.monthPickerData, value: undefined },
+    };
     render(<InsuranceHeader {...baseProps} selectedMonth={null} />);
     const year = new Date().getFullYear();
     expect(screen.getByText(new RegExp(`Open Enrollment ${year}`))).toBeInTheDocument();

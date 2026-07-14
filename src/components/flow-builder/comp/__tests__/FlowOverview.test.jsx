@@ -196,7 +196,13 @@ describe('FlowOverview', () => {
   });
 
   it('shows completed sub-label and info insight in metrics view', () => {
-    mockFlow = { runs: 4, status: 'completed', name: 'Done', lastRun: 123, createdAt: '2024-01-01' };
+    mockFlow = {
+      runs: 4,
+      status: 'completed',
+      name: 'Done',
+      lastRun: 123,
+      createdAt: '2024-01-01',
+    };
     mockExecutionsRaw = { executions: [{}] };
     render(<FlowOverview />);
     expect(screen.getByText(/last run done/)).toBeInTheDocument();
@@ -213,7 +219,14 @@ describe('FlowOverview', () => {
   });
 
   it('shows idle sub-label and falls back to defaults in metrics view', () => {
-    mockFlow = { runs: 3, status: 'idle', name: '', description: '', version: null, visibility: null };
+    mockFlow = {
+      runs: 3,
+      status: 'idle',
+      name: '',
+      description: '',
+      version: null,
+      visibility: null,
+    };
     mockExecutionsRaw = { executions: [{}] };
     render(<FlowOverview />);
     expect(screen.getByText(/not running/)).toBeInTheDocument();

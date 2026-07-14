@@ -54,11 +54,7 @@ describe('CalendarDayButton', () => {
 
   it('renders a selected single day', () => {
     render(
-      <CalendarDayButton
-        day={day}
-        modifiers={{ selected: true, focused: false }}
-        className="x"
-      >
+      <CalendarDayButton day={day} modifiers={{ selected: true, focused: false }} className="x">
         1
       </CalendarDayButton>
     );
@@ -67,10 +63,7 @@ describe('CalendarDayButton', () => {
 
   it('renders a focused range-start day', () => {
     render(
-      <CalendarDayButton
-        day={day}
-        modifiers={{ selected: true, focused: true, range_start: true }}
-      >
+      <CalendarDayButton day={day} modifiers={{ selected: true, focused: true, range_start: true }}>
         1
       </CalendarDayButton>
     );

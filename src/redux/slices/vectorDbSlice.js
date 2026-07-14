@@ -47,8 +47,7 @@ export const selectVectorDbState = (state) => state.vectorDb ?? initialState;
 export const selectAvailableVectorDatabases = (state) =>
   selectVectorDbState(state).availableVectorDatabases;
 
-export const selectIsLoadingVectorDatabases = (state) =>
-  selectVectorDbState(state).isLoading;
+export const selectIsLoadingVectorDatabases = (state) => selectVectorDbState(state).isLoading;
 
 export const selectScopedVectorDatabases = (state, configuredDatabaseIds = []) => {
   const all = selectAvailableVectorDatabases(state);

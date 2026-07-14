@@ -65,9 +65,7 @@ describe('useSSE - no url and lifecycle', () => {
 
   it('close() sets manually closed and clears error', async () => {
     const fetchImpl = vi.fn().mockImplementation(() => new Promise(() => {}));
-    const { result } = renderHook(() =>
-      useSSE('/api/stream', { transport: 'fetch', fetchImpl })
-    );
+    const { result } = renderHook(() => useSSE('/api/stream', { transport: 'fetch', fetchImpl }));
     act(() => {
       result.current.close();
     });
@@ -88,9 +86,7 @@ describe('useSSE - fetch transport edge cases', () => {
 
   it('errors when the response body is not readable', async () => {
     const fetchImpl = vi.fn().mockResolvedValue({ ok: true, url: 'https://x.test', body: null });
-    const { result } = renderHook(() =>
-      useSSE('/api/stream', { transport: 'fetch', fetchImpl })
-    );
+    const { result } = renderHook(() => useSSE('/api/stream', { transport: 'fetch', fetchImpl }));
     await waitFor(() => {
       expect(result.current.error?.message).toContain('not readable');
     });
@@ -114,9 +110,7 @@ describe('useSSE - fetch transport edge cases', () => {
         })
         .mockImplementationOnce(() => new Promise(() => {}));
 
-      const { result } = renderHook(() =>
-        useSSE('/api/stream', { transport: 'fetch', fetchImpl })
-      );
+      const { result } = renderHook(() => useSSE('/api/stream', { transport: 'fetch', fetchImpl }));
 
       await act(async () => {
         await Promise.resolve();
@@ -171,9 +165,7 @@ describe('useSSE - fetch transport edge cases', () => {
         })
         .mockImplementationOnce(() => new Promise(() => {}));
 
-      const { result } = renderHook(() =>
-        useSSE('/api/stream', { transport: 'fetch', fetchImpl })
-      );
+      const { result } = renderHook(() => useSSE('/api/stream', { transport: 'fetch', fetchImpl }));
 
       await act(async () => {
         await Promise.resolve();
@@ -201,9 +193,7 @@ describe('useSSE - fetch transport edge cases', () => {
       status: 403,
       body: { cancel: vi.fn().mockResolvedValue(undefined) },
     });
-    const { result } = renderHook(() =>
-      useSSE('/api/stream', { transport: 'fetch', fetchImpl })
-    );
+    const { result } = renderHook(() => useSSE('/api/stream', { transport: 'fetch', fetchImpl }));
     await waitFor(() => {
       expect(result.current.error?.status).toBe(403);
     });
@@ -244,9 +234,7 @@ describe('useSSE - EventSource transport', () => {
   it('opens an EventSource, handles open + message + error events', async () => {
     window.EventSource = FakeEventSource;
 
-    const { result } = renderHook(() =>
-      useSSE('/api/v1/stream', { transport: 'eventsource' })
-    );
+    const { result } = renderHook(() => useSSE('/api/v1/stream', { transport: 'eventsource' }));
 
     await waitFor(() => expect(FakeEventSource.instances.length).toBeGreaterThan(0));
     const es = FakeEventSource.instances[0];
@@ -274,9 +262,7 @@ describe('useSSE - EventSource transport', () => {
 
   it('reports an error when EventSource is unavailable', async () => {
     delete window.EventSource;
-    const { result } = renderHook(() =>
-      useSSE('/api/v1/stream', { transport: 'eventsource' })
-    );
+    const { result } = renderHook(() => useSSE('/api/v1/stream', { transport: 'eventsource' }));
     await waitFor(() => {
       expect(result.current.error?.message).toContain('not supported');
     });

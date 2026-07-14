@@ -95,9 +95,7 @@ const NOTIFICATION_STEPS = [
   },
 ];
 
-const AGENT_STEPS = [
-  { id: 'a1', title: 'Agent reasons', nodeType: 'agent', status: 'running' },
-];
+const AGENT_STEPS = [{ id: 'a1', title: 'Agent reasons', nodeType: 'agent', status: 'running' }];
 
 const APPROVAL_AWAITING = { nodeId: 'node-approve', executionId: 'exec-1' };
 
@@ -241,9 +239,7 @@ describe('ChatStatusAccordion - function/branch supplement', () => {
       },
     ];
     render(<ChatStatusAccordion eventType="PULSE_TIMELINE" steps={steps} defaultOpen />);
-    expect(
-      screen.getAllByText(/A very long pulse step title/).length
-    ).toBeGreaterThan(0);
+    expect(screen.getAllByText(/A very long pulse step title/).length).toBeGreaterThan(0);
     expect(screen.getByText('12:00')).toBeInTheDocument();
   });
 });

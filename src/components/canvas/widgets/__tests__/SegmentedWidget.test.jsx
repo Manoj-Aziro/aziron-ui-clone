@@ -12,13 +12,7 @@ describe('SegmentedWidget', () => {
   });
 
   it('derives options from distinct row values and renders a label', () => {
-    const rows = [
-      { region: 'NA' },
-      { region: 'EU' },
-      { region: 'NA' },
-      null,
-      { region: null },
-    ];
+    const rows = [{ region: 'NA' }, { region: 'EU' }, { region: 'NA' }, null, { region: null }];
     const widget = { title: 'Region', config: { filterKey: 'region' } };
     const { getByText, getAllByRole } = render(
       <SegmentedWidget widget={widget} rows={rows} selected={null} />
@@ -49,12 +43,7 @@ describe('SegmentedWidget', () => {
     const onSelectRegion = vi.fn();
     const widget = { config: { options: ['X', 'Y'] } };
     const { getByText } = render(
-      <SegmentedWidget
-        widget={widget}
-        rows={[]}
-        selected="X"
-        onSelectRegion={onSelectRegion}
-      />
+      <SegmentedWidget widget={widget} rows={[]} selected="X" onSelectRegion={onSelectRegion} />
     );
     fireEvent.click(getByText('All'));
     expect(onSelectRegion).toHaveBeenCalledWith('X');

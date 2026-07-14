@@ -185,9 +185,7 @@ describe('InsuranceEnrollment', () => {
   });
 
   it('loads the submitted-only view when showSubmittedOnly is set', async () => {
-    renderWithQueryClient(
-      <InsuranceEnrollment showSubmittedOnly submittedEnrollmentId="enr-1" />
-    );
+    renderWithQueryClient(<InsuranceEnrollment showSubmittedOnly submittedEnrollmentId="enr-1" />);
 
     await waitFor(() => {
       expect(mocks.fetchMyEnrollment).toHaveBeenCalled();
@@ -395,9 +393,7 @@ describe('InsuranceEnrollment', () => {
   it('surfaces a submitted-view load error when fetch rejects', async () => {
     mocks.fetchMyEnrollment.mockReset().mockRejectedValue(new Error('load fail'));
 
-    renderWithQueryClient(
-      <InsuranceEnrollment showSubmittedOnly submittedEnrollmentId="enr-1" />
-    );
+    renderWithQueryClient(<InsuranceEnrollment showSubmittedOnly submittedEnrollmentId="enr-1" />);
 
     await waitFor(() => {
       expect(mocks.fetchMyEnrollment).toHaveBeenCalled();

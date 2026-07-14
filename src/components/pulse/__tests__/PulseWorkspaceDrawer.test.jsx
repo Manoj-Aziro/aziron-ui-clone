@@ -152,9 +152,7 @@ describe('PulseWorkspaceDrawer', () => {
 
   it('invokes onClose when the backdrop overlay is clicked', () => {
     const onClose = vi.fn();
-    const { container } = render(
-      <PulseWorkspaceDrawer open sessionId="s1" onClose={onClose} />
-    );
+    const { container } = render(<PulseWorkspaceDrawer open sessionId="s1" onClose={onClose} />);
     // The overlay is the first fixed inset-0 div.
     const overlay = container.querySelector('div.fixed.inset-0');
     fireEvent.click(overlay);

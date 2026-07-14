@@ -11,7 +11,10 @@ describe('agent-util resolveAgentStreamPayload', () => {
   it.each([
     [{ chunk: { a: 1 } }, { a: 1 }],
     [{ chunk: 'string-not-object' }, { chunk: 'string-not-object' }],
-    [{ chunk: null, foo: 'bar' }, { chunk: null, foo: 'bar' }],
+    [
+      { chunk: null, foo: 'bar' },
+      { chunk: null, foo: 'bar' },
+    ],
     [{ foo: 'bar' }, { foo: 'bar' }],
     [null, null],
     [undefined, undefined],

@@ -261,11 +261,7 @@ describe('NavMain', () => {
 
       render(
         <MemoryRouter initialEntries={['/home']}>
-          <NavMain
-            items={[
-              { title: 'Docs', url: 'https://example.com/docs', external: true },
-            ]}
-          />
+          <NavMain items={[{ title: 'Docs', url: 'https://example.com/docs', external: true }]} />
         </MemoryRouter>
       );
 

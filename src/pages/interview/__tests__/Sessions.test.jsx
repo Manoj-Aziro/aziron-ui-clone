@@ -140,7 +140,9 @@ describe('Sessions', () => {
     renderSessions();
 
     await screen.findByText('Interview Sessions');
-    const row = screen.getAllByRole('row').find((r) => within(r).queryByRole('button', { name: /start/i }));
+    const row = screen
+      .getAllByRole('row')
+      .find((r) => within(r).queryByRole('button', { name: /start/i }));
     await user.click(within(row).getByRole('button', { name: /start/i }));
 
     await waitFor(() => {
@@ -195,10 +197,7 @@ describe('Sessions', () => {
     await user.click(finishButtons[0]);
 
     await waitFor(() => {
-      expect(mocks.post).toHaveBeenCalledWith(
-        '/api/v1/ta/sessions/sess-2/complete-interview',
-        {}
-      );
+      expect(mocks.post).toHaveBeenCalledWith('/api/v1/ta/sessions/sess-2/complete-interview', {});
     });
     expect(mocks.toastSuccess).toHaveBeenCalledWith('Interview completed and scorecard ready');
   });
@@ -214,9 +213,7 @@ describe('Sessions', () => {
     await user.click(enabled);
 
     await waitFor(() => {
-      expect(mocks.post).toHaveBeenCalledWith(
-        expect.stringMatching(/\/evaluations\/generate$/)
-      );
+      expect(mocks.post).toHaveBeenCalledWith(expect.stringMatching(/\/evaluations\/generate$/));
     });
     expect(mocks.toastSuccess).toHaveBeenCalledWith('Scorecard generated');
   });

@@ -367,9 +367,7 @@ describe('ExecutionHistoryPanel', () => {
   });
 
   it('renders "Starting…" for running executions without a valid startedAt', () => {
-    mockCtx.executionHistory = [
-      { id: 'exec-1', status: 'running', createdAt: 'not-a-date' },
-    ];
+    mockCtx.executionHistory = [{ id: 'exec-1', status: 'running', createdAt: 'not-a-date' }];
     render(<ExecutionHistoryPanel />);
     expect(screen.getByText(/Starting/)).toBeInTheDocument();
   });

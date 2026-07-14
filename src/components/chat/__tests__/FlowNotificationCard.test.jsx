@@ -216,9 +216,7 @@ describe('FlowNotificationCard', () => {
 
   it('renders blank-line spacers between paragraphs', () => {
     const data = 'First para\n\nSecond para';
-    const { container } = render(
-      <FlowNotificationCard message={makeMsg('notification', data)} />
-    );
+    const { container } = render(<FlowNotificationCard message={makeMsg('notification', data)} />);
     expect(screen.getByText('First para')).toBeInTheDocument();
     expect(screen.getByText('Second para')).toBeInTheDocument();
     // the blank line in between produces a spacer div with class h-1

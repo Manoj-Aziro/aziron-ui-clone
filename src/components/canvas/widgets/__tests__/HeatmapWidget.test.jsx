@@ -10,9 +10,7 @@ describe('HeatmapWidget', () => {
   });
 
   it('renders "No data" when rows lack required keys', () => {
-    const { getByText } = render(
-      <HeatmapWidget widget={{ config: {} }} rows={[{ foo: 1 }]} />
-    );
+    const { getByText } = render(<HeatmapWidget widget={{ config: {} }} rows={[{ foo: 1 }]} />);
     expect(getByText('No data')).toBeInTheDocument();
   });
 

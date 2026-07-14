@@ -23,10 +23,7 @@ describe('HubProgressBadge', () => {
 
   it('renders nothing when all files are completed without failures', () => {
     mocks.fileStatusMap = {
-      'hub-done': [
-        { status: 'completed' },
-        { status: 'completed' },
-      ],
+      'hub-done': [{ status: 'completed' }, { status: 'completed' }],
     };
     const { container } = render(<HubProgressBadge hubId="hub-done" />);
     expect(container.firstChild).toBeNull();
@@ -34,10 +31,7 @@ describe('HubProgressBadge', () => {
 
   it('renders an active badge with spinner when files are processing', () => {
     mocks.fileStatusMap = {
-      'hub-active': [
-        { status: 'processing' },
-        { status: 'completed' },
-      ],
+      'hub-active': [{ status: 'processing' }, { status: 'completed' }],
     };
     const { container } = render(<HubProgressBadge hubId="hub-active" />);
     expect(container.textContent).toContain('1/2');
@@ -46,10 +40,7 @@ describe('HubProgressBadge', () => {
 
   it('renders a failed badge when some files failed and none active', () => {
     mocks.fileStatusMap = {
-      'hub-failed': [
-        { status: 'failed' },
-        { status: 'completed' },
-      ],
+      'hub-failed': [{ status: 'failed' }, { status: 'completed' }],
     };
     const { container } = render(<HubProgressBadge hubId="hub-failed" />);
     expect(container.textContent).toContain('2/2');

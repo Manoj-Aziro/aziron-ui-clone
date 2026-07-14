@@ -8,11 +8,7 @@ import NextCycleBanner from '../NextCycleBanner';
 describe('NextCycleBanner', () => {
   it('renders title, date range and opens-on info', () => {
     render(
-      <NextCycleBanner
-        title="Next: Cycle 2"
-        dateRange="May 15 → May 31"
-        opensOn="May 15, 2026"
-      />
+      <NextCycleBanner title="Next: Cycle 2" dateRange="May 15 → May 31" opensOn="May 15, 2026" />
     );
     expect(screen.getByText('Next: Cycle 2')).toBeInTheDocument();
     expect(screen.getByText(/May 15 → May 31/)).toBeInTheDocument();

@@ -62,10 +62,12 @@ import {
   watchExecutionConversationStream,
 } from '../flowChatThunk';
 
-const makeState = (conversationId = null) => () => ({
-  auth: { token: 'tok' },
-  chat: { chat: { conversationId } },
-});
+const makeState =
+  (conversationId = null) =>
+  () => ({
+    auth: { token: 'tok' },
+    chat: { chat: { conversationId } },
+  });
 
 const makeReader = (chunks) => {
   let i = 0;

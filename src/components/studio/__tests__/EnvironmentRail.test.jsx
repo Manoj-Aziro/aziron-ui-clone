@@ -97,11 +97,7 @@ describe('EnvironmentRail', () => {
     fireEvent.click(openIde);
 
     await waitFor(() => expect(mocks.studioIdeUrl).toHaveBeenCalledWith('session-1'));
-    expect(window.open).toHaveBeenCalledWith(
-      'http://ide.example.test',
-      '_blank',
-      'noopener'
-    );
+    expect(window.open).toHaveBeenCalledWith('http://ide.example.test', '_blank', 'noopener');
   });
 
   it('loads the latest flow stage checkpoint diff instead of the preview session diff', async () => {

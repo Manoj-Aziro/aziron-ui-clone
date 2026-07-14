@@ -46,8 +46,18 @@ import {
 } from '../charts';
 
 const el = (props) => ({ props });
-const cartesianData = { data: [{ label: 'Jan', value: 10 }, { label: 'Feb', value: 18 }] };
-const pieData = { data: [{ name: 'A', value: 30 }, { name: 'B', value: 70 }] };
+const cartesianData = {
+  data: [
+    { label: 'Jan', value: 10 },
+    { label: 'Feb', value: 18 },
+  ],
+};
+const pieData = {
+  data: [
+    { name: 'A', value: 30 },
+    { name: 'B', value: 70 },
+  ],
+};
 
 describe('chart renderers (via charts barrel)', () => {
   it('LineGraphRenderer renders', () => {
@@ -93,7 +103,10 @@ describe('chart renderers (via charts barrel)', () => {
   it('ComposedChartRenderer renders', () => {
     const { container } = render(
       <ComposedChartRenderer
-        element={el({ data: [{ label: 'Jan', revenue: 100, margin: 24 }], yKeys: ['revenue', 'margin'] })}
+        element={el({
+          data: [{ label: 'Jan', revenue: 100, margin: 24 }],
+          yKeys: ['revenue', 'margin'],
+        })}
       />
     );
     expect(container.firstChild).toBeTruthy();

@@ -377,7 +377,10 @@ describe('agentChatSlice', () => {
     expect(state.chats.ag10.uploadedFiles[0].progress).toBe(50);
 
     // Unknown agent -> early return, no throw.
-    const same = reducer(state, updateFilesUploadProgress({ agentId: 'missing', fileIds: [], progress: 1 }));
+    const same = reducer(
+      state,
+      updateFilesUploadProgress({ agentId: 'missing', fileIds: [], progress: 1 })
+    );
     expect(same.chats.missing).toBeUndefined();
   });
 
@@ -491,12 +494,19 @@ describe('agentChatSlice', () => {
     const file = new File(['x'], 'a.txt', { type: 'text/plain' });
     let state = reducer(
       undefined,
-      uploadAgentFiles.pending('req-up', { agentId: 'ag18', files: [file], agent: { isFlow: false } })
+      uploadAgentFiles.pending('req-up', {
+        agentId: 'ag18',
+        files: [file],
+        agent: { isFlow: false },
+      })
     );
     state = reducer(state, {
       type: uploadAgentFiles.rejected.type,
       payload: { agentId: 'ag18', error: 'boom' },
-      meta: { requestId: 'req-up', arg: { agentId: 'ag18', files: [file], agent: { isFlow: false } } },
+      meta: {
+        requestId: 'req-up',
+        arg: { agentId: 'ag18', files: [file], agent: { isFlow: false } },
+      },
     });
     expect(state.chats.ag18.fileUploadError).toBe('boom');
     expect(state.chats.ag18.uploadedFiles[0].status).toBe('error');

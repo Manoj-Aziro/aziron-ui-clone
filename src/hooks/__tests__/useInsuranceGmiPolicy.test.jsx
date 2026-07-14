@@ -59,7 +59,9 @@ describe('useActivePolicyDetails', () => {
       ageGroups: [{ id: 'g1' }],
     });
 
-    const { result } = renderHook(() => useActivePolicyDetails(noRetry), { wrapper: makeWrapper() });
+    const { result } = renderHook(() => useActivePolicyDetails(noRetry), {
+      wrapper: makeWrapper(),
+    });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(mocks.transformPremiumData).toHaveBeenCalledWith({ raw: 1 });
     expect(result.current.data.coverageOptions).toHaveLength(1);
@@ -82,7 +84,9 @@ describe('useActivePolicyDetails', () => {
 
   it('surfaces an error', async () => {
     mocks.fetchActivePolicyDetails.mockRejectedValue(new Error('policy down'));
-    const { result } = renderHook(() => useActivePolicyDetails(noRetry), { wrapper: makeWrapper() });
+    const { result } = renderHook(() => useActivePolicyDetails(noRetry), {
+      wrapper: makeWrapper(),
+    });
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(result.current.error.message).toBe('policy down');
   });
@@ -128,7 +132,11 @@ describe('useEnrollmentPrefill / usePendingEnrollmentStatus / useMyEnrollment / 
 
   const cases = [
     ['useEnrollmentPrefill', () => useEnrollmentPrefill(noRetry), 'fetchEnrollmentPrefill'],
-    ['usePendingEnrollmentStatus', () => usePendingEnrollmentStatus(noRetry), 'fetchPendingEnrollmentStatus'],
+    [
+      'usePendingEnrollmentStatus',
+      () => usePendingEnrollmentStatus(noRetry),
+      'fetchPendingEnrollmentStatus',
+    ],
     ['useMyEnrollment', () => useMyEnrollment(noRetry), 'fetchMyEnrollment'],
     ['useAgentConfig', () => useAgentConfig(noRetry), 'fetchAgentConfig'],
   ];

@@ -58,16 +58,16 @@ describe('resolveHistorySelection', () => {
 
   it('throws when the conversation agent does not match', async () => {
     mocks.getConversationDetail.mockResolvedValue({ data: { agent_id: 'other' } });
-    await expect(
-      resolveHistorySelection({ id: 'c1', agent_id: 'a1' })
-    ).rejects.toThrow('Conversation not available for this agent.');
+    await expect(resolveHistorySelection({ id: 'c1', agent_id: 'a1' })).rejects.toThrow(
+      'Conversation not available for this agent.'
+    );
   });
 
   it('throws when conversation data is missing', async () => {
     mocks.getConversationDetail.mockResolvedValue({ data: null });
-    await expect(
-      resolveHistorySelection({ id: 'c1', agent_id: 'a1' })
-    ).rejects.toThrow('Conversation not available for this agent.');
+    await expect(resolveHistorySelection({ id: 'c1', agent_id: 'a1' })).rejects.toThrow(
+      'Conversation not available for this agent.'
+    );
   });
 
   it('uses cached agents when present', async () => {
@@ -99,18 +99,18 @@ describe('resolveHistorySelection', () => {
     mocks.getQueryData.mockReturnValue(undefined);
     mocks.getAgents.mockResolvedValue({ data: null });
 
-    await expect(
-      resolveHistorySelection({ id: 'c1', agent_id: 'a3' })
-    ).rejects.toThrow('Agent associated with this conversation is not available.');
+    await expect(resolveHistorySelection({ id: 'c1', agent_id: 'a3' })).rejects.toThrow(
+      'Agent associated with this conversation is not available.'
+    );
     expect(mocks.setQueryData).toHaveBeenCalledWith(['agents'], []);
   });
 
   it('throws when the matching agent is not in the cache', async () => {
     mocks.getConversationDetail.mockResolvedValue({ id: 'c1', agent_id: 'a1' });
     mocks.getQueryData.mockReturnValue([{ id: 'different' }]);
-    await expect(
-      resolveHistorySelection({ id: 'c1', agent_id: 'a1' })
-    ).rejects.toThrow('Agent associated with this conversation is not available.');
+    await expect(resolveHistorySelection({ id: 'c1', agent_id: 'a1' })).rejects.toThrow(
+      'Agent associated with this conversation is not available.'
+    );
   });
 });
 
@@ -147,7 +147,13 @@ describe('handleHistorySelect', () => {
     const selectAgent = vi.fn();
     const navigate = vi.fn();
 
-    await handleHistorySelect({ id: 'c1', agent_id: 'a1' }, dispatch, selectAgent, navigate, '/agents');
+    await handleHistorySelect(
+      { id: 'c1', agent_id: 'a1' },
+      dispatch,
+      selectAgent,
+      navigate,
+      '/agents'
+    );
 
     expect(navigate).not.toHaveBeenCalled();
     expect(selectAgent).toHaveBeenCalledWith({ id: 'a1', name: 'A' });
@@ -163,7 +169,13 @@ describe('handleHistorySelect', () => {
     mocks.getConversationDetail.mockResolvedValue({ data: { id: 'c1', agent_id: 'a1' } });
     mocks.getQueryData.mockReturnValue([{ id: 'a1' }]);
     const selectAgent = vi.fn();
-    await handleHistorySelect({ id: 'c1', agent_id: 'a1' }, vi.fn(), selectAgent, vi.fn(), undefined);
+    await handleHistorySelect(
+      { id: 'c1', agent_id: 'a1' },
+      vi.fn(),
+      selectAgent,
+      vi.fn(),
+      undefined
+    );
     expect(selectAgent).toHaveBeenCalled();
   });
 

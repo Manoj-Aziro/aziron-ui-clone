@@ -9,9 +9,7 @@ function Icon() {
 
 describe('CycleMetricCard', () => {
   it('renders label, value and subtitle', () => {
-    render(
-      <CycleMetricCard icon={Icon} label="Volume" value="12" subtitle="queued" />
-    );
+    render(<CycleMetricCard icon={Icon} label="Volume" value="12" subtitle="queued" />);
     expect(screen.getByText('Volume')).toBeInTheDocument();
     expect(screen.getByText('12')).toBeInTheDocument();
     expect(screen.getByText('queued')).toBeInTheDocument();
@@ -19,9 +17,7 @@ describe('CycleMetricCard', () => {
   });
 
   it('renders the trend when provided', () => {
-    render(
-      <CycleMetricCard icon={Icon} label="Delta" value="18" subtitle="prev" trend="33%" />
-    );
+    render(<CycleMetricCard icon={Icon} label="Delta" value="18" subtitle="prev" trend="33%" />);
     expect(screen.getByText('33%')).toBeInTheDocument();
   });
 

@@ -2,7 +2,9 @@ import { fireEvent, render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 // Stub the heavy children so PreviewPane's own toolbar/branch logic is what's exercised.
-vi.mock('../DashboardRenderer', () => ({ default: () => <div data-testid="dashboard-renderer" /> }));
+vi.mock('../DashboardRenderer', () => ({
+  default: () => <div data-testid="dashboard-renderer" />,
+}));
 vi.mock('../CodeView', () => ({ default: () => <div data-testid="code-view" /> }));
 
 import PreviewPane from '../PreviewPane';
@@ -47,9 +49,7 @@ describe('PreviewPane', () => {
 
   it('renders the live iframe when host is LIVE with a preview url', () => {
     const { container } = render(
-      <PreviewPane
-        {...baseProps({ hostStatus: HOST_STATUS.LIVE, previewUrl: 'http://preview' })}
-      />
+      <PreviewPane {...baseProps({ hostStatus: HOST_STATUS.LIVE, previewUrl: 'http://preview' })} />
     );
     expect(container.querySelector('iframe[title="dashboard-preview"]')).toBeInTheDocument();
   });
@@ -111,18 +111,14 @@ describe('PreviewPane', () => {
   });
 
   it('renders no badge for an unknown host status', () => {
-    const { queryByText } = render(
-      <PreviewPane {...baseProps({ hostStatus: 'none' })} />
-    );
+    const { queryByText } = render(<PreviewPane {...baseProps({ hostStatus: 'none' })} />);
     expect(queryByText('Live')).not.toBeInTheDocument();
   });
 
   it('opens the preview url in a new tab when live and the external-link button is clicked', () => {
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
     const { getByTitle } = render(
-      <PreviewPane
-        {...baseProps({ hostStatus: HOST_STATUS.LIVE, previewUrl: 'http://preview' })}
-      />
+      <PreviewPane {...baseProps({ hostStatus: HOST_STATUS.LIVE, previewUrl: 'http://preview' })} />
     );
     fireEvent.click(getByTitle('Open app in new tab'));
     expect(openSpy).toHaveBeenCalledWith('http://preview', '_blank');
@@ -131,9 +127,7 @@ describe('PreviewPane', () => {
 
   it('opens the IDE url in a new tab when the IDE button is clicked', () => {
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
-    const { getByTitle } = render(
-      <PreviewPane {...baseProps({ ideUrl: 'http://ide' })} />
-    );
+    const { getByTitle } = render(<PreviewPane {...baseProps({ ideUrl: 'http://ide' })} />);
     fireEvent.click(getByTitle('Open in IDE'));
     expect(openSpy).toHaveBeenCalledWith('http://ide', '_blank');
     openSpy.mockRestore();

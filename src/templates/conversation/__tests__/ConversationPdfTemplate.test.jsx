@@ -106,12 +106,7 @@ describe('ConversationPdfTemplate', () => {
   });
 
   it('renders empty conversation with default header title', () => {
-    render(
-      <ConversationPdfTemplate
-        conversation={EMPTY_CONVERSATION}
-        downloadDate="2026-06-15"
-      />
-    );
+    render(<ConversationPdfTemplate conversation={EMPTY_CONVERSATION} downloadDate="2026-06-15" />);
     expect(screen.getByTestId('pdf-document')).toBeInTheDocument();
     expect(screen.getByTestId('pdf-page')).toBeInTheDocument();
     expect(screen.getByTestId('pdf-image')).toHaveAttribute('src', 'mock-logo');
@@ -132,9 +127,7 @@ describe('ConversationPdfTemplate', () => {
       />
     );
     expect(screen.getByText('Helper Bot')).toBeInTheDocument();
-    expect(
-      screen.getByText((c) => c.includes('Conversation title:'))
-    ).toBeInTheDocument();
+    expect(screen.getByText((c) => c.includes('Conversation title:'))).toBeInTheDocument();
     expect(screen.getByText((c) => c.includes('My Chat'))).toBeInTheDocument();
   });
 
@@ -151,9 +144,7 @@ describe('ConversationPdfTemplate', () => {
     expect(screen.getByText((c) => c.includes('Bold user question'))).toBeInTheDocument();
     // Reasoning block
     expect(screen.getByText('REASONING')).toBeInTheDocument();
-    expect(
-      screen.getByText((c) => c.includes('Let me think about this'))
-    ).toBeInTheDocument();
+    expect(screen.getByText((c) => c.includes('Let me think about this'))).toBeInTheDocument();
     // Tool blocks
     expect(screen.getByText('TOOL: search')).toBeInTheDocument();
     expect(screen.getByText('TOOL: calc')).toBeInTheDocument();
@@ -178,19 +169,14 @@ describe('ConversationPdfTemplate', () => {
     expect(screen.getAllByText('Document Generated').length).toBe(2);
     expect(screen.getByText('My Resume')).toBeInTheDocument();
     expect(screen.getByText((c) => c.includes('Type:'))).toBeInTheDocument();
-    expect(
-      screen.getAllByText((c) => c.includes('Open in the application')).length
-    ).toBe(2);
+    expect(screen.getAllByText((c) => c.includes('Open in the application')).length).toBe(2);
     // Assistant labels (one per pair)
     expect(screen.getAllByText('Assistant').length).toBe(2);
   });
 
   it('renders table with rows wider than headers (column padding)', () => {
     render(
-      <ConversationPdfTemplate
-        conversation={TABLE_ONLY_CONVERSATION}
-        downloadDate="2026-06-15"
-      />
+      <ConversationPdfTemplate conversation={TABLE_ONLY_CONVERSATION} downloadDate="2026-06-15" />
     );
     expect(screen.getByText('A')).toBeInTheDocument();
     expect(screen.getByText('one')).toBeInTheDocument();
@@ -199,12 +185,7 @@ describe('ConversationPdfTemplate', () => {
   });
 
   it('handles early-return branches (empty text, non-string reasoning, missing arrays)', () => {
-    render(
-      <ConversationPdfTemplate
-        conversation={EDGE_CONVERSATION}
-        downloadDate="2026-06-15"
-      />
-    );
+    render(<ConversationPdfTemplate conversation={EDGE_CONVERSATION} downloadDate="2026-06-15" />);
     // Reasoning block should NOT render (all content non-string)
     expect(screen.queryByText('REASONING')).not.toBeInTheDocument();
     // No flow block (flowMessages undefined)
@@ -221,12 +202,7 @@ describe('ConversationPdfTemplate', () => {
   });
 
   it('handles non-array conversation prop gracefully', () => {
-    render(
-      <ConversationPdfTemplate
-        conversation={null}
-        downloadDate="2026-06-15"
-      />
-    );
+    render(<ConversationPdfTemplate conversation={null} downloadDate="2026-06-15" />);
     expect(screen.getByTestId('pdf-document')).toBeInTheDocument();
   });
 });

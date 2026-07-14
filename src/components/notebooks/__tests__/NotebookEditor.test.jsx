@@ -50,19 +50,25 @@ vi.mock('@/components/notebooks/CellAIPrompt', () => ({
     <div data-testid="cell-ai-prompt" data-initial-prompt={initialPrompt}>
       <button
         data-testid="ai-apply-modify"
-        onClick={() => onApply?.([{ action: 'modify_current', content: 'patched', cell_type: 'code' }], false)}
+        onClick={() =>
+          onApply?.([{ action: 'modify_current', content: 'patched', cell_type: 'code' }], false)
+        }
       >
         apply-modify
       </button>
       <button
         data-testid="ai-apply-insert-after"
-        onClick={() => onApply?.([{ action: 'insert_after', content: 'new', cell_type: 'code' }], false)}
+        onClick={() =>
+          onApply?.([{ action: 'insert_after', content: 'new', cell_type: 'code' }], false)
+        }
       >
         apply-insert-after
       </button>
       <button
         data-testid="ai-apply-insert-before"
-        onClick={() => onApply?.([{ action: 'insert_before', content: 'newb', cell_type: 'markdown' }], false)}
+        onClick={() =>
+          onApply?.([{ action: 'insert_before', content: 'newb', cell_type: 'markdown' }], false)
+        }
       >
         apply-insert-before
       </button>
@@ -934,7 +940,9 @@ describe('NotebookEditor', () => {
       });
 
       await waitFor(() => {
-        expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('Run failed at code cell'));
+        expect(toast.error).toHaveBeenCalledWith(
+          expect.stringContaining('Run failed at code cell')
+        );
       });
     });
 
@@ -1154,7 +1162,9 @@ describe('NotebookEditor', () => {
         await import('@/services/apiService');
       getNotebookContent.mockResolvedValue({ data: { content: 'print(1)' } });
       listNotebookRunsFiltered.mockResolvedValue({
-        data: { runs: [{ id: 'run-A', run_name: 'review_nb', status: 'success', notebook_id: NB.id }] },
+        data: {
+          runs: [{ id: 'run-A', run_name: 'review_nb', status: 'success', notebook_id: NB.id }],
+        },
       });
       getNotebookRunDetail.mockResolvedValue({
         data: {
@@ -1170,7 +1180,13 @@ describe('NotebookEditor', () => {
             panels: [{ type: 'table', data: {} }],
           },
           children: [
-            { id: 'c1', cell_id: 'nomatch', status: 'success', stdout: 'line1\nline2', duration_seconds: 2 },
+            {
+              id: 'c1',
+              cell_id: 'nomatch',
+              status: 'success',
+              stdout: 'line1\nline2',
+              duration_seconds: 2,
+            },
           ],
         },
       });
@@ -1215,7 +1231,9 @@ describe('NotebookEditor', () => {
         await import('@/services/apiService');
       getNotebookContent.mockResolvedValue({ data: { content: 'print(1)' } });
       listNotebookRunsFiltered.mockResolvedValue({
-        data: { runs: [{ id: 'run-B', run_name: 'review_nb', status: 'error', notebook_id: NB.id }] },
+        data: {
+          runs: [{ id: 'run-B', run_name: 'review_nb', status: 'error', notebook_id: NB.id }],
+        },
       });
       getNotebookRunDetail.mockRejectedValue(new Error('no detail'));
 
@@ -1246,7 +1264,9 @@ describe('NotebookEditor', () => {
         data: { content: `print(1)${SEP}print(2)${SEP}print(3)` },
       });
       listNotebookRunsFiltered.mockResolvedValue({
-        data: { runs: [{ id: 'run-C', run_name: 'review_nb', status: 'running', notebook_id: NB.id }] },
+        data: {
+          runs: [{ id: 'run-C', run_name: 'review_nb', status: 'running', notebook_id: NB.id }],
+        },
       });
       getNotebookRunDetail.mockResolvedValue({
         data: {
@@ -1389,7 +1409,8 @@ describe('NotebookEditor', () => {
     };
 
     it('refreshes and closes the history portal', async () => {
-      const { listNotebookRunsFiltered, getNotebookContent } = await import('@/services/apiService');
+      const { listNotebookRunsFiltered, getNotebookContent } =
+        await import('@/services/apiService');
       getNotebookContent.mockResolvedValue({ data: { content: 'print(1)' } });
       listNotebookRunsFiltered.mockResolvedValue({ data: { runs: [] } });
 

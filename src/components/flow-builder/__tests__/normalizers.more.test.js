@@ -217,9 +217,7 @@ describe('backfillCompletedAncestorEvents', () => {
   });
 
   it('backfills ancestor completions for a downstream completed node', () => {
-    const events = [
-      { nodeId: 'c', nodeStatus: 'Completed', timestamp: '2026-01-01T00:00:00Z' },
-    ];
+    const events = [{ nodeId: 'c', nodeStatus: 'Completed', timestamp: '2026-01-01T00:00:00Z' }];
     const result = backfillCompletedAncestorEvents({
       events,
       edges,
@@ -285,7 +283,12 @@ describe('normalizeExecutionDetailToFlowSnapshot extra branches', () => {
       current_node: 'n2',
       node_statuses: { n1: 'completed', n2: 'running' },
       executed_nodes: [
-        { node_id: 'n1', status: 'completed', completed_at: '2026-01-01T00:00:01Z', output: { ok: true } },
+        {
+          node_id: 'n1',
+          status: 'completed',
+          completed_at: '2026-01-01T00:00:01Z',
+          output: { ok: true },
+        },
         { node_id: 'n2', status: 'running', started_at: '2026-01-01T00:00:02Z', input: {} },
       ],
     };

@@ -13,10 +13,7 @@ import { selectFlowExecution } from '@/redux/slices/flowExecutionSlice';
  * @param {Function} [equalityFn] - custom equality (defaults to Object.is)
  */
 export function useChatStateField(selector, equalityFn = Object.is) {
-  return useSelector(
-    (state) => selector(state.chat?.chat ?? null),
-    equalityFn
-  );
+  return useSelector((state) => selector(state.chat?.chat ?? null), equalityFn);
 }
 
 /**

@@ -66,7 +66,9 @@ export const toPayloadMarkdown = (payload) => {
 export const toCodeMarkdown = (sourceCode, language) => {
   const resolvedLanguage = typeof language === 'string' ? language.trim() : '';
   const trimmedCode =
-    typeof sourceCode === 'string' ? sourceCode.replace(/^\n+/, '').replace(/\n+$/, '') : sourceCode;
+    typeof sourceCode === 'string'
+      ? sourceCode.replace(/^\n+/, '').replace(/\n+$/, '')
+      : sourceCode;
   return `\`\`\`${resolvedLanguage || 'javascript'}\n${trimmedCode}\n\`\`\``;
 };
 

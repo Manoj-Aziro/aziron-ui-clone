@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import normalizeComponentType, {
-  normalizeComponentType as named,
-} from '../normalizeComponentType';
+import normalizeComponentType, { normalizeComponentType as named } from '../normalizeComponentType';
 
 describe('normalizeComponentType', () => {
   it('default and named exports are the same function', () => {

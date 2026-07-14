@@ -58,7 +58,9 @@ describe('metrics renderers', () => {
   });
 
   it('SkeletonRenderer renders with width/height', () => {
-    const { container } = render(<SkeletonRenderer element={el({ width: '50%', height: '2rem' })} />);
+    const { container } = render(
+      <SkeletonRenderer element={el({ width: '50%', height: '2rem' })} />
+    );
     expect(container.firstChild).toBeTruthy();
   });
 

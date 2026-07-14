@@ -28,12 +28,7 @@ describe('PremiumMatrixActions', () => {
     const onSave = vi.fn();
     const onCancel = vi.fn();
     render(
-      <PremiumMatrixActions
-        editing
-        onImport={onImport}
-        onSave={onSave}
-        onCancel={onCancel}
-      />
+      <PremiumMatrixActions editing onImport={onImport} onSave={onSave} onCancel={onCancel} />
     );
     expect(screen.queryByText('Edit')).not.toBeInTheDocument();
     fireEvent.click(screen.getByText('Import spreadsheet'));

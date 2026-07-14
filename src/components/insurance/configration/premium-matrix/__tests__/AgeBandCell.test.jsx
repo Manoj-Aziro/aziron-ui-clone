@@ -13,11 +13,7 @@ vi.mock('lucide-react', () => ({
 
 vi.mock('../MatrixNumInput', () => ({
   default: ({ ariaLabel, value, onChange }) => (
-    <input
-      aria-label={ariaLabel}
-      value={value ?? ''}
-      onChange={(e) => onChange(e.target.value)}
-    />
+    <input aria-label={ariaLabel} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />
   ),
 }));
 

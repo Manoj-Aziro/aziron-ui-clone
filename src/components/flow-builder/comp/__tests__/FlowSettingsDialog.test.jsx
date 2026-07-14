@@ -5,7 +5,13 @@ import { FlowSettingsDialog } from '../FlowSettingsDialog';
 describe('FlowSettingsDialog', () => {
   it('renders nothing when closed', () => {
     const { container } = render(
-      <FlowSettingsDialog open={false} descriptionDraft="" setDescriptionDraft={vi.fn()} onClose={vi.fn()} onSave={vi.fn()} />
+      <FlowSettingsDialog
+        open={false}
+        descriptionDraft=""
+        setDescriptionDraft={vi.fn()}
+        onClose={vi.fn()}
+        onSave={vi.fn()}
+      />
     );
     expect(container.firstChild).toBeNull();
   });

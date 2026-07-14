@@ -85,7 +85,13 @@ function installIndexedDB() {
 
   const indexedDBMock = {
     open: vi.fn(() => {
-      const req = { onsuccess: null, onerror: null, onupgradeneeded: null, result: null, error: null };
+      const req = {
+        onsuccess: null,
+        onerror: null,
+        onupgradeneeded: null,
+        result: null,
+        error: null,
+      };
       queueMicrotask(() => {
         if (openShouldError) {
           req.error = new Error('open-failed');

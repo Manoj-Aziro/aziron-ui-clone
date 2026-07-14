@@ -49,10 +49,7 @@ describe('useBreadcrumbs', () => {
   it('returns flow breadcrumbs without override when there is no referrer', () => {
     setLocation('/flows/abc123');
     const { result } = renderHook(() => useBreadcrumbs());
-    expect(result.current).toEqual([
-      { title: 'Flows', href: '/flows' },
-      { title: 'Edit Flow' },
-    ]);
+    expect(result.current).toEqual([{ title: 'Flows', href: '/flows' }, { title: 'Edit Flow' }]);
   });
 
   it('overrides the first flow crumb from the marketplace referrer', () => {

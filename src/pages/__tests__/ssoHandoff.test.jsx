@@ -69,9 +69,7 @@ describe('SsoHandoff page', () => {
     render(<SsoHandoff />);
 
     await waitFor(() => {
-      expect(window.location.replace).toHaveBeenCalledWith(
-        'https://app.example.com/cb?token=t'
-      );
+      expect(window.location.replace).toHaveBeenCalledWith('https://app.example.com/cb?token=t');
     });
     expect(screen.getByTestId('spinner')).toBeInTheDocument();
   });

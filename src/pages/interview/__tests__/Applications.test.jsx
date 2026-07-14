@@ -47,9 +47,7 @@ const applications = [
   },
 ];
 
-const candidates = [
-  { id: 'cand-1', name: 'Asha Rao', email: 'asha@example.com' },
-];
+const candidates = [{ id: 'cand-1', name: 'Asha Rao', email: 'asha@example.com' }];
 
 const requisitions = [
   { id: 'req-1', title: 'Go Engineer', department: 'Platform', status: 'open' },

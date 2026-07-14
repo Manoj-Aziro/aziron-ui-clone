@@ -2,10 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-  NotificationFetchErrorState,
-  NotificationFetchErrorBanner,
-} from '../error-state';
+import { NotificationFetchErrorState, NotificationFetchErrorBanner } from '../error-state';
 
 describe('NotificationFetchErrorState', () => {
   it('renders title, message and triggers retry on click', async () => {

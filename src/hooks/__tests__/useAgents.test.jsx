@@ -32,11 +32,7 @@ describe('useAgents', () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     expect(result.current.agents).toHaveLength(3);
-    expect(result.current.agents.map((a) => a.id)).toEqual([
-      'mock-input',
-      'mock-output',
-      'a1',
-    ]);
+    expect(result.current.agents.map((a) => a.id)).toEqual(['mock-input', 'mock-output', 'a1']);
     expect(result.current.error).toBeNull();
   });
 

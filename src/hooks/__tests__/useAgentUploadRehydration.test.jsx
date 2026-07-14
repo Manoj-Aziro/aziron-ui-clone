@@ -41,9 +41,7 @@ describe('useAgentUploadRehydration', () => {
   });
 
   it('deletes completed records and skips them in restore', async () => {
-    storageMock.getAgentUploads.mockResolvedValue([
-      { fileId: 'done-1', status: 'completed' },
-    ]);
+    storageMock.getAgentUploads.mockResolvedValue([{ fileId: 'done-1', status: 'completed' }]);
     renderHook(() => useAgentUploadRehydration('agent-1'));
     await waitFor(() => expect(storageMock.removeAgentUpload).toHaveBeenCalled());
     expect(storageMock.removeAgentUpload.mock.calls[0][0]).toBe('done-1');
@@ -67,7 +65,14 @@ describe('useAgentUploadRehydration', () => {
   it('re-registers a blob and restores active records', async () => {
     const blob = new Blob(['hi'], { type: 'text/plain' });
     storageMock.getAgentUploads.mockResolvedValue([
-      { fileId: 'r1', status: 'uploading', fileMetadataId: 'm1', name: 'b.txt', type: 'text/plain', blob },
+      {
+        fileId: 'r1',
+        status: 'uploading',
+        fileMetadataId: 'm1',
+        name: 'b.txt',
+        type: 'text/plain',
+        blob,
+      },
     ]);
     renderHook(() => useAgentUploadRehydration('agent-1'));
     await waitFor(() => expect(dispatch).toHaveBeenCalled());

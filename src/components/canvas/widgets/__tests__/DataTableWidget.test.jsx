@@ -39,9 +39,7 @@ describe('DataTableWidget', () => {
   it('supports search filtering', () => {
     const widget = { config: { searchable: true } };
     const rows = [{ name: 'apple' }, { name: 'banana' }];
-    const { getByLabelText, queryByText } = render(
-      <DataTableWidget widget={widget} rows={rows} />
-    );
+    const { getByLabelText, queryByText } = render(<DataTableWidget widget={widget} rows={rows} />);
     fireEvent.change(getByLabelText('Search table'), { target: { value: 'app' } });
     expect(queryByText('apple')).toBeInTheDocument();
     expect(queryByText('banana')).not.toBeInTheDocument();

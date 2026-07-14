@@ -103,9 +103,7 @@ describe('Scorecards', () => {
     renderScorecards();
 
     expect(await screen.findByText('No scorecards found.')).toBeInTheDocument();
-    expect(
-      screen.getByText(/Generate a scorecard from a completed session/i)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Generate a scorecard from a completed session/i)).toBeInTheDocument();
   });
 
   it('surfaces a load error toast', async () => {

@@ -54,7 +54,11 @@ vi.mock('@/components/invoice/CurrencyDisplay', () => ({
 
 vi.mock('@/components/invoice/EntitySearchSelect', () => ({
   EntitySearchSelect: ({ value, onValueChange, options = [] }) => (
-    <select data-testid="entity-select" value={value || ''} onChange={(e) => onValueChange(e.target.value)}>
+    <select
+      data-testid="entity-select"
+      value={value || ''}
+      onChange={(e) => onValueChange(e.target.value)}
+    >
       {options.map((o) => (
         <option key={o.value} value={o.value}>
           {o.label}
@@ -195,9 +199,7 @@ describe('InvoiceEdit page', () => {
   });
 
   it('clears project selection when it no longer matches the customer', () => {
-    mocks.state.project.allProjects = [
-      { id: 'p1', name: 'Alpha', customer_id: 'c2' },
-    ];
+    mocks.state.project.allProjects = [{ id: 'p1', name: 'Alpha', customer_id: 'c2' }];
     mocks.state.invoice.currentInvoice = editableInvoice;
     render(<InvoiceEdit />);
     expect(screen.getByRole('button', { name: /update invoice/i })).toBeInTheDocument();

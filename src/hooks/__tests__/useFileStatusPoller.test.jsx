@@ -99,9 +99,7 @@ describe('useFileStatusPoller', () => {
 
   it('stops polling on unmount', () => {
     const files = [{ fileMetadataId: 'f1', status: 'processing' }];
-    const { unmount } = renderHook(() =>
-      useFileStatusPoller('agent-1', files, {}, 1000)
-    );
+    const { unmount } = renderHook(() => useFileStatusPoller('agent-1', files, {}, 1000));
     act(() => {
       vi.advanceTimersByTime(1000);
     });

@@ -382,8 +382,6 @@ describe('CurrencyRates page', () => {
     render(<CurrencyRates />);
     // March has rates; pick January which has none.
     fireEvent.click(screen.getByText('Jan'));
-    expect(
-      screen.getByText('No rates recorded for this month yet.')
-    ).toBeInTheDocument();
+    expect(screen.getByText('No rates recorded for this month yet.')).toBeInTheDocument();
   });
 });

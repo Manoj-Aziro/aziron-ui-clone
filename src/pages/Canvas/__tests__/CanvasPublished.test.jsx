@@ -40,17 +40,13 @@ describe('CanvasPublished', () => {
   it('renders the error state when the request rejects', async () => {
     mocks.getPublished.mockRejectedValue(new Error('boom'));
     const { getByText } = render(<CanvasPublished />);
-    await waitFor(() =>
-      expect(getByText(/isn't available/i)).toBeInTheDocument()
-    );
+    await waitFor(() => expect(getByText(/isn't available/i)).toBeInTheDocument());
   });
 
   it('renders the error state when no project is returned (null response)', async () => {
     mocks.getPublished.mockResolvedValue(null);
     const { getByText } = render(<CanvasPublished />);
-    await waitFor(() =>
-      expect(getByText(/isn't available/i)).toBeInTheDocument()
-    );
+    await waitFor(() => expect(getByText(/isn't available/i)).toBeInTheDocument());
   });
 
   it('renders a published dashboard from res.data with a string spec and published date', async () => {
@@ -74,9 +70,7 @@ describe('CanvasPublished', () => {
       spec: { widgets: [] },
     });
     const { getByText, queryByText } = render(<CanvasPublished />);
-    await waitFor(() =>
-      expect(getByText('Published dashboard')).toBeInTheDocument()
-    );
+    await waitFor(() => expect(getByText('Published dashboard')).toBeInTheDocument());
     expect(queryByText(/Data as of/i)).toBeNull();
   });
 

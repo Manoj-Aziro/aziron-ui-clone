@@ -133,7 +133,7 @@ describe('kHubSlice reducers', () => {
   });
 
   it('setTabValue records previousTab', () => {
-    let s = reducer(init(), setTabValue('cloud'));
+    const s = reducer(init(), setTabValue('cloud'));
     expect(s.tabValue).toBe('cloud');
     expect(s.previousTab).toBe('upload');
   });
@@ -261,7 +261,10 @@ describe('kHubSlice extraReducers', () => {
   it('fetchFileStatuses pending/fulfilled/rejected', () => {
     let s = reducer(init(), fetchFileStatuses.pending('', 'v1'));
     expect(s.isFetchingFileStatuses).toBe(true);
-    s = reducer(s, fetchFileStatuses.fulfilled({ vectorDBId: 'v1', files: [{ id: 'f' }] }, '', 'v1'));
+    s = reducer(
+      s,
+      fetchFileStatuses.fulfilled({ vectorDBId: 'v1', files: [{ id: 'f' }] }, '', 'v1')
+    );
     expect(s.isFetchingFileStatuses).toBe(false);
     expect(s.fileStatusMap.v1).toEqual([{ id: 'f' }]);
     s = reducer(s, fetchFileStatuses.rejected(null, '', 'v1', 'err'));
@@ -288,12 +291,7 @@ describe('kHubSlice thunks (async bodies)', () => {
     mockDb.__store.getAll.mockResolvedValue([]);
   });
 
-  const run = (thunk, arg) =>
-    thunk(arg)(
-      vi.fn(),
-      () => ({}),
-      undefined
-    );
+  const run = (thunk, arg) => thunk(arg)(vi.fn(), () => ({}), undefined);
 
   it('fetchKHubFiles ADD mode returns []', async () => {
     const res = await run(fetchKHubFiles, { resourceId: 'r1', mode: 'add' });
@@ -302,7 +300,11 @@ describe('kHubSlice thunks (async bodies)', () => {
 
   it('fetchKHubFiles edit mode merges api + idb data', async () => {
     apiClient.get.mockResolvedValue({
-      data: { data: { collections: [{ id: 'a', name: 'A', created_at: '2024', files: [{ status: 'ok' }] }] } },
+      data: {
+        data: {
+          collections: [{ id: 'a', name: 'A', created_at: '2024', files: [{ status: 'ok' }] }],
+        },
+      },
     });
     mockDb.__store.getAll.mockResolvedValue([{ id: 'b', name: 'B', date: '2024' }]);
     const res = await run(fetchKHubFiles, { resourceId: 'r1', mode: 'edit' });

@@ -178,7 +178,9 @@ describe('PulseChangesDiff', () => {
       diffs: [{ path: 'a.go', unified: '@@\n+x' }],
     });
     render(<PulseChangesDiff sessionId="s1" />);
-    await waitFor(() => expect(screen.getByRole('button', { name: /Raise PR/i })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /Raise PR/i })).toBeInTheDocument()
+    );
     fireEvent.click(screen.getByRole('button', { name: /Raise PR/i }));
     await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith('Pull request opened'));
     expect(openSpy).toHaveBeenCalledWith('https://github.com/x/y/pull/9', '_blank', 'noopener');
@@ -194,11 +196,11 @@ describe('PulseChangesDiff', () => {
       diffs: [{ path: 'a.go', unified: '@@\n+x' }],
     });
     render(<PulseChangesDiff sessionId="s1" />);
-    await waitFor(() => expect(screen.getByRole('button', { name: /Raise PR/i })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: /Raise PR/i }));
     await waitFor(() =>
-      expect(mocks.toastError).toHaveBeenCalledWith('PR not opened — no remote')
+      expect(screen.getByRole('button', { name: /Raise PR/i })).toBeInTheDocument()
     );
+    fireEvent.click(screen.getByRole('button', { name: /Raise PR/i }));
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('PR not opened — no remote'));
   });
 
   it('falls back to a generic success when no pr_url is returned', async () => {
@@ -210,11 +212,11 @@ describe('PulseChangesDiff', () => {
       diffs: [{ path: 'a.go', unified: '@@\n+x' }],
     });
     render(<PulseChangesDiff sessionId="s1" />);
-    await waitFor(() => expect(screen.getByRole('button', { name: /Raise PR/i })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: /Raise PR/i }));
     await waitFor(() =>
-      expect(mocks.toastSuccess).toHaveBeenCalledWith('Pull request requested')
+      expect(screen.getByRole('button', { name: /Raise PR/i })).toBeInTheDocument()
     );
+    fireEvent.click(screen.getByRole('button', { name: /Raise PR/i }));
+    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith('Pull request requested'));
   });
 
   it('reports a raise-PR failure', async () => {
@@ -226,7 +228,9 @@ describe('PulseChangesDiff', () => {
       diffs: [{ path: 'a.go', unified: '@@\n+x' }],
     });
     render(<PulseChangesDiff sessionId="s1" />);
-    await waitFor(() => expect(screen.getByRole('button', { name: /Raise PR/i })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /Raise PR/i })).toBeInTheDocument()
+    );
     fireEvent.click(screen.getByRole('button', { name: /Raise PR/i }));
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('pr boom'));
   });
@@ -239,12 +243,7 @@ describe('PulseChangesDiff', () => {
       diffs: [{ path: 'a.go', unified: '@@\n+x' }],
     });
     render(
-      <PulseChangesDiff
-        sessionId="s1"
-        hidePR
-        hideBranchPicker
-        sourceLabel="Local runner diff"
-      />
+      <PulseChangesDiff sessionId="s1" hidePR hideBranchPicker sourceLabel="Local runner diff" />
     );
     await waitFor(() => {
       expect(screen.getAllByText('a.go').length).toBeGreaterThan(0);

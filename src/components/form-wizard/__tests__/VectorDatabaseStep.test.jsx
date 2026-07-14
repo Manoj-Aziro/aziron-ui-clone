@@ -430,7 +430,12 @@ describe('VectorDatabaseStep', () => {
       // empty-collections render path by opening db-2 first then re-opening with db-3 id.
       const singleEmptyDb = [
         { id: 'db-empty', name: 'Empty DB', description: '', collections: [] },
-        { id: 'db-full', name: 'Full DB', description: '', collections: [{ id: 'c1', name: 'C1' }] },
+        {
+          id: 'db-full',
+          name: 'Full DB',
+          description: '',
+          collections: [{ id: 'c1', name: 'C1' }],
+        },
       ];
       apiClient.get.mockResolvedValue({ data: { data: singleEmptyDb } });
 

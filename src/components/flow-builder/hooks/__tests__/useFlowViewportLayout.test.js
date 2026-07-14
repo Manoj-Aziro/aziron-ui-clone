@@ -145,7 +145,10 @@ describe('useFlowViewportLayout', () => {
   });
 
   it('fitAllNodesToViewport does nothing without an instance', () => {
-    const args = makeArgs({ nodes: [{ id: 'n1', position: { x: 0, y: 0 } }], reactFlowInstance: null });
+    const args = makeArgs({
+      nodes: [{ id: 'n1', position: { x: 0, y: 0 } }],
+      reactFlowInstance: null,
+    });
     renderHook(() => useFlowViewportLayout(args));
     vi.advanceTimersByTime(400);
     // no instance -> no fit

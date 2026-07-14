@@ -67,9 +67,6 @@ describe('NotificationTabs', () => {
     selectorState.activeTab = 'security';
     render(<NotificationTabs />);
 
-    expect(screen.getByRole('tab', { name: /security/i })).toHaveAttribute(
-      'aria-selected',
-      'true'
-    );
+    expect(screen.getByRole('tab', { name: /security/i })).toHaveAttribute('aria-selected', 'true');
   });
 });

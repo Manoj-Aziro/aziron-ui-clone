@@ -116,9 +116,27 @@ describe('DashboardRenderer', () => {
       widgets: [
         { id: 'p', type: 'pie', title: 'Pie', config: {}, data: [{ name: 'A', value: 1 }] },
         { id: 't', type: 'table', title: 'Table', config: {}, data: [{ x: 1, y: 'z' }] },
-        { id: 'b', type: 'bar', title: 'Bar', config: { yKeys: ['v'] }, data: [{ name: 'A', v: 1 }] },
-        { id: 'l', type: 'line', title: 'Line', config: { yKeys: ['v1', 'v2'] }, data: [{ name: 'A', v1: 1, v2: 2 }] },
-        { id: 'a', type: 'area', title: 'Area', config: { yKeys: ['v'] }, data: [{ name: 'A', v: 1 }] },
+        {
+          id: 'b',
+          type: 'bar',
+          title: 'Bar',
+          config: { yKeys: ['v'] },
+          data: [{ name: 'A', v: 1 }],
+        },
+        {
+          id: 'l',
+          type: 'line',
+          title: 'Line',
+          config: { yKeys: ['v1', 'v2'] },
+          data: [{ name: 'A', v1: 1, v2: 2 }],
+        },
+        {
+          id: 'a',
+          type: 'area',
+          title: 'Area',
+          config: { yKeys: ['v'] },
+          data: [{ name: 'A', v: 1 }],
+        },
       ],
     };
     const { getByText } = render(<DashboardRenderer spec={spec} />);
@@ -182,9 +200,7 @@ describe('DashboardRenderer', () => {
 
   it('applies device-forced grid spans', () => {
     const spec = {
-      widgets: [
-        { id: 'k', type: 'kpi', title: 'K', span: 2, config: {}, data: [{ a: 1 }] },
-      ],
+      widgets: [{ id: 'k', type: 'kpi', title: 'K', span: 2, config: {}, data: [{ a: 1 }] }],
     };
     const { rerender, getByTestId } = render(<DashboardRenderer spec={spec} deviceSize="mobile" />);
     expect(getByTestId('w-kpi')).toBeInTheDocument();

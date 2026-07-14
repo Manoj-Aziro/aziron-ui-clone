@@ -57,7 +57,11 @@ vi.mock('@/components/invoice/PaymentMethodBadge', () => ({
 
 vi.mock('@/components/invoice/EntitySearchSelect', () => ({
   EntitySearchSelect: ({ value, onValueChange, options = [] }) => (
-    <select data-testid="customer-select" value={value} onChange={(e) => onValueChange(e.target.value)}>
+    <select
+      data-testid="customer-select"
+      value={value}
+      onChange={(e) => onValueChange(e.target.value)}
+    >
       <option value="" />
       {options.map((o) => (
         <option key={o.value} value={o.value}>

@@ -62,11 +62,7 @@ describe('AgentContextCard', () => {
   it('calls onSourceChange and returns to file list when a source is selected', () => {
     const onSourceChange = vi.fn();
     render(
-      <AgentContextCard
-        sources={SOURCES}
-        activeSourceId="src-1"
-        onSourceChange={onSourceChange}
-      />
+      <AgentContextCard sources={SOURCES} activeSourceId="src-1" onSourceChange={onSourceChange} />
     );
     fireEvent.click(screen.getByLabelText('Switch context source'));
     fireEvent.click(screen.getByText('Drive Folder'));
@@ -109,7 +105,14 @@ describe('ContextChipStrip', () => {
   });
 
   it('renders one chip per file', () => {
-    render(<ContextChipStrip files={[{ id: 'f1', name: 'a.pdf' }, { id: 'f2', name: 'b.csv' }]} />);
+    render(
+      <ContextChipStrip
+        files={[
+          { id: 'f1', name: 'a.pdf' },
+          { id: 'f2', name: 'b.csv' },
+        ]}
+      />
+    );
     expect(screen.getByText('a.pdf')).toBeInTheDocument();
     expect(screen.getByText('b.csv')).toBeInTheDocument();
   });

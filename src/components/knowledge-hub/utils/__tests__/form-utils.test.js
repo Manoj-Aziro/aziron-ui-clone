@@ -183,11 +183,9 @@ describe('knowledge-hub utils/form-utils', () => {
     apiPost.mockResolvedValueOnce({});
     const fd = new FormData();
     await uploadFiles(fd, 'db-77');
-    expect(apiPost).toHaveBeenCalledWith(
-      '/api/v1/vectordb/db-77/upload/multiple',
-      fd,
-      { headers: { 'Content-Type': 'multipart/form-data' } }
-    );
+    expect(apiPost).toHaveBeenCalledWith('/api/v1/vectordb/db-77/upload/multiple', fd, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
   });
 
   it('reuses an existing resource id in edit mode without creating a hub', async () => {

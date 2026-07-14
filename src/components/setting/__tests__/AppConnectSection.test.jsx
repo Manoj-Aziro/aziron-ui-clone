@@ -164,9 +164,7 @@ describe('AppConnectSection', () => {
     await waitFor(() => {
       expect(mocks.toastWarning).toHaveBeenCalledWith('provider down');
     });
-    expect(
-      screen.getByText(/Provider catalog is unavailable/i)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Provider catalog is unavailable/i)).toBeInTheDocument();
   });
 
   it('shows error banner and toast when connection load fails', async () => {
@@ -428,9 +426,7 @@ describe('AppConnectSection', () => {
 
     // The i18n test stub returns the raw fallback ("{{field}} is required") without
     // interpolation, which still confirms the missing-required-field branch ran.
-    await waitFor(() =>
-      expect(mocks.toastError).toHaveBeenCalledWith('{{field}} is required')
-    );
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('{{field}} is required'));
     expect(mocks.connectAppConnection).not.toHaveBeenCalled();
   });
 
@@ -542,9 +538,7 @@ describe('AppConnectSection', () => {
 
     fireEvent.click(await screen.findByLabelText('Disconnect connection'));
     fireEvent.click(await screen.findByText('cancel-delete'));
-    await waitFor(() =>
-      expect(screen.queryByText('confirm-delete')).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByText('confirm-delete')).not.toBeInTheDocument());
     expect(mocks.deleteAppConnection).not.toHaveBeenCalled();
   });
 
@@ -554,7 +548,9 @@ describe('AppConnectSection', () => {
     await waitFor(() => expect(mocks.fetchAppConnections).toHaveBeenCalled());
 
     mocks.fetchAppConnections.mockClear();
-    fireEvent.click(screen.getByText('active accounts').closest('div').parentElement.querySelector('button'));
+    fireEvent.click(
+      screen.getByText('active accounts').closest('div').parentElement.querySelector('button')
+    );
     await waitFor(() => expect(mocks.fetchAppConnections).toHaveBeenCalled());
   });
 
@@ -568,9 +564,7 @@ describe('AppConnectSection', () => {
         auth_type: 'api_token',
         configured: true,
         setup_fields: [],
-        credential_fields: [
-          { key: 'token', label: 'Token', type: 'text', required: true },
-        ],
+        credential_fields: [{ key: 'token', label: 'Token', type: 'text', required: true }],
         configured_state: 'needs_account_setup',
       },
     ]);

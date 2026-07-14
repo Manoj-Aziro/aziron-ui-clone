@@ -19,7 +19,12 @@ import DropZone from '@/components/drop-zone';
 import { SidebarFooter } from '@/components/ui/sidebar';
 import { ALLOWED_FILE_EXTENSIONS, ALLOWED_FILE_TYPES } from '@/constants';
 import { useAgentContexts } from '@/hooks/useAgentContexts';
-import { useChatStateField, useChatActions, useActiveAgent, useSelectedDatabaseIds } from '@/hooks/useChatState';
+import {
+  useChatStateField,
+  useChatActions,
+  useActiveAgent,
+  useSelectedDatabaseIds,
+} from '@/hooks/useChatState';
 import { useFileStatusPoller } from '@/hooks/useFileStatusPoller';
 import { useAgentUploadRehydration } from '@/hooks/useAgentUploadRehydration';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
@@ -435,10 +440,7 @@ export function ChatFooter() {
     [actions]
   );
 
-  const handleToggleContextFile = useCallback(
-    (file) => actions.toggleContextFile(file),
-    [actions]
-  );
+  const handleToggleContextFile = useCallback((file) => actions.toggleContextFile(file), [actions]);
 
   const handleVoiceEnd = useCallback(() => {
     voice.deactivate();

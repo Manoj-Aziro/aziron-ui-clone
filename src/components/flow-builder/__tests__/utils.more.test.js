@@ -294,7 +294,12 @@ describe('convertBackendFlowToReactFlow', () => {
           type: 'agent',
           name: 'A',
           position: { x: 10, y: 10 },
-          ui: { isStarter: false, isTerminal: true, showSourceHandle: true, showTargetHandle: true },
+          ui: {
+            isStarter: false,
+            isTerminal: true,
+            showSourceHandle: true,
+            showTargetHandle: true,
+          },
           execution: { status: 'completed' },
           inputs: { a: {} },
           outputs: { b: {} },
@@ -349,9 +354,10 @@ describe('convertBackendFlowToReactFlow', () => {
 
 describe('resolveRenderableEdgeHandles branches', () => {
   it('returns normalized defaults when either node is missing', () => {
-    expect(
-      resolveRenderableEdgeHandles({ sourceNode: null, targetNode: { id: 'b' } })
-    ).toEqual({ sourceHandle: 'source', targetHandle: 'target' });
+    expect(resolveRenderableEdgeHandles({ sourceNode: null, targetNode: { id: 'b' } })).toEqual({
+      sourceHandle: 'source',
+      targetHandle: 'target',
+    });
   });
 
   it('routes a branch source handle to the side-aware target (bottom)', () => {

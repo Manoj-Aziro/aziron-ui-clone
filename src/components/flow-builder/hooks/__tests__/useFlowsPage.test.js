@@ -230,16 +230,22 @@ describe('useFlowsPage', () => {
 
     const unnamed = { id: '9' };
     act(() => result.current.handleDeleteFlow(unnamed));
-    await act(async () => { await result.current.handleConfirmDeleteFlow(); });
+    await act(async () => {
+      await result.current.handleConfirmDeleteFlow();
+    });
     expect(mocks.toastSuccess).toHaveBeenCalledWith(
       expect.stringContaining('deleteDialog.success')
     );
 
     act(() => result.current.handlePublishFlow(unnamed));
-    await act(async () => { await result.current.handleConfirmPublishFlow('1'); });
+    await act(async () => {
+      await result.current.handleConfirmPublishFlow('1');
+    });
 
     act(() => result.current.handleUnpublishFlow(unnamed));
-    await act(async () => { await result.current.handleConfirmUnpublishFlow(); });
+    await act(async () => {
+      await result.current.handleConfirmUnpublishFlow();
+    });
     expect(mocks.unpublishFlow).toHaveBeenCalledWith('9');
   });
 
@@ -249,7 +255,9 @@ describe('useFlowsPage', () => {
     const { result } = renderHook(() => useFlowsPage());
     await waitFor(() => expect(result.current.loading).toBe(false));
     act(() => result.current.handleDeleteFlow(sampleFlows[0]));
-    await act(async () => { await result.current.handleConfirmDeleteFlow(); });
+    await act(async () => {
+      await result.current.handleConfirmDeleteFlow();
+    });
     expect(mocks.toastError).toHaveBeenCalledWith('deleteDialog.error');
 
     mocks.publishFlow.mockRejectedValue('boom');
@@ -270,17 +278,26 @@ describe('useFlowsPage', () => {
   it('open-change handlers leave pending flow set while an op is running', async () => {
     mocks.getFlows.mockResolvedValue({ items: sampleFlows });
     let resolveDelete;
-    mocks.deleteFlow.mockReturnValue(new Promise((r) => { resolveDelete = r; }));
+    mocks.deleteFlow.mockReturnValue(
+      new Promise((r) => {
+        resolveDelete = r;
+      })
+    );
     const { result } = renderHook(() => useFlowsPage());
     await waitFor(() => expect(result.current.loading).toBe(false));
     act(() => result.current.handleDeleteFlow(sampleFlows[0]));
     let pending;
-    act(() => { pending = result.current.handleConfirmDeleteFlow(); });
+    act(() => {
+      pending = result.current.handleConfirmDeleteFlow();
+    });
     await waitFor(() => expect(result.current.deletingFlowId).toBe('1'));
     act(() => result.current.handleDeleteDialogOpenChange(false));
     expect(result.current.flowPendingDelete).not.toBeNull();
     act(() => result.current.handleUnpublishDialogOpenChange(false));
-    await act(async () => { resolveDelete({}); await pending; });
+    await act(async () => {
+      resolveDelete({});
+      await pending;
+    });
   });
 
   it('uses fallback message for non-Error fetch rejection', async () => {
@@ -293,12 +310,18 @@ describe('useFlowsPage', () => {
     mocks.getFlows.mockResolvedValue({ items: sampleFlows });
     // never resolves -> publishingFlowId stays set
     let resolvePublish;
-    mocks.publishFlow.mockReturnValue(new Promise((res) => { resolvePublish = res; }));
+    mocks.publishFlow.mockReturnValue(
+      new Promise((res) => {
+        resolvePublish = res;
+      })
+    );
     const { result } = renderHook(() => useFlowsPage());
     await waitFor(() => expect(result.current.loading).toBe(false));
     act(() => result.current.handlePublishFlow(sampleFlows[0]));
     let pending;
-    act(() => { pending = result.current.handleConfirmPublishFlow('1'); });
+    act(() => {
+      pending = result.current.handleConfirmPublishFlow('1');
+    });
     await waitFor(() => expect(result.current.publishingFlowId).toBe('1'));
     // open-change should be ignored while publishing
     act(() => result.current.handlePublishDialogOpenChange(false));

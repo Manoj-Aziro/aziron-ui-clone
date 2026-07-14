@@ -45,9 +45,7 @@ describe('getCartesianConfig', () => {
   });
 
   it('uses series alias when datasets absent', () => {
-    const cfg = getCartesianConfig(
-      el({ labels: ['A'], series: [{ name: 'S', data: [3] }] })
-    );
+    const cfg = getCartesianConfig(el({ labels: ['A'], series: [{ name: 'S', data: [3] }] }));
     expect(cfg.seriesKeys).toEqual(['S']);
   });
 
@@ -61,7 +59,14 @@ describe('getCartesianConfig', () => {
 
 describe('getPieConfig', () => {
   it('maps object rows to name/value', () => {
-    const cfg = getPieConfig(el({ data: [{ name: 'A', value: 30 }, { label: 'B', value: 70 }] }));
+    const cfg = getPieConfig(
+      el({
+        data: [
+          { name: 'A', value: 30 },
+          { label: 'B', value: 70 },
+        ],
+      })
+    );
     expect(cfg).toEqual([
       { name: 'A', value: 30 },
       { name: 'B', value: 70 },
@@ -92,7 +97,14 @@ describe('getRadarConfig', () => {
 
 describe('getScatterConfig', () => {
   it('maps point objects to x/y', () => {
-    const cfg = getScatterConfig(el({ points: [{ x: 1, y: 2 }, { xValue: 3, value: 4 }] }));
+    const cfg = getScatterConfig(
+      el({
+        points: [
+          { x: 1, y: 2 },
+          { xValue: 3, value: 4 },
+        ],
+      })
+    );
     expect(cfg[0]).toEqual({ x: 1, y: 2 });
     expect(cfg[1]).toEqual({ x: 3, y: 4 });
   });

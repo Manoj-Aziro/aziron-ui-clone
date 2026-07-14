@@ -68,9 +68,7 @@ describe('UserPickerDropdown', () => {
       unobserve = vi.fn();
     };
 
-    render(
-      <UserPickerDropdown users={USERS} onSelect={vi.fn()} onLoadMore={onLoadMore} hasMore />
-    );
+    render(<UserPickerDropdown users={USERS} onSelect={vi.fn()} onLoadMore={onLoadMore} hasMore />);
 
     expect(observe).toHaveBeenCalled();
     // Simulate the sentinel intersecting

@@ -16,9 +16,7 @@ vi.mock('@/components/ui/select', () => {
     });
     return items;
   }
-  const SelectItem = ({ value, children }) => (
-    <option value={value}>{children}</option>
-  );
+  const SelectItem = ({ value, children }) => <option value={value}>{children}</option>;
   SelectItem.__isSelectItem = true;
   return {
     Select: ({ value, onValueChange, children }) => {
@@ -51,9 +49,7 @@ const baseEntry = (overrides = {}) => ({
   timestamp: '2026-01-01T10:00:00Z',
   userName: 'Alice',
   version: 2,
-  changes: [
-    { field: 'name', label: 'Name', previousValue: 'Old', newValue: 'New' },
-  ],
+  changes: [{ field: 'name', label: 'Name', previousValue: 'Old', newValue: 'New' }],
   ...overrides,
 });
 
@@ -64,10 +60,7 @@ describe('ProjectTimeline', () => {
   });
 
   it('renders entries belonging to the project and skips others', () => {
-    const entries = [
-      baseEntry(),
-      baseEntry({ id: 'e2', projectId: 'other', summary: 'Hidden' }),
-    ];
+    const entries = [baseEntry(), baseEntry({ id: 'e2', projectId: 'other', summary: 'Hidden' })];
     render(<ProjectTimeline projectId="p1" entries={entries} />);
     expect(screen.getByText('Updated fields')).toBeInTheDocument();
     expect(screen.queryByText('Hidden')).not.toBeInTheDocument();

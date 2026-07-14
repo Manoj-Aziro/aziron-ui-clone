@@ -21,7 +21,11 @@ describe('normalizePagedResponse', () => {
       [{ id: 1 }, { id: 2 }],
       { rows: [{ id: 1 }, { id: 2 }], meta: { total: 2, page: 1, limit: PAGE_SIZE } },
     ],
-    ['empty/non-array payload', { foo: 'bar' }, { rows: [], meta: { total: 0, page: 1, limit: PAGE_SIZE } }],
+    [
+      'empty/non-array payload',
+      { foo: 'bar' },
+      { rows: [], meta: { total: 0, page: 1, limit: PAGE_SIZE } },
+    ],
     ['null payload', null, { rows: [], meta: { total: 0, page: 1, limit: PAGE_SIZE } }],
   ])('%s', (_label, payload, expected) => {
     expect(normalizePagedResponse(payload)).toEqual(expected);
@@ -70,7 +74,9 @@ describe('pageParams', () => {
 describe('PaginationFooter', () => {
   it('renders range and disables previous on first page', () => {
     const onPageChange = vi.fn();
-    render(<PaginationFooter meta={{ total: 100, page: 1, limit: 25 }} onPageChange={onPageChange} />);
+    render(
+      <PaginationFooter meta={{ total: 100, page: 1, limit: 25 }} onPageChange={onPageChange} />
+    );
     expect(screen.getByText('1-25 of 100 records')).toBeInTheDocument();
     expect(screen.getByText('Page 1 of 4')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled();
@@ -81,7 +87,11 @@ describe('PaginationFooter', () => {
   it('disables next on last page and fires previous', () => {
     const onPageChange = vi.fn();
     render(
-      <PaginationFooter meta={{ total: 100, page: 4, limit: 25 }} onPageChange={onPageChange} label="rows" />
+      <PaginationFooter
+        meta={{ total: 100, page: 4, limit: 25 }}
+        onPageChange={onPageChange}
+        label="rows"
+      />
     );
     expect(screen.getByText('76-100 of 100 rows')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();

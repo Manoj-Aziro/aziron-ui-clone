@@ -35,8 +35,7 @@ export const {
   clearSelectedFiles,
 } = documentPreviewSlice.actions;
 
-export const selectDocumentPreviewState = (state) =>
-  state.documentPreview ?? initialState;
+export const selectDocumentPreviewState = (state) => state.documentPreview ?? initialState;
 export const selectPreviewData = (state) => selectDocumentPreviewState(state).previewData;
 export const selectPreviewSelectedFiles = (state) =>
   selectDocumentPreviewState(state).selectedFiles;

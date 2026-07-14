@@ -90,7 +90,11 @@ vi.mock('@/lib/backendUrl', () => ({
 
 vi.mock('@/components/invoice/EntitySearchSelect', () => ({
   EntitySearchSelect: ({ value, onValueChange }) => (
-    <select data-testid="entity-select" value={value} onChange={(e) => onValueChange(e.target.value)}>
+    <select
+      data-testid="entity-select"
+      value={value}
+      onChange={(e) => onValueChange(e.target.value)}
+    >
       <option value="c1">Acme Inc</option>
     </select>
   ),
@@ -228,9 +232,7 @@ describe('InvoiceProjectDetail', () => {
     render(<InvoiceProjectDetail />);
     fireEvent.click(await screen.findByRole('button', { name: /Edit/ }));
     await screen.findByText('Edit Project');
-    const dialogCancel = screen
-      .getAllByRole('button', { name: 'Cancel' })
-      .slice(-1)[0];
+    const dialogCancel = screen.getAllByRole('button', { name: 'Cancel' }).slice(-1)[0];
     fireEvent.click(dialogCancel);
     await waitFor(() => expect(screen.queryByText('Edit Project')).toBeNull());
   });

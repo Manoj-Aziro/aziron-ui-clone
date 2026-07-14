@@ -36,9 +36,7 @@ describe('canvasApiService', () => {
 
   describe('canvasApi.request based methods', () => {
     it('listModels GETs the models endpoint and parses JSON', async () => {
-      mocks.authFetch.mockResolvedValue(
-        makeResponse({ text: JSON.stringify({ models: ['a'] }) })
-      );
+      mocks.authFetch.mockResolvedValue(makeResponse({ text: JSON.stringify({ models: ['a'] }) }));
 
       const result = await canvasApi.listModels();
 
@@ -93,9 +91,7 @@ describe('canvasApiService', () => {
     it('getFileContent URL-encodes the path query param', async () => {
       mocks.authFetch.mockResolvedValue(makeResponse({ text: '{}' }));
       await canvasApi.getFileContent('p1', 'src/a b.js');
-      expect(mocks.authFetch.mock.calls[0][0]).toContain(
-        '/files/content?path=src%2Fa%20b.js'
-      );
+      expect(mocks.authFetch.mock.calls[0][0]).toContain('/files/content?path=src%2Fa%20b.js');
     });
 
     it('host / getHost / publish / deleteProject use correct methods', async () => {
@@ -175,9 +171,7 @@ describe('canvasApiService', () => {
     });
 
     it('uses unauthenticated fetch and returns parsed json', async () => {
-      global.fetch = vi.fn().mockResolvedValue(
-        makeResponse({ ok: true, json: { slug: 'demo' } })
-      );
+      global.fetch = vi.fn().mockResolvedValue(makeResponse({ ok: true, json: { slug: 'demo' } }));
       const result = await canvasApi.getPublished('demo dash');
       expect(result).toEqual({ slug: 'demo' });
       expect(global.fetch.mock.calls[0][0]).toContain('/by-slug/demo%20dash');
@@ -186,9 +180,7 @@ describe('canvasApiService', () => {
 
     it('throws when the public response is not ok', async () => {
       global.fetch = vi.fn().mockResolvedValue(makeResponse({ ok: false, status: 503 }));
-      await expect(canvasApi.getPublished('demo')).rejects.toThrow(
-        'Canvas request failed (503)'
-      );
+      await expect(canvasApi.getPublished('demo')).rejects.toThrow('Canvas request failed (503)');
       global.fetch = originalFetch;
     });
   });

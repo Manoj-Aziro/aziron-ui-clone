@@ -55,7 +55,11 @@ afterEach(() => {
 describe('useChatState', () => {
   describe('chat state selection', () => {
     it('selects the unified chat slice', () => {
-      const chatEntry = { ...createInitialChatEntry(), messages: [{ id: 'm1' }], currentQuery: 'hello' };
+      const chatEntry = {
+        ...createInitialChatEntry(),
+        messages: [{ id: 'm1' }],
+        currentQuery: 'hello',
+      };
       const { result } = renderChatState({
         chat: {
           activeAgent: { id: 'agent-1' },

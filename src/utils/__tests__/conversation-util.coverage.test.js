@@ -198,10 +198,7 @@ describe('normalizeConversationMessages - tool grouping', () => {
       ],
     });
     const group = result.find((m) => m.type === 'TOOL_CALL-group');
-    expect(group.eventGroupSteps.map((s) => s.title)).toEqual([
-      'tool executed',
-      'second executed',
-    ]);
+    expect(group.eventGroupSteps.map((s) => s.title)).toEqual(['tool executed', 'second executed']);
   });
 
   it('keeps a plain agent answer in place (AGENT_ANSWER branch)', () => {

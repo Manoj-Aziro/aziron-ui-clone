@@ -21,7 +21,9 @@ describe('agentChatSlice — extra branch coverage', () => {
   });
 
   it('ensureAgentChatState backfills selectedContextFiles when missing', () => {
-    const state = { chats: { a: { messages: [], uploadedFiles: [], lastUploadedFilesSnapshot: [] } } };
+    const state = {
+      chats: { a: { messages: [], uploadedFiles: [], lastUploadedFilesSnapshot: [] } },
+    };
     const agentState = ensureAgentChatState(state, 'a');
     expect(agentState.selectedContextFiles).toEqual([]);
   });
@@ -59,7 +61,10 @@ describe('agentChatSlice — extra branch coverage', () => {
       state,
       addAgentStreamEvent({
         agentId: 'ag',
-        event: { event_type: 'tool_execution_complete', content: '{"result":{"tool_name":"deep"}}' },
+        event: {
+          event_type: 'tool_execution_complete',
+          content: '{"result":{"tool_name":"deep"}}',
+        },
       })
     );
     expect(state.chats.ag.messages.at(-1).metadata.tool_name).toBe('deep');
@@ -149,7 +154,10 @@ describe('agentChatSlice — extra branch coverage', () => {
     const ref2 = fileRegistry.register(f2, 'reset-2');
     let state = reducer(
       undefined,
-      setUploadingFiles({ agentId: 'ag', files: [{ id: 'u', fileRefId: ref1, fileMetadataId: 'm' }] })
+      setUploadingFiles({
+        agentId: 'ag',
+        files: [{ id: 'u', fileRefId: ref1, fileMetadataId: 'm' }],
+      })
     );
     // Create a snapshot via pending then keep it populated.
     state = reducer(
@@ -167,7 +175,10 @@ describe('agentChatSlice — extra branch coverage', () => {
 
   it('setAgentConversationHistory ignores payloads without agentId', () => {
     const before = reducer(undefined, { type: '@@INIT' });
-    const after = reducer(before, setAgentConversationHistory({ messages: [], conversationId: 'c' }));
+    const after = reducer(
+      before,
+      setAgentConversationHistory({ messages: [], conversationId: 'c' })
+    );
     expect(after.chats).toEqual({});
   });
 

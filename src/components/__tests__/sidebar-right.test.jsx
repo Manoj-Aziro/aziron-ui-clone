@@ -358,9 +358,7 @@ describe('SidebarRight', () => {
         showHeader={false}
         activeTab="values"
         flowContext={{
-          flowVariables: [
-            { name: 'subject', type: 'string', mutable: true, value: 'Hi' },
-          ],
+          flowVariables: [{ name: 'subject', type: 'string', mutable: true, value: 'Hi' }],
         }}
         onActiveTabChange={onActiveTabChangeMock}
       >

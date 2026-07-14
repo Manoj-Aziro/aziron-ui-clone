@@ -66,10 +66,9 @@ describe('CreateTicketDialog', () => {
       />
     );
     fireEvent.change(screen.getByPlaceholderText('Title'), { target: { value: 'My bug' } });
-    fireEvent.change(
-      screen.getByPlaceholderText(/Describe the bug/),
-      { target: { value: 'It broke' } }
-    );
+    fireEvent.change(screen.getByPlaceholderText(/Describe the bug/), {
+      target: { value: 'It broke' },
+    });
     fireEvent.click(screen.getByRole('button', { name: /create ticket/i }));
 
     await waitFor(() => {

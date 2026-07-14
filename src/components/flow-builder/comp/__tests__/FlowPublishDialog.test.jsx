@@ -80,7 +80,9 @@ describe('FlowPublishDialog', () => {
   });
 
   it('does not render when closed', () => {
-    render(<FlowPublishDialog open={false} onOpenChange={vi.fn()} flowName="X" onConfirm={vi.fn()} />);
+    render(
+      <FlowPublishDialog open={false} onOpenChange={vi.fn()} flowName="X" onConfirm={vi.fn()} />
+    );
     expect(screen.queryByTestId('dialog')).not.toBeInTheDocument();
   });
 
