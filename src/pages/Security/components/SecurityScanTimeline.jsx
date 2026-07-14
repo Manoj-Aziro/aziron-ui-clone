@@ -10,10 +10,10 @@ import {
   Radar,
   Sparkles,
   Terminal,
-  Timer,
   TriangleAlert,
   X,
 } from 'lucide-react';
+// (Radar doubles as the live-hero tile icon.)
 
 import { cn } from '@/lib/utils';
 import { EmptyState, LiveDot, Segmented } from '@/components/pulse/atoms';
@@ -23,7 +23,6 @@ import {
   deriveScanPhases,
   formatElapsedClock,
   formatPhaseDuration,
-  scanElapsedMs,
 } from '@/pages/Security/securityTimeline';
 
 // Phase-grouped live timeline for a security scan session. Reuses the Pulse event machinery
@@ -89,22 +88,25 @@ function PhaseRail({ phases }) {
     // container and never spawns a horizontal scrollbar. The running glow is a box-shadow pulse
     // (animate-ping scales via transform, which inflates scrollable overflow and made scrollbars
     // flicker with each pulse).
-    <ol className="flex items-start gap-0 px-1 py-2">
+    // Each step draws the connector THROUGH its own cell at glyph height (left half + glyph +
+    // right half), so segments meet the circles exactly instead of stopping at the label edge.
+    <ol className="flex px-1 py-2">
       {phases.map((phase, index) => {
         const Icon = PHASE_ICONS[phase.key] || Activity;
         const state = phase.state;
+        // Segment i→i+1 lights up once the NEXT phase has started.
+        const leftOn = index > 0 && phase.state !== 'pending';
+        const rightOn = index < phases.length - 1 && phases[index + 1].state !== 'pending';
         return (
-          <li key={phase.key} className="flex min-w-0 flex-1 items-start">
-            {index > 0 ? (
+          <li key={phase.key} className="flex min-w-0 flex-1 flex-col items-center gap-1">
+            <span className="flex w-full items-center">
               <span
                 className={cn(
-                  'mt-3.5 h-0.5 min-w-2 flex-1 rounded',
-                  state === 'pending' ? 'bg-border' : 'bg-emerald-400/60'
+                  'h-0.5 flex-1 rounded-l',
+                  index === 0 ? 'opacity-0' : leftOn ? 'bg-emerald-400/60' : 'bg-border'
                 )}
               />
-            ) : null}
-            <span className="flex min-w-0 flex-col items-center gap-1 px-2 text-center">
-              <span className="relative">
+              <span className="relative mx-1">
                 {state === 'running' ? (
                   <span className="absolute inset-0 animate-pulse rounded-lg ring-4 ring-sky-400/30" />
                 ) : null}
@@ -123,15 +125,25 @@ function PhaseRail({ phases }) {
               </span>
               <span
                 className={cn(
-                  'max-w-full truncate text-[11px] font-semibold',
-                  state === 'pending' ? 'text-muted-foreground' : 'text-foreground'
+                  'h-0.5 flex-1 rounded-r',
+                  index === phases.length - 1
+                    ? 'opacity-0'
+                    : rightOn
+                      ? 'bg-emerald-400/60'
+                      : 'bg-border'
                 )}
-              >
-                {phase.label}
-              </span>
-              <span className="font-mono text-[10px] tabular-nums text-muted-foreground">
-                {phase.state === 'pending' ? '—' : formatPhaseDuration(phase.durationMs) || '·'}
-              </span>
+              />
+            </span>
+            <span
+              className={cn(
+                'max-w-full truncate px-1 text-[11px] font-semibold',
+                state === 'pending' ? 'text-muted-foreground' : 'text-foreground'
+              )}
+            >
+              {phase.label}
+            </span>
+            <span className="font-mono text-[10px] tabular-nums text-muted-foreground">
+              {phase.state === 'pending' ? '—' : formatPhaseDuration(phase.durationMs) || '·'}
             </span>
           </li>
         );
@@ -267,7 +279,16 @@ function RawLog({ events, active }) {
   );
 }
 
-export default function SecurityScanTimeline({ events = [], scan, active = false, liveState }) {
+export default function SecurityScanTimeline({
+  events = [],
+  scan,
+  active = false,
+  liveState,
+  // Live-hero header variant: { subline } replaces the plain header row; pass elapsedMs to
+  // show the run clock next to the view toggle.
+  hero,
+  elapsedMs,
+}) {
   const [view, setView] = useState('flow');
   const [openOverrides, setOpenOverrides] = useState({});
   const [following, setFollowing] = useState(true);
@@ -278,7 +299,6 @@ export default function SecurityScanTimeline({ events = [], scan, active = false
   const now = useLiveNow(active);
 
   const phases = useMemo(() => deriveScanPhases(events, scan, now), [events, scan, now]);
-  const elapsedMs = scanElapsedMs(scan, now);
 
   // Running phases follow the live feed open; finished phases collapse into their summary row
   // until the user opens them. A failed phase opens itself so the error is never hidden.
@@ -320,18 +340,48 @@ export default function SecurityScanTimeline({ events = [], scan, active = false
 
   return (
     <div className="flex min-h-0 flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
-        <Activity className="h-4 w-4 shrink-0 text-primary" />
-        <h2 className="text-sm font-semibold">Scan activity</h2>
-        {active ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-300">
-            <LiveDot size="h-1.5 w-1.5" /> live
-          </span>
-        ) : null}
-        <div className="ml-auto flex items-center gap-2">
-          <Segmented options={VIEWS} value={view} onChange={setView} />
+      {hero ? (
+        // Live variant: ONE header row for the whole live unit — title + live badge on the
+        // left, the run's (only) elapsed clock and the view toggle on the right, with the
+        // latest event as the subline.
+        <div className="relative border-b border-sky-400/20 bg-gradient-to-r from-sky-500/10 via-sky-500/5 to-transparent px-4 py-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-sky-400/40 bg-sky-500/10 text-sky-600 dark:text-sky-300">
+              <Radar className="h-[18px] w-[18px]" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-bold uppercase tracking-wide text-sky-700 dark:text-sky-300">
+                  Scan activity
+                </h2>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-300">
+                  <LiveDot size="h-1.5 w-1.5" /> live
+                </span>
+              </div>
+              <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                {hero.subline || 'Streaming scan events…'}
+              </p>
+            </div>
+            <span className="shrink-0 font-mono text-lg font-semibold tabular-nums text-sky-600 dark:text-sky-300">
+              {elapsedMs != null ? formatElapsedClock(elapsedMs) : '0:00'}
+            </span>
+            <Segmented options={VIEWS} value={view} onChange={setView} />
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
+          <Activity className="h-4 w-4 shrink-0 text-primary" />
+          <h2 className="text-sm font-semibold">Scan activity</h2>
+          {active ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-300">
+              <LiveDot size="h-1.5 w-1.5" /> live
+            </span>
+          ) : null}
+          <div className="ml-auto flex items-center gap-2">
+            <Segmented options={VIEWS} value={view} onChange={setView} />
+          </div>
+        </div>
+      )}
 
       {view === 'flow' ? (
         <div className="border-b px-3">
@@ -394,17 +444,10 @@ export default function SecurityScanTimeline({ events = [], scan, active = false
         ) : null}
       </div>
 
+      {/* The elapsed clock lives in the live hero (active) or the posture band (finished) —
+          the footer stays lean: feed size + stream state. */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t bg-muted/30 px-4 py-2.5 text-xs text-muted-foreground dark:bg-white/[0.035]">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <span className="inline-flex items-center gap-1.5">
-            <Timer className="h-3.5 w-3.5 text-emerald-500" />
-            elapsed
-            <span className="font-mono text-foreground">
-              {elapsedMs != null ? formatElapsedClock(elapsedMs) : '—'}
-            </span>
-          </span>
-          <span className="font-mono tabular-nums">{events.length} events</span>
-        </div>
+        <span className="font-mono tabular-nums">{events.length} events</span>
         {liveState ? <span className="truncate">{liveState}</span> : null}
       </div>
     </div>

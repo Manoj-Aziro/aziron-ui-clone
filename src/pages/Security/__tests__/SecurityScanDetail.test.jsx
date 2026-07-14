@@ -101,12 +101,11 @@ describe('SecurityScanDetail', () => {
     renderPage();
 
     expect(await screen.findByText('acme/payments')).toBeInTheDocument();
-    // Live hero band derives its headline from the streamed events.
-    expect(await screen.findByText('Scanning repository')).toBeInTheDocument();
+    // The live unit is one card: SCAN ACTIVITY header with the live badge and the run clock.
+    expect(await screen.findByText('Scan activity')).toBeInTheDocument();
+    expect(screen.getByText('live')).toBeInTheDocument();
     // The live findings rail counts severities as they land.
     expect(screen.getByText('Findings so far')).toBeInTheDocument();
-    // The phase timeline is front and center with the phase rail.
-    expect(screen.getByText('Scan activity')).toBeInTheDocument();
     expect(screen.getAllByText('Prepare').length).toBeGreaterThan(0);
     expect(screen.getAllByText('AI triage').length).toBeGreaterThan(0);
     // Findings stream into the defects table below.
@@ -129,6 +128,25 @@ describe('SecurityScanDetail', () => {
     expect(screen.getByText('acme/payments')).toBeInTheDocument();
   });
 
+  it('shows a page-level error with retry when the scan request fails', async () => {
+    mocks.pulseApi.securityScan.mockRejectedValue(new Error('backend unreachable'));
+    renderPage();
+
+    expect(await screen.findByText("Couldn't load this scan")).toBeInTheDocument();
+    expect(screen.getByText('backend unreachable')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Retry/ })).toBeInTheDocument();
+  });
+
+  it('shows an inline error in the defects table when findings fail to load', async () => {
+    mocks.pulseApi.securityFindings.mockRejectedValue(new Error('findings exploded'));
+    renderPage();
+
+    expect(await screen.findByText("Couldn't load defects")).toBeInTheDocument();
+    expect(screen.getByText('findings exploded')).toBeInTheDocument();
+    // The rest of the page still renders around the failed section.
+    expect(screen.getByText('acme/payments')).toBeInTheDocument();
+  });
+
   it('moves the timeline below the findings for a finished scan', async () => {
     mocks.pulseApi.securityScan.mockResolvedValue({
       ...RUNNING_SCAN,
@@ -142,6 +160,10 @@ describe('SecurityScanDetail', () => {
     // No live hero once finished; the AI summary shows instead.
     expect(screen.queryByText('Scanning repository')).not.toBeInTheDocument();
     expect(await screen.findByText('Scan finished with 3 findings.')).toBeInTheDocument();
+    // The posture band summarizes the run and the hotspots panel ranks affected files.
+    expect(screen.getByText('New vs baseline')).toBeInTheDocument();
+    expect(screen.getByText('Hotspots')).toBeInTheDocument();
+    expect(await screen.findByText('src/config.js')).toBeInTheDocument();
     // The timeline is still available as the scan activity section.
     expect(await screen.findByText('Scan activity')).toBeInTheDocument();
   });

@@ -72,7 +72,7 @@ describe('SecurityScanTimeline', () => {
     expect(screen.getByText('No scan activity recorded')).toBeInTheDocument();
   });
 
-  it('shows the elapsed clock and event count in the footer', () => {
+  it('shows the event count and stream state in the footer', () => {
     render(
       <SecurityScanTimeline
         events={EVENTS}
@@ -81,7 +81,8 @@ describe('SecurityScanTimeline', () => {
         liveState="Persisted session activity"
       />
     );
-    expect(screen.getByText('1:30')).toBeInTheDocument();
+    // The elapsed clock lives in the page-level hero/posture band, not the timeline footer.
+    expect(screen.queryByText(/elapsed/)).not.toBeInTheDocument();
     expect(screen.getByText('4 events')).toBeInTheDocument();
     expect(screen.getByText('Persisted session activity')).toBeInTheDocument();
   });

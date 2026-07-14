@@ -28,6 +28,13 @@ import {
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState, IconChip, LiveDot, StatusPill } from '@/components/pulse/atoms';
+import {
+  LoadError,
+  ScoreRing,
+  SeverityDistribution,
+  StatBlock,
+  SEVERITY_BAR_CLASSES,
+} from '@/pages/Security/components/securityVisuals';
 import { relativeTime } from '@/lib/pulse/format';
 import { pulseApi } from '@/services/pulseApiService';
 import { cn } from '@/lib/utils';
@@ -134,110 +141,6 @@ function scanStatusVisual(status) {
   return (
     SCAN_STATUS_VISUAL[key] ||
     SCAN_STATUS_VISUAL[ACTIVE_SCAN_STATUSES.has(key) ? 'running' : 'completed']
-  );
-}
-
-// Shared severity swatches: the distribution bar, its legend, and the delta panel all draw
-// from one map so a severity is always the same color everywhere on the page.
-const SEVERITY_BAR_CLASSES = {
-  critical: 'bg-red-500',
-  high: 'bg-orange-500',
-  medium: 'bg-amber-500',
-  low: 'bg-slate-400',
-  info: 'bg-slate-300 dark:bg-slate-600',
-};
-
-// Donut gauge for the fleet-wide security score. stroke="currentColor" picks the color up from
-// getSecurityScore's valueClass, so the ring, number, and label always agree on the risk tier.
-function ScoreRing({ score }) {
-  const radius = 44;
-  const circumference = 2 * Math.PI * radius;
-  const filled = (Math.max(0, Math.min(100, score.score)) / 100) * circumference;
-  return (
-    <div className="relative h-28 w-28 shrink-0">
-      <svg viewBox="0 0 112 112" className="h-full w-full -rotate-90">
-        <circle cx="56" cy="56" r={radius} fill="none" strokeWidth="10" className="stroke-muted" />
-        <circle
-          cx="56"
-          cy="56"
-          r={radius}
-          fill="none"
-          strokeWidth="10"
-          strokeLinecap="round"
-          stroke="currentColor"
-          strokeDasharray={`${filled} ${circumference}`}
-          className={cn('transition-[stroke-dasharray] duration-700', score.valueClass)}
-        />
-      </svg>
-      <div className="absolute inset-0 grid place-items-center">
-        <span className={cn('text-3xl font-semibold tabular-nums', score.valueClass)}>
-          {score.score}
-        </span>
-      </div>
-    </div>
-  );
-}
-
-function StatBlock({ label, value, helper, tone = 'text-foreground' }) {
-  return (
-    <div className="min-w-0">
-      <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-        {label}
-      </div>
-      <div className={cn('mt-1 text-2xl font-semibold tabular-nums', tone)}>{value}</div>
-      <p className="mt-0.5 truncate text-xs text-muted-foreground">{helper}</p>
-    </div>
-  );
-}
-
-// Single stacked bar showing how open findings split across severities (GitHub language-bar
-// style) with a count legend — proportion at a glance instead of five disconnected tiles.
-function SeverityDistribution({ counts }) {
-  const total = totalSeverity(counts);
-  return (
-    <div>
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-          Open findings by severity
-        </span>
-        <span className="rounded-full border bg-background px-2 py-0.5 text-xs font-semibold tabular-nums">
-          {total} open
-        </span>
-      </div>
-      {total > 0 ? (
-        <>
-          <div className="mt-2.5 flex h-2.5 gap-px overflow-hidden rounded-full bg-muted">
-            {SECURITY_SEVERITIES.map((severity) => {
-              const value = countSecuritySeverity(counts, severity);
-              if (!value) return null;
-              return (
-                <div
-                  key={severity}
-                  title={`${severity}: ${value}`}
-                  className={SEVERITY_BAR_CLASSES[severity]}
-                  style={{ width: `${Math.max(2, (value / total) * 100)}%` }}
-                />
-              );
-            })}
-          </div>
-          <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5">
-            {SECURITY_SEVERITIES.map((severity) => (
-              <span key={severity} className="inline-flex items-center gap-1.5 text-xs">
-                <span className={cn('h-2 w-2 rounded-full', SEVERITY_BAR_CLASSES[severity])} />
-                <span className="capitalize text-muted-foreground">{severity}</span>
-                <span className="font-semibold tabular-nums">
-                  {countSecuritySeverity(counts, severity)}
-                </span>
-              </span>
-            ))}
-          </div>
-        </>
-      ) : (
-        <p className="mt-2.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300">
-          No open findings across scanned repositories.
-        </p>
-      )}
-    </div>
   );
 }
 
@@ -532,7 +435,7 @@ function repoLabel(repo) {
 }
 
 function RepoSelector({ value, onChange }) {
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError } = useQuery({
     queryKey: ['pulse', 'git-connections', 'security-picker'],
     queryFn: () => pulseApi.gitConnections(),
     staleTime: 60 * 1000,
@@ -548,9 +451,11 @@ function RepoSelector({ value, onChange }) {
             placeholder={
               isLoading
                 ? 'Loading repositories…'
-                : repos.length
-                  ? 'Select repository'
-                  : 'No repositories linked'
+                : isError
+                  ? 'Failed to load repositories'
+                  : repos.length
+                    ? 'Select repository'
+                    : 'No repositories linked'
             }
           >
             {selected ? repoLabel(selected) : ''}
@@ -645,14 +550,40 @@ function LiveOperationsStrip({ scans, onOpen }) {
 }
 
 function OverviewSkeleton() {
+  // Mirrors the real layout: posture band (ring + stats + distribution), the ranked
+  // repository risk board on the left, and the delta + recent-scans rail on the right.
   return (
     <div className="space-y-6">
-      <Skeleton className="h-44 rounded-xl" />
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
-        <Skeleton className="h-72 rounded-xl" />
+      <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
+        <div className="grid grid-cols-1 gap-4 p-5 lg:grid-cols-[320px_minmax(0,1fr)]">
+          <div className="flex items-center gap-5">
+            <Skeleton className="h-28 w-28 rounded-full" />
+            <div className="flex-1 space-y-2">
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-5 w-32" />
+              <Skeleton className="h-8 w-full" />
+            </div>
+          </div>
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+              {Array.from({ length: 4 }).map((_, index) => (
+                <Skeleton key={index} className="h-16 rounded-md" />
+              ))}
+            </div>
+            <Skeleton className="h-12 rounded-md" />
+          </div>
+        </div>
+      </div>
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
+        <div className="space-y-px overflow-hidden rounded-xl border bg-card shadow-sm">
+          <Skeleton className="h-14 rounded-none" />
+          {Array.from({ length: 4 }).map((_, index) => (
+            <Skeleton key={index} className="h-20 rounded-none opacity-80" />
+          ))}
+        </div>
         <div className="space-y-4">
+          <Skeleton className="h-72 rounded-xl" />
           <Skeleton className="h-64 rounded-xl" />
-          <Skeleton className="h-48 rounded-xl" />
         </div>
       </div>
     </div>
@@ -739,6 +670,13 @@ export default function SecurityOverview() {
 
       {overviewQuery.isLoading ? (
         <OverviewSkeleton />
+      ) : overviewQuery.isError ? (
+        <LoadError
+          title="Couldn't load the security overview"
+          detail={overviewQuery.error?.message}
+          onRetry={() => overviewQuery.refetch()}
+          className="py-12"
+        />
       ) : (
         <>
           <PostureBand overview={overview} scans={scans} />
@@ -766,7 +704,14 @@ export default function SecurityOverview() {
                   </span>
                 </div>
                 <div className="max-h-[420px] divide-y overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable]">
-                  {scans.length ? (
+                  {scansQuery.isError ? (
+                    <LoadError
+                      title="Couldn't load recent scans"
+                      detail={scansQuery.error?.message}
+                      onRetry={() => scansQuery.refetch()}
+                      className="m-4"
+                    />
+                  ) : scans.length ? (
                     scans.slice(0, 10).map((scan) => {
                       const visual = scanStatusVisual(scan.status);
                       const score = getSecurityScore(scan.severity_counts);
