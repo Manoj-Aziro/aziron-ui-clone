@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const workboxMocks = vi.hoisted(() => ({
   addEventListener: vi.fn(),
   register: vi.fn(),
+  update: vi.fn(),
   Workbox: vi.fn(),
 }));
 
@@ -16,9 +17,11 @@ describe('release service-worker registration', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     workboxMocks.register.mockResolvedValue({ active: true });
+    workboxMocks.update.mockResolvedValue(undefined);
     workboxMocks.Workbox.mockImplementation(function Workbox() {
       this.addEventListener = workboxMocks.addEventListener;
       this.register = workboxMocks.register;
+      this.update = workboxMocks.update;
     });
   });
 
@@ -35,6 +38,7 @@ describe('release service-worker registration', () => {
 
     expect(workboxMocks.Workbox).toHaveBeenCalledWith('/sw.js?v=build-123', { scope: '/' });
     expect(workboxMocks.register).toHaveBeenCalledWith({ immediate: true });
+    expect(workboxMocks.update).toHaveBeenCalledTimes(1);
 
     const activatedHandler = workboxMocks.addEventListener.mock.calls.find(
       ([eventName]) => eventName === 'activated'
@@ -43,5 +47,20 @@ describe('release service-worker registration', () => {
 
     activatedHandler({ isUpdate: true, isExternal: false });
     expect(browserWindow.location.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the successful registration when the explicit update check fails', async () => {
+    const registration = { active: true };
+    workboxMocks.register.mockResolvedValue(registration);
+    workboxMocks.update.mockRejectedValue(new Error('offline'));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    await expect(registerReleaseServiceWorker({ buildNumber: 'build-123' })).resolves.toBe(
+      registration
+    );
+    expect(console.warn).toHaveBeenCalledWith(
+      'Failed to check for a service worker update:',
+      expect.any(Error)
+    );
   });
 });

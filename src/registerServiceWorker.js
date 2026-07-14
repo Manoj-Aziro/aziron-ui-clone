@@ -16,7 +16,15 @@ export const registerReleaseServiceWorker = async ({
   });
 
   try {
-    return await serviceWorker.register({ immediate: true });
+    const registration = await serviceWorker.register({ immediate: true });
+
+    try {
+      await serviceWorker.update();
+    } catch (error) {
+      console.warn('Failed to check for a service worker update:', error);
+    }
+
+    return registration;
   } catch (error) {
     console.error('Failed to register the service worker:', error);
     return undefined;
