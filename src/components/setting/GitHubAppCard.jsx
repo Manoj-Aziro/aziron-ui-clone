@@ -348,7 +348,6 @@ GitHubAppRow.propTypes = {
   app: githubAppPropType.isRequired,
   onRemoved: PropTypes.func.isRequired,
 };
-
 export default function GitHubAppCard() {
   const [apps, setApps] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -369,6 +368,21 @@ export default function GitHubAppCard() {
     // Surface the result of the manifest/install redirect, then clean the URL.
     handleGitHubAppRedirectResult();
     load();
+  }, [load]);
+
+  useEffect(() => {
+    // handleCreate's submitGitHubAppManifest does a full-page navigation to github.com while
+    // busy=true. The browser freezes this page's JS state into bfcache rather than unmounting it,
+    // so hitting Back restores that frozen snapshot — busy stuck true, spinner stuck spinning —
+    // instead of remounting the component. `pageshow` with `persisted:true` is the signal a page
+    // came back from bfcache; reset busy and refresh so the button and app list reflect reality.
+    const handlePageShow = (event) => {
+      if (!event.persisted) return;
+      setBusy(false);
+      load();
+    };
+    window.addEventListener('pageshow', handlePageShow);
+    return () => window.removeEventListener('pageshow', handlePageShow);
   }, [load]);
 
   const handleCreate = useCallback(async () => {
