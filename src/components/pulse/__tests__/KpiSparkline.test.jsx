@@ -14,13 +14,12 @@ const ZERO_DATA = [{ count: 0 }, { count: 0 }];
 const POPULATED_DATA = [{ count: 1 }, { count: 4 }, { count: 2 }];
 
 describe('KpiSparkline', () => {
-  it('logs when the sparkline renders', () => {
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+  it('renders populated sparkline content without relying on debug logs', () => {
+    const { getByTestId } = render(<KpiSparkline data={POPULATED_DATA} />);
 
-    render(<KpiSparkline data={POPULATED_DATA} />);
-
-    expect(logSpy).toHaveBeenCalledWith('Rendering Pulse KPI sparkline');
-    logSpy.mockRestore();
+    expect(getByTestId('responsive')).toBeInTheDocument();
+    expect(getByTestId('area-chart')).toBeInTheDocument();
+    expect(getByTestId('area')).toBeInTheDocument();
   });
 
   it('renders nothing when data is undefined', () => {
