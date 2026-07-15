@@ -3,14 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   incidents: vi.fn(),
-  topology: vi.fn(),
+  services: vi.fn(),
   toastError: vi.fn(),
 }));
 
 vi.mock('@/services/signalApiService', () => ({
   signalApi: {
     incidents: (...a) => mocks.incidents(...a),
-    topology: (...a) => mocks.topology(...a),
+    services: (...a) => mocks.services(...a),
   },
 }));
 
@@ -31,8 +31,12 @@ describe('useSignalIncidents', () => {
       INC('INC-2', 'FORMING', 'P3', 'orders-db'),
       INC('INC-3', 'OPEN', 'P2', 'orders-db'),
     ]);
-    mocks.topology.mockResolvedValue({
-      nodes: [{ name: 'orders-api' }, { name: 'orders-db' }, { name: 'orders-api' }],
+    mocks.services.mockResolvedValue({
+      services: [
+        { name: 'orders-api', owner: 'orders-team' },
+        { name: 'orders-db', owner: 'data-team' },
+        { name: 'orders-api', owner: 'orders-team' },
+      ],
     });
   });
 
@@ -40,21 +44,22 @@ describe('useSignalIncidents', () => {
     vi.useRealTimers();
   });
 
-  async function ready() {
-    const view = renderHook(() => useSignalIncidents());
+  async function ready(params) {
+    const view = renderHook(() => useSignalIncidents(params));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     return view;
   }
 
-  it('loads incidents and topology together on mount', async () => {
+  it('loads incidents and the service catalog independently on mount', async () => {
     const { result } = await ready();
     expect(result.current.incidents).toHaveLength(3);
     expect(mocks.incidents).toHaveBeenCalledTimes(1);
+    expect(mocks.services).toHaveBeenCalledTimes(1);
   });
 
-  it('derives a de-duplicated, sorted service list from the topology', async () => {
+  it('derives a de-duplicated, sorted service list from the service catalog', async () => {
     const { result } = await ready();
     expect(result.current.services).toEqual(['orders-api', 'orders-db']);
   });
@@ -75,43 +80,62 @@ describe('useSignalIncidents', () => {
     expect(result.current.counts).toEqual({ total: 3, open: 2, forming: 1 });
   });
 
-  it('filters by state', async () => {
-    const { result } = await ready();
-    act(() => result.current.setStateFilter('FORMING'));
-    expect(result.current.filtered.map((i) => i.id)).toEqual(['INC-2']);
-  });
-
-  it('filters by severity', async () => {
-    const { result } = await ready();
-    act(() => result.current.setSeverityFilter('P1'));
-    expect(result.current.filtered.map((i) => i.id)).toEqual(['INC-1']);
-  });
-
-  it('filters by service', async () => {
-    const { result } = await ready();
-    act(() => result.current.setServiceFilter('orders-api'));
-    expect(result.current.filtered.map((i) => i.id)).toEqual(['INC-1']);
-  });
-
-  it('combines multiple active filters with AND semantics', async () => {
-    const { result } = await ready();
-    act(() => {
-      result.current.setStateFilter('OPEN');
-      result.current.setServiceFilter('orders-db');
+  it('forwards URL-backed filters to the server', async () => {
+    await ready({
+      state: 'OPEN',
+      severity: 'P1',
+      service: 'orders-api',
+      q: 'latency',
+      from: '6h',
+      origin: 'live',
     });
-    expect(result.current.filtered.map((i) => i.id)).toEqual(['INC-3']);
-  });
-
-  it('counts stay based on the full list even when filters narrow the board', async () => {
-    const { result } = await ready();
-    act(() => result.current.setStateFilter('FORMING'));
-    expect(result.current.counts).toEqual({ total: 3, open: 2, forming: 1 });
+    expect(mocks.incidents).toHaveBeenCalledWith({
+      limit: 100,
+      state: 'OPEN',
+      severity: 'P1',
+      service: 'orders-api',
+      q: 'latency',
+      from: '6h',
+      origin: 'live',
+    });
   });
 
   it('unwraps a {incidents: [...]} envelope as well as a bare array', async () => {
     mocks.incidents.mockResolvedValue({ incidents: [INC('INC-9', 'OPEN', 'P1', 'x')] });
     const { result } = await ready();
     expect(result.current.incidents.map((i) => i.id)).toEqual(['INC-9']);
+  });
+
+  it('appends cursor pages without duplicating overlapping incidents', async () => {
+    mocks.incidents.mockResolvedValueOnce({
+      incidents: [INC('INC-1', 'OPEN', 'P1', 'orders-api')],
+      next_cursor: 'cursor-1',
+    });
+    const { result } = await ready();
+    expect(result.current.hasMore).toBe(true);
+
+    mocks.incidents.mockResolvedValueOnce({
+      incidents: [
+        INC('INC-1', 'OPEN', 'P1', 'orders-api'),
+        INC('INC-2', 'FORMING', 'P3', 'orders-db'),
+      ],
+      next_cursor: '',
+    });
+    await act(async () => {
+      await result.current.loadMore();
+    });
+
+    expect(mocks.incidents).toHaveBeenLastCalledWith({ limit: 100, cursor: 'cursor-1' });
+    expect(result.current.incidents.map((incident) => incident.id)).toEqual(['INC-1', 'INC-2']);
+    expect(result.current.hasMore).toBe(false);
+  });
+
+  it('keeps incidents available when the service catalog request fails', async () => {
+    mocks.services.mockRejectedValue(new Error('catalog unavailable'));
+    const { result } = await ready();
+    expect(result.current.incidents).toHaveLength(3);
+    expect(result.current.services).toEqual(['orders-api', 'orders-db']);
+    expect(result.current.servicesError).toBeInstanceOf(Error);
   });
 
   it('sets error and toasts on a failed load', async () => {
@@ -128,7 +152,7 @@ describe('useSignalIncidents', () => {
       await vi.advanceTimersByTimeAsync(2500);
     });
     expect(mocks.incidents).toHaveBeenCalledTimes(2);
-    expect(result.current.incidents.map((i) => i.id)).toEqual(['INC-9']);
+    expect(result.current.incidents.map((i) => i.id)).toEqual(['INC-9', 'INC-1', 'INC-2', 'INC-3']);
   });
 
   it('skips the poll tick while document.hidden is true', async () => {

@@ -273,6 +273,37 @@ describe('ChatSlice flow steering', () => {
     expect(screen.getByPlaceholderText('Queue a note for this flow…')).toBeInTheDocument();
   });
 
+  it('shows Stop build while the flow runs and hides it once the run is terminal', async () => {
+    const onStopBuild = vi.fn();
+    render(<ChatSlice flowRunId="flow-1" onStopBuild={onStopBuild} />);
+
+    // Running flow → the composer offers the run-scoped stop (preview-preserving cancel).
+    const stopButton = await screen.findByRole('button', {
+      name: /stop build — cancel this run; the preview keeps running/i,
+    });
+    fireEvent.click(stopButton);
+    expect(onStopBuild).toHaveBeenCalledTimes(1);
+    // Stop build never rides the steer channel — it cancels the RUN via the handler upstream.
+    expect(mocks.sendSteer).not.toHaveBeenCalled();
+
+    // Terminal run (the poll reports cancelled) → the control disappears with the build.
+    mocks.getFlowRun.mockResolvedValue({
+      run: { id: 'flow-1', status: 'cancelled', graph_nodes: [] },
+      stages: [],
+      memory: '',
+    });
+    // The status lands on the FlowTurnCard's 4s run poll — allow one full cycle.
+    await waitFor(
+      () =>
+        expect(
+          screen.queryByRole('button', {
+            name: /stop build — cancel this run; the preview keeps running/i,
+          })
+        ).not.toBeInTheDocument(),
+      { timeout: 6000 }
+    );
+  }, 10000);
+
   it('auto-sends the recommended clarification answer after timeout', async () => {
     vi.useFakeTimers();
     try {

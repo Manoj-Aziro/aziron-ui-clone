@@ -15,7 +15,7 @@ describe('CorrelationTimeline', () => {
   });
 
   it('renders event type, service, source chip, and the formatted timestamp', () => {
-    render(
+    const { container } = render(
       <CorrelationTimeline
         events={[
           {
@@ -32,6 +32,8 @@ describe('CorrelationTimeline', () => {
     expect(screen.getByText('· orders-api')).toBeInTheDocument();
     expect(screen.getByText('CloudWatch')).toBeInTheDocument();
     expect(screen.getByText('09:15:30Z')).toBeInTheDocument();
+    expect(screen.getByText('ev-1')).toBeInTheDocument();
+    expect(container.querySelector('#signal-event-ev-1')).toHaveAttribute('tabindex', '-1');
   });
 
   it('shows the reason line only when present', () => {

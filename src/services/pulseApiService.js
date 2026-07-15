@@ -411,7 +411,13 @@ export const pulseApi = {
   flowRunImpact: (runId) => request(`/api/v1/pulse/flows/runs/${runId}/impact`),
   // Cancel the whole RUN (terminal): stops the in-flight stage session AND prevents the
   // orchestrator from dispatching the next stage — not just a stage-session cancel.
-  cancelFlowRun: (runId) => request(`/api/v1/pulse/flow-runs/${runId}/cancel`, { method: 'POST' }),
+  // { keepSession: true } (Canvas "Stop build"): a canvas one-runner run spares its pinned
+  // session's pod — the runner aborts the stage, checkpoints, and keeps serving the preview.
+  cancelFlowRun: (runId, { keepSession = false } = {}) =>
+    request(`/api/v1/pulse/flow-runs/${runId}/cancel`, {
+      method: 'POST',
+      ...(keepSession ? { body: JSON.stringify({ keep_session: true }) } : {}),
+    }),
 };
 
 export const pulseEventsUrl = async (sessionId) => {

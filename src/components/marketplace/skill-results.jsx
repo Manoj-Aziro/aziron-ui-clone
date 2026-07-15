@@ -43,7 +43,7 @@ CardGrid.propTypes = {
 
 /**
  * SkillResults is the catalog body of the Lifecycle Atlas. In browse mode (no
- * facet/search active) it leads with the role-kit rail and groups the catalog
+ * facet/search active) it leads with the role-bundle rail and groups the catalog
  * editorially by SDLC stage. As soon as any facet or search is active it
  * collapses to a single flat, ranked grid — the focused "answer" surface. The
  * card itself carries a stage label so the taxonomy survives the flat mode.
@@ -108,7 +108,7 @@ export function SkillResults({
     );
   }
 
-  // Browse mode: kit rail, then editorial stage groups.
+  // Browse mode: bundle rail, then editorial stage groups.
   const groups = groupSkillsByStage(skills);
 
   return (

@@ -1108,7 +1108,7 @@ export default function EnvironmentRail({
           await onStop?.();
         }}
         title="Stop this session?"
-        description="The pod lease is released and the workspace checkpoints to canvas-main. Sending a new message later resumes on a fresh runner."
+        description="Ends the whole workspace: any in-flight build is cancelled, the work checkpoints to the canvas branch, and the runner (with the live preview) is released. To stop only the build and keep iterating, use the ■ Stop build control in the chat composer instead. Sending a new message later resumes on a fresh runner."
         confirmText="Stop session"
         loading={stopping}
       />

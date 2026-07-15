@@ -726,13 +726,16 @@ export default function CanvasStudio() {
     [dispatch, projectId, projectReady, starting, restoring]
   );
 
-  // Stop = a control steer (renders as an action, never as a chat message).
+  // Stop session = a control steer (renders as an action, never as a chat message). Ends the
+  // WHOLE studio session: the run is cancelled server-side, the workspace checkpoints to the
+  // canvas branch, and the runner is released. For "stop the build but keep iterating" see
+  // handleStopBuild below.
   const handleStop = async () => {
     if (!liveSessionId) return;
     setStopping(true);
     try {
       await pulseApi.sendSteer(liveSessionId, STOP_SENTINEL);
-      toast.success('Stop requested — the workspace checkpoints to canvas-main.');
+      toast.success('Session stopped — the workspace checkpointed and the runner was released.');
       dispatch(fetchAppStatus(liveSessionId));
       loadSessionDetail();
     } catch (error) {
@@ -741,6 +744,36 @@ export default function CanvasStudio() {
       setStopping(false);
     }
   };
+
+  // Stop build = cancel the active flow RUN only (keep_session spares the one-runner pod): the
+  // orchestrator stops dispatching stages, the runner aborts the in-flight stage and checkpoints
+  // the partial work, and the session keeps serving the preview — the user keeps iterating.
+  const [stoppingBuild, setStoppingBuild] = useState(false);
+  const handleStopBuild = useCallback(async () => {
+    if (!flowRunId || stoppingBuild) return;
+    setStoppingBuild(true);
+    try {
+      const res = await pulseApi.cancelFlowRun(flowRunId, { keepSession: true });
+      const status = res?.run?.status;
+      if (status && status !== 'cancelled') {
+        // The run beat us to a terminal state (finished/failed while the click was in flight).
+        dispatch(setFlowStatus(status));
+        toast.info(`Build already ${status} — nothing to stop.`);
+      } else {
+        dispatch(setFlowStatus('cancelled'));
+        toast.success(
+          'Build stopped — partial work is checkpointed and the preview keeps running.'
+        );
+      }
+      if (previewSessionId) dispatch(fetchAppStatus(previewSessionId));
+      setChangesRefreshKey((k) => k + 1);
+      loadSessionDetail();
+    } catch (error) {
+      toast.error(error.message || 'Failed to stop the build');
+    } finally {
+      setStoppingBuild(false);
+    }
+  }, [flowRunId, stoppingBuild, dispatch, previewSessionId, loadSessionDetail]);
 
   // ── Detached builds: leaving the studio never stops the session ──────────
   // The build is a server-side job: navigating away (back button, sidebar, refresh, tab close) must
@@ -941,6 +974,8 @@ export default function CanvasStudio() {
             composerDisabled={!sessionId && !flowRunId && (!projectReady || starting)}
             emptyState={emptyState}
             onSend={handleSend}
+            onStopBuild={handleStopBuild}
+            stoppingBuild={stoppingBuild}
             projectMessages={messages}
             flowRunHistory={flowRuns}
             suggestions={suggestions}

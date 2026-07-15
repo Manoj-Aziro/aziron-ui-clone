@@ -3,12 +3,18 @@ import { jwtDecode } from 'jwt-decode';
 
 import { API_ENDPOINTS } from '@/constants';
 import { logout, normalizeAuthSessionPayload, setAuthSession } from '@/redux/slices/authSlice';
-import { getBackendBaseUrl, joinBackendUrl } from '@/lib/backendUrl';
+import {
+  getBackendBaseUrl,
+  getCoreBackendBaseUrl,
+  getSignalBackendBaseUrl,
+  joinBackendUrl,
+} from '@/lib/backendUrl';
 import { recordApiFailure } from '@/lib/rumClient';
 import { propagation, trace, context as otContext, SpanStatusCode } from '@opentelemetry/api';
 
 const LOGIN_PATH = '/login';
 const TOKEN_REFRESH_BUFFER_MS = 60 * 1000;
+const CORE_AUTH_PATHS = new Set(Object.values(API_ENDPOINTS.AUTH));
 
 const tracer = trace.getTracer('aziron-ui/api-client');
 const AUTH_STORAGE_KEY = 'aziron-auth';
@@ -108,7 +114,7 @@ const requestTokenRefresh = async (store) => {
 
   refreshPromise = axios
     .post(
-      joinBackendUrl(API_ENDPOINTS.AUTH.REFRESH),
+      joinBackendUrl(API_ENDPOINTS.AUTH.REFRESH, getCoreBackendBaseUrl()),
       { refresh_token: refreshToken },
       {
         headers: {
@@ -275,7 +281,12 @@ apiClient.interceptors.request.use(
   async (config) => {
     // Re-resolve on every request so a URL entered in the login form
     // takes effect without restarting the app
-    if (!config.preserveBaseURL) {
+    const requestPath = String(config.url || '').split(/[?#]/, 1)[0];
+    if (requestPath.startsWith('/api/v1/signal')) {
+      config.baseURL = getSignalBackendBaseUrl();
+    } else if (!config.preserveBaseURL && CORE_AUTH_PATHS.has(requestPath)) {
+      config.baseURL = getCoreBackendBaseUrl();
+    } else if (!config.preserveBaseURL) {
       config.baseURL = getBackendBaseUrl();
     }
 

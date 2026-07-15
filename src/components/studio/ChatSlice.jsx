@@ -6,6 +6,7 @@ import {
   Loader2,
   Send,
   Sparkles,
+  Square,
   Trash2,
   Wand2,
 } from 'lucide-react';
@@ -122,10 +123,15 @@ function parseXMLQuestion(text) {
   // <follow_up>/<option> for other shapes.
   const matchAll = (re) =>
     [...text.matchAll(re)]
-      .map((m) => unescapeBasic(m[1]).replace(/^\s*[-*]\s*/, '').trim())
+      .map((m) =>
+        unescapeBasic(m[1])
+          .replace(/^\s*[-*]\s*/, '')
+          .trim()
+      )
       .filter(Boolean);
   let options = matchAll(/<suggest[^>]*>([\s\S]*?)<\/suggest>/gi);
-  if (!options.length) options = matchAll(/<(?:follow_up|option)[^>]*>([\s\S]*?)<\/(?:follow_up|option)>/gi);
+  if (!options.length)
+    options = matchAll(/<(?:follow_up|option)[^>]*>([\s\S]*?)<\/(?:follow_up|option)>/gi);
   options = options.slice(0, 4);
   return question ? { question, options } : null;
 }
@@ -164,7 +170,9 @@ function isPlaceholderQuestion(question) {
     /^[{[]/.test(clean) ||
     /"(apiprotocol|tokensin|tokensout|cachereads|cachewrites|cost|totalcost)"/.test(clean) ||
     /^[0-9a-f]{16,}$/.test(clean.replace(/\s+/g, '')) ||
-    /^(#+\s*)?(\*+\s*)?(intent|datasource|data|layout|builder|coder|qa|reviewer|review)\b[^?]*\bstage\s+complete/.test(clean)
+    /^(#+\s*)?(\*+\s*)?(intent|datasource|data|layout|builder|coder|qa|reviewer|review)\b[^?]*\bstage\s+complete/.test(
+      clean
+    )
   );
 }
 
@@ -772,6 +780,8 @@ export default function ChatSlice({
   composerDisabled,
   emptyState,
   onSend,
+  onStopBuild,
+  stoppingBuild = false,
   projectMessages = [],
   flowRunHistory = [],
   suggestions = [],
@@ -1228,7 +1238,7 @@ export default function ChatSlice({
     const cardPrompts = new Set(
       flowCards
         .map((t) => String(t.text || flowPromptByRun[t.flowRunId] || '').trim())
-        .filter(Boolean),
+        .filter(Boolean)
     );
     return persistedUserMessages.filter((m, index) => {
       const isLatest = index === persistedUserMessages.length - 1;
@@ -1368,19 +1378,39 @@ export default function ChatSlice({
               />
               <div className="mt-2 flex items-center gap-2">
                 {composerExtras}
-                <button
-                  type="button"
-                  onClick={send}
-                  disabled={sending || !input.trim() || composerDisabled}
-                  title="Send"
-                  className="ml-auto grid h-7 w-7 place-items-center rounded-lg bg-primary text-primary-foreground shadow-sm transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {sending ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Send className="h-3.5 w-3.5" />
-                  )}
-                </button>
+                <div className="ml-auto flex items-center gap-1.5">
+                  {/* Stop build (multi-agent path): cancels the RUN but keeps the session — the
+                      workspace checkpoints and the preview keeps serving so iteration continues.
+                      "Stop session" (Environment rail → Actions) is the full release. */}
+                  {flowRunning && onStopBuild ? (
+                    <button
+                      type="button"
+                      onClick={onStopBuild}
+                      disabled={stoppingBuild}
+                      title="Stop build — cancel this run; the preview keeps running"
+                      className="grid h-7 w-7 place-items-center rounded-lg border border-destructive/40 text-destructive transition hover:bg-destructive/10 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {stoppingBuild ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Square className="h-3 w-3 fill-current" />
+                      )}
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={send}
+                    disabled={sending || !input.trim() || composerDisabled}
+                    title="Send"
+                    className="grid h-7 w-7 place-items-center rounded-lg bg-primary text-primary-foreground shadow-sm transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {sending ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Send className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                </div>
               </div>
             </div>
             <p className="mt-1.5 text-center text-[11px] text-muted-foreground">
@@ -1392,7 +1422,8 @@ export default function ChatSlice({
               ) : flowRunning ? (
                 <>
                   <span className="font-mono text-[10.5px] text-foreground">Enter</span> queues a
-                  note · click <b>Steer</b> to add it to the current stage
+                  note · click <b>Steer</b> to add it to the current stage · ■ stops the build
+                  (preview stays live)
                 </>
               ) : (
                 <>

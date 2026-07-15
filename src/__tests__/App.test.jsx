@@ -21,6 +21,8 @@ vi.mock('@/hooks/use-auth', () => ({
   isInterviewAdminUser: () => authState.isInterview,
   isAdminUser: () => authState.isAdmin,
   isArAdmin: () => authState.isAr,
+  isSignalUser: () => authState.isAdmin,
+  isSignalAdmin: () => authState.isAdmin,
 }));
 
 vi.mock('@/utils/chunkLoadRecovery', () => ({

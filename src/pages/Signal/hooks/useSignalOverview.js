@@ -1,47 +1,98 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { signalApi } from '@/services/signalApiService';
 
-// useSignalOverview — the Overview page data layer, following the Pulse pattern
-// (local useState/useEffect, no Redux, no React Query). Loads the engine overview
-// snapshot + scenario fixtures together and polls every 2500ms (Signal is a live
-// incident dashboard) while the tab is visible. Exposes runScenario, which fires a
-// fixture and immediately re-polls so the running/progress state appears at once.
+const POLL_MS = 10_000;
+const RANGE_MS = {
+  '1h': 60 * 60 * 1000,
+  '6h': 6 * 60 * 60 * 1000,
+  '24h': 24 * 60 * 60 * 1000,
+  '7d': 7 * 24 * 60 * 60 * 1000,
+};
 
-const POLL_MS = 2500;
+function queryParams(filters) {
+  const range = RANGE_MS[filters.range] ? filters.range : '24h';
+  const to = new Date();
+  const params = {
+    from: new Date(to.getTime() - RANGE_MS[range]).toISOString(),
+    to: to.toISOString(),
+    origin: 'live',
+  };
+  ['environment', 'service', 'severity', 'source'].forEach((key) => {
+    if (filters[key] && filters[key] !== 'all') params[key] = filters[key];
+  });
+  return params;
+}
 
-export function useSignalOverview() {
+function normalizeSourceHealth(response) {
+  if (Array.isArray(response)) return { sources: response, serviceCoverage: [] };
+  return {
+    sources: response?.sources || response?.source_health || response || null,
+    serviceCoverage: Array.isArray(response?.service_coverage) ? response.service_coverage : [],
+  };
+}
+
+// Operational overview loading is deliberately independent from optional
+// source-health data. Each successful response replaces only its own
+// last-known-good snapshot, so a partial outage cannot blank the dashboard.
+export function useSignalOverview(filters = {}) {
+  const normalizedFilters = useMemo(
+    () => ({
+      range: filters.range || '24h',
+      environment: filters.environment || '',
+      service: filters.service || '',
+      severity: filters.severity || '',
+      source: filters.source || '',
+    }),
+    [filters.environment, filters.range, filters.service, filters.severity, filters.source]
+  );
   const loadSeq = useRef(0);
+  const hasOverview = useRef(false);
   const [overview, setOverview] = useState(null);
-  const [scenarios, setScenarios] = useState([]);
+  const [sourceHealth, setSourceHealth] = useState(null);
+  const [serviceCoverage, setServiceCoverage] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [busyName, setBusyName] = useState(null);
+  const [sourceHealthError, setSourceHealthError] = useState(null);
   const [lastUpdated, setLastUpdated] = useState(null);
 
-  const load = useCallback(async ({ quiet = false } = {}) => {
-    const seq = loadSeq.current + 1;
-    loadSeq.current = seq;
-    if (!quiet) setLoading(true);
-    try {
-      const [overviewRes, scenariosRes] = await Promise.all([
-        signalApi.overview(),
-        signalApi.scenarios(),
+  const load = useCallback(
+    async ({ quiet = false } = {}) => {
+      const seq = loadSeq.current + 1;
+      loadSeq.current = seq;
+      if (!quiet) setLoading(true);
+      const params = queryParams(normalizedFilters);
+      const [overviewResult, sourceResult] = await Promise.allSettled([
+        signalApi.overview(params),
+        signalApi.sourceHealth(params),
       ]);
       if (loadSeq.current !== seq) return;
-      setOverview(overviewRes || {});
-      setScenarios(Array.isArray(scenariosRes) ? scenariosRes : scenariosRes?.scenarios || []);
-      setError(null);
-      setLastUpdated(new Date());
-    } catch (err) {
-      if (loadSeq.current !== seq) return;
-      setError(err);
-      toast.error(err.message || 'Failed to load Signal overview');
-    } finally {
-      if (loadSeq.current === seq) setLoading(false);
-    }
-  }, []);
+
+      if (overviewResult.status === 'fulfilled') {
+        hasOverview.current = true;
+        setOverview(overviewResult.value || {});
+        setError(null);
+        setLastUpdated(new Date());
+      } else {
+        setError(overviewResult.reason);
+        if (!quiet && !hasOverview.current) {
+          toast.error(overviewResult.reason?.message || 'Failed to load Signal overview');
+        }
+      }
+
+      if (sourceResult.status === 'fulfilled') {
+        const normalized = normalizeSourceHealth(sourceResult.value);
+        setSourceHealth(normalized.sources);
+        setServiceCoverage(normalized.serviceCoverage);
+        setSourceHealthError(null);
+      } else {
+        setSourceHealthError(sourceResult.reason);
+      }
+      setLoading(false);
+    },
+    [normalizedFilters]
+  );
 
   useEffect(() => {
     const first = window.setTimeout(() => load(), 0);
@@ -54,33 +105,15 @@ export function useSignalOverview() {
     };
   }, [load]);
 
-  const runScenario = useCallback(
-    async (name, speed) => {
-      setBusyName(name);
-      try {
-        await signalApi.runScenario(name, speed);
-        toast.success(`Running scenario ${name} at ${speed}×`);
-        await load({ quiet: true });
-      } catch (err) {
-        toast.error(err.message || 'Failed to run scenario');
-      } finally {
-        setBusyName(null);
-      }
-    },
-    [load]
-  );
-
-  const reload = useCallback(() => load({ quiet: true }), [load]);
-
   return {
     overview,
-    scenarios,
+    sourceHealth,
+    serviceCoverage,
     loading,
     error,
-    busyName,
+    sourceHealthError,
     lastUpdated,
-    reload,
-    runScenario,
+    reload: () => load({ quiet: true }),
   };
 }
 

@@ -105,6 +105,27 @@ export function isSignalUser(user) {
   );
 }
 
+// Signal has a deliberately small role model. Platform administrators are
+// Signal admins; az_signal_user is the responder role; viewers are read-only.
+// Keep this mapping in one place so routes and mutation controls cannot drift.
+export function getSignalRole(user) {
+  if (isAdminUser(user)) return 'admin';
+  const groupAccessKeys = getUserGroupAccessKeys(user);
+  if (groupAccessKeys.has('az_signal_admin')) return 'admin';
+  if (groupAccessKeys.has('az_signal_user')) return 'responder';
+  if (groupAccessKeys.has('az_signal_viewer')) return 'viewer';
+  return null;
+}
+
+export function isSignalAdmin(user) {
+  return getSignalRole(user) === 'admin';
+}
+
+export function isSignalResponder(user) {
+  const role = getSignalRole(user);
+  return role === 'admin' || role === 'responder';
+}
+
 export function useAuth() {
   return useAppSelector(selectAuth);
 }

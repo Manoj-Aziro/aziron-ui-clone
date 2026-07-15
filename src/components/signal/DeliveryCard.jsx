@@ -12,9 +12,10 @@ import { signalApi } from '@/services/signalApiService';
 // on the next incident (PUT /api/v1/signal/delivery). Simulated-mode today; live
 // delivery is the M4 swap.
 
-export default function DeliveryCard({ delivery, onSaved }) {
+export default function DeliveryCard({ delivery, onSaved, readOnly = false }) {
   const jira = delivery?.jira_project || '';
   const slack = delivery?.slack_channel || '';
+  const mode = delivery?.mode || delivery?.jira_mode || 'unknown';
   const [jiraProject, setJiraProject] = useState(jira);
   const [slackChannel, setSlackChannel] = useState(slack);
   const [saving, setSaving] = useState(false);
@@ -47,7 +48,7 @@ export default function DeliveryCard({ delivery, onSaved }) {
         <Ticket className="h-4 w-4 text-primary" />
         <h2 className="text-sm font-semibold text-foreground">Delivery — Jira &amp; Slack</h2>
         <span className="ml-auto text-[10px] text-muted-foreground">
-          simulated mode · live delivery is the M4 swap
+          {mode} mode · {delivery?.durable_outbox ? 'durable outbox' : 'outbox unavailable'}
         </span>
       </div>
       <div className="flex flex-wrap items-end gap-3 p-4">
@@ -60,6 +61,7 @@ export default function DeliveryCard({ delivery, onSaved }) {
             value={jiraProject}
             onChange={(e) => setJiraProject(e.target.value)}
             placeholder="SIG"
+            readOnly={readOnly}
           />
         </div>
         <div className="min-w-[190px] flex-1 space-y-1.5">
@@ -71,14 +73,19 @@ export default function DeliveryCard({ delivery, onSaved }) {
             value={slackChannel}
             onChange={(e) => setSlackChannel(e.target.value)}
             placeholder="#incidents"
+            readOnly={readOnly}
           />
         </div>
-        <Button className="gap-1.5" onClick={save} disabled={saving}>
-          <Save className="h-4 w-4" />
-          Apply
-        </Button>
+        {!readOnly ? (
+          <Button className="gap-1.5" onClick={save} disabled={saving}>
+            <Save className="h-4 w-4" />
+            Apply
+          </Button>
+        ) : null}
         <p className="w-full text-[10.5px] text-muted-foreground">
-          Used by ticket rendering + the agent&rsquo;s notify step on the next incident.
+          {readOnly
+            ? 'Viewer and responder access can inspect delivery health; an admin changes routing.'
+            : 'Used by the incident delivery outbox for one Jira issue and Slack thread per incident.'}
         </p>
       </div>
     </section>

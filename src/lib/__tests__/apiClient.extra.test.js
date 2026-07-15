@@ -33,6 +33,8 @@ vi.mock('axios', () => ({
 
 vi.mock('@/lib/backendUrl', () => ({
   getBackendBaseUrl: () => 'http://example.test',
+  getCoreBackendBaseUrl: () => 'http://example.test',
+  getSignalBackendBaseUrl: () => 'http://signal-gateway.test',
   joinBackendUrl: (path) => `http://example.test${path}`,
 }));
 

@@ -30,7 +30,9 @@ vi.mock('axios', () => ({
 
 vi.mock('@/lib/backendUrl', () => ({
   getBackendBaseUrl: () => 'http://example.test',
-  joinBackendUrl: (path) => `http://example.test${path}`,
+  getCoreBackendBaseUrl: () => 'http://core-auth.test',
+  getSignalBackendBaseUrl: () => 'http://signal-gateway.test',
+  joinBackendUrl: (path, baseUrl = 'http://example.test') => `${baseUrl}${path}`,
 }));
 
 describe('apiClient token refresh', () => {
@@ -76,7 +78,7 @@ describe('apiClient token refresh', () => {
     });
 
     expect(axiosPostMock).toHaveBeenCalledWith(
-      'http://example.test/api/v1/auth/refresh',
+      'http://core-auth.test/api/v1/auth/refresh',
       { refresh_token: 'refresh-token-1' },
       expect.objectContaining({
         headers: expect.objectContaining({
@@ -114,6 +116,44 @@ describe('apiClient token refresh', () => {
 
     expect(config.baseURL).toBe('http://pulse.test');
     expect(config.headers.Authorization).toBe('Bearer valid-access-token');
+  });
+
+  it('routes Signal product requests through the dedicated core gateway', async () => {
+    const store = {
+      getState: vi.fn(() => ({
+        auth: {
+          token: 'valid-access-token',
+          expiresAt: '2099-01-01T00:00:00.000Z',
+        },
+      })),
+      dispatch: vi.fn(),
+    };
+    const { setApiClientStore } = await import('../apiClient');
+    setApiClientStore(store);
+
+    const config = await requestInterceptors[0].onFulfilled({
+      url: '/api/v1/signal/meta',
+      method: 'get',
+    });
+
+    expect(config.baseURL).toBe('http://signal-gateway.test');
+    expect(config.headers.Authorization).toBe('Bearer valid-access-token');
+  });
+
+  it('routes core auth requests through the core backend', async () => {
+    const { setApiClientStore } = await import('../apiClient');
+    setApiClientStore({
+      getState: vi.fn(() => ({ auth: {} })),
+      dispatch: vi.fn(),
+    });
+
+    const config = await requestInterceptors[0].onFulfilled({
+      url: '/api/v1/auth/login',
+      method: 'post',
+      skipAuth: true,
+    });
+
+    expect(config.baseURL).toBe('http://core-auth.test');
   });
 
   it('retries a 401 response once after refreshing the session', async () => {
@@ -301,7 +341,7 @@ describe('apiClient token refresh', () => {
     });
 
     expect(axiosPostMock).toHaveBeenCalledWith(
-      'http://example.test/api/v1/auth/refresh',
+      'http://core-auth.test/api/v1/auth/refresh',
       { refresh_token: 'old-refresh-token' },
       expect.any(Object)
     );

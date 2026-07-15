@@ -54,7 +54,7 @@ const SKILLS = [
     slug: 'pr-reviewer',
     name: 'PR Reviewer',
     description: 'Adversarial pull-request review.',
-    targets: [], // empty ⇒ all four
+    targets: [], // empty ⇒ all supported targets
     tags: ['review', 'git'],
     category: 'quality',
     icon: '',
@@ -204,8 +204,8 @@ const mockApi = async (page) => {
         collections: [
           {
             id: 'col-devops',
-            slug: 'devops-kit',
-            name: 'DevOps Kit',
+            slug: 'devops-bundle',
+            name: 'DevOps Bundle',
             description: 'CI/CD and deployment skills.',
             icon: 'git-branch',
             role: 'DevOps Engineer',
@@ -215,8 +215,8 @@ const mockApi = async (page) => {
           },
           {
             id: 'col-qa',
-            slug: 'qa-kit',
-            name: 'QA Kit',
+            slug: 'qa-bundle',
+            name: 'QA Bundle',
             description: 'Testing skills.',
             icon: 'bug',
             role: 'QA Engineer',
@@ -263,32 +263,32 @@ test.describe('Skill Marketplace', () => {
     await expect(aws.getByTestId('skill-rating')).toContainText('4.5');
   });
 
-  test('recommended kits render and "View kit" filters by category', async ({ page }) => {
+  test('recommended bundles render and "View bundle" filters by category', async ({ page }) => {
     await page.goto('/marketplace?only=skills');
     await expect(page.getByTestId('marketplace-skill-card')).toHaveCount(3, { timeout: 20000 });
 
     const bundles = page.getByTestId('recommended-bundles');
     await expect(bundles).toBeVisible();
-    // DevOps kit matches aws-cost-report + slack-notify (both category: devops).
-    await expect(bundles.getByTestId('bundle-devops-kit')).toContainText('DevOps Kit');
-    await expect(bundles.getByTestId('bundle-devops-kit')).toContainText('2');
+    // DevOps bundle matches aws-cost-report + slack-notify (both category: devops).
+    await expect(bundles.getByTestId('bundle-devops-bundle')).toContainText('DevOps Bundle');
+    await expect(bundles.getByTestId('bundle-devops-bundle')).toContainText('2');
 
-    await page.getByTestId('bundle-view-devops-kit').click();
+    await page.getByTestId('bundle-view-devops-bundle').click();
     await expect(page).toHaveURL(/category=devops/);
     await expect(page.getByTestId('marketplace-skill-card')).toHaveCount(2);
     await expect(page.getByText('PR Reviewer')).toHaveCount(0);
   });
 
-  test('recommended kit "Install all" copies the marketplace kit install command', async ({
+  test('recommended bundle "Install all" copies the marketplace bundle install command', async ({
     page,
   }) => {
     await page.goto('/marketplace?only=skills');
     await expect(page.getByTestId('marketplace-skill-card')).toHaveCount(3, { timeout: 20000 });
 
-    await page.getByTestId('bundle-install-devops-kit').click();
-    await expect(page.getByTestId('bundle-install-devops-kit')).toContainText('Copied');
+    await page.getByTestId('bundle-install-devops-bundle').click();
+    await expect(page.getByTestId('bundle-install-devops-bundle')).toContainText('Copied');
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(
-      'aziron skill kit install devops-kit --yes'
+      'aziron skill bundle install devops-bundle --yes'
     );
   });
 
@@ -327,9 +327,19 @@ test.describe('Skill Marketplace', () => {
 
     await page.getByTestId('filter-target-codex').click();
     await expect(page).toHaveURL(/target=codex/);
-    // aws (claude,codex) + pr-reviewer (empty ⇒ all four) match; slack (claude only) drops.
+    // aws (claude,codex) + pr-reviewer (empty ⇒ all targets) match; slack drops.
     await expect(page.getByTestId('marketplace-skill-card')).toHaveCount(2);
     await expect(page.getByText('Slack Notify')).toHaveCount(0);
+  });
+
+  test('Cursor target is available and matches provider-neutral skills', async ({ page }) => {
+    await page.goto('/marketplace?only=skills');
+    await expect(page.getByTestId('marketplace-skill-card')).toHaveCount(3, { timeout: 20000 });
+
+    await page.getByTestId('filter-target-cursor').click();
+    await expect(page).toHaveURL(/target=cursor/);
+    await expect(page.getByTestId('marketplace-skill-card')).toHaveCount(1);
+    await expect(page.getByText('PR Reviewer')).toBeVisible();
   });
 
   test('clicking a tag chip on a card applies the tag filter', async ({ page }) => {
