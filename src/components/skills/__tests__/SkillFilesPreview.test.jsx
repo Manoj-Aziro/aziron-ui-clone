@@ -19,37 +19,32 @@ const FILES = [
 ];
 
 describe('SkillFilesPreview', () => {
-  it('renders the tree, the default file header, badge and markdown toggle', () => {
+  it('renders the tree and the default markdown file as read-only rendered content', () => {
     render(<SkillFilesPreview files={FILES} rootName="my-skill" />);
     expect(screen.getByText('scripts')).toBeInTheDocument();
     // SKILL.md is the default file — shows in the tree and the header.
     expect(screen.getAllByText('SKILL.md').length).toBeGreaterThan(0);
     expect(screen.getByText('markdown')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Preview' })).toBeInTheDocument();
-  });
-
-  it('shows the raw source read-only by default', () => {
-    render(<SkillFilesPreview files={FILES} rootName="my-skill" />);
-    const editor = screen.getByTestId('code-editor');
-    expect(editor).toHaveAttribute('data-readonly', 'true');
-    expect(editor).toHaveTextContent('Hello skill');
-  });
-
-  it('renders the markdown when switched to Rendered mode', () => {
-    render(<SkillFilesPreview files={FILES} rootName="my-skill" />);
-    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    // Markdown is rendered read-only (not the raw code editor).
     expect(screen.getByText('Entry point')).toBeInTheDocument();
     expect(screen.getByText(/Hello skill/)).toBeInTheDocument();
+    expect(screen.queryByTestId('code-editor')).not.toBeInTheDocument();
   });
 
-  it('switches header/badge and hides the toggle for a non-markdown file', () => {
+  it('does not show an edit/preview mode toggle', () => {
+    render(<SkillFilesPreview files={FILES} rootName="my-skill" />);
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Preview' })).not.toBeInTheDocument();
+  });
+
+  it('shows a non-markdown file as read-only source', () => {
     render(<SkillFilesPreview files={FILES} rootName="my-skill" />);
     fireEvent.click(screen.getByText('run.py'));
     expect(screen.getAllByText('run.py').length).toBeGreaterThan(0);
     expect(screen.getByText('python')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Preview' })).not.toBeInTheDocument();
-    expect(screen.getByTestId('code-editor')).toHaveTextContent('print("hi")');
+    const editor = screen.getByTestId('code-editor');
+    expect(editor).toHaveAttribute('data-readonly', 'true');
+    expect(editor).toHaveTextContent('print("hi")');
   });
 
   it('renders an empty state with no files', () => {

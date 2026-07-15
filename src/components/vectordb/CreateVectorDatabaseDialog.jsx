@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import PropTypes from 'prop-types';
 import { Loader2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -23,6 +24,15 @@ const DEFAULT_CHUNK_SIZE = 1000;
 const DEFAULT_CHUNK_OVERLAP = 200;
 const COLLECTION_SUFFIX_MIN = 1_000_000_000;
 const COLLECTION_SUFFIX_RANGE = 9_000_000_000;
+const ALLOWED_FILE_TYPES = new Set([
+  'application/pdf',
+  'text/plain',
+  'text/csv',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+]);
 
 function buildCollectionName(name) {
   const randomDigits = Math.floor(COLLECTION_SUFFIX_MIN + Math.random() * COLLECTION_SUFFIX_RANGE);
@@ -99,23 +109,13 @@ export function CreateVectorDatabaseDialog({ open, onOpenChange, onDatabaseCreat
     const filesArray = Array.from(fileList || []);
     const MAX_FILE_SIZE = MAX_FILE_SIZE_MB * 1024 * 1024;
 
-    const allowedTypes = [
-      'application/pdf',
-      'text/plain',
-      'text/csv',
-      'application/vnd.ms-excel',
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'application/msword',
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    ];
-
     let fileError = null;
     for (const file of filesArray) {
       if (file.size > MAX_FILE_SIZE) {
         fileError = `File "${file.name}" exceeds ${MAX_FILE_SIZE_MB}MB size limit.`;
         break;
       }
-      if (file.type && !allowedTypes.includes(file.type)) {
+      if (file.type && !ALLOWED_FILE_TYPES.has(file.type)) {
         fileError = `Invalid file type. Allowed: PDF, TXT, CSV, Excel, DOC/DOCX`;
         break;
       }
@@ -320,3 +320,9 @@ export function CreateVectorDatabaseDialog({ open, onOpenChange, onDatabaseCreat
     </Dialog>
   );
 }
+
+CreateVectorDatabaseDialog.propTypes = {
+  open: PropTypes.bool.isRequired,
+  onOpenChange: PropTypes.func,
+  onDatabaseCreated: PropTypes.func,
+};

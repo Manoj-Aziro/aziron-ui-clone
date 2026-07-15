@@ -1,3 +1,4 @@
+import PropTypes from 'prop-types';
 import { DollarSign, ChevronsUpDown } from 'lucide-react';
 import {
   Select,
@@ -33,5 +34,11 @@ export function CurrencySelector({ value = 'USD', onChange, className = '' }) {
     </div>
   );
 }
+
+CurrencySelector.propTypes = {
+  value: PropTypes.string,
+  onChange: PropTypes.func,
+  className: PropTypes.string,
+};
 
 export { CURRENCY_OPTIONS };

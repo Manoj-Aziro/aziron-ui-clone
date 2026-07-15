@@ -1,11 +1,11 @@
 import './polyfills'; // must be first — sets globalThis.Buffer before other modules initialise
 
-import { registerSW } from 'virtual:pwa-register';
 import { ThemeProvider } from '@/components/theme-provider';
 import { setApiClientStore } from '@/lib/apiClient';
 import { setInterviewApiClientStore } from '@/lib/interviewApiClient';
 import { setRumAccessTokenProvider, setupRumTelemetry } from '@/lib/rumClient';
 import { getAppReleaseInfo } from '@/utils/appVersion';
+import { registerReleaseServiceWorker } from '@/registerServiceWorker';
 import { THEME_STORAGE_KEY } from '@/constants';
 import {
   installChunkLoadRecoveryListeners,
@@ -32,21 +32,31 @@ const releaseInfo = getAppReleaseInfo();
 console.info(
   `[Aziron] release=${releaseInfo.release} version=${releaseInfo.version} build=${releaseInfo.buildNumber}`
 );
-if (typeof window !== 'undefined') {
-  window.__AZIRON_RELEASE__ = releaseInfo;
+const browserWindow = globalThis.window;
+if (typeof browserWindow !== 'undefined') {
+  browserWindow.__AZIRON_RELEASE__ = releaseInfo;
   stripChunkRecoverySearchParam();
   installChunkLoadRecoveryListeners();
   setupRumTelemetry();
 }
 
 if (import.meta.env.PROD) {
-  registerSW({ immediate: true });
+  void registerReleaseServiceWorker({
+    buildNumber: releaseInfo.buildNumber,
+    browserWindow,
+  });
+}
+
+async function initializeTelemetry() {
+  try {
+    await setupTelemetry();
+  } catch (error) {
+    console.error('Error setting up telemetry:', error);
+  }
 }
 
 if (import.meta.env?.VITE_ENV?.includes(ENV_VALUE)) {
-  setupTelemetry().catch((error) => {
-    console.error('Error setting up telemetry:', error);
-  });
+  void initializeTelemetry();
 }
 
 ReactDOM.createRoot(document.getElementById('root')).render(

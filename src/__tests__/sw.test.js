@@ -6,8 +6,9 @@ const mocks = vi.hoisted(() => ({
   cleanupOutdatedCaches: vi.fn(),
   precacheAndRoute: vi.fn(),
   createHandlerBoundToURL: vi.fn(() => 'navigation-handler'),
-  NavigationRoute: vi.fn(function NavigationRoute(handler) {
+  NavigationRoute: vi.fn(function NavigationRoute(handler, options) {
     this.handler = handler;
+    this.options = options;
   }),
   registerRoute: vi.fn(),
   NetworkOnly: vi.fn(function NetworkOnly(opts) {
@@ -44,6 +45,7 @@ describe('service worker (sw.js)', () => {
     // Provide a self that looks like a ServiceWorkerGlobalScope.
     globalThis.self = {
       skipWaiting,
+      addEventListener: vi.fn(),
       __WB_MANIFEST: [{ url: '/index.html', revision: 'abc' }],
     };
   });
@@ -67,7 +69,21 @@ describe('service worker (sw.js)', () => {
   it('registers an index.html navigation fallback route', async () => {
     await loadSw();
     expect(mocks.createHandlerBoundToURL).toHaveBeenCalledWith('/index.html');
-    expect(mocks.NavigationRoute).toHaveBeenCalledWith('navigation-handler');
+    expect(mocks.NavigationRoute).toHaveBeenCalledWith('navigation-handler', {
+      denylist: [expect.any(RegExp)],
+    });
+  });
+
+  it('excludes API document navigations from the SPA fallback', async () => {
+    await loadSw();
+    const navigationRoute = mocks.NavigationRoute.mock.results[0].value;
+    const [apiDenylist] = navigationRoute.options.denylist;
+
+    expect(apiDenylist.test('/api')).toBe(true);
+    expect(apiDenylist.test('/api?health=1')).toBe(true);
+    expect(apiDenylist.test('/api/v1/pulse/fix/start')).toBe(true);
+    expect(apiDenylist.test('/apis')).toBe(false);
+    expect(apiDenylist.test('/pulse/fix/confirm')).toBe(false);
   });
 
   it('configures the background-sync upload queue with a 24h retention', async () => {

@@ -1,3 +1,4 @@
+import PropTypes from 'prop-types';
 import * as TooltipPrimitive from '@radix-ui/react-tooltip';
 
 import { cn } from '@/lib/utils';
@@ -7,6 +8,10 @@ const TooltipProvider = TooltipPrimitive.Provider;
 const Tooltip = TooltipPrimitive.Root;
 
 const TooltipTrigger = TooltipPrimitive.Trigger;
+const refPropType = PropTypes.oneOfType([
+  PropTypes.func,
+  PropTypes.shape({ current: PropTypes.any }),
+]);
 
 function TooltipContent({ ref, className, sideOffset = 4, ...props }) {
   return (
@@ -24,5 +29,10 @@ function TooltipContent({ ref, className, sideOffset = 4, ...props }) {
   );
 }
 TooltipContent.displayName = TooltipPrimitive.Content.displayName;
+TooltipContent.propTypes = {
+  className: PropTypes.string,
+  ref: refPropType,
+  sideOffset: PropTypes.number,
+};
 
 export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider };

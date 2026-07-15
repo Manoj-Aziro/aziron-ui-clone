@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CheckCircle2,
   ChevronDown,
@@ -8,6 +9,7 @@ import {
   Github,
   Layers,
   Link2,
+  ListChecks,
   Loader2,
   MoreVertical,
   Package,
@@ -23,6 +25,7 @@ import { toast } from 'sonner';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import {
   DropdownMenu,
@@ -167,33 +170,33 @@ const SKILL_ROLE_META = {
   pr_review: { label: 'PR review', flows: 'PR reviews · flow reviewer stage' },
 };
 
+const EMPTY_SKILLS_CATALOG = { skills: [], roles: {}, total: 0 };
+
+const repoSkillsQueryKey = (connectionId) => ['pulse', 'repo-connection-skills', connectionId];
+
 // RepoSkillsRow shows which repo-defined agent skills (.agents/skills, .claude/skills, .codex,
 // copilot folders) power which Pulse flows for a linked repo, with an on-demand rescan.
 // Exported for unit tests.
 export function RepoSkillsRow({ repo }) {
-  const [catalog, setCatalog] = useState(null);
+  const queryClient = useQueryClient();
   const [scanning, setScanning] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    pulseApi
-      .gitConnectionSkills(repo.id)
-      .then((res) => {
-        if (!cancelled) setCatalog(res);
-      })
-      .catch(() => {
-        if (!cancelled) setCatalog({ skills: [], roles: {}, total: 0 });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [repo.id]);
+  const catalogQuery = useQuery({
+    queryKey: repoSkillsQueryKey(repo.id),
+    queryFn: () => pulseApi.gitConnectionSkills(repo.id).catch(() => EMPTY_SKILLS_CATALOG),
+    // The only thing that changes this data is the explicit rescan below, which already writes
+    // the fresh result straight into the cache — there's nothing for time-based staleness to
+    // catch. Without this, the default staleTime:0 makes every remount (e.g. switching Settings
+    // tabs away from "Linked" and back unmounts this row) refetch instead of using the cache.
+    staleTime: Infinity,
+  });
+  const catalog = catalogQuery.data;
 
   const rescan = async () => {
     setScanning(true);
     try {
       const res = await pulseApi.refreshGitConnectionSkills(repo.id);
-      setCatalog(res);
+      queryClient.setQueryData(repoSkillsQueryKey(repo.id), res);
       toast.success(
         res?.total
           ? `Found ${res.total} agent skill${res.total === 1 ? '' : 's'}`
@@ -612,71 +615,6 @@ const repoSearchText = (repo) =>
     .join(' ')
     .toLowerCase();
 
-const repoIdentity = (repo) =>
-  String(repo?.full_name || repo?.repo_full_name || '')
-    .trim()
-    .toLowerCase();
-
-const repoSourceLabel = (repo) => {
-  if (repo.source === 'github_app') {
-    return repo.github_app_name ? `GitHub App · ${repo.github_app_name}` : 'GitHub App';
-  }
-
-  return repo.github_account_email || repo.github_account_name || 'OAuth account';
-};
-
-const repoSourceKey = (repo) =>
-  [
-    repo.source || 'repo',
-    repo.github_app_id,
-    repo.app_connection_id,
-    repo.github_account_email,
-    repoSourceLabel(repo),
-  ]
-    .filter(Boolean)
-    .join(':');
-
-const appendRepoSource = (sources, repo) => {
-  const key = repoSourceKey(repo);
-  if (sources.some((source) => source.key === key)) {
-    return sources;
-  }
-
-  return [
-    ...sources,
-    {
-      key,
-      label: repoSourceLabel(repo),
-      source: repo.source || 'repo',
-    },
-  ];
-};
-
-const groupAvailableRepos = (repos = []) => {
-  const grouped = new Map();
-
-  for (const repo of repos) {
-    const key = repoIdentity(repo);
-    if (!key) continue;
-
-    const existing = grouped.get(key);
-    const sourceOptions = appendRepoSource(existing?.sourceOptions || [], repo);
-
-    if (!existing) {
-      grouped.set(key, { ...repo, sourceOptions });
-      continue;
-    }
-
-    if (repo.source === 'github_app' && existing.source !== 'github_app') {
-      grouped.set(key, { ...repo, sourceOptions });
-    } else {
-      existing.sourceOptions = sourceOptions;
-    }
-  }
-
-  return Array.from(grouped.values());
-};
-
 function RepositoryCardSkeleton() {
   return (
     <div className="flex h-full flex-col overflow-hidden rounded-lg border bg-card">
@@ -766,7 +704,18 @@ function CapabilityChip({ connection, capKey, label, onToggled }) {
   );
 }
 
-function LinkedRepoRow({ repo, intel, indexEvent, busy, actions, isAdmin, globalModels }) {
+function LinkedRepoRow({
+  repo,
+  intel,
+  indexEvent,
+  busy,
+  actions,
+  isAdmin,
+  globalModels,
+  selectMode,
+  selected,
+  onToggleSelect,
+}) {
   const status = busy.indexing === repo.id ? 'indexing' : intel?.status || 'pending';
   const style = STATUS_STYLE[status] || STATUS_STYLE.pending;
   const stats = [
@@ -836,54 +785,65 @@ function LinkedRepoRow({ repo, intel, indexEvent, busy, actions, isAdmin, global
               </span>
             </div>
           </div>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="-mr-2 ml-auto h-8 w-8 shrink-0 text-muted-foreground"
-                title="Repository actions"
-              >
-                <MoreVertical className="h-4 w-4" />
-                <span className="sr-only">Repository actions</span>
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-36">
-              <DropdownMenuItem disabled={syncing} onSelect={() => actions.syncRepo(repo)}>
-                {syncing ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <RefreshCcw className="h-4 w-4" />
+          {selectMode ? (
+            <div className="-mr-2 ml-auto shrink-0">
+              <Checkbox
+                checked={selected}
+                onCheckedChange={() => onToggleSelect?.(repo.id)}
+                aria-label={`Select ${repo.repo_full_name}`}
+                className="h-5 w-5"
+              />
+            </div>
+          ) : (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="-mr-2 ml-auto h-8 w-8 shrink-0 text-muted-foreground"
+                  title="Repository actions"
+                >
+                  <MoreVertical className="h-4 w-4" />
+                  <span className="sr-only">Repository actions</span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-36">
+                <DropdownMenuItem disabled={syncing} onSelect={() => actions.syncRepo(repo)}>
+                  {syncing ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <RefreshCcw className="h-4 w-4" />
+                  )}
+                  <span>{syncing ? 'Syncing…' : 'Sync'}</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={indexing} onSelect={() => actions.triggerIndex(repo)}>
+                  {indexing ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Zap className="h-4 w-4" />
+                  )}
+                  <span>{indexing ? 'Re-indexing…' : 'Re-index'}</span>
+                </DropdownMenuItem>
+                {isAdmin && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      disabled={unlinking || indexing}
+                      onSelect={() => actions.requestUnlink(repo)}
+                      className="text-destructive focus:text-destructive"
+                    >
+                      {unlinking ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Unlink2 className="h-4 w-4" />
+                      )}
+                      <span>{unlinking ? 'Unlinking…' : 'Unlink'}</span>
+                    </DropdownMenuItem>
+                  </>
                 )}
-                <span>{syncing ? 'Syncing…' : 'Sync'}</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem disabled={indexing} onSelect={() => actions.triggerIndex(repo)}>
-                {indexing ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Zap className="h-4 w-4" />
-                )}
-                <span>{indexing ? 'Re-indexing…' : 'Re-index'}</span>
-              </DropdownMenuItem>
-              {isAdmin && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    disabled={unlinking || indexing}
-                    onSelect={() => actions.requestUnlink(repo)}
-                    className="text-destructive focus:text-destructive"
-                  >
-                    {unlinking ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Unlink2 className="h-4 w-4" />
-                    )}
-                    <span>{unlinking ? 'Unlinking…' : 'Unlink'}</span>
-                  </DropdownMenuItem>
-                </>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
       </div>
       <div className="h-24 px-4 py-3">
@@ -967,6 +927,9 @@ export default function PulseRepositoriesPanel() {
   const [tab, setTab] = useState('linked');
   const [query, setQuery] = useState('');
   const [unlinkTarget, setUnlinkTarget] = useState(null);
+  const [bulkSelectMode, setBulkSelectMode] = useState(false);
+  const [selectedRepoIds, setSelectedRepoIds] = useState(new Set());
+  const [bulkUnlinkTarget, setBulkUnlinkTarget] = useState(null);
   const [connecting, setConnecting] = useState(false);
   // Tenant-wide flow→model defaults (autonomy_settings.llm_models). null until loaded so
   // the pickers can disable rather than flash a wrong "Pulse default".
@@ -990,6 +953,14 @@ export default function PulseRepositoriesPanel() {
   // don't use the per-user GitHub OAuth connect — they see every installation repo already.
   const isAdmin = isAdminUser(useAuthUser());
 
+  const handleTabChange = (nextTab) => {
+    setTab(nextTab);
+    if (nextTab !== 'linked') {
+      setBulkSelectMode(false);
+      setSelectedRepoIds(new Set());
+    }
+  };
+
   const connectGitHub = async () => {
     setConnecting(true);
     try {
@@ -1001,11 +972,7 @@ export default function PulseRepositoriesPanel() {
   };
 
   const connectedNames = new Set(repos.connections.map((c) => c.repo_full_name?.toLowerCase()));
-  const groupedRepos = useMemo(() => groupAvailableRepos(repos.githubRepos), [repos.githubRepos]);
-  const displayCounts = useMemo(
-    () => ({ ...counts, available: groupedRepos.length }),
-    [counts, groupedRepos.length]
-  );
+  const groupedRepos = repos.availableRepos;
   const hasBrowseableRepos = groupedRepos.length > 0;
   const filteredRepos = groupedRepos
     .filter((repo) => {
@@ -1051,7 +1018,7 @@ export default function PulseRepositoriesPanel() {
           </div>
         </div>
         <div className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between">
-          {loading ? <StatClusterSkeleton /> : <StatCluster counts={displayCounts} />}
+          {loading ? <StatClusterSkeleton /> : <StatCluster counts={counts} />}
           <Button
             variant="outline"
             size="sm"
@@ -1072,22 +1039,62 @@ export default function PulseRepositoriesPanel() {
       ) : null}
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <Segmented tab={tab} setTab={setTab} counts={displayCounts} />
-        {!isAdmin && githubAccounts.length === 0 ? (
-          <Button
-            size="sm"
-            onClick={connectGitHub}
-            disabled={connecting}
-            className="h-7 w-full px-2 text-[11px] sm:w-auto md:text-[11px]"
-          >
-            {connecting ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
+        <Segmented tab={tab} setTab={handleTabChange} counts={counts} />
+        <div className="flex items-center gap-2">
+          {tab === 'linked' && isAdmin && repos.connections.length > 0 ? (
+            bulkSelectMode ? (
+              selectedRepoIds.size > 0 ? (
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  onClick={() => setBulkUnlinkTarget([...selectedRepoIds])}
+                  className="h-7 px-2.5 text-xs"
+                >
+                  <Unlink2 className="h-3.5 w-3.5" />
+                  Unlink ({selectedRepoIds.size})
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setBulkSelectMode(false);
+                    setSelectedRepoIds(new Set());
+                  }}
+                  className="h-7 px-2.5 text-xs"
+                >
+                  Cancel
+                </Button>
+              )
             ) : (
-              <Plus className="h-4 w-4" />
-            )}
-            Connect GitHub
-          </Button>
-        ) : null}
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setBulkSelectMode(true)}
+                className="h-7 px-2.5 text-xs"
+                title="Select repositories to unlink"
+              >
+                <ListChecks className="h-3.5 w-3.5" />
+                Select
+              </Button>
+            )
+          ) : null}
+          {!isAdmin && githubAccounts.length === 0 ? (
+            <Button
+              size="sm"
+              onClick={connectGitHub}
+              disabled={connecting}
+              className="h-7 px-2.5 text-xs"
+            >
+              {connecting ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Plus className="h-4 w-4" />
+              )}
+              Connect GitHub
+            </Button>
+          ) : null}
+        </div>
       </div>
 
       {/* Linked */}
@@ -1107,27 +1114,60 @@ export default function PulseRepositoriesPanel() {
             title="No repositories linked yet"
             body="Open Add repos to connect a repository for review, RCA, test selection, and the cross-repo blast radius."
             action={
-              <Button size="sm" variant="outline" onClick={() => setTab('add')}>
+              <Button size="sm" variant="outline" onClick={() => handleTabChange('add')}>
                 <Plus className="h-4 w-4" />
                 Add repos
               </Button>
             }
           />
         ) : (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-            {repos.connections.map((connection) => (
-              <LinkedRepoRow
-                key={connection.id}
-                repo={connection}
-                intel={repos.intelligenceByRepo.get(connection.repo_full_name?.toLowerCase())}
-                indexEvent={repos.indexLog[connection.id]}
-                busy={busy}
-                actions={{ ...actions, requestUnlink: setUnlinkTarget }}
-                isAdmin={isAdmin}
-                globalModels={globalModels}
-              />
-            ))}
-          </div>
+          <>
+            {bulkSelectMode && repos.connections.length > 0 ? (
+              <div className="flex items-center gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                <Checkbox
+                  checked={selectedRepoIds.size === repos.connections.length}
+                  onCheckedChange={(checked) => {
+                    if (checked) {
+                      setSelectedRepoIds(new Set(repos.connections.map((c) => c.id)));
+                    } else {
+                      setSelectedRepoIds(new Set());
+                    }
+                  }}
+                  aria-label="Select all repositories"
+                  className="h-4 w-4"
+                />
+                <span>
+                  {selectedRepoIds.size === repos.connections.length
+                    ? 'All selected'
+                    : `${selectedRepoIds.size} of ${repos.connections.length} selected`}
+                </span>
+              </div>
+            ) : null}
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+              {repos.connections.map((connection) => (
+                <LinkedRepoRow
+                  key={connection.id}
+                  repo={connection}
+                  intel={repos.intelligenceByRepo.get(connection.repo_full_name?.toLowerCase())}
+                  indexEvent={repos.indexLog[connection.id]}
+                  busy={busy}
+                  actions={{ ...actions, requestUnlink: setUnlinkTarget }}
+                  isAdmin={isAdmin}
+                  globalModels={globalModels}
+                  selectMode={bulkSelectMode}
+                  selected={selectedRepoIds.has(connection.id)}
+                  onToggleSelect={(id) => {
+                    setSelectedRepoIds((prev) => {
+                      const next = new Set(prev);
+                      if (next.has(id)) next.delete(id);
+                      else next.add(id);
+                      return next;
+                    });
+                  }}
+                />
+              ))}
+            </div>
+          </>
         )
       ) : null}
 
@@ -1365,6 +1405,31 @@ export default function PulseRepositoriesPanel() {
             </span>
           )
         ) : null}
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={Boolean(bulkUnlinkTarget)}
+        onClose={() => setBulkUnlinkTarget(null)}
+        onConfirm={async () => {
+          await actions.bulkUnlinkRepositories(bulkUnlinkTarget);
+          setBulkUnlinkTarget(null);
+          setBulkSelectMode(false);
+          setSelectedRepoIds(new Set());
+        }}
+        title={`Unlink ${bulkUnlinkTarget?.length || 0} ${bulkUnlinkTarget?.length === 1 ? 'repository' : 'repositories'}?`}
+        confirmText="Unlink"
+        loading={busy.bulkUnlinking?.length > 0}
+        icon={Unlink2}
+      >
+        <span>
+          Remove{' '}
+          <span className="font-medium text-foreground">
+            {bulkUnlinkTarget?.length || 0}{' '}
+            {bulkUnlinkTarget?.length === 1 ? 'repository' : 'repositories'}
+          </span>{' '}
+          from Pulse. This unlinks them for <span className="font-medium">all users</span> in your
+          organization, and they won&apos;t re-link automatically until an admin adds them again.
+        </span>
       </ConfirmDialog>
     </div>
   );

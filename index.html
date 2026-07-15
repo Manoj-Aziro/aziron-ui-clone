@@ -21,6 +21,53 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      (() => {
+        const recoveryParam = 'aziron_chunk_reload';
+        let recoveryInFlight = false;
+
+        const clearStaleReleaseState = async () => {
+          if (recoveryInFlight || new URL(window.location.href).searchParams.has(recoveryParam)) {
+            return;
+          }
+          recoveryInFlight = true;
+
+          const clearServiceWorkers = navigator.serviceWorker
+            ?.getRegistrations?.()
+            ?.then((registrations) =>
+              Promise.allSettled(registrations.map((registration) => registration.unregister()))
+            );
+          const clearCaches = window.caches
+            ?.keys?.()
+            ?.then((keys) => Promise.allSettled(keys.map((key) => window.caches.delete(key))));
+
+          await Promise.allSettled([clearServiceWorkers, clearCaches]);
+
+          const url = new URL(window.location.href);
+          url.searchParams.set(recoveryParam, `bootstrap:${Date.now()}`);
+          window.location.replace(url);
+        };
+
+        window.addEventListener(
+          'error',
+          (event) => {
+            const target = event.target;
+            if (!(target instanceof HTMLScriptElement) || target.type !== 'module') {
+              return;
+            }
+
+            const scriptUrl = new URL(target.src, window.location.href);
+            if (
+              scriptUrl.origin === window.location.origin &&
+              scriptUrl.pathname.startsWith('/assets/')
+            ) {
+              void clearStaleReleaseState();
+            }
+          },
+          true
+        );
+      })();
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

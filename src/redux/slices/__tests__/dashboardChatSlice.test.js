@@ -598,22 +598,11 @@ describe('sendDashboardMessage thunk', () => {
     expect(payload.config.allowed_tools).toEqual(['calc']);
     expect(payload.skills).toBeUndefined();
     expect(payload.system_prompt).toBeUndefined();
-    expect(payload.message).toMatch(/^Attached skill files:/);
-    expect(payload.message).toContain('Skill file 1');
-    expect(payload.message).toContain('file_path: skill/SKILL.aziron.md');
-    expect(payload.message).toContain('content:\n# Aziron Skill');
-    expect(payload.message).toContain('Skill file 2');
-    expect(payload.message).toContain('file_path: skill/scripts/helper.js');
-    expect(payload.message).toContain('content:\nhelper();');
-    expect(payload.message).toContain('Skill file 3');
-    expect(payload.message).toContain('file_path: skill-2/SKILL.md');
-    expect(payload.message).toContain('content:\n# Skill 2');
-    expect(payload.message).not.toContain('file_path: skill/SKILL.md');
-    expect(payload.message).not.toContain('file_path: skill/SKILL.codex.md');
-    expect(payload.message).toContain('User message:\nSay hi');
-    expect(payload.message.indexOf('Attached skill files:')).toBeLessThan(
-      payload.message.indexOf('User message:\nSay hi')
-    );
+    // Skill contents are no longer inlined into the message. The client sends only
+    // the skill ids in config.skill_ids; the backend resolves the file contents and
+    // injects them as system prompt.
+    expect(payload.message).toBe('Say hi');
+    expect(payload.config.skill_ids).toEqual(['skill-1', 'skill-2']);
     expect(payload.config).not.toHaveProperty('max_iterations');
     expect(action.payload.agentMessage.metadata.skills).toEqual([
       { id: 'skill-1', name: 'Skill One' },
@@ -679,9 +668,12 @@ describe('sendDashboardMessage thunk', () => {
       originalContent: 'Say hi',
     });
     const [payload] = mocks.sendAgentStreamMessage.mock.calls[0];
+    // Skill contents are no longer inlined into the message on any path. The agent
+    // stream endpoint does not carry skill ids (config.skill_ids is search-only),
+    // so the message is exactly the user's text.
     expect(payload).toMatchObject({
       agentId: 'agent-123',
-      message: expect.stringContaining('User message:\nSay hi'),
+      message: 'Say hi',
       conversationId: null,
       webSearchEnabled: true,
       databaseIds: ['db-1'],
@@ -689,10 +681,6 @@ describe('sendDashboardMessage thunk', () => {
     });
     expect(payload.skills).toBeUndefined();
     expect(payload.systemPrompt).toBeUndefined();
-    expect(payload.message).toMatch(/^Attached skill files:/);
-    expect(payload.message).toContain('Skill file 1');
-    expect(payload.message).toContain('file_path: skill/SKILL.md');
-    expect(payload.message).toContain('content:\n# Agent Skill');
     expect(action.payload.agentMessage.metadata).toMatchObject({
       attachedAgentId: 'agent-123',
       attachedAgentName: 'Policy Agent',

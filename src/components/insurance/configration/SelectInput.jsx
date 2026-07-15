@@ -1,3 +1,5 @@
+import PropTypes from 'prop-types';
+
 export function SelectInput({ value, onChange, options }) {
   return (
     <select
@@ -13,3 +15,14 @@ export function SelectInput({ value, onChange, options }) {
     </select>
   );
 }
+
+SelectInput.propTypes = {
+  value: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
+  onChange: PropTypes.func.isRequired,
+  options: PropTypes.arrayOf(
+    PropTypes.shape({
+      value: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
+      label: PropTypes.node.isRequired,
+    })
+  ).isRequired,
+};

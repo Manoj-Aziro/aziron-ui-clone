@@ -2,16 +2,9 @@ import { createAsyncThunk } from '@reduxjs/toolkit';
 
 import { convertVaultMentions } from '@/utils/vault-mentions';
 import { buildVoiceModeRequestMessage } from '@/lib/live-voice-config';
-import {
-  addUserMessage,
-  setActiveAgent,
-  setActiveStream,
-} from '../slices/chatSlice';
+import { addUserMessage, setActiveAgent, setActiveStream } from '../slices/chatSlice';
 import { registerStreamController } from '@/lib/activeStreamRegistry';
-import {
-  buildUserMessageAttachments,
-  prepareAgentStream,
-} from '@/utils/agent-stream-request';
+import { buildUserMessageAttachments, prepareAgentStream } from '@/utils/agent-stream-request';
 import { generateId } from '@/components/flow-builder/utils';
 
 export const sendAgentMessage = createAsyncThunk(

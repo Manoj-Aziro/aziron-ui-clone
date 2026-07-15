@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
+import PropTypes from 'prop-types';
 import { getLoadingMessage } from '@/utils/chat-loading';
 
 export default function LoadingMessage({ userMessageCount = 0 }) {
   const [dots, setDots] = useState('');
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const interval = window.setInterval(() => {
+    if (typeof globalThis.window !== 'undefined') {
+      const interval = globalThis.setInterval(() => {
         setDots((prev) => (prev.length < 3 ? prev + '.' : ''));
       }, 500);
-      return () => window.clearInterval(interval);
+      return () => globalThis.clearInterval(interval);
     }
     return undefined;
   }, []);
@@ -23,3 +24,7 @@ export default function LoadingMessage({ userMessageCount = 0 }) {
     </div>
   );
 }
+
+LoadingMessage.propTypes = {
+  userMessageCount: PropTypes.number,
+};

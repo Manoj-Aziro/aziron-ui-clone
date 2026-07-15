@@ -21,11 +21,20 @@ const CONNECTIONS = [
 ];
 
 const INBOX = [
-  { id: 'i1', title: 'Fix login', repo_full_name: 'org/repo-a' },
+  { id: 'i1', title: 'Fix login', repo_full_name: 'org/repo-a', external_id: '861' },
   { id: 'i2', title: 'Add tests', repo_full_name: 'org/repo-b' },
 ];
 
-const SESSIONS = [{ id: 's1', title: 'Review session', session_type: 'pr_review', status: 'running' }];
+const SESSIONS = [
+  {
+    id: 's1',
+    title: 'Review session',
+    session_type: 'pr_review',
+    status: 'running',
+    repo_full_name: 'org/repo-a',
+    pr_number: 861,
+  },
+];
 
 function setup(overrides = {}) {
   const props = {
@@ -58,6 +67,25 @@ describe('PulseCommandPalette', () => {
     fireEvent.change(input, { target: { value: 'login' } });
     expect(screen.getByText('Fix login')).toBeInTheDocument();
     expect(screen.queryByText('Add tests')).not.toBeInTheDocument();
+  });
+
+  it('finds inbox items and sessions by PR number', () => {
+    setup();
+    fireEvent.change(screen.getByPlaceholderText(/Search repos/i), { target: { value: '861' } });
+    expect(screen.getByText('Fix login')).toBeInTheDocument();
+    expect(screen.getByText('Review session')).toBeInTheDocument();
+  });
+
+  it('forwards query changes for full-dataset server search', () => {
+    const onQueryChange = vi.fn();
+    setup({ onQueryChange });
+    fireEvent.change(screen.getByPlaceholderText(/Search repos/i), { target: { value: '#861' } });
+    expect(onQueryChange).toHaveBeenCalledWith('#861');
+  });
+
+  it('shows a searching state while remote results are loading', () => {
+    setup({ inbox: [], sessions: [], connections: [], searching: true });
+    expect(screen.getByText('Searching…')).toBeInTheDocument();
   });
 
   it('shows the no-matches empty state', () => {

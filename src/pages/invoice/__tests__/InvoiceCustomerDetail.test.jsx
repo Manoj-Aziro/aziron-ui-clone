@@ -224,8 +224,8 @@ describe('InvoiceCustomerDetail page', () => {
     fireEvent.click(screen.getByText('Edit Customer'));
     await screen.findByText('Name *');
     // open currency popover
-    const combobox = screen.getByRole('combobox', { expanded: false });
-    fireEvent.click(combobox);
+    const currencyTrigger = screen.getByRole('button', { name: 'Currencies', expanded: false });
+    fireEvent.click(currencyTrigger);
     // currency option labels render in the popover; toggle the first checkbox
     const checkboxes = document.querySelectorAll('button[role="checkbox"]');
     if (checkboxes.length) {

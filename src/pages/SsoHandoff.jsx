@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/hooks/use-auth';
 import { isAllowedExternalRedirect, buildExternalCallbackUrl } from '@/utils/oauth';
+import { storePendingPostAuthTarget } from '@/utils/postAuthRedirect';
 
 // Cross-app SSO bridge. An allowlisted Aziron app (e.g. Visitor Management)
 // sends the user to /sso/handoff?redirect=<its callback>. If the user is already
@@ -28,8 +29,19 @@ export default function SsoHandoff() {
     if (isAuthenticated && token) {
       globalThis.location.replace(buildExternalCallbackUrl(redirect, token));
     } else {
-      // Not signed in yet — go to the normal Aziron login. After signing in the
-      // user re-initiates from the requesting app, which returns here authenticated.
+      // Not signed in yet — go to the normal Aziron login, but REMEMBER where we
+      // were headed. Without this the pending handoff was dropped: the user
+      // authenticated, landed on the Aziron dashboard, and the requesting app
+      // never received its token (it looked as though sign-in had simply gone to
+      // the wrong place).
+      //
+      // Login consumes this target on success and returns here, now
+      // authenticated, so the branch above releases the token. The stored target
+      // is re-validated against the external allowlist on the way out, so this
+      // can only ever resume a handoff that was already permitted.
+      storePendingPostAuthTarget(
+        `${globalThis.location.pathname}${globalThis.location.search}`
+      );
       navigate('/login', { replace: true });
     }
   }, [allowed, isAuthenticated, token, redirect, navigate]);

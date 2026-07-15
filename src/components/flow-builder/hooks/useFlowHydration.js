@@ -71,7 +71,7 @@ export function useFlowHydration({
   ]);
 
   useEffect(() => {
-    if (typeof window === 'undefined') {
+    if (typeof globalThis.window === 'undefined') {
       return;
     }
 
@@ -81,7 +81,7 @@ export function useFlowHydration({
     }
 
     try {
-      const stored = window.localStorage.getItem(LOCAL_STORAGE_KEY);
+      const stored = globalThis.window.localStorage.getItem(LOCAL_STORAGE_KEY);
 
       if (stored) {
         const parsed = loadFlow(stored);
@@ -100,12 +100,12 @@ export function useFlowHydration({
   }, [setEdges, setNodes, setHasHydrated, shouldUseLocalStorage]);
 
   useEffect(() => {
-    if (!shouldUseLocalStorage || !hasHydrated || typeof window === 'undefined') {
+    if (!shouldUseLocalStorage || !hasHydrated || typeof globalThis.window === 'undefined') {
       return;
     }
 
     const timer = setTimeout(() => {
-      window.localStorage.setItem(LOCAL_STORAGE_KEY, serializeFlow(nodes, edges));
+      globalThis.window.localStorage.setItem(LOCAL_STORAGE_KEY, serializeFlow(nodes, edges));
     }, 300);
 
     return () => clearTimeout(timer);

@@ -58,6 +58,7 @@ export default defineConfig({
       dependencies: ['setup'],
       testIgnore: [
         /(^|\/)auth\.spec\.js$/,
+        /pulse-fix-confirm\.spec\.js/,
         /pr-review-workspace\.spec\.js/,
         /talent-assurance-auth\.spec\.js/,
         /pulse-pipelines\.spec\.js/,
@@ -140,11 +141,11 @@ export default defineConfig({
       testMatch: /pulse-ut-flow-mock\.spec\.js/,
     },
 
-    // Unauthenticated tests (login page, redirect guards)
+    // Self-contained tests that do not depend on the shared authenticated setup.
     {
       name: 'chromium-unauth',
       use: { ...devices['Desktop Chrome'] },
-      testMatch: /(^|\/)auth\.spec\.js$/,
+      testMatch: [/(^|\/)auth\.spec\.js$/, /pulse-fix-confirm\.spec\.js/],
     },
 
     // Live Pulse pipeline tests (real agent runs): fix flow / RCA / PR review. No login dependency —

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   FlaskConical,
@@ -24,11 +24,12 @@ import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { cn } from '@/lib/utils';
 import { LineChart, StackedBar, ClusterGraph } from '@/components/pulse/dashboard/DraftCharts';
-import FilterRow, {
+import FilterRow from '@/components/pulse/dashboard/FilterRow';
+import {
   readFilterFromUrl,
   writeFilterToUrl,
   rangeToWindow,
-} from '@/components/pulse/dashboard/FilterRow';
+} from '@/components/pulse/dashboard/filterRowUtils';
 
 /**
  * Pulse Overview [draft] — the draft-first consolidated Pulse dashboard
@@ -119,9 +120,9 @@ function Tile({ metric, label, value, hint, loading }) {
   );
 }
 
-function SectionCard({ id, title, icon: Icon, blurb, children }) {
+function SectionCard({ id, title, icon: Icon, blurb, children, hoverable = false }) {
   return (
-    <Card data-section={id}>
+    <Card data-section={id} hoverable={hoverable}>
       <CardHeader className="pb-3">
         <div className="flex items-center gap-2">
           <Icon className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
@@ -146,17 +147,20 @@ export default function PulseOverviewDraft() {
     const read = () => {
       const h = window.location.hash.replace('#', '').split('?')[0];
       setTab(TAB_IDS.has(h) ? h : 'overview-draft');
-      setFilter(readFilterFromUrl());
+      const next = readFilterFromUrl();
+      setFilter((current) =>
+        current.range === next.range && current.repo === next.repo ? current : next
+      );
     };
     read();
     window.addEventListener('hashchange', read);
     return () => window.removeEventListener('hashchange', read);
   }, []);
 
-  const applyFilter = (next) => {
+  const applyFilter = useCallback((next) => {
     setFilter(next);
     writeFilterToUrl(next);
-  };
+  }, []);
 
   // Rollup-fed panels obey the range/repo filter. Build the query-string once
   // (from/to RFC3339 + optional repo) and append it to every ROLLUP path — the
@@ -167,18 +171,14 @@ export default function PulseOverviewDraft() {
   // unmemoized from/to would change every render → new queryKey → refetch → render
   // → infinite loop. The `to` bound is snapped to the current minute inside the memo
   // so the string is stable across renders within a minute.
-  // quality-trends takes a day count (1..90). 'all' has no fixed window, so use a
-  // wide 90-day span to surface the full recent severity trend.
-  const rangeDays =
-    filter.range === '7d' ? 7 : filter.range === '14d' ? 14 : filter.range === '30d' ? 30 : 90;
+  // quality-trends takes a day count (1..90).
+  const rangeDays = filter.range === '7d' ? 7 : filter.range === '14d' ? 14 : 30;
   const scopeQS = useMemo(() => {
     const w = rangeToWindow(filter.range);
     const params = new URLSearchParams();
     if (w.from) params.set('from', w.from);
     if (w.to) params.set('to', w.to);
     if (filter.repo) params.set('repo', filter.repo);
-    // 'all' + no repo → empty string → path stays unparameterized (byte-identical
-    // to the pre-filter baseline, so the 20 green metrics keep their real values).
     return params.toString();
   }, [filter.range, filter.repo]);
   const scoped = (path) => (scopeQS ? `${path}?${scopeQS}` : path);
@@ -202,8 +202,7 @@ export default function PulseOverviewDraft() {
   const rca = useMetric('rca', scoped('/api/v1/pulse/metrics/rca'));
 
   // Trend series (rollup-fed → obeys the filter). trends reuses the scoped window;
-  // quality-trends takes a day count. Both drop to the unparameterized baseline for
-  // 'all' + no repo (scopeQS === '').
+  // quality-trends takes a day count.
   const trends = useMetric('trends', scoped('/api/v1/pulse/metrics/trends'));
   const qtrends = useMetric(
     'quality-trends',
@@ -285,7 +284,7 @@ export default function PulseOverviewDraft() {
             aria-selected={t.id === tab}
             data-tab={t.id}
             onClick={() => {
-              window.location.hash = t.id;
+              writeFilterToUrl({ range: filter.range, repo: filter.repo, tab: t.id });
               setTab(t.id);
             }}
             className={cn(
@@ -613,94 +612,110 @@ export default function PulseOverviewDraft() {
                   hint="categories seen across ≥2 PRs"
                 />
               </div>
-              <div className="space-y-3">
-                <div>
-                  <div className="mb-1 text-xs text-muted-foreground">Verdicts</div>
-                  <div className="flex flex-wrap gap-2 text-xs">
-                    <Badge variant="outline" className="border-emerald-500/40 text-emerald-600">
-                      approve {verdicts.approve ?? 0}
-                    </Badge>
-                    <Badge variant="outline" className="border-sky-500/40 text-sky-600">
-                      comment {verdicts.comment ?? 0}
-                    </Badge>
-                    <Badge variant="outline" className="border-amber-500/40 text-amber-600">
-                      request changes {verdicts.request_changes ?? 0}
-                    </Badge>
+              <div>
+                <div className="mb-1 text-xs text-muted-foreground">Verdicts</div>
+                <div className="flex flex-wrap gap-2 text-xs">
+                  <Badge variant="outline" className="border-emerald-500/40 text-emerald-600">
+                    approve {verdicts.approve ?? 0}
+                  </Badge>
+                  <Badge variant="outline" className="border-sky-500/40 text-sky-600">
+                    comment {verdicts.comment ?? 0}
+                  </Badge>
+                  <Badge variant="outline" className="border-amber-500/40 text-amber-600">
+                    request changes {verdicts.request_changes ?? 0}
+                  </Badge>
+                </div>
+              </div>
+            </div>
+          </SectionCard>
+
+          <SectionCard
+            id="quality-breakdown"
+            title="Findings breakdown"
+            icon={ListChecks}
+            blurb="How findings are distributed by severity, category and priority over time."
+          >
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <div>
+                <div className="mb-1 text-xs font-medium text-muted-foreground">
+                  Severity over time
+                </div>
+                <StackedBar buckets={qt.buckets || []} seriesKeys={qt.severity_keys} />
+              </div>
+              <div data-graph="category-mix">
+                <div className="mb-1 text-xs font-medium text-muted-foreground">
+                  Findings by category
+                </div>
+                {categories.length === 0 ? (
+                  <div className="text-xs text-muted-foreground/60">No findings yet.</div>
+                ) : (
+                  <div className="space-y-1">
+                    {categories.map((row) => (
+                      <div key={row.category} className="flex items-center gap-2 text-xs">
+                        <span className="w-20 capitalize text-muted-foreground">
+                          {row.category}
+                        </span>
+                        <div className="h-2 flex-1 rounded bg-muted">
+                          <div
+                            className="h-2 rounded bg-sky-500/70"
+                            style={{ width: `${Math.round(((row.count || 0) / maxCat) * 100)}%` }}
+                          />
+                        </div>
+                        <span className="w-6 text-right tabular-nums">{row.count}</span>
+                      </div>
+                    ))}
                   </div>
+                )}
+              </div>
+              <div data-graph="severity-mix">
+                <div className="mb-1 text-xs font-medium text-muted-foreground">
+                  Findings by severity
                 </div>
-                <div>
-                  <div className="mb-1 text-xs text-muted-foreground">Severity over time</div>
-                  <StackedBar buckets={qt.buckets || []} seriesKeys={qt.severity_keys} />
-                </div>
-                <div data-graph="severity-mix">
-                  <div className="mb-1 text-xs text-muted-foreground">Findings by severity</div>
-                  {severities.length === 0 ? (
-                    <div className="text-xs text-muted-foreground/60">No findings yet.</div>
-                  ) : (
-                    <div className="space-y-1">
-                      {severities.map((row) => (
-                        <div key={row.severity} className="flex items-center gap-2 text-xs">
-                          <span className="w-20 capitalize text-muted-foreground">
-                            {row.severity}
-                          </span>
-                          <div className="h-2 flex-1 rounded bg-muted">
-                            <div
-                              className="h-2 rounded bg-amber-500/70"
-                              style={{ width: `${Math.round(((row.count || 0) / maxSev) * 100)}%` }}
-                            />
-                          </div>
-                          <span className="w-6 text-right tabular-nums">{row.count}</span>
+                {severities.length === 0 ? (
+                  <div className="text-xs text-muted-foreground/60">No findings yet.</div>
+                ) : (
+                  <div className="space-y-1">
+                    {severities.map((row) => (
+                      <div key={row.severity} className="flex items-center gap-2 text-xs">
+                        <span className="w-20 capitalize text-muted-foreground">
+                          {row.severity}
+                        </span>
+                        <div className="h-2 flex-1 rounded bg-muted">
+                          <div
+                            className="h-2 rounded bg-amber-500/70"
+                            style={{ width: `${Math.round(((row.count || 0) / maxSev) * 100)}%` }}
+                          />
                         </div>
-                      ))}
-                    </div>
-                  )}
+                        <span className="w-6 text-right tabular-nums">{row.count}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div data-graph="priority-mix">
+                <div className="mb-1 text-xs font-medium text-muted-foreground">
+                  Findings by priority
                 </div>
-                <div data-graph="category-mix">
-                  <div className="mb-1 text-xs text-muted-foreground">Findings by category</div>
-                  {categories.length === 0 ? (
-                    <div className="text-xs text-muted-foreground/60">No findings yet.</div>
-                  ) : (
-                    <div className="space-y-1">
-                      {categories.map((row) => (
-                        <div key={row.category} className="flex items-center gap-2 text-xs">
-                          <span className="w-20 capitalize text-muted-foreground">
-                            {row.category}
-                          </span>
-                          <div className="h-2 flex-1 rounded bg-muted">
-                            <div
-                              className="h-2 rounded bg-sky-500/70"
-                              style={{ width: `${Math.round(((row.count || 0) / maxCat) * 100)}%` }}
-                            />
-                          </div>
-                          <span className="w-6 text-right tabular-nums">{row.count}</span>
+                {priorities.length === 0 ? (
+                  <div className="text-xs text-muted-foreground/60">No findings yet.</div>
+                ) : (
+                  <div className="space-y-1">
+                    {priorities.map((row) => (
+                      <div key={row.priority} className="flex items-center gap-2 text-xs">
+                        <span className="w-20 capitalize text-muted-foreground">
+                          {row.priority}
+                        </span>
+                        <div className="h-2 flex-1 rounded bg-muted">
+                          <div
+                            className="h-2 rounded bg-violet-500/70"
+                            style={{ width: `${Math.round(((row.count || 0) / maxPri) * 100)}%` }}
+                          />
                         </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                <div data-graph="priority-mix">
-                  <div className="mb-1 text-xs text-muted-foreground">Findings by priority</div>
-                  {priorities.length === 0 ? (
-                    <div className="text-xs text-muted-foreground/60">No findings yet.</div>
-                  ) : (
-                    <div className="space-y-1">
-                      {priorities.map((row) => (
-                        <div key={row.priority} className="flex items-center gap-2 text-xs">
-                          <span className="w-20 uppercase text-muted-foreground">
-                            {row.priority}
-                          </span>
-                          <div className="h-2 flex-1 rounded bg-muted">
-                            <div
-                              className="h-2 rounded bg-violet-500/70"
-                              style={{ width: `${Math.round(((row.count || 0) / maxPri) * 100)}%` }}
-                            />
-                          </div>
-                          <span className="w-6 text-right tabular-nums">{row.count}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                        <span className="w-6 text-right tabular-nums">{row.count}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           </SectionCard>

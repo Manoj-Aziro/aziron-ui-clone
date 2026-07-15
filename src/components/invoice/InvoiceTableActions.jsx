@@ -1,3 +1,4 @@
+import PropTypes from 'prop-types';
 import { MoreHorizontal, Eye, Edit } from 'lucide-react';
 import {
   DropdownMenu,
@@ -40,3 +41,9 @@ export function InvoiceTableActions({ invoice, onView, onEdit }) {
     </DropdownMenu>
   );
 }
+
+InvoiceTableActions.propTypes = {
+  invoice: PropTypes.object,
+  onView: PropTypes.func.isRequired,
+  onEdit: PropTypes.func,
+};

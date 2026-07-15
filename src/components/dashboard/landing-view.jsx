@@ -149,7 +149,7 @@ function LandingView({
         <div className="rounded-2xl gradient-border-ring bg-background/50 w-full max-w-2xl backdrop-blur-sm focus-within:ring-1 focus-within:ring-ring">
           {!isVoiceActive && (
             <form onSubmit={onSubmit} className="w-full max-w-2xl">
-              <div className="relative p-4">
+              <div data-composer-surface className="relative p-4">
                 {uploadError && (
                   <div className="mb-3 rounded-lg border border-destructive bg-destructive/10 px-3 py-2 text-left text-xs text-destructive">
                     {uploadError}
@@ -217,10 +217,7 @@ function LandingView({
                   </div>
 
                   <div className="flex flex-shrink-0 items-center gap-2">
-                    <WebSearchToggle
-                      enabled={webSearchEnabled}
-                      onToggle={onToggleWebSearch}
-                    />
+                    <WebSearchToggle enabled={webSearchEnabled} onToggle={onToggleWebSearch} />
 
                     <FileUploadPreview
                       uploadedFiles={uploadedFiles}

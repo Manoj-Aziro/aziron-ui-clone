@@ -1,7 +1,13 @@
+import PropTypes from 'prop-types';
 import * as CheckboxPrimitive from '@radix-ui/react-checkbox';
 import { Check, Minus } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
+
+const refPropType = PropTypes.oneOfType([
+  PropTypes.func,
+  PropTypes.shape({ current: PropTypes.any }),
+]);
 
 function Checkbox({ ref, className, ...props }) {
   return (
@@ -24,5 +30,10 @@ function Checkbox({ ref, className, ...props }) {
   );
 }
 Checkbox.displayName = CheckboxPrimitive.Root.displayName;
+Checkbox.propTypes = {
+  checked: PropTypes.oneOfType([PropTypes.bool, PropTypes.oneOf(['indeterminate'])]),
+  className: PropTypes.string,
+  ref: refPropType,
+};
 
 export { Checkbox };

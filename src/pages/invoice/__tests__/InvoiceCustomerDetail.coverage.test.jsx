@@ -101,6 +101,11 @@ const renderPage = () =>
     </MemoryRouter>
   );
 
+const getCurrencyTrigger = (container) =>
+  within(container).getByRole('button', {
+    name: 'Currencies',
+  });
+
 beforeEach(() => {
   vi.clearAllMocks();
   mockAuthUser = ADMIN_USER;
@@ -223,8 +228,8 @@ describe('InvoiceCustomerDetail - edit dialog', () => {
     expect(within(dialog).getByDisplayValue('Jane Doe')).toBeInTheDocument();
     // Date field sliced to yyyy-mm-dd.
     expect(within(dialog).getByDisplayValue('2024-01-01')).toBeInTheDocument();
-    // Currencies summary shown in the combobox trigger.
-    expect(within(dialog).getByRole('combobox')).toHaveTextContent('USD, INR');
+    // Currencies summary shown in the popover trigger.
+    expect(getCurrencyTrigger(dialog)).toHaveTextContent('USD, INR');
   });
 
   it('Cancel button closes the dialog', async () => {
@@ -241,7 +246,7 @@ describe('InvoiceCustomerDetail - edit dialog', () => {
     const dialog = await screen.findByRole('dialog');
 
     // Open the currencies popover.
-    fireEvent.click(within(dialog).getByRole('combobox'));
+    fireEvent.click(getCurrencyTrigger(dialog));
 
     // Checkboxes for each currency option appear.
     const checkboxes = await screen.findAllByRole('checkbox');
@@ -250,12 +255,12 @@ describe('InvoiceCustomerDetail - edit dialog', () => {
     // Toggle AUD on (was not selected) -> trigger should include AUD.
     const audLabel = screen.getByText('AUD (A$)').closest('label');
     fireEvent.click(within(audLabel).getByRole('checkbox'));
-    await waitFor(() => expect(within(dialog).getByRole('combobox')).toHaveTextContent(/AUD/));
+    await waitFor(() => expect(getCurrencyTrigger(dialog)).toHaveTextContent(/AUD/));
 
     // Toggle USD off (was selected) -> trigger should no longer include USD.
     const usdLabel = screen.getByText('USD ($)').closest('label');
     fireEvent.click(within(usdLabel).getByRole('checkbox'));
-    await waitFor(() => expect(within(dialog).getByRole('combobox')).not.toHaveTextContent('USD'));
+    await waitFor(() => expect(getCurrencyTrigger(dialog)).not.toHaveTextContent('USD'));
   });
 
   it('normalizes a comma-separated currency string when opening the dialog', async () => {
@@ -270,10 +275,10 @@ describe('InvoiceCustomerDetail - edit dialog', () => {
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: /Edit Customer/i }));
     const dialog = await screen.findByRole('dialog');
-    const combobox = within(dialog).getByRole('combobox');
-    expect(combobox).toHaveTextContent('USD');
-    expect(combobox).toHaveTextContent('AUD');
-    expect(combobox).not.toHaveTextContent('ZZZ');
+    const currencyTrigger = getCurrencyTrigger(dialog);
+    expect(currencyTrigger).toHaveTextContent('USD');
+    expect(currencyTrigger).toHaveTextContent('AUD');
+    expect(currencyTrigger).not.toHaveTextContent('ZZZ');
   });
 
   it('normalizes a single currency string with no commas when opening the dialog', async () => {
@@ -286,7 +291,7 @@ describe('InvoiceCustomerDetail - edit dialog', () => {
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: /Edit Customer/i }));
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByRole('combobox')).toHaveTextContent('INR');
+    expect(getCurrencyTrigger(dialog)).toHaveTextContent('INR');
   });
 
   it('opens dialog with default placeholder when no currencies selected', async () => {
@@ -294,7 +299,7 @@ describe('InvoiceCustomerDetail - edit dialog', () => {
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: /Edit Customer/i }));
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByRole('combobox')).toHaveTextContent('Select currencies');
+    expect(getCurrencyTrigger(dialog)).toHaveTextContent('Select currencies');
   });
 
   it('openEditDialog is a no-op when customer has no id', async () => {
@@ -377,7 +382,7 @@ describe('InvoiceCustomerDetail - submit handler', () => {
     const dialog = await openDialog();
     mockAuthUser = NON_ADMIN_USER;
     // Trigger a state-driven re-render (popover open) so userIsArAdmin updates.
-    fireEvent.click(within(dialog).getByRole('combobox'));
+    fireEvent.click(getCurrencyTrigger(dialog));
     await screen.findAllByRole('checkbox');
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Update' }));
@@ -391,7 +396,7 @@ describe('InvoiceCustomerDetail - submit handler', () => {
     // redux state to a customer without an id and force a re-render.
     const dialog = await openDialog();
     setState({ name: 'Acme Corp' }); // no id
-    fireEvent.click(within(dialog).getByRole('combobox'));
+    fireEvent.click(getCurrencyTrigger(dialog));
     await screen.findAllByRole('checkbox');
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Update' }));
