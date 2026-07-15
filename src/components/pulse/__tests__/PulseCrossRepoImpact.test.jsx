@@ -97,7 +97,7 @@ describe('PulseCrossRepoImpact', () => {
     expect(screen.queryByRole('button', { name: 'All repos' })).not.toBeInTheDocument();
 
     const graphSvg = screen.getByRole('img', { name: /single-repo blast radius graph/i });
-    expect(graphSvg.getAttribute('viewBox')).toBe('0 0 760 440');
+    expect(graphSvg.getAttribute('viewBox')).toBe('0 -32 760 472');
     expect(within(graphSvg).getByText('AZ')).toBeInTheDocument();
     expect(within(graphSvg).getByText('projectCode.js')).toBeInTheDocument();
 
@@ -128,6 +128,35 @@ describe('PulseCrossRepoImpact', () => {
     expect(firstNode).not.toHaveAttribute('data-selected');
     expect(nextNode).toHaveAttribute('data-selected', 'true');
     expect(nextNode.querySelector('circle[stroke-width="3.5"]')).toBeTruthy();
+  });
+
+  it('adds headroom above the top blast-radius label', () => {
+    render(
+      <PulseCrossRepoImpact
+        output={{
+          repo_full_name: 'MsysTechnologiesllc/aziron-ui',
+          findings: {
+            comments: [
+              {
+                path: 'src/components/pulse/dashboard/PulseDashboardHeader.jsx',
+                severity: 'high',
+                body: 'Refresh coverage finding',
+              },
+            ],
+          },
+        }}
+        sessionActive={false}
+      />
+    );
+
+    const graphSvg = screen.getByRole('img', { name: /single-repo blast radius graph/i });
+    const label = within(graphSvg).getByText('PulseDashboardHeader.jsx');
+    const findingCount = within(graphSvg).getByText('1');
+
+    expect(
+      Number(findingCount.getAttribute('y')) - Number(label.getAttribute('y'))
+    ).toBeGreaterThanOrEqual(20);
+    expect(graphSvg.getAttribute('viewBox')).toBe('0 -32 760 472');
   });
 
   it('also degrades to single-repo when cross_repo_impacts is an empty array', () => {
@@ -163,7 +192,7 @@ describe('PulseCrossRepoImpact', () => {
     expect(screen.getByText(/Single-repo change/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'All repos' })).not.toBeInTheDocument();
     const graphSvg = screen.getByRole('img', { name: /single-repo blast radius graph/i });
-    expect(graphSvg.getAttribute('viewBox')).toBe('0 0 760 440');
+    expect(graphSvg.getAttribute('viewBox')).toBe('0 -32 760 472');
     expect(within(graphSvg).getByText('generateProjectCode')).toBeInTheDocument();
     expect(container.textContent || '').not.toContain('downstream call-sites');
   });
