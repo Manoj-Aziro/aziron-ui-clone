@@ -1,4 +1,0 @@
-interface:
-  display_name: "Aziron UI Rules"
-  short_description: "Apply Aziron UI repo coding rules"
-  default_prompt: "Use $aziron-ui-rules to make this Aziron UI change according to the repository rulebook."

@@ -1,0 +1,4 @@
+interface:
+  display_name: "aziron ui developer"
+  short_description: "Apply Aziron UI repo coding rules"
+  default_prompt: "Use $aziron-ui-developer to make this Aziron UI change according to the repository rulebook."

@@ -1,5 +1,5 @@
 ---
-name: aziron-ui-rules
+name: aziron-ui-developer
 description: Use for Aziron UI repository changes, reviews, scaffolding, or documentation updates that must follow the embedded Aziron UI coding rules. Applies to JavaScript/JSX React, Vite, file creation, function creation, services/API usage, tests, styling, accessibility, and repo-specific frontend standards.
 ---
 
