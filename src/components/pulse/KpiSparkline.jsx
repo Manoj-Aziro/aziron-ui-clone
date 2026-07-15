@@ -2,7 +2,7 @@ import { Area, AreaChart, ResponsiveContainer } from 'recharts';
 
 // Tiny axis-less area chart for KPI tiles. Renders nothing when the series is all zeros.
 export default function KpiSparkline({ data, color = '#4468AE', height = 32 }) {
-  if (!data || data.every((d) => d.count)) return null;
+  if (!data || data.every((d) => !d.count)) return null;
   const gradientId = `kpi-spark-${color.replace('#', '')}`;
   return (
     <div className="mt-2 w-full" style={{ height }}>
