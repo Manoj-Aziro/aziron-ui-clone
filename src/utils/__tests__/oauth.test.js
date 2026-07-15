@@ -22,6 +22,14 @@ describe('oauth — isVscodeRedirect', () => {
     expect(isVscodeRedirect('vscode://ext/auth')).toBe(true);
   });
 
+  it('recognises editor loopback callbacks but rejects unsafe local URLs', () => {
+    expect(isVscodeRedirect('http://127.0.0.1:54258/auth/callback?state=s1')).toBe(true);
+    expect(isVscodeRedirect('http://localhost:54258/auth/callback?state=s1')).toBe(true);
+    expect(isVscodeRedirect('http://127.0.0.1:54258/other')).toBe(false);
+    expect(isVscodeRedirect('https://127.0.0.1:54258/auth/callback')).toBe(false);
+    expect(isVscodeRedirect('http://127.0.0.1/auth/callback')).toBe(false);
+  });
+
   it('rejects non-vscode and empty values', () => {
     expect(isVscodeRedirect('https://app')).toBe(false);
     expect(isVscodeRedirect('')).toBe(false);
@@ -50,6 +58,23 @@ describe('oauth — extractRedirectUriFromSearch', () => {
     expect(extractRedirectUriFromSearch('?redirect_uri=vscode%3A%2F%2Fabc%2Fcb')).toBe(
       'vscode://abc/cb'
     );
+  });
+
+  it('decodes an explicit Pulse loopback callback with a double-encoded query separator', () => {
+    const search =
+      '?redirect_uri=http://127.0.0.1:54258/auth/callback%253Fstate=440e6151-a4a1-45eb-a4ba-4f06f8ae2e2c&editor_auth=1&editor_client=pulse';
+
+    expect(extractRedirectUriFromSearch(search)).toBe(
+      'http://127.0.0.1:54258/auth/callback?state=440e6151-a4a1-45eb-a4ba-4f06f8ae2e2c'
+    );
+  });
+
+  it('requires explicit editor metadata before accepting a loopback callback', () => {
+    const callback = 'http://127.0.0.1:54258/auth/callback%253Fstate=s1';
+    expect(extractRedirectUriFromSearch(`?redirect_uri=${callback}`)).toBe('');
+    expect(
+      extractRedirectUriFromSearch(`?redirect_uri=${callback}&editor_auth=1&editor_client=bad%20id`)
+    ).toBe('');
   });
 
   it('accepts a raw (already-decoded) vscode value', () => {

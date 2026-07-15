@@ -228,6 +228,17 @@ describe('App routing and guards', () => {
     expect(screen.getByText('LoginPage')).toBeInTheDocument();
   });
 
+  it('allows pulse loopback login when the editor supplies an explicit callback', async () => {
+    authState.isAuthenticated = true;
+
+    renderAt(
+      '/login?redirect_uri=http://127.0.0.1:54258/auth/callback%253Fstate=440e6151-a4a1-45eb-a4ba-4f06f8ae2e2c&editor_auth=1&editor_client=pulse'
+    );
+
+    expect(await screen.findByText('LoginLayout')).toBeInTheDocument();
+    expect(screen.getByText('LoginPage')).toBeInTheDocument();
+  });
+
   it('redirects authenticated users away from guest login page', async () => {
     authState.isAuthenticated = true;
 

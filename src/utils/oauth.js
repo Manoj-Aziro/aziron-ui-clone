@@ -9,8 +9,28 @@ const EDITOR_CLIENT_LABELS = {
   fusionx: 'FusionX',
 };
 
+const isLoopbackEditorRedirect = (candidate) => {
+  try {
+    const url = new URL(candidate);
+    const hostname = url.hostname.toLowerCase();
+    const port = Number(url.port);
+
+    return (
+      url.protocol === 'http:' &&
+      ['127.0.0.1', 'localhost', '[::1]'].includes(hostname) &&
+      Number.isInteger(port) &&
+      port >= 1024 &&
+      port <= 65535 &&
+      url.pathname === '/auth/callback'
+    );
+  } catch {
+    return false;
+  }
+};
+
 export const isVscodeRedirect = (candidate) =>
-  EDITOR_REDIRECT_SCHEMES.some((scheme) => candidate?.startsWith(scheme));
+  EDITOR_REDIRECT_SCHEMES.some((scheme) => candidate?.startsWith(scheme)) ||
+  isLoopbackEditorRedirect(candidate);
 
 export const EDITOR_AUTH_REQUEST_STORAGE_KEY = 'aziron_editor_auth_request';
 const EDITOR_AUTH_REQUEST_MAX_AGE_MS = 10 * 60 * 1000; // 10 minutes
@@ -56,6 +76,8 @@ export const extractRedirectUriFromSearch = (search = '') => {
   }
 
   const params = new window.URLSearchParams(search);
+  const isExplicitEditorRequest =
+    params.get(EDITOR_AUTH_QUERY_KEY) === '1' && Boolean(getEditorClientFromSearch(search));
   const firstMatch =
     REDIRECT_QUERY_KEYS.map((key) => params.get(key)).find((value) => Boolean(value)) || '';
 
@@ -68,14 +90,20 @@ export const extractRedirectUriFromSearch = (search = '') => {
   // navigation target, leaking the auth token appended in buildVscodeCallbackUrl.
   try {
     const decoded = decodeURIComponent(firstMatch);
-    if (isVscodeRedirect(decoded)) {
+    if (
+      EDITOR_REDIRECT_SCHEMES.some((scheme) => decoded.startsWith(scheme)) ||
+      (isExplicitEditorRequest && isLoopbackEditorRedirect(decoded))
+    ) {
       return decoded;
     }
   } catch {
     // Ignore malformed encodings.
   }
 
-  if (isVscodeRedirect(firstMatch)) {
+  if (
+    EDITOR_REDIRECT_SCHEMES.some((scheme) => firstMatch.startsWith(scheme)) ||
+    (isExplicitEditorRequest && isLoopbackEditorRedirect(firstMatch))
+  ) {
     return firstMatch;
   }
 
