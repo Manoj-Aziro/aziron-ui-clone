@@ -415,7 +415,6 @@ function AuthCallbackRedirect() {
 
   return <Navigate to={`/login${location.search}`} replace />;
 }
-console.log('testing');
 function App() {
   const Router = isElectronRuntime() ? HashRouter : BrowserRouter;
 
