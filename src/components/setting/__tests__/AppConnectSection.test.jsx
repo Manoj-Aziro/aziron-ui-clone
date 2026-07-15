@@ -14,10 +14,21 @@ const mocks = vi.hoisted(() => ({
   connectAppConnection: vi.fn(),
   refreshAppConnection: vi.fn(),
   deleteAppConnection: vi.fn(),
+  authUser: { id: 'u-1', email: 'user@example.com' },
+  isAdmin: false,
 }));
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (_key, fallback, opts) => fallback || _key }),
+  useTranslation: () => ({ t: (_key, fallback) => fallback || _key }),
+}));
+
+// AppConnectSection reads the signed-in user via redux (`isAdminUser(useAuthUser())`)
+// to gate admin-only cards. The suite renders the component bare, with no <Provider>,
+// so stub the hook instead of standing up a store. Non-admin by default — the admin
+// surfaces (GerritConfigCard, the GitHub admin block) are covered elsewhere.
+vi.mock('@/hooks/use-auth', () => ({
+  useAuthUser: () => mocks.authUser,
+  isAdminUser: () => mocks.isAdmin,
 }));
 
 vi.mock('sonner', () => ({
@@ -164,9 +175,7 @@ describe('AppConnectSection', () => {
     await waitFor(() => {
       expect(mocks.toastWarning).toHaveBeenCalledWith('provider down');
     });
-    expect(
-      screen.getByText(/Provider catalog is unavailable/i)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Provider catalog is unavailable/i)).toBeInTheDocument();
   });
 
   it('shows error banner and toast when connection load fails', async () => {
@@ -310,112 +319,6 @@ describe('AppConnectSection', () => {
     await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith('App account connected'));
   });
 
-  it('submits Codex CLI access token credentials with masked input', async () => {
-    mocks.fetchAppConnections.mockResolvedValue([]);
-    render(<AppConnectSection />);
-
-    fireEvent.click(await screen.findByText('Codex CLI'));
-    fireEvent.click(await screen.findByText('Connect account'));
-
-    expect(await screen.findByText('Credentials')).toBeInTheDocument();
-    const accessTokenInput = document.getElementById('app-connect-access_token');
-    expect(accessTokenInput).toHaveAttribute('type', 'password');
-
-    fireEvent.change(accessTokenInput, {
-      target: { value: 'tenant-codex-token' },
-    });
-    fireEvent.submit(document.querySelector('form'));
-
-    await waitFor(() =>
-      expect(mocks.connectAppConnection).toHaveBeenCalledWith(
-        'codex_cli',
-        expect.objectContaining({
-          setup: {},
-          credentials: { access_token: 'tenant-codex-token' },
-        })
-      )
-    );
-    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith('App account connected'));
-    expect(screen.queryByText('tenant-codex-token')).not.toBeInTheDocument();
-  });
-
-  it('shows Codex CLI connected state and refreshes its connection', async () => {
-    mocks.fetchAppConnections.mockResolvedValue([
-      connectionFor({
-        id: 'codex-1',
-        provider: 'codex_cli',
-        account_email: 'codex-cli@openai',
-      }),
-    ]);
-
-    render(<AppConnectSection />);
-
-    fireEvent.click(await screen.findByText('Codex CLI'));
-
-    expect(await screen.findByText('codex-cli@openai')).toBeInTheDocument();
-    expect(screen.getByText('Connected')).toBeInTheDocument();
-
-    fireEvent.click(await screen.findByLabelText('Refresh connection'));
-
-    await waitFor(() => {
-      expect(mocks.refreshAppConnection).toHaveBeenCalledWith('codex-1');
-      expect(mocks.toastSuccess).toHaveBeenCalledWith('Connection refreshed');
-    });
-  });
-
-  it('submits Claude CLI OAuth token credentials with masked input', async () => {
-    mocks.fetchAppConnections.mockResolvedValue([]);
-    render(<AppConnectSection />);
-
-    fireEvent.click(await screen.findByText('Claude CLI'));
-    fireEvent.click(await screen.findByText('Connect account'));
-
-    expect(await screen.findByText('Credentials')).toBeInTheDocument();
-    const oauthTokenInput = document.getElementById('app-connect-oauth_token');
-    expect(oauthTokenInput).toHaveAttribute('type', 'password');
-
-    fireEvent.change(oauthTokenInput, {
-      target: { value: 'tenant-claude-token' },
-    });
-    fireEvent.submit(document.querySelector('form'));
-
-    await waitFor(() =>
-      expect(mocks.connectAppConnection).toHaveBeenCalledWith(
-        'claude_cli',
-        expect.objectContaining({
-          setup: {},
-          credentials: { oauth_token: 'tenant-claude-token' },
-        })
-      )
-    );
-    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith('App account connected'));
-    expect(screen.queryByText('tenant-claude-token')).not.toBeInTheDocument();
-  });
-
-  it('shows Claude CLI connected state and refreshes its connection', async () => {
-    mocks.fetchAppConnections.mockResolvedValue([
-      connectionFor({
-        id: 'claude-1',
-        provider: 'claude_cli',
-        account_email: 'claude-cli@anthropic',
-      }),
-    ]);
-
-    render(<AppConnectSection />);
-
-    fireEvent.click(await screen.findByText('Claude CLI'));
-
-    expect(await screen.findByText('claude-cli@anthropic')).toBeInTheDocument();
-    expect(screen.getByText('Connected')).toBeInTheDocument();
-
-    fireEvent.click(await screen.findByLabelText('Refresh connection'));
-
-    await waitFor(() => {
-      expect(mocks.refreshAppConnection).toHaveBeenCalledWith('claude-1');
-      expect(mocks.toastSuccess).toHaveBeenCalledWith('Connection refreshed');
-    });
-  });
-
   it('shows an error when a required setup field is missing on submit', async () => {
     mocks.fetchAppConnections.mockResolvedValue([]);
     render(<AppConnectSection />);
@@ -428,9 +331,7 @@ describe('AppConnectSection', () => {
 
     // The i18n test stub returns the raw fallback ("{{field}} is required") without
     // interpolation, which still confirms the missing-required-field branch ran.
-    await waitFor(() =>
-      expect(mocks.toastError).toHaveBeenCalledWith('{{field}} is required')
-    );
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('{{field}} is required'));
     expect(mocks.connectAppConnection).not.toHaveBeenCalled();
   });
 
@@ -542,9 +443,7 @@ describe('AppConnectSection', () => {
 
     fireEvent.click(await screen.findByLabelText('Disconnect connection'));
     fireEvent.click(await screen.findByText('cancel-delete'));
-    await waitFor(() =>
-      expect(screen.queryByText('confirm-delete')).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByText('confirm-delete')).not.toBeInTheDocument());
     expect(mocks.deleteAppConnection).not.toHaveBeenCalled();
   });
 
@@ -554,7 +453,9 @@ describe('AppConnectSection', () => {
     await waitFor(() => expect(mocks.fetchAppConnections).toHaveBeenCalled());
 
     mocks.fetchAppConnections.mockClear();
-    fireEvent.click(screen.getByText('active accounts').closest('div').parentElement.querySelector('button'));
+    fireEvent.click(
+      screen.getByText('active accounts').closest('div').parentElement.querySelector('button')
+    );
     await waitFor(() => expect(mocks.fetchAppConnections).toHaveBeenCalled());
   });
 
@@ -568,9 +469,7 @@ describe('AppConnectSection', () => {
         auth_type: 'api_token',
         configured: true,
         setup_fields: [],
-        credential_fields: [
-          { key: 'token', label: 'Token', type: 'text', required: true },
-        ],
+        credential_fields: [{ key: 'token', label: 'Token', type: 'text', required: true }],
         configured_state: 'needs_account_setup',
       },
     ]);

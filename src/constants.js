@@ -45,12 +45,17 @@ export const API_ENDPOINTS = {
     COOLDOWN_STATUS: '/api/admin/llm-providers/cooldown-status', // GET
     HEALTH: '/api/admin/llm-providers/health', // GET breaker snapshot (P2)
   },
-  // Plans: named key-ladder overlays assigned to users/groups; the org default
-  // plan applies to everyone unassigned. Super-admin only.
+  // Plans: standalone key ladders assigned to users/groups. A plan owns its own
+  // keys (is_plan_key), invisible to the org ladder; an assigned user can ONLY
+  // use that plan's keys (hard isolation — no org fallback, ever). Unassigned
+  // users get the org ladder. Super-admin only.
   LLM_PLANS: {
     LIST: '/api/admin/llm-plans', // GET ?org_id= / POST create
     GET_ONE: (planId) => `/api/admin/llm-plans/${planId}`, // GET / PUT / DELETE
-    KEYS: (planId) => `/api/admin/llm-plans/${planId}/keys`, // GET / PUT full replace [{key_id, priority}]
+    KEYS: (planId) => `/api/admin/llm-plans/${planId}/keys`, // GET the plan's ladder (full key objects)
+    KEY: (planId, keyId) => `/api/admin/llm-plans/${planId}/keys/${keyId}`, // POST attach / DELETE detach
+    KEY_ORDER: (planId) => `/api/admin/llm-plans/${planId}/keys/order`, // PUT [{id, priority}]
+    UNATTACHED_KEYS: '/api/admin/llm-plans/unattached-keys', // GET ?org_id= — plan keys in no plan (attach pool)
     ASSIGNMENTS: (planId) => `/api/admin/llm-plans/${planId}/assignments`, // GET / POST {user_id|group_id}
     ASSIGNMENT: (planId, assignmentId) =>
       `/api/admin/llm-plans/${planId}/assignments/${assignmentId}`, // DELETE
