@@ -3,6 +3,7 @@ import azironIcon from '@/assets/svg/aziron.svg';
 import chatGptIcon from '@/assets/svg/chatGpt.svg';
 import githubIcon from '@/assets/svg/github.svg';
 import chatGptIconLight from '@/assets/svg/openai-vector-icon.svg';
+import { MousePointer2 } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import PropTypes from 'prop-types';
 
@@ -16,7 +17,7 @@ export function ProviderIcon({ provider, className }) {
   if (provider === 'openai') {
     return <img src={isDark ? chatGptIcon : chatGptIconLight} alt="OpenAI" className={className} />;
   }
-  // Skill-target tokens (claude/codex/copilot/aziron) reuse the same brand marks.
+  // Skill-target tokens reuse provider marks; Cursor uses a neutral pointer mark.
   if (provider === 'claude') {
     return <img src={anthropicIcon} alt="Claude" className={className} />;
   }
@@ -25,6 +26,9 @@ export function ProviderIcon({ provider, className }) {
   }
   if (provider === 'copilot' || provider === 'github-copilot') {
     return <img src={githubIcon} alt="GitHub Copilot" className={className} />;
+  }
+  if (provider === 'cursor') {
+    return <MousePointer2 aria-label="Cursor" className={className} />;
   }
   if (provider === 'aziron') {
     return <img src={azironIcon} alt="Aziron" className={className} />;

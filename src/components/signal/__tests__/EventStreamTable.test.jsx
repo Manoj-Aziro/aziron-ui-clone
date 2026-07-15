@@ -7,14 +7,14 @@ describe('EventStreamTable', () => {
   it('renders the empty-state message when events is undefined', () => {
     render(<EventStreamTable />);
     expect(
-      screen.getByText('No events yet — run a scenario from Overview or the simulator CLI.')
+      screen.getByText('No live events match the current operational filters.')
     ).toBeInTheDocument();
   });
 
   it('renders the empty-state message when events is an empty array', () => {
     render(<EventStreamTable events={[]} />);
     expect(
-      screen.getByText('No events yet — run a scenario from Overview or the simulator CLI.')
+      screen.getByText('No live events match the current operational filters.')
     ).toBeInTheDocument();
   });
 
@@ -175,7 +175,7 @@ describe('EventStreamTable', () => {
     expect(screen.queryByText('0.00')).not.toBeInTheDocument();
   });
 
-  it('calls onRowClick with the incident id when a clickable row is clicked, and only marks clickable rows with the pointer cursor', () => {
+  it('calls onRowClick with the event id for every identified row', () => {
     const onRowClick = vi.fn();
     render(
       <EventStreamTable
@@ -186,9 +186,8 @@ describe('EventStreamTable', () => {
             class: 'c',
             service: 's',
             source: 'api',
-            incident_id: 'INC-9',
           },
-          { event_id: 'e2', event_type: 'PlainEvt', class: 'c', service: 's', source: 'api' },
+          { event_type: 'PlainEvt', class: 'c', service: 's', source: 'api' },
         ]}
         onRowClick={onRowClick}
       />
@@ -199,13 +198,13 @@ describe('EventStreamTable', () => {
     expect(plainRow.className).not.toContain('cursor-pointer');
 
     fireEvent.click(clickableRow);
-    expect(onRowClick).toHaveBeenCalledWith('INC-9');
+    expect(onRowClick).toHaveBeenCalledWith('e1');
 
     fireEvent.click(plainRow);
     expect(onRowClick).toHaveBeenCalledTimes(1); // unchanged — the plain row has no click handler
   });
 
-  it('does not throw when a clickable row is clicked without an onRowClick handler', () => {
+  it('supports keyboard inspection and does not throw without an onRowClick handler', () => {
     render(
       <EventStreamTable
         events={[
@@ -215,13 +214,13 @@ describe('EventStreamTable', () => {
             class: 'c',
             service: 's',
             source: 'api',
-            incident_id: 'INC-9',
           },
         ]}
       />
     );
     const row = screen.getByText('ClickableEvt').closest('tr');
     expect(() => fireEvent.click(row)).not.toThrow();
+    expect(() => fireEvent.keyDown(row, { key: 'Enter' })).not.toThrow();
   });
 
   it('formats the timestamp and renders the source chip, class, and service', () => {

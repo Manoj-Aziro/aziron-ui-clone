@@ -5,6 +5,9 @@ import {
   isArAdmin,
   isFinanceUser,
   isInterviewAdminUser,
+  getSignalRole,
+  isSignalAdmin,
+  isSignalResponder,
   isStakeholdersUser,
 } from '../use-auth';
 
@@ -73,5 +76,14 @@ describe('use-auth access helpers', () => {
     expect(isFinanceUser({ role: 'member', groups: ['engineering'] })).toBe(false);
     expect(isArAdmin({ role: 'admin', super_user: true, groups: ['engineering'] })).toBe(false);
     expect(isFinanceUser({ role: 'admin', super_user: true, groups: ['engineering'] })).toBe(false);
+  });
+
+  it('maps Signal groups to viewer, responder, and admin capabilities', () => {
+    expect(getSignalRole({ groups: ['az_signal_viewer'] })).toBe('viewer');
+    expect(getSignalRole({ groups: ['az_signal_user'] })).toBe('responder');
+    expect(getSignalRole({ groups: [{ name: 'AZ_SIGNAL_ADMIN' }] })).toBe('admin');
+    expect(isSignalResponder({ groups: ['az_signal_viewer'] })).toBe(false);
+    expect(isSignalResponder({ groups: ['az_signal_user'] })).toBe(true);
+    expect(isSignalAdmin({ role: 'admin' })).toBe(true);
   });
 });

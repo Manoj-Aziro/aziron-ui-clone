@@ -9,11 +9,12 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { SDLC_STAGES, OTHER_STAGE, stageForCategory } from '@/lib/sdlc-stages';
 import { cn } from '@/lib/utils';
 
-const ALL_TARGETS = ['claude', 'codex', 'copilot', 'aziron'];
+const ALL_TARGETS = ['claude', 'codex', 'copilot', 'cursor', 'aziron'];
 const TARGET_LABELS = {
   claude: 'Claude',
   codex: 'Codex',
   copilot: 'Copilot',
+  cursor: 'Cursor',
   aziron: 'Aziron',
 };
 const TOP_TAG_COUNT = 10;

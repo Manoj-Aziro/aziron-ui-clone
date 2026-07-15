@@ -46,6 +46,14 @@ describe('ProviderIcon', () => {
     expect(img.getAttribute('src')).toContain("fill='white'");
   });
 
+  it('renders a pointer mark for Cursor', () => {
+    render(<ProviderIcon provider="cursor" className="provider-size" />);
+
+    const icon = screen.getByLabelText('Cursor');
+    expect(icon).toBeInTheDocument();
+    expect(icon).toHaveClass('provider-size');
+  });
+
   it('returns null when provider is unsupported', () => {
     const { container } = render(<ProviderIcon provider="other" />);
     expect(container.firstChild).toBeNull();

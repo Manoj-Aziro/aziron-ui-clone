@@ -18,6 +18,7 @@ import {
   isFinanceUser,
   isStakeholdersUser,
   isInterviewAdminUser,
+  isSignalAdmin,
   isSignalUser,
 } from '@/hooks/use-auth';
 import { LoadingScreen } from '@/components/LoadingScreen';
@@ -98,6 +99,7 @@ const SignalCorrelationPage = lazy(() => import('@/pages/Signal/SignalCorrelatio
 const SignalHygienePage = lazy(() => import('@/pages/Signal/SignalHygiene'));
 const SignalIntegrationsPage = lazy(() => import('@/pages/Signal/SignalIntegrations'));
 const SignalSettingsPage = lazy(() => import('@/pages/Signal/SignalSettings'));
+const SignalLabPage = lazy(() => import('@/pages/Signal/SignalLab'));
 const CanvasProjectsPage = lazy(() => import('@/pages/Canvas/CanvasProjects'));
 const CanvasBuilderPage = lazy(() => import('@/pages/Canvas/CanvasBuilder'));
 const CanvasStudioPage = lazy(() => import('@/pages/Canvas/CanvasStudio'));
@@ -278,6 +280,21 @@ function RequireSignal() {
 
   if (!isSignalUser(user)) {
     return <Navigate to="/dashboard" replace />;
+  }
+
+  return <Outlet />;
+}
+
+function RequireSignalAdmin() {
+  const { isAuthenticated, user } = useAuth();
+  const location = useLocation();
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace state={{ from: location }} />;
+  }
+
+  if (!isSignalAdmin(user)) {
+    return <Navigate to="/signal" replace />;
   }
 
   return <Outlet />;
@@ -631,10 +648,13 @@ function App() {
                   <Route path="incidents/:id" element={<SignalIncidentDetailPage />} />
                   <Route path="events" element={<SignalEventsPage />} />
                   <Route path="topology" element={<SignalTopologyPage />} />
-                  <Route path="correlation" element={<SignalCorrelationPage />} />
                   <Route path="hygiene" element={<SignalHygienePage />} />
                   <Route path="integrations" element={<SignalIntegrationsPage />} />
-                  <Route path="settings" element={<SignalSettingsPage />} />
+                  <Route element={<RequireSignalAdmin />}>
+                    <Route path="correlation" element={<SignalCorrelationPage />} />
+                    <Route path="settings" element={<SignalSettingsPage />} />
+                    <Route path="lab" element={<SignalLabPage />} />
+                  </Route>
                 </Route>
               </Route>
             </Route>

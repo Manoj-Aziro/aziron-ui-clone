@@ -158,3 +158,11 @@ export const studioAppUrl = (sessionId) =>
 // Authed URL for the in-pod code-server IDE of a studio session (opens in a new tab).
 export const studioIdeUrl = (sessionId) =>
   sessionId ? canvasPreviewUrl(`/api/v1/pulse/sessions/${sessionId}/ide/`) : Promise.resolve(null);
+
+// Authed URL for the app's DURABLE build served by the shared Canvas runtime
+// (/api/v1/canvas/<user>/<project>/) — the finished bundle + live data, independent of any build pod.
+// Used to show a reopened/finished project immediately, without spawning a rebuild.
+export const studioServedAppUrl = (userId, projectId) =>
+  userId && projectId
+    ? canvasPreviewUrl(`/api/v1/canvas/${userId}/${projectId}/`)
+    : Promise.resolve(null);

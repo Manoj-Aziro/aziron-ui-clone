@@ -12,8 +12,8 @@ import { hhmmss, sevToP } from '@/lib/signal/format';
 
 // EventStreamTable — the unified event stream from the prototype Events view.
 // Every ingested alert in the unified schema, with the engine's per-event
-// correlation decision. Rows that landed on an incident are clickable and deep-
-// link to that incident. Severity renders as a P-badge; decision as a tinted tag.
+// correlation decision. Every identified event opens a detail drawer; the drawer
+// carries the explicit incident deep-link when correlation attached one.
 
 const SEV_TONE = {
   P1: 'text-destructive bg-destructive/10 border-destructive/30',
@@ -80,12 +80,24 @@ export default function EventStreamTable({ events, onRowClick }) {
         <TableBody>
           {rows.length ? (
             rows.map((ev) => {
-              const clickable = Boolean(ev.incident_id);
+              const clickable = Boolean(ev.event_id);
               return (
                 <TableRow
                   key={ev.event_id}
                   className={cn(clickable && 'cursor-pointer')}
-                  onClick={clickable ? () => onRowClick?.(ev.incident_id) : undefined}
+                  onClick={clickable ? () => onRowClick?.(ev.event_id) : undefined}
+                  onKeyDown={
+                    clickable
+                      ? (event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            onRowClick?.(ev.event_id);
+                          }
+                        }
+                      : undefined
+                  }
+                  tabIndex={clickable ? 0 : undefined}
+                  aria-label={clickable ? `Inspect event ${ev.event_id}` : undefined}
                 >
                   <TableCell className="font-mono text-[11px] text-muted-foreground">
                     {hhmmss(ev.timestamp)}
@@ -117,7 +129,7 @@ export default function EventStreamTable({ events, onRowClick }) {
           ) : (
             <TableRow>
               <TableCell colSpan={8} className="py-10 text-center text-sm text-muted-foreground">
-                No events yet — run a scenario from Overview or the simulator CLI.
+                No live events match the current operational filters.
               </TableCell>
             </TableRow>
           )}

@@ -19,10 +19,9 @@ import {
 import { cn } from '@/lib/utils';
 import { ago } from '@/lib/signal/format';
 
-// SourceHealth — the live per-source ingest panel from the prototype Overview.
-// Renders each telemetry source with its icon tile, event count and last-seen age,
-// and a "receiving" state. SOURCE_META mirrors the prototype's SRC map (names +
-// icons) so the two views stay visually identical; unknown sources fall back.
+// SourceHealth renders configured sources, including sources that have never
+// delivered data. Explicit backend states win; legacy snapshots are classified
+// from last-seen + expected cadence and are never blindly labelled receiving.
 
 const SOURCE_META = {
   cloudwatch: { name: 'CloudWatch', icon: Gauge },
@@ -45,13 +44,59 @@ function sourceMeta(key) {
   return SOURCE_META[key] || { name: key, icon: Box };
 }
 
+const STATUS_META = {
+  receiving: { label: 'receiving', className: 'text-success' },
+  idle: { label: 'idle', className: 'text-amber-600 dark:text-amber-400' },
+  stale: { label: 'stale', className: 'text-destructive' },
+  rejecting: { label: 'rejecting', className: 'text-destructive' },
+  degraded: { label: 'degraded', className: 'text-amber-600 dark:text-amber-400' },
+  never_seen: { label: 'never seen', className: 'text-muted-foreground' },
+  unconfigured: { label: 'unconfigured', className: 'text-muted-foreground' },
+  disabled: { label: 'disabled', className: 'text-muted-foreground' },
+};
+
+function normalizedStatus(value) {
+  if (value?.enabled === false) return 'disabled';
+  if (value?.configured === false) return 'unconfigured';
+  const explicit = String(value?.status || value?.state || '')
+    .trim()
+    .toLowerCase()
+    .replaceAll('-', '_');
+  if (explicit === 'healthy') return 'receiving';
+  if (STATUS_META[explicit]) return explicit;
+
+  const lastSeen =
+    value?.last_accepted || value?.last_success_at || value?.last_accepted_at || value?.last_seen;
+  if (!lastSeen) return 'never_seen';
+  const seenAt = new Date(lastSeen).getTime();
+  if (!Number.isFinite(seenAt)) return 'degraded';
+  const cadenceSeconds = Number(
+    value?.expected_cadence_sec ||
+      value?.expected_cadence_seconds ||
+      value?.cadence_seconds ||
+      value?.stale_after_seconds ||
+      300
+  );
+  const ageSeconds = Math.max(0, (Date.now() - seenAt) / 1000);
+  if (ageSeconds <= cadenceSeconds) return 'receiving';
+  if (ageSeconds <= cadenceSeconds * 3) return 'idle';
+  return 'stale';
+}
+
+function sourceEntries(sources) {
+  if (Array.isArray(sources)) {
+    return sources.map((source) => [source.key || source.source || source.name, source]);
+  }
+  return Object.entries(sources || {});
+}
+
 export default function SourceHealth({ sources }) {
-  const entries = Object.entries(sources || {});
+  const entries = sourceEntries(sources).filter(([key]) => Boolean(key));
 
   if (!entries.length) {
     return (
       <div className="px-4 py-6 text-sm text-muted-foreground">
-        No events received yet. Run a scenario or the simulator CLI.
+        No telemetry sources are registered for this environment.
       </div>
     );
   }
@@ -61,6 +106,13 @@ export default function SourceHealth({ sources }) {
       {entries.map(([key, value]) => {
         const meta = sourceMeta(key);
         const Icon = meta.icon;
+        const status = normalizedStatus(value);
+        const statusMeta = STATUS_META[status];
+        const lastSeen =
+          value.last_accepted || value.last_success_at || value.last_accepted_at || value.last_seen;
+        const count = value.accepted ?? value.accepted_count ?? value.count ?? value.events ?? 0;
+        const rejected =
+          value.rejected ?? value.rejected_count ?? value.reject_count ?? value.rejections ?? 0;
         return (
           <li key={key} className="flex items-center gap-3 px-4 py-3">
             <span
@@ -73,10 +125,14 @@ export default function SourceHealth({ sources }) {
             <div className="min-w-0 flex-1">
               <div className="truncate text-[13px] font-medium text-foreground">{meta.name}</div>
               <div className="font-mono text-[10.5px] text-muted-foreground">
-                {value.count} events · last {ago(value.last_seen)}
+                {count} accepted
+                {rejected ? ` · ${rejected} rejected` : ''}
+                {lastSeen ? ` · last ${ago(lastSeen)}` : ' · no successful delivery'}
               </div>
             </div>
-            <span className="text-[10.5px] font-semibold text-success">receiving</span>
+            <span className={cn('text-[10.5px] font-semibold', statusMeta.className)}>
+              {statusMeta.label}
+            </span>
           </li>
         );
       })}

@@ -1,7 +1,24 @@
 import { lazy } from 'react';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('@/hooks/use-auth', () => ({
+  useAuthUser: () => ({ groups: ['az_signal_user'] }),
+  getSignalRole: () => 'responder',
+}));
+
+vi.mock('@/services/signalApiService', () => ({
+  signalApi: {
+    meta: () =>
+      Promise.resolve({
+        instance_id: 'signal-local',
+        environment: 'local',
+        profile: 'live',
+        scenarios_enabled: false,
+      }),
+  },
+}));
 
 import SignalLayout from '../SignalLayout';
 

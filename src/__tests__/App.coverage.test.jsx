@@ -26,6 +26,8 @@ vi.mock('@/hooks/use-auth', () => ({
   isFinanceUser: () => authState.isFinance,
   isStakeholdersUser: () => authState.isStakeholder,
   isInterviewAdminUser: () => authState.isInterview,
+  isSignalUser: () => authState.isAdmin,
+  isSignalAdmin: () => authState.isAdmin,
 }));
 
 vi.mock('@/utils/chunkLoadRecovery', () => ({
