@@ -17,6 +17,20 @@ const normalizePayload = (data) => {
   return data;
 };
 
+// crypto.randomUUID is unavailable on insecure origins (plain-http LAN dev hosts), where it would
+// throw and take the whole action down; fall back to a v4 built from getRandomValues.
+function newIdempotencyKey() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 async function request(path, options = {}) {
   const { body, headers, method = 'GET', ...config } = options;
 
@@ -144,9 +158,19 @@ export const pulseApi = {
     }),
   startPRReview: (data) =>
     request('/api/v1/pulse/sessions/pr-review', { method: 'POST', body: JSON.stringify(data) }),
-  // Re-run a session. The backend dispatches by session type (PR review / RCA).
-  retriggerSession: (id) => request(`/api/v1/pulse/sessions/${id}/retrigger`, { method: 'POST' }),
-  retriggerPRReview: (id) => request(`/api/v1/pulse/sessions/${id}/retrigger`, { method: 'POST' }),
+  // Re-run a session. The backend dispatches by session type (PR review / RCA). When GitHub command
+  // control is enabled, the retrigger is admitted into the command ledger and REQUIRES a
+  // client-generated Idempotency-Key, so one click can only ever queue one command.
+  retriggerSession: (id) =>
+    request(`/api/v1/pulse/sessions/${id}/retrigger`, {
+      method: 'POST',
+      headers: { 'Idempotency-Key': newIdempotencyKey() },
+    }),
+  retriggerPRReview: (id) =>
+    request(`/api/v1/pulse/sessions/${id}/retrigger`, {
+      method: 'POST',
+      headers: { 'Idempotency-Key': newIdempotencyKey() },
+    }),
   cancelSession: (id) => request(`/api/v1/pulse/sessions/${id}/cancel`, { method: 'POST' }),
   cancelAllSessions: () => request('/api/v1/pulse/sessions/cancel-all', { method: 'POST' }),
   startRCA: (data) =>

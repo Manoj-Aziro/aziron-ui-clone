@@ -1,9 +1,9 @@
 import axios from 'axios';
 
+import { getPulseBackendBaseUrl } from '@/lib/backendUrl';
 import store from '@/redux/store';
 
 const pulseFixClient = axios.create({
-  baseURL: typeof window === 'undefined' ? '' : window.location.origin,
   headers: { 'Content-Type': 'application/json' },
 });
 
@@ -14,6 +14,8 @@ pulseFixClient.interceptors.request.use((config) => {
       new Error('Your Aziron session has expired. Sign in and open this link again.')
     );
   }
+  // Resolved per request, not at module load: the base URL can come from localStorage.
+  config.baseURL = getPulseBackendBaseUrl().replace(/\/+$/, '');
   config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
