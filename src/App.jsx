@@ -417,7 +417,7 @@ function AuthCallbackRedirect() {
 }
 function App() {
   const Router = isElectronRuntime() ? HashRouter : BrowserRouter;
-
+  const VITE = '0000-00000-000000-000000-000000-000000-000000-000000-0000';
   return (
     <ErrorBoundary
       onError={handleGlobalAppError}
