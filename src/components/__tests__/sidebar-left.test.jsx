@@ -15,6 +15,8 @@ const roleFlags = {
   isStakeholder: false,
   isInterviewAdmin: false,
   isPulse: false,
+  isSignal: false,
+  isSignalAdmin: false,
 };
 
 const apiGetMock = vi.fn(() => Promise.resolve({ data: { data: [] } }));
@@ -47,6 +49,8 @@ vi.mock('@/hooks/use-auth', () => ({
   isStakeholdersUser: () => roleFlags.isStakeholder,
   isInterviewAdminUser: () => roleFlags.isInterviewAdmin,
   isPulseUser: () => roleFlags.isPulse,
+  isSignalUser: () => roleFlags.isSignal,
+  isSignalAdmin: () => roleFlags.isSignalAdmin,
 }));
 
 vi.mock('@/lib/apiClient', () => ({
@@ -151,6 +155,8 @@ describe('SidebarLeft', () => {
     roleFlags.isStakeholder = false;
     roleFlags.isInterviewAdmin = false;
     roleFlags.isPulse = false;
+    roleFlags.isSignal = false;
+    roleFlags.isSignalAdmin = false;
     apiGetMock.mockReset();
     apiGetMock.mockResolvedValue({ data: { data: [] } });
     Object.defineProperty(window, 'location', {
@@ -330,6 +336,22 @@ describe('SidebarLeft', () => {
     render(<SidebarLeft />);
 
     expect(await screen.findByText('Pulse')).toBeInTheDocument();
+  });
+
+  it('shows Integrations to a non-admin Signal user while hiding admin-only tools', async () => {
+    roleFlags.isSignal = true;
+    apiGetMock.mockResolvedValue({
+      data: {
+        data: [{ status: 'active', route_prefix: '/signal', access_mode: 'groups_only' }],
+      },
+    });
+
+    render(<SidebarLeft />);
+
+    expect(await screen.findByText('Signal · AIOps')).toBeInTheDocument();
+    expect(screen.getByText('Integrations')).toBeInTheDocument();
+    expect(screen.queryByText('Correlation admin')).not.toBeInTheDocument();
+    expect(screen.queryByText('Demo lab')).not.toBeInTheDocument();
   });
 
   it('handles the apps request failing gracefully', async () => {

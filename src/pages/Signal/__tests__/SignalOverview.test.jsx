@@ -3,11 +3,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
+  setSearchParams: vi.fn(),
+  searchParams: new URLSearchParams(),
   useSignalOverview: vi.fn(),
 }));
 
 vi.mock('react-router-dom', () => ({
   useNavigate: () => mocks.navigate,
+  useSearchParams: () => [mocks.searchParams, mocks.setSearchParams],
 }));
 
 vi.mock('@/pages/Signal/hooks/useSignalOverview', () => ({
@@ -19,13 +22,13 @@ import SignalOverview from '../SignalOverview';
 function setHook(overrides = {}) {
   mocks.useSignalOverview.mockReturnValue({
     overview: null,
-    scenarios: [],
+    sourceHealth: null,
+    serviceCoverage: [],
     loading: false,
     error: null,
-    busyName: null,
+    sourceHealthError: null,
     lastUpdated: null,
     reload: vi.fn(),
-    runScenario: vi.fn(),
     ...overrides,
   });
 }
@@ -33,6 +36,7 @@ function setHook(overrides = {}) {
 describe('SignalOverview', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.searchParams = new URLSearchParams();
   });
 
   it('shows the skeleton while loading with no prior overview', () => {
@@ -70,18 +74,11 @@ describe('SignalOverview', () => {
     });
     render(<SignalOverview />);
     expect(screen.getByText('demo', { exact: false })).toBeInTheDocument();
-    // "108" appears twice: the KpiRow "Alerts ingested" card and the NoiseFunnel's
-    // own "Ingested" stage both render the same overview.ingested value.
-    expect(screen.getAllByText('108')).toHaveLength(2);
+    expect(screen.getByText('108')).toBeInTheDocument();
+    expect(screen.getByText('108 accepted in this window')).toBeInTheDocument();
     expect(screen.getByText('96.3%')).toBeInTheDocument();
-    expect(screen.getByText('No engine activity yet — run a scenario.')).toBeInTheDocument();
+    expect(screen.getByText('No engine activity in this window.')).toBeInTheDocument();
     expect(screen.getByText('CloudWatch')).toBeInTheDocument();
-  });
-
-  it('shows the no-scenario-fixtures empty state when scenarios is empty', () => {
-    setHook({ overview: { ingested: 0 } });
-    render(<SignalOverview />);
-    expect(screen.getByText('No scenario fixtures')).toBeInTheDocument();
   });
 
   it('renders an activity entry and navigates to its incident on click', () => {
@@ -134,41 +131,46 @@ describe('SignalOverview', () => {
     expect(reload).toHaveBeenCalled();
   });
 
-  it('runs a scenario at the requested speed from the scenario grid', () => {
-    const runScenario = vi.fn();
-    setHook({
-      overview: { ingested: 1 },
-      scenarios: [{ name: 'db-saturation', title: 'DB saturation', events: 108, duration_sec: 20 }],
-      runScenario,
-    });
-    render(<SignalOverview />);
-    fireEvent.click(screen.getByRole('button', { name: /run 2×/i }));
-    expect(runScenario).toHaveBeenCalledWith('db-saturation', 2);
-  });
-
-  it('shows a running scenario state as reported by the hook', () => {
-    setHook({
-      overview: { ingested: 1 },
-      scenarios: [
-        {
-          name: 'db-saturation',
-          title: 'DB saturation',
-          events: 108,
-          duration_sec: 20,
-          running: true,
-          sent: 40,
-        },
-      ],
-    });
-    render(<SignalOverview />);
-    expect(screen.getByText(/running · 40\/108/)).toBeInTheDocument();
-  });
-
   it('renders the source-health empty state when there are no sources yet', () => {
     setHook({ overview: { ingested: 0 } });
     render(<SignalOverview />);
     expect(
-      screen.getByText('No events received yet. Run a scenario or the simulator CLI.')
+      screen.getByText('No telemetry sources are registered for this environment.')
     ).toBeInTheDocument();
+  });
+
+  it('persists a non-default time range in the URL', () => {
+    setHook({ overview: { ingested: 1 } });
+    render(<SignalOverview />);
+    fireEvent.click(screen.getByRole('button', { name: '6h' }));
+    expect(mocks.setSearchParams).toHaveBeenCalledWith(expect.objectContaining({}), {
+      replace: true,
+    });
+    const next = mocks.setSearchParams.mock.calls[0][0];
+    expect(next.get('range')).toBe('6h');
+  });
+
+  it('keeps the overview visible when source health is degraded', () => {
+    setHook({
+      overview: { ingested: 1 },
+      sourceHealthError: new Error('source health unavailable'),
+    });
+    render(<SignalOverview />);
+    expect(screen.getByText(/Source-health endpoint is degraded/)).toBeInTheDocument();
+    expect(screen.getAllByText('1').length).toBeGreaterThan(0);
+  });
+
+  it('renders catalog service coverage and a last-known-good degradation banner', () => {
+    setHook({
+      overview: { ingested: 1 },
+      serviceCoverage: [
+        { service: 'canvas', owner: 'platform-sre', state: 'idle', last_event_at: null },
+      ],
+      error: new Error('refresh failed'),
+    });
+    render(<SignalOverview />);
+    expect(screen.getByText('canvas')).toBeInTheDocument();
+    expect(screen.getByText(/platform-sre/)).toBeInTheDocument();
+    expect(screen.getByText(/Live refresh is degraded/)).toBeInTheDocument();
   });
 });

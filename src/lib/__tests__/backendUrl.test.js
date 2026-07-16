@@ -5,7 +5,9 @@ import {
   DEFAULT_BACKEND_BASE_URL,
   PULSE_BACKEND_URL_STORAGE_KEY,
   resolveBackendBaseUrl,
+  resolveCoreBackendBaseUrl,
   resolvePulseBackendBaseUrl,
+  resolveSignalBackendBaseUrl,
   getBackendBaseUrl,
   getPulseBackendBaseUrl,
   joinBackendUrl,
@@ -116,6 +118,49 @@ describe('backendUrl', () => {
     it('prefers a dedicated stored Pulse backend url', () => {
       localStorage.setItem(PULSE_BACKEND_URL_STORAGE_KEY, 'http://localhost:8090/');
       expect(getPulseBackendBaseUrl()).toBe('http://localhost:8090');
+    });
+  });
+
+  describe('resolveSignalBackendBaseUrl', () => {
+    it('routes the well-known local Pulse address through the core gateway', () => {
+      expect(resolveSignalBackendBaseUrl({ genericBackendBaseUrl: 'http://localhost:8081/' })).toBe(
+        DEFAULT_BACKEND_BASE_URL
+      );
+      expect(resolveSignalBackendBaseUrl({ genericBackendBaseUrl: 'http://127.0.0.1:8081' })).toBe(
+        DEFAULT_BACKEND_BASE_URL
+      );
+    });
+
+    it('preserves explicit Signal and custom core addresses', () => {
+      expect(
+        resolveSignalBackendBaseUrl({
+          signalEnvBaseUrl: 'http://localhost:9086/',
+          genericBackendBaseUrl: 'http://localhost:8081',
+        })
+      ).toBe('http://localhost:9086');
+      expect(
+        resolveSignalBackendBaseUrl({ genericBackendBaseUrl: 'https://core.stg.aziron.test/' })
+      ).toBe('https://core.stg.aziron.test');
+    });
+  });
+
+  describe('resolveCoreBackendBaseUrl', () => {
+    it('routes only the well-known local Pulse address through the core API', () => {
+      expect(resolveCoreBackendBaseUrl({ genericBackendBaseUrl: 'http://localhost:8081/' })).toBe(
+        DEFAULT_BACKEND_BASE_URL
+      );
+      expect(resolveCoreBackendBaseUrl({ genericBackendBaseUrl: 'http://127.0.0.1:8081' })).toBe(
+        DEFAULT_BACKEND_BASE_URL
+      );
+    });
+
+    it('preserves custom local and remote backend addresses', () => {
+      expect(resolveCoreBackendBaseUrl({ genericBackendBaseUrl: 'http://localhost:9081/' })).toBe(
+        'http://localhost:9081'
+      );
+      expect(
+        resolveCoreBackendBaseUrl({ genericBackendBaseUrl: 'https://api.stg.aziron.test/' })
+      ).toBe('https://api.stg.aziron.test');
     });
   });
 

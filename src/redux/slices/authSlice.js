@@ -3,7 +3,7 @@ import axios from 'axios';
 import { jwtDecode } from 'jwt-decode';
 
 import { API_ENDPOINTS, THEME_STORAGE_KEY } from '@/constants';
-import { joinBackendUrl } from '@/lib/backendUrl';
+import { getCoreBackendBaseUrl, joinBackendUrl } from '@/lib/backendUrl';
 import { clearVaultCache } from '@/utils/vault-cache';
 
 export const initialAuthState = {
@@ -115,7 +115,7 @@ export const clearLocalStoragePreservingTheme = () => {
 const refreshAccessTokenForLogout = async ({ token, refreshToken, expiresAt }) => {
   if ((!token || shouldRefreshToken(token, expiresAt)) && refreshToken) {
     const response = await axios.post(
-      joinBackendUrl(API_ENDPOINTS.AUTH.REFRESH),
+      joinBackendUrl(API_ENDPOINTS.AUTH.REFRESH, getCoreBackendBaseUrl()),
       { refresh_token: refreshToken },
       {
         headers: {
@@ -148,7 +148,7 @@ export const login = createAsyncThunk(
       };
 
       const response = await axios.post(
-        joinBackendUrl(API_ENDPOINTS.AUTH.LOGIN),
+        joinBackendUrl(API_ENDPOINTS.AUTH.LOGIN, getCoreBackendBaseUrl()),
         { username, password },
         config
       );
@@ -200,7 +200,11 @@ export const ssoLogin = createAsyncThunk('auth/ssoLogin', async (code, { rejectW
       },
     };
 
-    const response = await axios.post(joinBackendUrl(API_ENDPOINTS.AUTH.LOGIN), ssoPayload, config);
+    const response = await axios.post(
+      joinBackendUrl(API_ENDPOINTS.AUTH.LOGIN, getCoreBackendBaseUrl()),
+      ssoPayload,
+      config
+    );
 
     return response.data;
   } catch (error) {
@@ -226,7 +230,7 @@ export const logoutSession = createAsyncThunk(
 
       if (accessToken && normalizedUserId) {
         await axios.post(
-          joinBackendUrl(API_ENDPOINTS.AUTH.LOGOUT),
+          joinBackendUrl(API_ENDPOINTS.AUTH.LOGOUT, getCoreBackendBaseUrl()),
           { user_id: normalizedUserId },
           {
             headers: {

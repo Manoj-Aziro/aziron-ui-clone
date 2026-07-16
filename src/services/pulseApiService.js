@@ -17,6 +17,29 @@ const normalizePayload = (data) => {
   return data;
 };
 
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+const fallbackUUID = () =>
+  'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
+    const random = Math.floor(Math.random() * 16);
+    const value = char === 'x' ? random : (random & 0x3) | 0x8;
+    return value.toString(16);
+  });
+
+const createClientRequestId = () => {
+  const id = globalThis.crypto?.randomUUID?.();
+  return uuidPattern.test(id) ? id : fallbackUUID();
+};
+
+const withClientRequestId = (data = {}) => ({
+  ...data,
+  client_request_id: data?.client_request_id || createClientRequestId(),
+});
+
+const idempotencyHeaders = () => ({
+  'Idempotency-Key': createClientRequestId(),
+});
+
 async function request(path, options = {}) {
   const { body, headers, method = 'GET', ...config } = options;
 
@@ -143,14 +166,28 @@ export const pulseApi = {
       body: JSON.stringify(data),
     }),
   startPRReview: (data) =>
-    request('/api/v1/pulse/sessions/pr-review', { method: 'POST', body: JSON.stringify(data) }),
+    request('/api/v1/pulse/sessions/pr-review', {
+      method: 'POST',
+      body: JSON.stringify(withClientRequestId(data)),
+    }),
   // Re-run a session. The backend dispatches by session type (PR review / RCA).
-  retriggerSession: (id) => request(`/api/v1/pulse/sessions/${id}/retrigger`, { method: 'POST' }),
-  retriggerPRReview: (id) => request(`/api/v1/pulse/sessions/${id}/retrigger`, { method: 'POST' }),
+  retriggerSession: (id) =>
+    request(`/api/v1/pulse/sessions/${id}/retrigger`, {
+      method: 'POST',
+      headers: idempotencyHeaders(),
+    }),
+  retriggerPRReview: (id) =>
+    request(`/api/v1/pulse/sessions/${id}/retrigger`, {
+      method: 'POST',
+      headers: idempotencyHeaders(),
+    }),
   cancelSession: (id) => request(`/api/v1/pulse/sessions/${id}/cancel`, { method: 'POST' }),
   cancelAllSessions: () => request('/api/v1/pulse/sessions/cancel-all', { method: 'POST' }),
   startRCA: (data) =>
-    request('/api/v1/pulse/sessions/rca', { method: 'POST', body: JSON.stringify(data) }),
+    request('/api/v1/pulse/sessions/rca', {
+      method: 'POST',
+      body: JSON.stringify(withClientRequestId(data)),
+    }),
   startFix: (data) =>
     request('/api/v1/pulse/sessions/fix', { method: 'POST', body: JSON.stringify(data) }),
   startFindingFix: (sessionId, findingId, data = {}) =>
@@ -411,7 +448,13 @@ export const pulseApi = {
   flowRunImpact: (runId) => request(`/api/v1/pulse/flows/runs/${runId}/impact`),
   // Cancel the whole RUN (terminal): stops the in-flight stage session AND prevents the
   // orchestrator from dispatching the next stage — not just a stage-session cancel.
-  cancelFlowRun: (runId) => request(`/api/v1/pulse/flow-runs/${runId}/cancel`, { method: 'POST' }),
+  // { keepSession: true } (Canvas "Stop build"): a canvas one-runner run spares its pinned
+  // session's pod — the runner aborts the stage, checkpoints, and keeps serving the preview.
+  cancelFlowRun: (runId, { keepSession = false } = {}) =>
+    request(`/api/v1/pulse/flow-runs/${runId}/cancel`, {
+      method: 'POST',
+      ...(keepSession ? { body: JSON.stringify({ keep_session: true }) } : {}),
+    }),
 };
 
 export const pulseEventsUrl = async (sessionId) => {

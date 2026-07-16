@@ -73,6 +73,7 @@ import {
   isStakeholdersUser,
   isInterviewAdminUser,
   isPulseUser,
+  isSignalAdmin,
   isSignalUser,
   useAuthActions,
   useAuthUser,
@@ -135,6 +136,7 @@ export function SidebarLeft({ data, ...props }) {
   const canAccessSignal =
     signalEnabledByEnv ||
     (Boolean(signalApp) && (signalApp.access_mode === 'all_users' || isSignalUser(user)));
+  const canAdminSignal = isSignalAdmin(user);
 
   useEffect(() => {
     let mounted = true;
@@ -323,11 +325,31 @@ export function SidebarLeft({ data, ...props }) {
               { title: 'Overview', url: '/signal', icon: LayoutDashboard, exact: true },
               { title: 'Incidents', url: '/signal/incidents', icon: AlertTriangle },
               { title: 'Events', url: '/signal/events', icon: Bell },
-              { title: 'Topology', url: '/signal/topology', icon: Network },
-              { title: 'Correlation', url: '/signal/correlation', icon: GitFork },
-              { title: 'Hygiene', url: '/signal/hygiene', icon: ShieldCheck },
-              { title: 'Integrations', url: '/signal/integrations', icon: Plug },
-              { title: 'Settings', url: '/signal/settings', icon: SlidersHorizontal },
+              { title: 'Service map', url: '/signal/topology', icon: Network },
+              { title: 'Alert quality', url: '/signal/hygiene', icon: ShieldCheck },
+              {
+                title: 'Integrations',
+                url: '/signal/integrations',
+                icon: Plug,
+              },
+              {
+                title: 'Correlation admin',
+                url: '/signal/correlation',
+                icon: GitFork,
+                signalAdminOnly: true,
+              },
+              {
+                title: 'Demo lab',
+                url: '/signal/lab',
+                icon: FlaskConical,
+                signalAdminOnly: true,
+              },
+              {
+                title: 'Settings',
+                url: '/signal/settings',
+                icon: SlidersHorizontal,
+                signalAdminOnly: true,
+              },
             ],
           },
           {
@@ -577,6 +599,7 @@ export function SidebarLeft({ data, ...props }) {
     if (entry.interviewAccessOnly) return canAccessInterviewManagement;
     if (entry.pulseOnly) return canAccessPulse;
     if (entry.signalOnly) return canAccessSignal;
+    if (entry.signalAdminOnly) return canAdminSignal;
     if (entry.canvasOnly) return canAccessPulse;
     return true;
   };

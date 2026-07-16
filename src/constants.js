@@ -332,19 +332,38 @@ export const API_ENDPOINTS = {
     EVALUATION_PUSH_ATS: (id) => `/api/v1/ta/evaluations/${id}/push-ats`,
   },
   SIGNAL: {
+    // Runtime identity / capability discovery
+    META: '/api/v1/signal/meta',
     // Overview
     OVERVIEW: '/api/v1/signal/overview',
+    SOURCE_HEALTH: '/api/v1/signal/sources/health',
     // Events
     EVENTS: '/api/v1/signal/events',
     EVENT: (id) => `/api/v1/signal/events/${id}`,
+    STREAM: '/api/v1/signal/stream',
     // Incidents
     INCIDENTS: '/api/v1/signal/incidents',
     INCIDENT: (id) => `/api/v1/signal/incidents/${id}`,
     DECLARE: '/api/v1/signal/incidents/declare',
     RESOLVE_INCIDENT: (id) => `/api/v1/signal/incidents/${id}/resolve`,
+    OVERRIDE_RESOLVE_INCIDENT: (id) => `/api/v1/signal/incidents/${id}/resolve/override`,
+    REOPEN_INCIDENT: (id) => `/api/v1/signal/incidents/${id}/reopen`,
     ACK_INCIDENT: (id) => `/api/v1/signal/incidents/${id}/ack`,
+    ASSIGN_INCIDENT: (id) => `/api/v1/signal/incidents/${id}/assign`,
+    INCIDENT_NOTES: (id) => `/api/v1/signal/incidents/${id}/notes`,
+    INCIDENT_FEEDBACK: (id) => `/api/v1/signal/incidents/${id}/feedback`,
+    REFRESH_INCIDENT_EVIDENCE: (id) => `/api/v1/signal/incidents/${id}/evidence/refresh`,
+    DECISION_PACK: (id) => `/api/v1/signal/incidents/${id}/decision-pack`,
+    REFRESH_DECISION_PACK: (id) => `/api/v1/signal/incidents/${id}/decision-pack/refresh`,
+    RESPONSE_PLAN: (id) => `/api/v1/signal/incidents/${id}/response-plan`,
+    RESOLUTION_LEARNING: (id) => `/api/v1/signal/incidents/${id}/resolution-learning`,
+    REFRESH_RESPONSE_PLAN: (id) => `/api/v1/signal/incidents/${id}/response-plan/refresh`,
+    REVIEW_RESPONSE_DECISION: (id, decisionId) =>
+      `/api/v1/signal/incidents/${id}/response-plan/decisions/${encodeURIComponent(decisionId)}/review`,
     POSTMORTEM: (id) => `/api/v1/signal/incidents/${id}/postmortem`,
     RUN_ACTION: (id, name) => `/api/v1/signal/incidents/${id}/actions/${name}`,
+    // Canonical service ownership / runbook catalog
+    SERVICES: '/api/v1/signal/services',
     // Maintenance windows
     MAINTENANCE: '/api/v1/signal/maintenance',
     END_MAINTENANCE: (id) => `/api/v1/signal/maintenance/${id}/end`,

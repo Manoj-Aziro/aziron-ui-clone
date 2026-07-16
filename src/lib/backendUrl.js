@@ -41,6 +41,19 @@ const isDefaultLocalBackendBaseUrl = (baseUrl) => {
   }
 };
 
+const isDefaultLocalPulseBaseUrl = (baseUrl) => {
+  try {
+    const url = new URL(baseUrl);
+    return (
+      url.protocol === 'http:' &&
+      ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
+      url.port === '8081'
+    );
+  } catch {
+    return false;
+  }
+};
+
 const getBrowserWindow = () =>
   typeof globalThis.window === 'undefined' ? undefined : globalThis.window;
 
@@ -145,6 +158,46 @@ export const getPulseBackendBaseUrl = () => {
     browserOrigin,
   });
 };
+
+// The core API owns authentication and gateway-backed product APIs. In local
+// development the generic backend may intentionally point at Pulse on :8081,
+// so map only that well-known local address back to the core API on :8080.
+// Custom and remote deployments continue using their configured backend.
+export const resolveCoreBackendBaseUrl = ({
+  genericBackendBaseUrl = DEFAULT_BACKEND_BASE_URL,
+  fallback = DEFAULT_BACKEND_BASE_URL,
+} = {}) => {
+  const normalizedGenericBackendBaseUrl = normalizeUrl(genericBackendBaseUrl);
+  if (isDefaultLocalPulseBaseUrl(normalizedGenericBackendBaseUrl)) {
+    return normalizeUrl(fallback) || DEFAULT_BACKEND_BASE_URL;
+  }
+  return normalizedGenericBackendBaseUrl || normalizeUrl(fallback) || DEFAULT_BACKEND_BASE_URL;
+};
+
+export const getCoreBackendBaseUrl = () =>
+  resolveCoreBackendBaseUrl({ genericBackendBaseUrl: getBackendBaseUrl() });
+
+// Signal is always reached through the core API gateway. A local developer
+// may authenticate against Pulse on :8081, which is intentionally supported
+// by getBackendBaseUrl(), but Pulse does not own /api/v1/signal/*. Route that
+// one well-known local service address back to the core gateway while keeping
+// explicit Signal overrides and custom/remote core URLs intact.
+export const resolveSignalBackendBaseUrl = ({
+  signalEnvBaseUrl,
+  genericBackendBaseUrl = DEFAULT_BACKEND_BASE_URL,
+  fallback = DEFAULT_BACKEND_BASE_URL,
+} = {}) => {
+  const normalizedSignalBaseUrl = normalizeUrl(signalEnvBaseUrl);
+  if (normalizedSignalBaseUrl) return normalizedSignalBaseUrl;
+
+  return resolveCoreBackendBaseUrl({ genericBackendBaseUrl, fallback });
+};
+
+export const getSignalBackendBaseUrl = () =>
+  resolveSignalBackendBaseUrl({
+    signalEnvBaseUrl: import.meta.env?.VITE_SIGNAL_BACKEND_BASE_URL,
+    genericBackendBaseUrl: getBackendBaseUrl(),
+  });
 
 export const joinBackendUrl = (path = '', baseUrl = getBackendBaseUrl()) => {
   const normalizedBaseUrl = normalizeUrl(baseUrl) || DEFAULT_BACKEND_BASE_URL;

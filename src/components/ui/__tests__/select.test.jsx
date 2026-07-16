@@ -183,6 +183,31 @@ describe('Select', () => {
     expect(() => fireEvent.wheel(content, { deltaY: 40 })).not.toThrow();
   });
 
+  it('allows content and item styles to override the compact defaults', () => {
+    render(
+      <Select>
+        <SelectTrigger>
+          <SelectValue placeholder="Pick" />
+        </SelectTrigger>
+        <SelectContent className="w-56" data-testid="styled-select-content">
+          <SelectItem
+            value="a"
+            className="px-5"
+            contentClassName="overflow-visible whitespace-normal"
+          >
+            A long option that can wrap
+          </SelectItem>
+        </SelectContent>
+      </Select>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pick' }));
+    const item = screen.getByRole('button', { name: 'A long option that can wrap' });
+    expect(screen.getByTestId('styled-select-content')).toHaveClass('w-56');
+    expect(item).toHaveClass('px-5');
+    expect(item.firstChild).toHaveClass('overflow-visible', 'whitespace-normal');
+  });
+
   it('renders standalone SelectGroup and SelectLabel', () => {
     render(
       <SelectGroup>

@@ -510,7 +510,10 @@ function SingleRepoBlastRadiusView({ output = null, cr = null }) {
     const x = cx + Math.cos(angle) * radius;
     const y = cy + Math.sin(angle) * radius;
     const labelX = cx + Math.cos(angle) * (radius + 40);
-    const labelY = cy + Math.sin(angle) * (radius + 34);
+    const radialLabelY = cy + Math.sin(angle) * (radius + 34);
+    // Use the extra viewBox headroom to separate a top-edge label from the
+    // finding count rendered immediately above its node.
+    const labelY = radialLabelY < 18 ? radialLabelY - 16 : radialLabelY;
     return { ...node, x, y, labelX, labelY, riskStyle: risk };
   });
 
@@ -544,8 +547,9 @@ function SingleRepoBlastRadiusView({ output = null, cr = null }) {
 
       <div className="grid lg:grid-cols-[1fr_280px]">
         <div className="relative min-h-[460px] overflow-hidden border-b bg-[radial-gradient(circle_at_center,rgba(59,130,246,0.08),transparent_38%)] lg:border-b-0 lg:border-r">
+          {/* Reserve headroom above y=0 so the top ring label remains above its node. */}
           <svg
-            viewBox="0 0 760 440"
+            viewBox="0 -32 760 472"
             className="block h-[460px] w-full"
             role="img"
             aria-label="Single-repo blast radius graph"

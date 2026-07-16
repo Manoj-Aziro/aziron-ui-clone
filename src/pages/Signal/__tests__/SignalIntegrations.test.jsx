@@ -9,10 +9,15 @@ const mocks = vi.hoisted(() => ({
   awsStackWizardProps: null,
   integrationCardCalls: [],
   intakeCardCalls: [],
+  signalRole: 'admin',
 }));
 
 vi.mock('@/pages/Signal/hooks/useSignalIntegrations', () => ({
-  useSignalIntegrations: () => mocks.useSignalIntegrations(),
+  useSignalIntegrations: (...args) => mocks.useSignalIntegrations(...args),
+}));
+
+vi.mock('@/pages/Signal/SignalRuntimeContext', () => ({
+  useSignalRuntime: () => ({ role: mocks.signalRole }),
 }));
 
 // DeliveryCard is already covered by its own stable test suite
@@ -63,9 +68,11 @@ function setHook(overrides = {}) {
     delivery: null,
     awsStack: null,
     overview: null,
+    sourceHealth: [],
     sourceStats: {},
     loading: false,
     error: null,
+    optionalErrors: [],
     lastUpdated: null,
     reload: vi.fn(),
     ...overrides,
@@ -78,6 +85,7 @@ describe('SignalIntegrations', () => {
     mocks.awsStackWizardProps = null;
     mocks.integrationCardCalls = [];
     mocks.intakeCardCalls = [];
+    mocks.signalRole = 'admin';
   });
 
   it('shows the skeleton while loading with no sources or delivery yet', () => {
@@ -125,7 +133,12 @@ describe('SignalIntegrations', () => {
   it('splits sources into alert and intake cards and forwards per-source stats', () => {
     setHook({
       sources: [
-        { key: 'cloudwatch', kind: 'alerts', name: 'CloudWatch' },
+        {
+          key: 'cloudwatch',
+          kind: 'alerts',
+          name: 'CloudWatch',
+          health: { key: 'cloudwatch', state: 'stale' },
+        },
         { key: 'datadog', name: 'Datadog' },
         { key: 'slack', name: 'Slack' },
         { key: 'custom-hook', kind: 'intake', name: 'Custom hook' },
@@ -146,6 +159,7 @@ describe('SignalIntegrations', () => {
 
     const cloudwatchCall = mocks.integrationCardCalls.find((p) => p.source.key === 'cloudwatch');
     expect(cloudwatchCall.stats).toEqual({ count: 12 });
+    expect(cloudwatchCall.source.health).toEqual({ key: 'cloudwatch', state: 'stale' });
     const datadogCall = mocks.integrationCardCalls.find((p) => p.source.key === 'datadog');
     expect(datadogCall.stats).toBeUndefined();
     const slackCall = mocks.intakeCardCalls.find((p) => p.source.key === 'slack');
@@ -188,6 +202,42 @@ describe('SignalIntegrations', () => {
     render(<SignalIntegrations />);
     fireEvent.click(screen.getByRole('button', { name: /refresh/i }));
     expect(reload).toHaveBeenCalled();
+  });
+
+  it('reports source-health partial failure while preserving integration rows and counts', () => {
+    setHook({
+      sources: [
+        {
+          key: 'cloudwatch',
+          name: 'CloudWatch',
+          health: { key: 'cloudwatch', state: 'idle' },
+        },
+      ],
+      sourceStats: { cloudwatch: { count: 120 } },
+      delivery: {},
+      optionalErrors: ['source health'],
+    });
+
+    render(<SignalIntegrations />);
+
+    expect(screen.getByText(/Integration data is unavailable: source health/)).toBeInTheDocument();
+    expect(mocks.integrationCardCalls[0].source.health.state).toBe('idle');
+    expect(mocks.integrationCardCalls[0].stats).toEqual({ count: 120 });
+  });
+
+  it('renders a read-only viewer surface without admin onboarding or mutation controls', () => {
+    mocks.signalRole = 'viewer';
+    setHook({
+      sources: [{ key: 'cloudwatch', kind: 'alerts', name: 'CloudWatch' }],
+      delivery: { jira_project: 'SIG', mode: 'shadow' },
+    });
+    render(<SignalIntegrations />);
+
+    expect(mocks.useSignalIntegrations).toHaveBeenCalledWith({ admin: false });
+    expect(screen.getByText(/Read-only integration view/)).toBeInTheDocument();
+    expect(screen.queryByTestId('aws-stack-wizard')).not.toBeInTheDocument();
+    expect(mocks.integrationCardCalls[0].readOnly).toBe(true);
+    expect(screen.queryByRole('button', { name: /apply/i })).not.toBeInTheDocument();
   });
 
   it('renders the real delivery card seeded from the hook and saves through it back to reload', async () => {

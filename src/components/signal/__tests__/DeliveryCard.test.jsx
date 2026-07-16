@@ -103,4 +103,22 @@ describe('DeliveryCard', () => {
       expect(mocks.toastError).toHaveBeenCalledWith('Failed to save delivery routing');
     });
   });
+
+  it('renders delivery health without mutation controls for a read-only viewer', () => {
+    render(
+      <DeliveryCard
+        delivery={{
+          jira_project: 'SIG',
+          slack_channel: '#incidents',
+          mode: 'shadow',
+          durable_outbox: true,
+        }}
+        readOnly
+      />
+    );
+    expect(screen.getByPlaceholderText('SIG')).toHaveAttribute('readonly');
+    expect(screen.getByPlaceholderText('#incidents')).toHaveAttribute('readonly');
+    expect(screen.queryByRole('button', { name: /apply/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/shadow mode · durable outbox/)).toBeInTheDocument();
+  });
 });

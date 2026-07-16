@@ -238,9 +238,17 @@ export default function StudioPreview({
   onResume,
   resuming = false,
   buildStatus = null,
+  // servedAppUrl is the shared-runtime URL that serves this project's DURABLE bundle + live data
+  // (…/api/v1/canvas/<user>/<project>/?token=). When the live session is gone (paused/ended) we serve
+  // the finished app from here instead of only offering Reconnect — so reopening a built project shows
+  // it immediately, no rebuild. Null when the project has no persisted bundle yet.
+  servedAppUrl = null,
 }) {
   const [deviceSize, setDeviceSize] = useState(DEVICE_SIZE.DESKTOP);
   const [iframeKey, setIframeKey] = useState(0);
+  // Whether servedAppUrl actually serves a bundle (probed) — so we never show a blank frame for a
+  // project that has no durable bundle.
+  const [servedState, setServedState] = useState({ url: null, ok: false });
   // Keyed by session so a stale URL from a previous session never feeds the iframe.
   const [resolved, setResolved] = useState(null); // { sid, url }
   const [bundleProbe, setBundleProbe] = useState({ sid: null, state: 'idle', sig: null });
@@ -330,6 +338,28 @@ export default function StudioPreview({
   }, [ready, sessionId, iframeKey]);
 
   const resolvedUrl = resolved?.sid === sessionId ? resolved.url : null;
+
+  // Probe the durable served bundle (GET the app root) so the paused state can show the finished app
+  // instead of a Reconnect-only card. Runs only when there's no live preview (paused) and a URL exists.
+  const showServed = paused && Boolean(servedAppUrl);
+  useEffect(() => {
+    if (!showServed) {
+      setServedState({ url: null, ok: false });
+      return undefined;
+    }
+    let cancelled = false;
+    fetch(servedAppUrl, { credentials: 'include' })
+      .then((res) => {
+        if (!cancelled) setServedState({ url: servedAppUrl, ok: res.ok });
+      })
+      .catch(() => {
+        if (!cancelled) setServedState({ url: servedAppUrl, ok: false });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showServed, servedAppUrl, refreshKey]);
+  const servedReady = showServed && servedState.url === servedAppUrl && servedState.ok;
 
   const refresh = useCallback(() => setIframeKey((k) => k + 1), []);
 
@@ -446,6 +476,42 @@ export default function StudioPreview({
                 sandbox="allow-same-origin allow-scripts allow-forms allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox"
               />
             </div>
+          </div>
+        ) : servedReady ? (
+          // The live pod is gone but the app's durable bundle serves from the shared runtime — show
+          // the finished app immediately (real data), no rebuild. A slim bar offers Reconnect to make
+          // live edits again.
+          <div className="flex h-full w-full flex-col">
+            <div className="flex items-center justify-between gap-2 border-b bg-card/60 px-3 py-1.5 text-[11px] text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                Serving the last built version
+              </span>
+              {onResume ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-6 gap-1.5 px-2 text-[11px]"
+                  onClick={onResume}
+                  disabled={resuming}
+                >
+                  {resuming ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-3 w-3" />
+                  )}
+                  {resuming ? 'Reconnecting…' : 'Reconnect to edit'}
+                </Button>
+              ) : null}
+            </div>
+            <iframe
+              key={`served-${iframeKey}`}
+              title="studio-app-served"
+              src={servedAppUrl}
+              className="h-full w-full"
+              style={{ border: 'none', minHeight: 480 }}
+              sandbox="allow-same-origin allow-scripts allow-forms allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox"
+            />
           </div>
         ) : paused ? (
           <StateCard icon={Pause} title="Something is brewing">

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import GitHubAppCard from '@/components/setting/GitHubAppCard';
@@ -24,7 +24,11 @@ vi.mock('@/hooks/use-auth', () => ({
 
 import { isAdminUser } from '@/hooks/use-auth';
 
-import { getGitHubAppConfigs } from '@/lib/appConnections';
+import {
+  getGitHubAppConfigs,
+  startGitHubAppManifest,
+  submitGitHubAppManifest,
+} from '@/lib/appConnections';
 
 describe('GitHubAppCard (multiple apps)', () => {
   beforeEach(() => {
@@ -80,5 +84,31 @@ describe('GitHubAppCard (multiple apps)', () => {
     );
     // Two Remove buttons (one per app).
     expect(screen.getAllByRole('button', { name: /Remove/i })).toHaveLength(2);
+  });
+
+  it('clears the stuck loading spinner when the page is restored from bfcache after Back', async () => {
+    getGitHubAppConfigs.mockResolvedValue([]);
+    startGitHubAppManifest.mockResolvedValue({ post_url: 'https://github.com', manifest: {} });
+    // submitGitHubAppManifest normally does a full-page navigation; here it just never resolves
+    // the click handler's promise chain, mirroring the browser leaving the page mid-navigation.
+    submitGitHubAppManifest.mockImplementation(() => {});
+
+    render(<GitHubAppCard />);
+    await waitFor(() => expect(screen.getByText(/No GitHub Apps yet/i)).toBeInTheDocument());
+
+    const createButton = screen.getByRole('button', { name: /Create GitHub App/i });
+    fireEvent.click(createButton);
+
+    await waitFor(() => expect(createButton).toBeDisabled());
+
+    // Simulate the browser restoring this page from bfcache after the user hits Back from
+    // github.com — the frozen `busy: true` state must not survive that.
+    getGitHubAppConfigs.mockClear();
+    const pageShowEvent = new Event('pageshow');
+    pageShowEvent.persisted = true;
+    fireEvent(window, pageShowEvent);
+
+    await waitFor(() => expect(createButton).not.toBeDisabled());
+    expect(getGitHubAppConfigs).toHaveBeenCalled();
   });
 });
