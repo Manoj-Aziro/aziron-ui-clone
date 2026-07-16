@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { renderWithQueryClient as render } from '../../../../tests/utils/renderWithQueryClient';
@@ -90,6 +91,10 @@ const makeReposState = (overrides = {}) => {
   };
 };
 
+const openAddReposTab = async () => {
+  await userEvent.setup().click(screen.getByRole('tab', { name: /^Add repos(?:,|$)/i }));
+};
+
 describe('PulseRepositoriesPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -97,7 +102,7 @@ describe('PulseRepositoriesPanel', () => {
     mocks.pulseApi.autonomy.mockResolvedValue({ llm_models: {} });
   });
 
-  it('keeps Add repos search enabled for GitHub App repositories without OAuth accounts', () => {
+  it('keeps Add repos search enabled for GitHub App repositories without OAuth accounts', async () => {
     mocks.usePulseRepos.mockReturnValue(
       makeReposState({
         githubAccounts: [],
@@ -127,7 +132,7 @@ describe('PulseRepositoriesPanel', () => {
 
     render(<PulseRepositoriesPanel />);
 
-    fireEvent.click(screen.getAllByRole('button', { name: /Add repos/i })[0]);
+    await openAddReposTab();
 
     const search = screen.getByPlaceholderText('Search 2 repositories…');
     expect(search).not.toBeDisabled();
@@ -138,7 +143,7 @@ describe('PulseRepositoriesPanel', () => {
     expect(screen.queryByText('MsysTechnologiesllc/frr')).not.toBeInTheDocument();
   });
 
-  it('matches Add repos search by language and default branch', () => {
+  it('matches Add repos search by language and default branch', async () => {
     mocks.usePulseRepos.mockReturnValue(
       makeReposState({
         githubAccounts: [{ id: 'gh-1', provider: 'github', account_email: 'dev@example.com' }],
@@ -162,7 +167,7 @@ describe('PulseRepositoriesPanel', () => {
 
     render(<PulseRepositoriesPanel />);
 
-    fireEvent.click(screen.getAllByRole('button', { name: /Add repos/i })[0]);
+    await openAddReposTab();
     fireEvent.change(screen.getByPlaceholderText('Search 2 repositories…'), {
       target: { value: 'typescript' },
     });
@@ -171,7 +176,7 @@ describe('PulseRepositoriesPanel', () => {
     expect(screen.queryByText('org/api')).not.toBeInTheDocument();
   });
 
-  it('marks the active Add button as loading while importing a repository', () => {
+  it('marks the active Add button as loading while importing a repository', async () => {
     mocks.usePulseRepos.mockReturnValue(
       makeReposState({
         githubAccounts: [{ id: 'gh-1', provider: 'github', account_email: 'dev@example.com' }],
@@ -197,14 +202,14 @@ describe('PulseRepositoriesPanel', () => {
 
     render(<PulseRepositoriesPanel />);
 
-    fireEvent.click(screen.getAllByRole('button', { name: /Add repos/i })[0]);
+    await openAddReposTab();
 
     const addButton = screen.getByRole('button', { name: /^Add$/i });
     expect(addButton).toBeDisabled();
     expect(addButton).toHaveAttribute('data-loading', 'true');
   });
 
-  it('keeps Add repo rows visible during background loading', () => {
+  it('keeps Add repo rows visible during background loading', async () => {
     mocks.usePulseRepos.mockReturnValue(
       makeReposState({
         loading: true,
@@ -225,13 +230,31 @@ describe('PulseRepositoriesPanel', () => {
 
     render(<PulseRepositoriesPanel />);
 
-    fireEvent.click(screen.getAllByRole('button', { name: /Add repos/i })[0]);
+    await openAddReposTab();
 
     expect(screen.getByText('org/web')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Add$/i })).toBeInTheDocument();
   });
 
-  it('groups duplicate Add repos results without showing source badges', () => {
+  it('provides count-aware accessible names for repository tabs', () => {
+    mocks.usePulseRepos.mockReturnValue(
+      makeReposState({
+        counts: { linked: 1, indexed: 1, available: 2, pending: 1 },
+      })
+    );
+
+    render(<PulseRepositoriesPanel />);
+
+    expect(screen.getByRole('tablist', { name: 'Repository views' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Linked, 1 repository' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('tab', { name: 'Add repos, 2 repositories available' })
+    ).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Signals, 1 pending signal' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /^Add repos\s+2$/i })).not.toBeInTheDocument();
+  });
+
+  it('groups duplicate Add repos results without showing source badges', async () => {
     const importRepository = vi.fn();
     mocks.usePulseRepos.mockReturnValue(
       makeReposState({
@@ -287,7 +310,7 @@ describe('PulseRepositoriesPanel', () => {
 
     render(<PulseRepositoriesPanel />);
 
-    fireEvent.click(screen.getAllByRole('button', { name: /Add repos/i })[0]);
+    await openAddReposTab();
 
     const search = screen.getByPlaceholderText('Search 2 repositories…');
     fireEvent.change(search, { target: { value: 'MsysTechnologiesllc/aziron-invoice' } });

@@ -17,6 +17,11 @@ import SignalsTab from './SignalsTab';
 import { StatCluster, StatClusterSkeleton } from './StatCluster';
 import { repoSearchText } from './flowModelConstants';
 
+function buildTabLabel(label, count, singularCountLabel, pluralCountLabel) {
+  if (!count) return label;
+  return `${label}, ${count} ${count === 1 ? singularCountLabel : pluralCountLabel}`;
+}
+
 export default function PulseRepositoriesPanel() {
   const repos = usePulseRepos();
   const [tab, setTab] = useState('linked');
@@ -134,36 +139,58 @@ export default function PulseRepositoriesPanel() {
 
       <Tabs value={tab} onValueChange={handleTabChange}>
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <TabsList>
+          <TabsList aria-label="Repository views">
             <TabsTrigger
               value="linked"
+              aria-label={buildTabLabel('Linked', counts.linked, 'repository', 'repositories')}
               className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:shadow-none"
             >
               Linked
               {counts.linked ? (
-                <span className="ml-1.5 rounded-full bg-background px-1.5 text-[11px] tabular-nums">
+                <span
+                  aria-hidden="true"
+                  className="ml-1.5 rounded-full bg-background px-1.5 text-[11px] tabular-nums"
+                >
                   {counts.linked}
                 </span>
               ) : null}
             </TabsTrigger>
             <TabsTrigger
               value="add"
+              aria-label={buildTabLabel(
+                'Add repos',
+                counts.available,
+                'repository available',
+                'repositories available'
+              )}
               className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:shadow-none"
             >
               Add repos
               {counts.available ? (
-                <span className="ml-1.5 rounded-full bg-background px-1.5 text-[11px] tabular-nums">
+                <span
+                  aria-hidden="true"
+                  className="ml-1.5 rounded-full bg-background px-1.5 text-[11px] tabular-nums"
+                >
                   {counts.available}
                 </span>
               ) : null}
             </TabsTrigger>
             <TabsTrigger
               value="signals"
+              aria-label={buildTabLabel(
+                'Signals',
+                counts.pending,
+                'pending signal',
+                'pending signals'
+              )}
               className="data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:shadow-none"
             >
               Signals
               {counts.pending ? (
-                <span className="ml-1.5 rounded-full bg-background px-1.5 text-[11px] tabular-nums">
+                <span
+                  aria-hidden="true"
+                  className="ml-1.5 rounded-full bg-background px-1.5 text-[11px] tabular-nums"
+                >
                   {counts.pending}
                 </span>
               ) : null}
