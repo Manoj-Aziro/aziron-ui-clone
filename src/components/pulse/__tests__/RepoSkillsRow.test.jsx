@@ -93,10 +93,17 @@ describe('RepoSkillsRow', () => {
     fireEvent.click(rulebookSelect);
     expect(await screen.findByRole('button', { name: 'rules.md' })).toBeInTheDocument();
     expect(rulebookSelect).toHaveAttribute('data-state', 'open');
+    const rulebookSearch = screen.getByRole('textbox', { name: 'Search rulebooks' });
+    expect(rulebookSearch).toHaveFocus();
     expect(screen.getByRole('button', { name: 'rules.md' })).toHaveClass('min-h-9');
     expect(screen.getByRole('button', { name: 'frontend.md' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'security.md' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'SKILL.md' })).not.toBeInTheDocument();
+
+    fireEvent.change(rulebookSearch, { target: { value: 'security' } });
+    expect(screen.queryByRole('button', { name: 'rules.md' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'frontend.md' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'security.md' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'security.md' }));
 
@@ -117,6 +124,20 @@ describe('RepoSkillsRow', () => {
 
     fireEvent.click(rulebookSelect);
     expect(await screen.findByRole('button', { name: 'security.md' })).toBeInTheDocument();
+  });
+
+  it('only shows rulebook search when the folder contains multiple files', async () => {
+    mocks.pulseApi.gitConnectionSkills.mockResolvedValue({
+      ...CATALOG,
+      rulebook_files: ['.pulse/.rulebook/rules.md'],
+    });
+    renderWithQueryClient(<RepoSkillsRow repo={{ id: 'conn-1' }} />);
+
+    const rulebookSelect = await screen.findByTestId('pr-review-rulebook-select');
+    fireEvent.click(rulebookSelect);
+
+    expect(screen.getByRole('button', { name: 'rules.md' })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Search rulebooks' })).not.toBeInTheDocument();
   });
 
   it('serves the cached catalog on remount instead of refetching (e.g. switching Settings tabs)', async () => {

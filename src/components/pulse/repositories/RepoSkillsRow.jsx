@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, FileText, Loader2, RefreshCcw, Sparkles, X } from 'lucide-react';
+import { ChevronDown, FileText, Loader2, RefreshCcw, Search, Sparkles, X } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
 import { pulseApi } from '@/services/pulseApiService';
 
@@ -76,12 +77,22 @@ function PrReviewRulebookSelect({ connectionId, files }) {
   const [selectedRulebook, setSelectedRulebook] = useState(() =>
     readPrReviewRulebookSelection(connectionId)
   );
+  const [rulebookQuery, setRulebookQuery] = useState('');
+  const rulebookSearchInputRef = useRef(null);
   const activeSelection = files.includes(selectedRulebook) ? selectedRulebook : '';
   const availableFiles = files.filter((file) => file !== activeSelection);
+  const normalizedQuery = rulebookQuery.trim().toLowerCase();
+  const filteredAvailableFiles = normalizedQuery
+    ? availableFiles.filter((file) =>
+        rulebookFileName(file).toLowerCase().includes(normalizedQuery)
+      )
+    : availableFiles;
+  const hasRulebookSearch = files.length > 1;
 
   const onValueChange = (value) => {
     const nextValue = value === CLEAR_RULEBOOK_FILE ? '' : files.includes(value) ? value : '';
     setSelectedRulebook(nextValue);
+    setRulebookQuery('');
     savePrReviewRulebookSelection(connectionId, nextValue);
   };
 
@@ -104,36 +115,65 @@ function PrReviewRulebookSelect({ connectionId, files }) {
       </SelectTrigger>
       <SelectContent
         className="w-56 max-w-[calc(100vw-2rem)]"
+        onOpenAutoFocus={
+          hasRulebookSearch
+            ? (event) => {
+                event.preventDefault();
+                setRulebookQuery('');
+                rulebookSearchInputRef.current?.focus();
+              }
+            : undefined
+        }
         fixedContent={
-          activeSelection ? (
-            <div
-              data-testid="selected-rulebook-option"
-              className="flex min-h-9 items-start gap-2 border-b border-border/60 bg-muted/70 px-3 py-2"
-            >
-              <FileText
-                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <span
-                className="min-w-0 flex-1 break-words text-xs leading-4 text-foreground"
-                title={activeSelection}
+          <>
+            {hasRulebookSearch ? (
+              <div className="border-b border-border/60 bg-popover p-2">
+                <div className="relative">
+                  <Search
+                    className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  <Input
+                    ref={rulebookSearchInputRef}
+                    value={rulebookQuery}
+                    onChange={(event) => setRulebookQuery(event.target.value)}
+                    aria-label="Search rulebooks"
+                    placeholder="Search rulebooks"
+                    className="h-8 border-0 bg-transparent pl-8 text-xs shadow-none focus-visible:ring-1"
+                  />
+                </div>
+              </div>
+            ) : null}
+            {activeSelection ? (
+              <div
+                data-testid="selected-rulebook-option"
+                className="flex min-h-9 items-start gap-2 border-b border-border/60 bg-muted/70 px-3 py-2"
               >
-                {rulebookFileName(activeSelection)}
-              </span>
-              <SelectItem
-                value={CLEAR_RULEBOOK_FILE}
-                aria-label="Clear selected rulebook"
-                title="Clear selected rulebook"
-                className="h-5 w-5 shrink-0 justify-center gap-0 rounded-md p-0 text-muted-foreground hover:bg-background hover:text-foreground"
-                contentClassName="flex items-center overflow-visible whitespace-normal"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-              </SelectItem>
-            </div>
-          ) : null
+                <FileText
+                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <span
+                  className="min-w-0 flex-1 break-words text-xs leading-4 text-foreground"
+                  title={activeSelection}
+                >
+                  {rulebookFileName(activeSelection)}
+                </span>
+                <SelectItem
+                  value={CLEAR_RULEBOOK_FILE}
+                  aria-label="Clear selected rulebook"
+                  title="Clear selected rulebook"
+                  className="h-5 w-5 shrink-0 justify-center gap-0 rounded-md p-0 text-muted-foreground hover:bg-background hover:text-foreground"
+                  contentClassName="flex items-center overflow-visible whitespace-normal"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </SelectItem>
+              </div>
+            ) : null}
+          </>
         }
       >
-        {availableFiles.map((file) => (
+        {filteredAvailableFiles.map((file) => (
           <SelectItem
             key={file}
             value={file}
@@ -146,6 +186,11 @@ function PrReviewRulebookSelect({ connectionId, files }) {
             </span>
           </SelectItem>
         ))}
+        {filteredAvailableFiles.length === 0 ? (
+          <div className="px-3 py-6 text-center text-xs text-muted-foreground">
+            No rulebooks found
+          </div>
+        ) : null}
       </SelectContent>
     </Select>
   );
