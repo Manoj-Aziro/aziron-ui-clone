@@ -538,8 +538,12 @@ export function SidebarLeft({ data, ...props }) {
 
   const handleLogout = () => {
     setShowLogoutConfirm(false);
-    logout();
+    const postLogoutRedirectUrl = logout();
     toast.success(t('common:messages.signedOut', 'Signed out successfully.'));
+    if (postLogoutRedirectUrl) {
+      window.location.assign(postLogoutRedirectUrl);
+      return;
+    }
     navigate('/login', { replace: true });
   };
 

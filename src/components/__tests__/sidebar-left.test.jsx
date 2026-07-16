@@ -1,12 +1,13 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SidebarLeft } from '../sidebar-left';
 
 const navigateMock = vi.fn();
 const logoutMock = vi.fn();
 const toastSuccessMock = vi.fn();
+const originalLocation = window.location;
 
 const roleFlags = {
   isAdmin: false,
@@ -139,7 +140,7 @@ vi.mock('sonner', () => ({
 describe('SidebarLeft', () => {
   beforeEach(() => {
     navigateMock.mockClear();
-    logoutMock.mockClear();
+    logoutMock.mockReset();
     toastSuccessMock.mockClear();
     sidebarContext.setOpen.mockClear();
     sidebarContext.setOpenMobile.mockClear();
@@ -152,6 +153,17 @@ describe('SidebarLeft', () => {
     roleFlags.isPulse = false;
     apiGetMock.mockReset();
     apiGetMock.mockResolvedValue({ data: { data: [] } });
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { ...originalLocation, assign: vi.fn() },
+    });
+  });
+
+  afterEach(() => {
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: originalLocation,
+    });
   });
 
   it('renders user details in the footer', () => {
@@ -173,6 +185,20 @@ describe('SidebarLeft', () => {
     expect(logoutMock).toHaveBeenCalledTimes(1);
     expect(toastSuccessMock).toHaveBeenCalled();
     expect(navigateMock).toHaveBeenCalledWith('/login', { replace: true });
+  });
+
+  it('sends visitor staff to the visitor kiosk landing page after logout', async () => {
+    const user = userEvent.setup();
+    logoutMock.mockReturnValue('http://172.30.62.31:8888/');
+    render(<SidebarLeft />);
+
+    await user.click(screen.getByRole('button', { name: /sign out/i }));
+    await user.click(screen.getByRole('button', { name: 'Confirm Logout' }));
+
+    expect(logoutMock).toHaveBeenCalledTimes(1);
+    expect(toastSuccessMock).toHaveBeenCalled();
+    expect(window.location.assign).toHaveBeenCalledWith('http://172.30.62.31:8888/');
+    expect(navigateMock).not.toHaveBeenCalledWith('/login', { replace: true });
   });
 
   it('navigates to the profile page from the menu', async () => {

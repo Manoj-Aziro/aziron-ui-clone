@@ -89,3 +89,7 @@ export function consumePendingPostAuthTarget() {
   clearPendingPostAuthTarget();
   return sanitizedTarget;
 }
+
+export function peekPendingPostAuthTarget() {
+  return sanitizePostAuthTarget(getSessionStorage()?.getItem(POST_AUTH_REDIRECT_STORAGE_KEY));
+}

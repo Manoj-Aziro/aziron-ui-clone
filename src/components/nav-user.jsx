@@ -27,7 +27,11 @@ export function NavUser({ user }) {
 
   const handleLogout = (event) => {
     event.preventDefault();
-    logout();
+    const postLogoutRedirectUrl = logout();
+    if (postLogoutRedirectUrl) {
+      window.location.assign(postLogoutRedirectUrl);
+      return;
+    }
     navigate('/login', { replace: true });
   };
 
