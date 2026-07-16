@@ -9,6 +9,7 @@ import {
   isSignalAdmin,
   isSignalResponder,
   isStakeholdersUser,
+  isVisitorManagementUser,
 } from '../use-auth';
 
 describe('use-auth access helpers', () => {
@@ -76,6 +77,14 @@ describe('use-auth access helpers', () => {
     expect(isFinanceUser({ role: 'member', groups: ['engineering'] })).toBe(false);
     expect(isArAdmin({ role: 'admin', super_user: true, groups: ['engineering'] })).toBe(false);
     expect(isFinanceUser({ role: 'admin', super_user: true, groups: ['engineering'] })).toBe(false);
+  });
+
+  it('accepts Visitor Management access from provisioned and shorthand groups', () => {
+    expect(isVisitorManagementUser({ groups: ['az_visitor_admin'] })).toBe(true);
+    expect(isVisitorManagementUser({ groups: ['az_visitor_security'] })).toBe(true);
+    expect(isVisitorManagementUser({ groups: [{ name: ' VISITOR_ADMIN ' }] })).toBe(true);
+    expect(isVisitorManagementUser({ groups: [{ slug: 'visitor_security' }] })).toBe(true);
+    expect(isVisitorManagementUser({ groups: ['ar_admin'] })).toBe(false);
   });
 
   it('maps Signal groups to viewer, responder, and admin capabilities', () => {

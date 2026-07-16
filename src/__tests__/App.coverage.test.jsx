@@ -88,6 +88,7 @@ const pageStub = (label) => ({ default: () => <div>{label}</div> });
 
 vi.mock('@/pages/Login', () => pageStub('LoginPage'));
 vi.mock('@/pages/SsoHandoff', () => pageStub('SsoHandoffPage'));
+vi.mock('@/pages/SsoLogout', () => pageStub('SsoLogoutPage'));
 vi.mock('@/pages/NotFound', () => pageStub('NotFoundPage'));
 vi.mock('@/pages/Dashboard', () => pageStub('DashboardPage'));
 vi.mock('@/pages/Agents', () => pageStub('AgentsPage'));
@@ -419,6 +420,11 @@ describe('App.jsx complementary coverage', () => {
   it('renders the SSO handoff page without authentication', async () => {
     renderAt('/sso/handoff');
     expect(await screen.findByText('SsoHandoffPage')).toBeInTheDocument();
+  });
+
+  it('renders the SSO logout bridge without authentication', async () => {
+    renderAt('/sso/logout');
+    expect(await screen.findByText('SsoLogoutPage')).toBeInTheDocument();
   });
 
   it('renders the public published canvas page without authentication', async () => {

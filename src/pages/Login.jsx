@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import { Spinner } from '@/components/ui/spinner';
 import { LoginForm } from '@/components/login-form';
 import { useAuth } from '@/hooks/use-auth';
-import { login, ssoLogin } from '@/redux/slices/authSlice';
+import { login, normalizeAuthSessionPayload, ssoLogin } from '@/redux/slices/authSlice';
 import { setUserBackendUrl } from '@/lib/backendUrl';
 import {
   buildVscodeCallbackUrl,
@@ -20,6 +20,7 @@ import {
   isVscodeRedirect,
 } from '@/utils/oauth';
 import { consumePendingPostAuthTarget, storePendingPostAuthTarget } from '@/utils/postAuthRedirect';
+import { buildVisitorAppCallbackUrl } from '@/utils/visitorAppRedirect';
 import azironGroupedLogo from '@/assets/gif/aziron-logo.gif';
 import { MS_OAUTH_STATE_STORAGE_KEY, VS_CODE_REDIRECT_DELAY_MS } from '@/constants';
 
@@ -136,7 +137,7 @@ export default function Login() {
   const location = useLocation();
   const navigate = useNavigate();
   const dispatch = useDispatch();
-  const { isAuthenticated, token } = useAuth();
+  const { isAuthenticated, token, user: authUser } = useAuth();
 
   const locationSearch = location.search || '';
   const locationStateFrom = location.state?.from;
@@ -274,9 +275,26 @@ export default function Login() {
     return `/login?redirect_uri=${encodeURIComponent(redirectUri)}`;
   }, [effectiveEditorRedirectUri]);
 
-  const getPostAuthSuccessTarget = useCallback(
-    () => consumePendingPostAuthTarget() || '/dashboard',
-    []
+  const navigateAfterAuthSuccess = useCallback(
+    (session = {}) => {
+      const pendingTarget = consumePendingPostAuthTarget();
+      if (pendingTarget) {
+        navigate(pendingTarget, { replace: true });
+        return;
+      }
+
+      const visitorAppUrl = buildVisitorAppCallbackUrl({
+        user: session.user ?? authUser,
+        token: session.token ?? token,
+      });
+      if (visitorAppUrl) {
+        window.location.replace(visitorAppUrl);
+        return;
+      }
+
+      navigate('/dashboard', { replace: true });
+    },
+    [authUser, navigate, token]
   );
 
   useEffect(() => {
@@ -328,13 +346,14 @@ export default function Login() {
       .unwrap()
       .then((res) => {
         if (cancelled) return;
-        const finalToken = res?.token;
+        const session = normalizeAuthSessionPayload(res);
+        const finalToken = session.token;
 
         if (isVscodeFlow && finalToken) {
           startEditorReturn(vscodeRedirectUri, finalToken);
           navigate('/login', { replace: true, state: { editorAuthHandoff: true } });
         } else {
-          navigate(getPostAuthSuccessTarget(), { replace: true });
+          navigateAfterAuthSuccess(session);
         }
       })
       .catch((err) => {
@@ -360,7 +379,7 @@ export default function Login() {
     loginPathWithEditorRedirect,
     stateParam,
     vscodeRedirectUri,
-    getPostAuthSuccessTarget,
+    navigateAfterAuthSuccess,
     navigate,
     startEditorReturn,
   ]);
@@ -464,13 +483,14 @@ export default function Login() {
         login({ username: values.username.trim(), password: values.password })
       );
       if (login.fulfilled.match(result)) {
-        const finalToken = result.payload?.token;
+        const session = normalizeAuthSessionPayload(result.payload);
+        const finalToken = session.token;
         if (effectiveEditorRedirectUri && finalToken) {
           startEditorReturn(effectiveEditorRedirectUri, finalToken);
           navigate('/login', { replace: true, state: { editorAuthHandoff: true } });
           return;
         }
-        navigate(getPostAuthSuccessTarget(), { replace: true });
+        navigateAfterAuthSuccess(session);
       } else {
         setFormError(result.payload || 'unable to login');
       }
