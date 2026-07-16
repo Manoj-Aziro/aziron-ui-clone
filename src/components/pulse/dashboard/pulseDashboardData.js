@@ -97,7 +97,9 @@ export const DRILLDOWNS = {
 };
 
 export function formatNumber(value, fallback = 0) {
-  if (typeof value === 'number' && Number.isFinite(value)) return value.toLocaleString();
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value.toLocaleString() : fallback;
+  }
   return value ?? fallback;
 }
 
@@ -133,12 +135,16 @@ export function formatRuntimeStatus(fleet) {
   }
 
   const runnersLive =
-    typeof fleet.runners_live === 'number' ? fleet.runners_live : (fleet.runners || []).length;
+    typeof fleet.runners_live === 'number' && Number.isFinite(fleet.runners_live)
+      ? fleet.runners_live
+      : (fleet.runners || []).length;
   const slotsFree = fleet.capacity?.slots_free;
 
   if (runnersLive > 0) {
     const slotText =
-      typeof slotsFree === 'number' ? ` · ${slotsFree} free slot${slotsFree === 1 ? '' : 's'}` : '';
+      typeof slotsFree === 'number' && Number.isFinite(slotsFree)
+        ? ` · ${slotsFree} free slot${slotsFree === 1 ? '' : 's'}`
+        : '';
     return {
       value: 'k8s',
       detail: `${runnersLive} runner${runnersLive === 1 ? '' : 's'} live${slotText}`,
@@ -196,6 +202,8 @@ export function buildTestRunStats({
   now = new Date(),
 }) {
   const today = now.toDateString();
+  const riskRecall = Number(dashboard.risk_recall);
+  const hasValidRiskRecall = dashboard.risk_recall != null && Number.isFinite(riskRecall);
   const runsToday = testRuns.filter(
     (run) => run.created_at && new Date(run.created_at).toDateString() === today
   );
@@ -209,7 +217,7 @@ export function buildTestRunStats({
     flakeQuarantined:
       dashboard.flake_quarantined ??
       testRuns.filter((run) => run.verdict === 'fail_flake_quarantined').length,
-    recall: dashboard.risk_recall != null ? `${Math.round(dashboard.risk_recall * 100)}%` : 'n/a',
+    recall: hasValidRiskRecall ? `${Math.round(riskRecall * 100)}%` : 'n/a',
   };
 }
 
@@ -219,14 +227,18 @@ export function buildFleetStats({
   runtimeStatus,
   onOpenDrilldown,
 }) {
+  const activeSessions = Number(dashboard.active_sessions);
+  const queuedRuns = Number(testRunStats.running);
+  const safeQueuedRuns = Number.isFinite(queuedRuns) ? queuedRuns : 0;
+  const runningSessions = Number.isFinite(activeSessions)
+    ? Math.max(activeSessions - safeQueuedRuns, 0)
+    : 0;
+
   return [
     {
       label: 'Runs today',
       value: testRunStats.runsToday,
-      detail: `${testRunStats.running} queued · ${Math.max(
-        Number(dashboard.active_sessions || 0) - testRunStats.running,
-        0
-      )} running`,
+      detail: `${formatNumber(safeQueuedRuns)} queued · ${formatNumber(runningSessions)} running`,
       icon: Play,
       bars: [30, 55, 40, 70, 45, 38],
       barTone: 'primary',

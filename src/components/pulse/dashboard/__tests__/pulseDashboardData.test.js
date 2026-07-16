@@ -6,9 +6,22 @@ import {
   buildFleetStats,
   buildRepoSummary,
   buildTestRunStats,
+  formatNumber,
+  formatRuntimeStatus,
 } from '../pulseDashboardData';
 
 describe('pulseDashboardData', () => {
+  it('formats finite metrics and falls back for non-finite numbers', () => {
+    expect(formatNumber(1234)).toBe((1234).toLocaleString());
+    expect(formatNumber(0)).toBe('0');
+    expect(formatNumber(null, 'n/a')).toBe('n/a');
+    expect(formatNumber(undefined, 'n/a')).toBe('n/a');
+    expect(formatNumber(Number.NaN, 'n/a')).toBe('n/a');
+    expect(formatNumber(Number.POSITIVE_INFINITY, 'n/a')).toBe('n/a');
+    expect(formatNumber(Number.NEGATIVE_INFINITY)).toBe(0);
+    expect(formatNumber('pending', 'n/a')).toBe('pending');
+  });
+
   it('builds attention items from repo setup, calibration, review, and backlog state', () => {
     const onCalibrate = vi.fn();
     const onOpenDrilldown = vi.fn();
@@ -127,6 +140,53 @@ describe('pulseDashboardData', () => {
     });
   });
 
+  it.each([
+    ['NaN', Number.NaN],
+    ['positive infinity', Number.POSITIVE_INFINITY],
+    ['negative infinity', Number.NEGATIVE_INFINITY],
+    ['an invalid numeric string', 'invalid'],
+  ])('falls back when risk recall is %s', (_label, riskRecall) => {
+    const stats = buildTestRunStats({
+      dashboard: { risk_recall: riskRecall },
+      testRuns: [],
+    });
+
+    expect(stats.recall).toBe('n/a');
+  });
+
+  it('accepts finite numeric strings for risk recall telemetry', () => {
+    const stats = buildTestRunStats({
+      dashboard: { risk_recall: '0.835' },
+      testRuns: [],
+    });
+
+    expect(stats.recall).toBe('84%');
+  });
+
+  it('falls back when fleet runtime telemetry is non-finite', () => {
+    expect(
+      formatRuntimeStatus({
+        runners_live: Number.POSITIVE_INFINITY,
+        runners: [{ id: 'runner-1' }],
+        capacity: { slots_free: Number.NaN },
+      })
+    ).toEqual({
+      value: 'k8s',
+      detail: '1 runner live',
+    });
+
+    expect(
+      formatRuntimeStatus({
+        runners_live: Number.NaN,
+        runners: [],
+        bridges: [{ key: 'github', configured: true }],
+      })
+    ).toEqual({
+      value: 'k8s',
+      detail: 'warm pool offline · GitHub connected',
+    });
+  });
+
   it('summarizes repository intelligence with dashboard totals when available', () => {
     const summary = buildRepoSummary({
       dashboard: {
@@ -212,5 +272,24 @@ describe('pulseDashboardData', () => {
 
     stats[3].onClick();
     expect(onOpenDrilldown).toHaveBeenCalledWith('pr_reviews');
+  });
+
+  it('falls back when active-session telemetry is non-finite', () => {
+    const stats = buildFleetStats({
+      dashboard: {
+        active_sessions: Number.POSITIVE_INFINITY,
+      },
+      testRunStats: {
+        runsToday: 1,
+        attention: 0,
+        running: 2,
+        flakeQuarantined: 0,
+        recall: 'n/a',
+      },
+      runtimeStatus: { value: 'k8s', detail: 'runtime status unavailable' },
+      onOpenDrilldown: vi.fn(),
+    });
+
+    expect(stats[0].detail).toBe('2 queued · 0 running');
   });
 });
