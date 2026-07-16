@@ -205,7 +205,7 @@ export function buildTestRunStats({
     attention:
       dashboard.standing_red ??
       testRuns.filter((run) => ['blocked', 'failed'].includes(run.status)).length,
-    running: testRuns.filter((run) => run.status === 'running').length,
+    running: testRuns.filter((run) => ['queued', 'running'].includes(run.status)).length,
     flakeQuarantined:
       dashboard.flake_quarantined ??
       testRuns.filter((run) => run.verdict === 'fail_flake_quarantined').length,

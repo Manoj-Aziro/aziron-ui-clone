@@ -93,7 +93,7 @@ describe('pulseDashboardData', () => {
     expect(rows[1].fullTitle).toContain('boom');
   });
 
-  it('prefers server dashboard totals for test-run stats and falls back to local recency data', () => {
+  it('prefers server dashboard totals for test-run stats and counts queued runs as running activity', () => {
     const stats = buildTestRunStats({
       dashboard: {
         test_runs_today: 8,
@@ -111,6 +111,12 @@ describe('pulseDashboardData', () => {
         },
         {
           id: 'run-2',
+          created_at: '2026-07-02T03:00:00Z',
+          status: 'running',
+          verdict: 'pass',
+        },
+        {
+          id: 'run-3',
           created_at: '2026-07-01T01:00:00Z',
           status: 'failed',
           verdict: 'fail_flake_quarantined',
@@ -121,7 +127,7 @@ describe('pulseDashboardData', () => {
     expect(stats).toEqual({
       runsToday: 8,
       attention: 3,
-      running: 1,
+      running: 2,
       flakeQuarantined: 2,
       recall: '83%',
     });
