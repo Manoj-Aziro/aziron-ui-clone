@@ -117,6 +117,12 @@ describe('pulseDashboardData', () => {
         },
         {
           id: 'run-3',
+          created_at: '2026-07-02T04:00:00Z',
+          status: 'completed',
+          verdict: 'pass',
+        },
+        {
+          id: 'run-4',
           created_at: '2026-07-01T01:00:00Z',
           status: 'failed',
           verdict: 'fail_flake_quarantined',
@@ -124,6 +130,7 @@ describe('pulseDashboardData', () => {
       ],
     });
 
+    expect(stats.running).toBe(2);
     expect(stats).toEqual({
       runsToday: 8,
       attention: 3,
