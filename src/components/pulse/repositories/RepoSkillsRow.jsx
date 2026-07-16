@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, Loader2, RefreshCcw, Sparkles } from 'lucide-react';
+import { ChevronDown, FileText, Loader2, RefreshCcw, Sparkles, X } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
@@ -102,17 +102,50 @@ function PrReviewRulebookSelect({ connectionId, files }) {
           aria-hidden="true"
         />
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent
+        className="w-56 max-w-[calc(100vw-2rem)]"
+        fixedContent={
+          activeSelection ? (
+            <div
+              data-testid="selected-rulebook-option"
+              className="flex min-h-9 items-start gap-2 border-b border-border/60 bg-muted/70 px-3 py-2"
+            >
+              <FileText
+                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <span
+                className="min-w-0 flex-1 break-words text-xs leading-4 text-foreground"
+                title={activeSelection}
+              >
+                {rulebookFileName(activeSelection)}
+              </span>
+              <SelectItem
+                value={CLEAR_RULEBOOK_FILE}
+                aria-label="Clear selected rulebook"
+                title="Clear selected rulebook"
+                className="h-5 w-5 shrink-0 justify-center gap-0 rounded-md p-0 text-muted-foreground hover:bg-background hover:text-foreground"
+                contentClassName="flex items-center overflow-visible whitespace-normal"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </SelectItem>
+            </div>
+          ) : null
+        }
+      >
         {availableFiles.map((file) => (
-          <SelectItem key={file} value={file}>
-            <span title={file}>{rulebookFileName(file)}</span>
+          <SelectItem
+            key={file}
+            value={file}
+            className="min-h-9 items-start gap-0 px-3 py-2 text-left text-xs"
+            contentClassName="block overflow-visible whitespace-normal break-words leading-4"
+          >
+            <span className="flex items-start gap-2" title={file}>
+              <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 break-words">{rulebookFileName(file)}</span>
+            </span>
           </SelectItem>
         ))}
-        {activeSelection ? (
-          <SelectItem value={CLEAR_RULEBOOK_FILE}>
-            <span title="Clear the selected rulebook">Clear</span>
-          </SelectItem>
-        ) : null}
       </SelectContent>
     </Select>
   );

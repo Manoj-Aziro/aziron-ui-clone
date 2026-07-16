@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { renderWithQueryClient } from '../../../../tests/utils/renderWithQueryClient';
@@ -93,6 +93,7 @@ describe('RepoSkillsRow', () => {
     fireEvent.click(rulebookSelect);
     expect(await screen.findByRole('button', { name: 'rules.md' })).toBeInTheDocument();
     expect(rulebookSelect).toHaveAttribute('data-state', 'open');
+    expect(screen.getByRole('button', { name: 'rules.md' })).toHaveClass('min-h-9');
     expect(screen.getByRole('button', { name: 'frontend.md' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'security.md' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'SKILL.md' })).not.toBeInTheDocument();
@@ -105,7 +106,17 @@ describe('RepoSkillsRow', () => {
 
     fireEvent.click(rulebookSelect);
     expect(screen.queryByRole('button', { name: 'security.md' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Clear' })).toBeInTheDocument();
+    const selectedOption = screen.getByTestId('selected-rulebook-option');
+    expect(selectedOption).toHaveClass('bg-muted/70');
+    expect(selectedOption).toHaveClass('min-h-9');
+    expect(within(selectedOption).getByText('security.md')).toBeInTheDocument();
+    fireEvent.click(
+      within(selectedOption).getByRole('button', { name: 'Clear selected rulebook' })
+    );
+    expect(rulebookSelect).toHaveTextContent('select rules');
+
+    fireEvent.click(rulebookSelect);
+    expect(await screen.findByRole('button', { name: 'security.md' })).toBeInTheDocument();
   });
 
   it('serves the cached catalog on remount instead of refetching (e.g. switching Settings tabs)', async () => {
