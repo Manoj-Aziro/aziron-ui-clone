@@ -1,6 +1,8 @@
 node_modules
 dist
 release/
+# Invoice remote build output staged before the Docker image build.
+invoice-mf-dist/
 
 # Environment files
 .env*

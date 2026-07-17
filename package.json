@@ -28,6 +28,8 @@
     "test": "npm run test:unit && npm run test:e2e",
     "dup:check": "jscpd --min-lines 5 --min-tokens 50 --threshold 6 src",
     "dup:invoice": "jscpd --min-lines 5 --min-tokens 50 src/pages/invoice src/components/invoice",
+    "stage:invoice-remote": "bash scripts/stage-invoice-remote.sh",
+    "docker:build:staging": "bash scripts/build-staging-image.sh",
     "watch": "vite build --watch --outDir dist-watch",
     "prepare": "husky",
     "doctor": "react-doctor --no-telemetry"

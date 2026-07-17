@@ -15,6 +15,28 @@ npm run dev
 - `npm run lint` – run ESLint with Prettier integration
 - `npm run format` – format source files using Prettier
 
+## Manual Staging Build With Invoice MFE
+
+Staging does not require Jenkins. From this repo, keep `aziron-invoice-ui` checked
+out next to `aziron-ui`, then run:
+
+```bash
+GITLAB_NPM_TOKEN=<token> npm run stage:invoice-remote
+npm run docker:build:staging
+```
+
+`stage:invoice-remote` builds the invoice remote with `VITE_INVOICE_BASE=/invoice-mf/`
+and stages it into `invoice-mf-dist/`, which the host Dockerfile copies into nginx.
+`docker:build:staging` builds `aziron-ui:staging` with
+`VITE_INVOICE_MFE_ENABLED=true`.
+
+Useful overrides:
+
+```bash
+INVOICE_UI_DIR=/path/to/aziron-invoice-ui npm run stage:invoice-remote
+IMAGE_TAG=stg-20260717 npm run docker:build:staging
+```
+
 ## Version and Build Tracking
 
 The app logs release metadata to the browser console on startup:

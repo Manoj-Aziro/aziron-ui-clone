@@ -13,7 +13,8 @@ pipeline {
     parameters {
         string(name: 'AGENT_LABEL', defaultValue: 'built-in', trim: true, description: 'Jenkins agent label to run on')
         string(name: 'BRANCH_NAME', defaultValue: 'Undefined', trim: true, description: 'Git branch to checkout')
-        string(name: 'ENVIRONMENT', defaultValue: 'qa', trim: true, description: 'Target environment (dev, qa, stg)')
+        string(name: 'ENVIRONMENT', defaultValue: 'qa', trim: true, description: 'Target environment (dev, qa, stg, prod)')
+        string(name: 'INVOICE_BRANCH', defaultValue: 'main', trim: true, description: 'Git branch of the aziron-invoice-ui remote to build')
     }
 
     options {
@@ -44,6 +45,8 @@ pipeline {
         GIT_REPO_URL = "https://github.com/MsysTechnologiesllc/aziron-ui.git"
         GIT_REPO_OWNER = "MsysTechnologiesllc"
         GIT_REPO_NAME = "aziron-ui"
+        // Invoice microfrontend remote (built and served under /invoice-mf/).
+        GIT_REPO_URL_INVOICE = "https://github.com/MsysTechnologiesllc/aziron-invoice-ui.git"
 
         // Docker configuration
         AZIRON_UI_IMAGE_NAME = "aziron-ui"
@@ -51,9 +54,11 @@ pipeline {
 
         // Required Credentials (configured in Jenkins)
         // - github-api-token: GitHub API token with repo access
+        // - github-user_token: GitHub token used to clone host + invoice repos
         // - sonarqube-token: SonarQube authentication token
-        // - azure-client-id: Microsoft Azure Application (Client) ID for OAuth
-        // - azure-tenant-id: Microsoft Azure Directory (Tenant) ID for OAuth
+        // - azure-client-id: Microsoft Azure Application (Client) ID for OAuth (inlined at BUILD time)
+        // - azure-tenant-id: Microsoft Azure Directory (Tenant) ID for OAuth (inlined at BUILD time)
+        // - gitlab-npm-token: GitLab deploy token to install @aziron/webkit from the Package Registry
         
         COVERAGE_THRESHOLD = 80
         RUN_UNIT_TESTS = 'true'
@@ -139,13 +144,29 @@ pipeline {
             }
         }
 
+        stage('Build Invoice Remote') {
+            steps {
+                script {
+                    try {
+                        sendGitHubStatus('03-Build-Invoice', 'pending', 'Building invoice microfrontend remote...')
+                        buildInvoiceRemote()
+                        sendGitHubStatus('03-Build-Invoice', 'success', 'Invoice remote built')
+                    } catch (Exception e) {
+                        env.FAILED_STAGE = "Build Invoice Remote"
+                        env.FAILED_ERROR = e.message
+                        error "Stage failed: ${e.message}"
+                    }
+                }
+            }
+        }
+
         stage('Build Docker Images') {
             steps {
                 script {
                     try {
-                        sendGitHubStatus('03-Build-Images', 'pending', 'Building Docker images...')
+                        sendGitHubStatus('04-Build-Images', 'pending', 'Building Docker images...')
                         buildDockerImages()
-                        sendGitHubStatus('03-Build-Images', 'success', 'Docker images built')
+                        sendGitHubStatus('04-Build-Images', 'success', 'Docker images built')
                     } catch (Exception e) {
                         env.FAILED_STAGE = "Build Docker Images"
                         env.FAILED_ERROR = e.message
@@ -579,11 +600,98 @@ void cleanupPreviousDeployment() {
     }
 }
 
+void buildInvoiceRemote() {
+    try {
+        // Check out the invoice remote repo into a subdir of the host workspace.
+        // INVOICE_BRANCH is separate from the host branch because the two repos
+        // version independently.
+        dir('aziron-invoice-ui') {
+            checkout([
+                $class: 'GitSCM',
+                branches: [[name: "*/${params.INVOICE_BRANCH}"]],
+                userRemoteConfigs: [[
+                    url: GIT_REPO_URL_INVOICE,
+                    credentialsId: 'github-user_token'
+                ]]
+            ])
+        }
+
+        // GITLAB_NPM_TOKEN (set below via `pnpm config set` at the user level) authorizes
+        // installing @aziron/webkit from the GitLab Package Registry.
+        withCredentials([
+            string(credentialsId: 'gitlab-npm-token', variable: 'GITLAB_NPM_TOKEN')
+        ]) {
+            sh '''#!/bin/bash
+                set -e
+                echo "📦 Building invoice microfrontend remote..."
+
+                # pnpm via corepack (Node was installed earlier by installNode()).
+                corepack enable
+                corepack prepare pnpm@latest --activate
+
+                # gitlab.aziro.com sits behind Cloudflare and presents a Cloudflare Origin
+                # cert that Node doesn't trust by default. Point Node at the committed
+                # public Cloudflare Origin CA root so pnpm's TLS to the registry succeeds.
+                # NODE_EXTRA_CA_CERTS *adds* to the default CAs (public npmjs.org still works).
+                export NODE_EXTRA_CA_CERTS="${WORKSPACE}/ci/cf-origin-root.pem"
+
+                cd aziron-invoice-ui
+
+                # The project .npmrc only maps the @aziron scope to the GitLab registry.
+                # pnpm refuses to expand env-var auth tokens from a committed project
+                # .npmrc, so set the token at the USER level (writes ~/.npmrc, which pnpm
+                # trusts). This resolves @aziron/webkit from the registry.
+                pnpm config set "//gitlab.aziro.com/api/v4/projects/74/packages/npm/:_authToken" "${GITLAB_NPM_TOKEN}"
+
+                pnpm install
+
+                # Build with the sub-path base so remoteEntry.js and its chunks resolve
+                # under /invoice-mf/ once served by the host nginx.
+                VITE_INVOICE_BASE=/invoice-mf/ pnpm build
+
+                cd ..
+
+                # Stage the built remote where the host Dockerfile copies it from.
+                rm -rf invoice-mf-dist
+                cp -r aziron-invoice-ui/dist invoice-mf-dist
+                echo "✅ Invoice remote staged into ./invoice-mf-dist"
+                ls -la invoice-mf-dist | head -n 20
+            '''
+        }
+
+        println "✓ Invoice remote build completed"
+    } catch (Exception e) {
+        error "Invoice remote build failed: ${e.message}"
+    }
+}
+
 void buildDockerImages() {
     try {
+        // Per-environment, NON-SECRET build config. There are no committed .env.<mode>
+        // files; Vite inlines these VITE_* values from the build args below.
+        env.BUILD_MODE = (env.ENVIRONMENT == 'prod') ? 'production' : 'staging'
+        env.VITE_ENV = (env.ENVIRONMENT == 'prod') ? 'prod' : 'stg'
+        // ONLY for the cross-app SSO handoff (/sso/handoff) that hands a token to a
+        // SEPARATE app (e.g. Visitor Management). NOT this app's own host, and unrelated
+        // to stg01/stg02. If used, set to that external app's exact origin(s), comma-
+        // separated. Left empty = handoff disabled (fail-closed), safe default.
+        env.VITE_EXTERNAL_REDIRECT_ALLOWLIST = ''
+        // Enable invoice routes to load from the Module Federation remote built in
+        // the Build Invoice Remote stage and served from /invoice-mf/remoteEntry.js.
+        env.VITE_INVOICE_MFE_ENABLED = 'true'
+        // Google OAuth client id is public and constant across environments.
+        env.VITE_GOOGLE_CLIENT_ID = '494839151462-008elo6pc57uhb7j84k2sfslktistgir.apps.googleusercontent.com'
+        echo "Build: mode=${env.BUILD_MODE} VITE_ENV=${env.VITE_ENV} invoiceMfe=${env.VITE_INVOICE_MFE_ENABLED} allowlist=${env.VITE_EXTERNAL_REDIRECT_ALLOWLIST}"
+
+        // OAuth identifiers must be inlined at BUILD time (a static Vite bundle cannot
+        // read runtime container env), so they are passed as Docker build args here.
+        withCredentials([
+            string(credentialsId: 'azure-client-id', variable: 'AZURE_CLIENT_ID'),
+            string(credentialsId: 'azure-tenant-id', variable: 'AZURE_TENANT_ID')
+        ]) {
         sh '''#!/bin/bash
             set -e
-            
+
             CONFIG_FILE="nginx/default.conf"
             CONFIG_BACKUP="$(mktemp)"
             cp "${CONFIG_FILE}" "${CONFIG_BACKUP}"
@@ -609,6 +717,13 @@ void buildDockerImages() {
                 -t "${AZIRON_UI_IMAGE_NAME}:latest" \
                 -t "${AZIRON_UI_IMAGE_NAME}:${VERSION}" \
                 -f Dockerfile \
+                --build-arg BUILD_MODE="${BUILD_MODE}" \
+                --build-arg VITE_ENV="${VITE_ENV}" \
+                --build-arg VITE_EXTERNAL_REDIRECT_ALLOWLIST="${VITE_EXTERNAL_REDIRECT_ALLOWLIST}" \
+                --build-arg VITE_INVOICE_MFE_ENABLED="${VITE_INVOICE_MFE_ENABLED}" \
+                --build-arg VITE_GOOGLE_CLIENT_ID="${VITE_GOOGLE_CLIENT_ID}" \
+                --build-arg VITE_MICROSOFT_CLIENT_ID="${AZURE_CLIENT_ID}" \
+                --build-arg VITE_MICROSOFT_TENANT_ID="${AZURE_TENANT_ID}" \
                 --no-cache .
             echo "✅ Aziron UI image built (locally)"
 
@@ -616,6 +731,7 @@ void buildDockerImages() {
             echo "📋 Built Images:"
             docker images | grep -E "(${AZIRON_UI_IMAGE_NAME})"
         '''
+        }
 
         println "✓ Docker image build completed"
     } catch (Exception e) {
@@ -625,11 +741,8 @@ void buildDockerImages() {
 
 void deployServices() {
     try {
-        // Fetch Azure credentials from Jenkins secure credential store
-        withCredentials([
-            string(credentialsId: 'azure-client-id', variable: 'AZURE_CLIENT_ID'),
-            string(credentialsId: 'azure-tenant-id', variable: 'AZURE_TENANT_ID')
-        ]) {
+            // OAuth identifiers are baked into the static bundle at build time (see
+            // buildDockerImages), so no VITE_* env is injected at container runtime.
             sh '''#!/bin/bash
                 set -e
                 echo "🚀 Deploying Aziron UI"
@@ -640,9 +753,6 @@ void deployServices() {
                       --network ${DOCKER_NETWORK} \
                       -p 81:80 \
                       -e "NODE_ENV=${ENVIRONMENT}" \
-                      -e "VITE_API_URL=http://localhost:8080" \
-                      -e "VITE_MICROSOFT_CLIENT_ID=${AZURE_CLIENT_ID}" \
-                      -e "VITE_MICROSOFT_TENANT_ID=${AZURE_TENANT_ID}" \
                       --health-cmd='wget --no-verbose --tries=1 --spider http://localhost/health' \
                       --health-interval=30s \
                       --health-timeout=10s \
@@ -674,7 +784,6 @@ void deployServices() {
 
                 docker ps --filter "name=^${AZIRON_UI_CONTAINER_NAME}$" --format "✅ Deployed: {{.Names}} ({{.Image}}) - {{.Status}}"
             '''
-        }
     } catch (Exception e) {
         error "Service deployment failed: ${e.message}"
     }
@@ -693,6 +802,37 @@ void validateDeployment() {
                 echo "   Image:     $IMAGE"
                 echo "   Status:    $STATUS"
                 echo "   URL:       http://${HOST_IP}:81"
+
+                BASE_URL="http://${HOST_IP}:81"
+                REMOTE_ENTRY_URL="${BASE_URL}/invoice-mf/remoteEntry.js"
+                INVOICE_ROUTE_URL="${BASE_URL}/invoice-reports"
+                REMOTE_ENTRY_BODY="$(mktemp)"
+                INVOICE_ROUTE_BODY="$(mktemp)"
+                trap 'rm -f "${REMOTE_ENTRY_BODY}" "${INVOICE_ROUTE_BODY}"' EXIT
+
+                echo "Validating invoice remote entry: ${REMOTE_ENTRY_URL}"
+                wget --quiet --output-document "${REMOTE_ENTRY_BODY}" "${REMOTE_ENTRY_URL}"
+                if [ ! -s "${REMOTE_ENTRY_BODY}" ]; then
+                    echo "Invoice remoteEntry.js is empty: ${REMOTE_ENTRY_URL}"
+                    exit 1
+                fi
+                if grep -Eiq '<!doctype|<html' "${REMOTE_ENTRY_BODY}"; then
+                    echo "Invoice remoteEntry.js returned HTML instead of JavaScript"
+                    exit 1
+                fi
+                echo "Invoice remoteEntry.js is available"
+
+                echo "Validating invoice route SPA response: ${INVOICE_ROUTE_URL}"
+                wget --quiet --output-document "${INVOICE_ROUTE_BODY}" "${INVOICE_ROUTE_URL}"
+                if [ ! -s "${INVOICE_ROUTE_BODY}" ]; then
+                    echo "Invoice route returned an empty response: ${INVOICE_ROUTE_URL}"
+                    exit 1
+                fi
+                if ! grep -Eq '<div id="root"|type="module"|/assets/' "${INVOICE_ROUTE_BODY}"; then
+                    echo "Invoice route did not return the expected host SPA shell"
+                    exit 1
+                fi
+                echo "Invoice route serves the host SPA shell"
             else
                 echo "❌ Container not running: ${AZIRON_UI_CONTAINER_NAME}"
                 exit 1
