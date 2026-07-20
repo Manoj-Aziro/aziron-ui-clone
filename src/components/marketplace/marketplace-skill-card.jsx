@@ -69,7 +69,7 @@ function MarketplaceSkillCardComponent({
           </div>
         </div>
 
-        <p className="line-clamp-3 min-h-[3.75rem] flex-1 text-xs leading-relaxed text-muted-foreground">
+        <p className="line-clamp-3 max-h-[3.75rem] min-h-[3.75rem] overflow-hidden text-xs leading-relaxed text-muted-foreground [-webkit-box-orient:vertical] [display:-webkit-box] [-webkit-line-clamp:3]">
           <HighlightedText
             text={skill?.description || t('skillCard.noDescription')}
             query={searchTerm}

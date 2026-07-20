@@ -156,7 +156,15 @@ const mockApi = async (page) => {
   await page.route('**/api/v1/**', (route) =>
     route.fulfill({
       status: 200,
-      json: { items: [], data: [], skills: [], agents: [], flows: [], results: [], notifications: [] },
+      json: {
+        items: [],
+        data: [],
+        skills: [],
+        agents: [],
+        flows: [],
+        results: [],
+        notifications: [],
+      },
     })
   );
 
@@ -240,8 +248,7 @@ test.describe('Skill Marketplace', () => {
     await mockApi(page);
   });
 
-  const card = (page, name) =>
-    page.getByTestId('marketplace-skill-card').filter({ hasText: name });
+  const card = (page, name) => page.getByTestId('marketplace-skill-card').filter({ hasText: name });
 
   test('skill cards show target-icon stack, version badge, tags, and setup chip', async ({
     page,
@@ -272,6 +279,21 @@ test.describe('Skill Marketplace', () => {
     // DevOps kit matches aws-cost-report + slack-notify (both category: devops).
     await expect(bundles.getByTestId('bundle-devops-kit')).toContainText('DevOps Kit');
     await expect(bundles.getByTestId('bundle-devops-kit')).toContainText('2');
+    await expect(bundles.getByTestId('bundle-devops-kit')).toContainText('View kit');
+    await expect(bundles.getByTestId('bundle-devops-kit')).toContainText('Install all');
+    await expect
+      .poll(async () =>
+        bundles.getByTestId('bundle-devops-kit').evaluate((card) => {
+          const cardRect = card.getBoundingClientRect();
+          const actions = [...card.querySelectorAll('button')].map((button) =>
+            button.getBoundingClientRect()
+          );
+          return actions.every(
+            (rect) => rect.left >= cardRect.left && rect.right <= cardRect.right
+          );
+        })
+      )
+      .toBe(true);
 
     await page.getByTestId('bundle-view-devops-kit').click();
     await expect(page).toHaveURL(/category=devops/);
@@ -287,9 +309,9 @@ test.describe('Skill Marketplace', () => {
 
     await page.getByTestId('bundle-install-devops-kit').click();
     await expect(page.getByTestId('bundle-install-devops-kit')).toContainText('Copied');
-    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(
-      'aziron skill kit install devops-kit --yes'
-    );
+    await expect
+      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+      .toBe('aziron skill kit install devops-kit --yes');
   });
 
   test('sort dropdown sets the sort URL param', async ({ page }) => {
@@ -427,5 +449,4 @@ test.describe('Skill Marketplace', () => {
       timeout: 15000,
     });
   });
-
 });

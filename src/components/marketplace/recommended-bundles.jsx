@@ -93,7 +93,7 @@ export function RecommendedBundles({ skills, onViewKit }) {
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-7 flex-1"
+                className="h-7 min-w-0 flex-1 px-2 text-sm md:text-sm"
                 data-testid={`bundle-view-${c.slug}`}
                 onClick={() => onViewKit?.(c.category)}
               >
@@ -102,7 +102,7 @@ export function RecommendedBundles({ skills, onViewKit }) {
               <Button
                 type="button"
                 size="sm"
-                className="h-7 flex-1 gap-1"
+                className="h-7 min-w-0 flex-1 gap-1 px-2 text-sm md:text-sm"
                 data-testid={`bundle-install-${c.slug}`}
                 onClick={() => copyInstallAll(c)}
               >
