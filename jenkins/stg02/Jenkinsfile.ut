@@ -1,0 +1,194 @@
+pipeline {
+    agent {
+        label "${params.AGENT_LABEL}"
+    }
+
+    options {
+        buildDiscarder(logRotator(numToKeepStr: '50'))
+        disableConcurrentBuilds()
+        skipDefaultCheckout(true)
+        timeout(time: 30, unit: 'MINUTES')
+        timestamps()
+    }
+
+    parameters {
+        string(
+            name: 'AGENT_LABEL',
+            defaultValue: 'built-in',
+            description: 'Jenkins agent used to run Vitest.'
+        )
+        string(
+            name: 'GIT_REF',
+            defaultValue: 'develop',
+            description: 'Branch, tag, or commit to test. The main pipeline passes its exact commit.'
+        )
+        text(
+            name: 'TEST_FILES',
+            defaultValue: '',
+            description: 'Optional comma/newline-separated repo-relative Vitest files under src/. Blank runs all unit tests.'
+        )
+        string(
+            name: 'TEST_NAME_PATTERN',
+            defaultValue: '',
+            description: 'Optional Vitest test-name regex (-t/--testNamePattern).'
+        )
+        booleanParam(
+            name: 'RUN_COVERAGE',
+            defaultValue: false,
+            description: 'Collect Vitest coverage in addition to running the selected tests.'
+        )
+        string(
+            name: 'SOURCE_BUILD_URL',
+            defaultValue: '',
+            description: 'Optional upstream build URL, populated by the main pipeline.'
+        )
+    }
+
+    environment {
+        GIT_REPOSITORY = 'https://github.com/MsysTechnologiesllc/aziron-ui.git'
+        GIT_CREDENTIALS_ID = 'github-user_token'
+        PATH = "/root/.jenkins/node-v22.22.2-linux-x64/bin:${env.PATH}"
+        CI = 'true'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                script {
+                    def requestedRef = params.GIT_REF.trim()
+                    if (!requestedRef) {
+                        error('GIT_REF must not be empty.')
+                    }
+
+                    deleteDir()
+                    def scmVars = checkout([
+                        $class: 'GitSCM',
+                        branches: [[name: requestedRef]],
+                        doGenerateSubmoduleConfigurations: false,
+                        extensions: [[$class: 'CleanBeforeCheckout']],
+                        userRemoteConfigs: [[
+                            credentialsId: env.GIT_CREDENTIALS_ID,
+                            url: env.GIT_REPOSITORY
+                        ]]
+                    ])
+
+                    env.CHECKED_OUT_SHA = scmVars.GIT_COMMIT
+                    env.SHORT_SHA = scmVars.GIT_COMMIT.take(12)
+                    currentBuild.displayName = "#${env.BUILD_NUMBER} ${env.SHORT_SHA}"
+                    currentBuild.description = params.SOURCE_BUILD_URL.trim()
+                        ? "Triggered by ${params.SOURCE_BUILD_URL}"
+                        : "Standalone UT for ${requestedRef}"
+                }
+            }
+        }
+
+        stage('Install Dependencies') {
+            steps {
+                sh '''#!/usr/bin/env bash
+set -euo pipefail
+node --version
+npm --version
+npm ci --no-audit --no-fund
+'''
+            }
+        }
+
+        stage('Validate Test Selection') {
+            steps {
+                sh '''#!/usr/bin/env bash
+set -euo pipefail
+mkdir -p reports
+
+node <<'NODE' > reports/selected-tests.txt
+import fs from 'node:fs';
+import path from 'node:path';
+
+const raw = process.env.TEST_FILES || '';
+const selected = raw
+  .split(/[\\n,]+/)
+  .map((entry) => entry.trim())
+  .filter(Boolean);
+
+for (const entry of selected) {
+  const slashPath = entry.replaceAll('\\\\', '/').replace(/^\\.\\//, '');
+  const normalized = path.posix.normalize(slashPath);
+  const allowed = /^src\\/.*\\.(test|spec)\\.(js|jsx|ts|tsx)$/;
+
+  if (
+    path.posix.isAbsolute(normalized) ||
+    /^[A-Za-z]:/.test(normalized) ||
+    normalized === '..' ||
+    normalized.startsWith('../') ||
+    !allowed.test(normalized)
+  ) {
+    throw new Error(`Invalid TEST_FILES entry: ${entry}`);
+  }
+
+  if (!fs.existsSync(normalized) || !fs.statSync(normalized).isFile()) {
+    throw new Error(`Selected unit-test file does not exist: ${normalized}`);
+  }
+
+  console.log(normalized);
+}
+NODE
+
+if [[ -s reports/selected-tests.txt ]]; then
+  echo "Selected unit-test files:"
+  sed 's/^/  - /' reports/selected-tests.txt
+else
+  echo "No TEST_FILES filter supplied; the complete Vitest unit suite will run."
+fi
+'''
+            }
+        }
+
+        stage('Run Unit Tests') {
+            steps {
+                sh '''#!/usr/bin/env bash
+set -euo pipefail
+mapfile -t selected_tests < reports/selected-tests.txt
+
+vitest_args=(
+  run
+  --reporter=dot
+  --reporter=junit
+  --outputFile.junit=reports/junit.xml
+)
+
+for test_file in "${selected_tests[@]}"; do
+  vitest_args+=("${test_file}")
+done
+
+if [[ -n "${TEST_NAME_PATTERN}" ]]; then
+  vitest_args+=(--testNamePattern "${TEST_NAME_PATTERN}")
+fi
+
+if [[ "${RUN_COVERAGE}" == "true" ]]; then
+  vitest_args+=(--coverage)
+fi
+
+set +e
+npx vitest "${vitest_args[@]}" 2>&1 | tee reports/vitest.log
+test_status=${PIPESTATUS[0]}
+set -e
+exit "${test_status}"
+'''
+            }
+        }
+    }
+
+    post {
+        always {
+            junit(
+                testResults: 'reports/junit.xml',
+                allowEmptyResults: true,
+                keepLongStdio: true
+            )
+            archiveArtifacts(
+                artifacts: 'reports/**, coverage/**',
+                allowEmptyArchive: true
+            )
+            cleanWs(deleteDirs: true, notFailBuild: true)
+        }
+    }
+}
