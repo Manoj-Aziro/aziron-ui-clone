@@ -36,6 +36,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { emptyFilters } from '@/lib/pulse/filters';
 import { testRunDefaults } from '@/lib/pulse/runDefaults';
 import { PulseStartRunDialog } from '@/pages/Pulse/PulseStartRun';
+import { isQueuedCommand, queuedCommandMessage } from '@/services/pulseCommandResult';
 import { pulseApi } from '@/services/pulseApiService';
 
 const initialIncidentForm = {
@@ -375,12 +376,18 @@ export default function PulseDashboard() {
         }
         const session = await startInboxAsync({ item, type });
         queryClient.invalidateQueries({ queryKey: ['pulse'], refetchType: 'none' });
-        if (session?.flow_run_id) {
+        // Command control queues the work and creates the session later, so there is nothing to
+        // navigate to yet — reading ids here produced /pulse/sessions/undefined.
+        if (isQueuedCommand(session)) {
+          toast.success(queuedCommandMessage(session, 'Pulse run'));
+        } else if (session?.flow_run_id) {
           toast.success('Multi-mode fix flow started');
           navigate(`/pulse/flows/${session.flow_definition_id}/runs/${session.flow_run_id}`);
-        } else {
+        } else if (session?.id) {
           toast.success('Pulse session created');
           navigate(`/pulse/sessions/${session.id}`);
+        } else {
+          toast.success('Pulse run started');
         }
       } catch (error) {
         toast.error(error.message || 'Failed to start session');

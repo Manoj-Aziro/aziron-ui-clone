@@ -44,6 +44,7 @@ import {
   isStakeholdersUser,
   isFinanceUser,
   isPulseUser,
+  isVisitorManagementUser,
   useAuth,
   useAuthUser,
   useAuthToken,
@@ -130,6 +131,14 @@ describe('use-auth role predicates', () => {
     expect(isPulseUser({ groups: ['aziron_devops'] })).toBe(true);
     expect(isPulseUser({ groups: ['random'] })).toBe(false);
   });
+
+  it('isVisitorManagementUser: visitor staff group keys', () => {
+    expect(isVisitorManagementUser({ groups: ['az_visitor_admin'] })).toBe(true);
+    expect(isVisitorManagementUser({ groups: ['az_visitor_security'] })).toBe(true);
+    expect(isVisitorManagementUser({ groups: [{ name: ' VISITOR_ADMIN ' }] })).toBe(true);
+    expect(isVisitorManagementUser({ groups: [{ slug: 'visitor_security' }] })).toBe(true);
+    expect(isVisitorManagementUser({ groups: ['ar_admin'] })).toBe(false);
+  });
 });
 
 describe('use-auth hooks', () => {
@@ -190,6 +199,28 @@ describe('use-auth hooks', () => {
     });
     expect(logoutAction).toHaveBeenCalled();
     expect(queryClientMock.clear).toHaveBeenCalled();
+  });
+
+  it('useAuthActions: logoutUser returns the visitor kiosk landing URL for visitor staff', () => {
+    vi.stubEnv('VITE_EXTERNAL_REDIRECT_ALLOWLIST', 'http://172.30.62.31:8888');
+    vi.stubEnv('VITE_VISITOR_APP_URL', 'http://172.30.62.31:8888');
+    const dispatch = vi.fn();
+    useAppDispatchMock.mockReturnValue(dispatch);
+    useAppSelectorMock.mockReturnValue({
+      token: 't',
+      refreshToken: 'r',
+      expiresAt: 9,
+      user: { id: 'u', groups: ['az_visitor_security'] },
+    });
+
+    const { result } = renderHook(() => useAuthActions());
+    let redirectUrl = '';
+    act(() => {
+      redirectUrl = result.current.logout();
+    });
+
+    expect(redirectUrl).toBe('http://172.30.62.31:8888/');
+    vi.unstubAllEnvs();
   });
 
   it('useAuthActions: logoutUser defaults snapshot fields when auth is null', () => {

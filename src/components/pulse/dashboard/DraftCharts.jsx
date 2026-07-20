@@ -640,7 +640,7 @@ export function ClusterGraph({ data, onExpand, W = 560, H = 360 }) {
       </div>
 
       {table ? (
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto max-h-[40rem] mb-10">
           <table className="w-full text-xs">
             <thead>
               <tr className="border-b text-left text-muted-foreground">

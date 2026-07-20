@@ -35,6 +35,13 @@ describe('postAuthRedirect utilities', () => {
     expect(sanitizePostAuthTarget(candidate)).toBeNull();
   });
 
+  it('allows an allowlisted SSO handoff to be stored for post-login resume', () => {
+    const redirect = encodeURIComponent('http://localhost:5173/auth/callback?next=%2Fdashboard');
+    expect(sanitizePostAuthTarget(`/sso/handoff?redirect=${redirect}`)).toBe(
+      `/sso/handoff?redirect=${redirect}`
+    );
+  });
+
   it('stores and consumes sanitized targets', () => {
     expect(storePendingPostAuthTarget('/insurance/overview')).toBe('/insurance/overview');
     expect(window.sessionStorage.getItem('aziron_post_auth_redirect')).toBe('/insurance/overview');

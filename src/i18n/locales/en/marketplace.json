@@ -17,9 +17,9 @@
     "skills": "Skills"
   },
   "bundles": {
-    "aria": "Recommended kits",
-    "heading": "Start with a role kit",
-    "view": "View kit",
+    "aria": "Recommended bundles",
+    "heading": "Start with a role bundle",
+    "view": "View bundle",
     "installAll": "Install all",
     "copied": "Copied"
   },

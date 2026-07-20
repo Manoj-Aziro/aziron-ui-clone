@@ -38,6 +38,8 @@ const errorResponse = (payload, status) => ({
   },
 });
 
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 describe('pulseApiService - request internals', () => {
   beforeEach(() => {
     apiClientMock.mockReset();
@@ -197,6 +199,39 @@ describe('pulseApiService - endpoint mapping', () => {
       expect(urlOf()).toContain(fragment);
       expect(optsOf().method).toBe('POST');
     }
+  });
+
+  it('adds command-control request IDs for GitHub session actions', async () => {
+    await pulseApi.startPRReview({ a: 1 });
+    expect(JSON.parse(optsOf().data)).toEqual(
+      expect.objectContaining({
+        a: 1,
+        client_request_id: expect.stringMatching(uuidPattern),
+      })
+    );
+
+    apiClientMock.mockClear();
+    await pulseApi.startRCA({ title: 'incident' });
+    expect(JSON.parse(optsOf().data)).toEqual(
+      expect.objectContaining({
+        title: 'incident',
+        client_request_id: expect.stringMatching(uuidPattern),
+      })
+    );
+
+    apiClientMock.mockClear();
+    await pulseApi.retriggerSession('s1');
+    expect(optsOf().headers['Idempotency-Key']).toEqual(expect.stringMatching(uuidPattern));
+
+    apiClientMock.mockClear();
+    await pulseApi.retriggerPRReview('s1');
+    expect(optsOf().headers['Idempotency-Key']).toEqual(expect.stringMatching(uuidPattern));
+  });
+
+  it('preserves caller-supplied client_request_id for session starts', async () => {
+    const clientRequestId = '11111111-1111-4111-8111-111111111111';
+    await pulseApi.startRCA({ title: 'incident', client_request_id: clientRequestId });
+    expect(JSON.parse(optsOf().data).client_request_id).toBe(clientRequestId);
   });
 
   it('startFindingFix encodes ids', async () => {

@@ -3,6 +3,7 @@ import { Activity } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { hhmmss } from '@/lib/signal/format';
 import { SourceChip, sourceMeta } from '@/components/signal/atoms';
+import { eventAnchorId } from '@/components/signal/signalReferenceState';
 
 // Correlation-decision tones (`.corr.*` in the prototype).
 const DECISION_TONE = {
@@ -55,8 +56,13 @@ function DimensionTags({ dimensions }) {
 function TimelineRow({ event }) {
   const meta = sourceMeta(event.source);
   const decision = event.decision || 'observed';
+  const id = event.id || event.event_id;
   return (
-    <div className="flex gap-3 border-b border-border/60 py-2.5 last:border-0">
+    <div
+      id={id ? eventAnchorId(id) : undefined}
+      tabIndex={id ? -1 : undefined}
+      className="flex scroll-mt-24 gap-3 border-b border-border/60 py-2.5 outline-none target:rounded-lg target:bg-violet-500/10 last:border-0"
+    >
       <span
         className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border"
         style={{ borderColor: `${meta.color}40`, background: `${meta.color}12`, color: meta.color }}
@@ -72,6 +78,11 @@ function TimelineRow({ event }) {
           <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{event.reason}</div>
         ) : null}
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          {id ? (
+            <span className="rounded border border-border bg-background px-1.5 py-px font-mono text-[9px] text-muted-foreground">
+              {id}
+            </span>
+          ) : null}
           <SourceChip source={event.source} />
           <span
             className={cn(
@@ -105,7 +116,7 @@ export default function CorrelationTimeline({ events = [] }) {
   return (
     <div className="max-h-[560px] overflow-y-auto pr-1">
       {events.map((event, i) => (
-        <TimelineRow key={event.id || `${event.timestamp}-${i}`} event={event} />
+        <TimelineRow key={event.id || event.event_id || `${event.timestamp}-${i}`} event={event} />
       ))}
     </div>
   );

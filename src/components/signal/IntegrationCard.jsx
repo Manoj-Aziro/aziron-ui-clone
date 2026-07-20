@@ -11,6 +11,7 @@ import CatalogPanel from '@/components/signal/CatalogPanel';
 import { sourceMeta } from '@/components/signal/atoms';
 import { signalApi } from '@/services/signalApiService';
 import { ago } from '@/lib/signal/format';
+import { sourceActivity, sourceState } from '@/lib/signal/integrationHealth';
 import { cn } from '@/lib/utils';
 
 // IntegrationCard — a single alerts (telemetry) source from the prototype
@@ -19,18 +20,6 @@ import { cn } from '@/lib/utils';
 // connect" reveals the webhook URL + copy-paste snippet, "Incident types" opens the
 // catalog, and "Send test event" pushes a signed sample through the real pipeline.
 // Intake sources (slack/teams/jira) render via IntakeCard instead.
-
-// SourceStateDot — derives the live ingest state from the source registry entry +
-// the overview stats, mirroring the prototype's colour logic. Exported for reuse.
-export function sourceState(source, stats) {
-  if (!source?.enabled) return { label: 'disabled', tone: 'text-muted-foreground' };
-  const rejectedNewer =
-    source.last_error &&
-    (!stats || new Date(source.last_rejected) > new Date(stats.last_seen || 0));
-  if (rejectedNewer) return { label: 'rejecting', tone: 'text-destructive' };
-  if (stats) return { label: 'receiving', tone: 'text-success' };
-  return { label: 'waiting for first event', tone: 'text-warning' };
-}
 
 // SourceSetup — the webhook URL + connect snippet + credential fields, shared by
 // alerts and intake cards (the prototype uses one fillSetup for every source).
@@ -197,17 +186,21 @@ function credentialLabel(source) {
   if (source.has_secret && source.has_token) return { text: 'HMAC + token', tone: 'text-success' };
   if (source.has_secret) return { text: 'HMAC required', tone: 'text-success' };
   if (source.has_token) return { text: 'token required', tone: 'text-success' };
+  if (source.health?.configured) {
+    return { text: 'credential configured', tone: 'text-success' };
+  }
   return { text: 'no credential set', tone: 'text-muted-foreground' };
 }
 
-export default function IntegrationCard({ source, stats, onChanged }) {
+export default function IntegrationCard({ source, stats, onChanged, readOnly = false }) {
   const [showSetup, setShowSetup] = useState(false);
   const [showCatalog, setShowCatalog] = useState(false);
   const [busy, setBusy] = useState(false);
   const [testResult, setTestResult] = useState(null);
 
   const meta = sourceMeta(source.key);
-  const state = sourceState(source, stats);
+  const state = sourceState(source);
+  const activity = sourceActivity(source, stats);
   const cred = credentialLabel(source);
 
   const toggleEnabled = async (checked) => {
@@ -249,13 +242,18 @@ export default function IntegrationCard({ source, stats, onChanged }) {
           <div className="truncate text-[13px] font-semibold text-foreground">{source.name}</div>
           <div className={cn('mt-0.5 text-[10px] font-semibold', state.tone)}>
             ● {state.label}
-            {stats ? ` · ${stats.count} events · last ${ago(stats.last_seen)}` : ''}
-            {source.rejected ? ` · ${source.rejected} rejected` : ''}
+            {activity.count !== null ? ` · ${activity.count} events` : ''}
+            {activity.lastSeen ? ` · last ${ago(activity.lastSeen)}` : ''}
+            {activity.rejected ? ` · ${activity.rejected} rejected` : ''}
           </div>
         </div>
         <label className="flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
-          <Switch checked={!!source.enabled} onCheckedChange={toggleEnabled} disabled={busy} />
-          enabled
+          <Switch
+            checked={!!source.enabled}
+            onCheckedChange={toggleEnabled}
+            disabled={busy || readOnly}
+          />
+          {readOnly ? 'read only' : 'enabled'}
         </label>
       </div>
 
@@ -263,15 +261,17 @@ export default function IntegrationCard({ source, stats, onChanged }) {
         <p className="text-[11.5px] leading-relaxed text-muted-foreground">{source.description}</p>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-7 gap-1.5 px-2"
-            onClick={() => setShowSetup((v) => !v)}
-          >
-            <Wrench className="h-3.5 w-3.5" />
-            {showSetup ? 'Hide setup' : 'Setup & connect'}
-          </Button>
+          {!readOnly ? (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 gap-1.5 px-2"
+              onClick={() => setShowSetup((v) => !v)}
+            >
+              <Wrench className="h-3.5 w-3.5" />
+              {showSetup ? 'Hide setup' : 'Setup & connect'}
+            </Button>
+          ) : null}
           <Button
             variant="outline"
             size="sm"
@@ -281,16 +281,18 @@ export default function IntegrationCard({ source, stats, onChanged }) {
             <ClipboardList className="h-3.5 w-3.5" />
             {showCatalog ? 'Hide incident types' : 'Incident types'}
           </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-7 gap-1.5 px-2"
-            onClick={sendTest}
-            disabled={!source.enabled}
-          >
-            <FlaskConical className="h-3.5 w-3.5" />
-            Send test event
-          </Button>
+          {!readOnly ? (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 gap-1.5 px-2"
+              onClick={sendTest}
+              disabled={!source.enabled}
+            >
+              <FlaskConical className="h-3.5 w-3.5" />
+              Send test event
+            </Button>
+          ) : null}
           <span className={cn('text-[10.5px] font-semibold', cred.tone)}>{cred.text}</span>
           {testResult ? (
             <span
@@ -310,7 +312,9 @@ export default function IntegrationCard({ source, stats, onChanged }) {
           </div>
         ) : null}
 
-        {showSetup ? <SourceSetup sourceKey={source.key} onChanged={onChanged} /> : null}
+        {!readOnly && showSetup ? (
+          <SourceSetup sourceKey={source.key} onChanged={onChanged} />
+        ) : null}
         {showCatalog ? <CatalogPanel sourceKey={source.key} /> : null}
       </div>
     </section>

@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { Network, Plus, RefreshCcw } from 'lucide-react';
+import { Eye, Network, Pin, Plus, RefreshCcw, Waypoints } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -13,6 +13,7 @@ import {
 import TopologyGraph from '@/components/signal/TopologyGraph';
 import AddEdgeForm from '@/components/signal/AddEdgeForm';
 import { useSignalTopology } from '@/pages/Signal/hooks/useSignalTopology';
+import { useSignalRuntime } from '@/pages/Signal/SignalRuntimeContext';
 
 // SignalTopology — the Service topology view from the prototype: the dependency
 // graph is seeded from config/topology.yaml (pinned edges) plus runtime edges, and
@@ -35,8 +36,96 @@ function TopologySkeleton() {
   );
 }
 
+function confidenceLabel(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? `${Math.round(Math.max(0, Math.min(1, number)) * 100)}%` : '—';
+}
+
+function EdgeProvenance({ edges }) {
+  if (!edges.length) return null;
+
+  return (
+    <div className="mt-4 border-t border-border pt-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="text-xs font-semibold text-foreground">Edge provenance</h3>
+          <p className="mt-1 text-[11px] text-muted-foreground">
+            Provenance is evidence about an edge, not proof of current health.
+          </p>
+        </div>
+        <div
+          className="flex flex-wrap items-center gap-3 text-[10px] text-muted-foreground"
+          aria-label="Topology provenance legend"
+        >
+          <span className="inline-flex items-center gap-1">
+            <Eye className="h-3 w-3 text-emerald-600" /> Observed = provider evidence
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <Pin className="h-3 w-3 text-blue-600" /> Pinned = config or operator confirmed
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <Waypoints className="h-3 w-3 text-amber-600" /> Inferred = advisory only
+          </span>
+        </div>
+      </div>
+      <ul
+        className="mt-3 divide-y divide-border rounded-lg border border-border"
+        aria-label="Topology edge provenance"
+      >
+        {edges.map((edge, index) => {
+          const inferred = !edge.observed && !edge.pinned;
+          return (
+            <li
+              key={`${edge.service}->${edge.depends_on}-${index}`}
+              className="grid gap-2 px-3 py-2.5 text-xs sm:grid-cols-[minmax(180px,1fr)_auto_auto_auto] sm:items-center"
+            >
+              <div className="min-w-0">
+                <div className="truncate font-mono font-semibold text-foreground">
+                  {edge.service} → {edge.depends_on}
+                </div>
+                <div className="mt-0.5 text-[10px] text-muted-foreground">
+                  {edge.environment || 'environment unknown'} · source {edge.source || 'unknown'}
+                  {edge.last_seen ? ` · last seen ${edge.last_seen}` : ''}
+                </div>
+              </div>
+              <span
+                className={
+                  edge.observed
+                    ? 'font-semibold text-emerald-700 dark:text-emerald-300'
+                    : 'text-muted-foreground'
+                }
+              >
+                observed {edge.observed ? 'yes' : 'no'}
+              </span>
+              <span
+                className={
+                  edge.pinned
+                    ? 'font-semibold text-blue-700 dark:text-blue-300'
+                    : 'text-muted-foreground'
+                }
+              >
+                pinned {edge.pinned ? 'yes' : 'no'}
+              </span>
+              <span
+                className={
+                  inferred
+                    ? 'font-semibold text-amber-700 dark:text-amber-300'
+                    : 'font-mono text-muted-foreground'
+                }
+              >
+                {inferred ? 'inferred · ' : ''}confidence {confidenceLabel(edge.confidence)}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 export default function SignalTopology() {
   const navigate = useNavigate();
+  const { role } = useSignalRuntime();
   const { topology, loading, error, addingEdge, addEdge, reload } = useSignalTopology();
 
   const nodes = topology?.nodes || [];
@@ -50,8 +139,8 @@ export default function SignalTopology() {
         <div>
           <h1 className="text-3xl font-semibold text-foreground">Service topology</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Configured in <span className="font-mono">config/topology.yaml</span> (pinned edges) —
-            health is computed live from open incidents. Add edges at runtime below.
+            Observed and pinned dependencies with live incident health. Edge provenance must be
+            visible before it can influence suppression.
           </p>
         </div>
         <Button variant="outline" size="sm" className="gap-1.5" onClick={reload}>
@@ -110,31 +199,36 @@ export default function SignalTopology() {
                 </Empty>
               )}
               {nodes.length ? (
-                <div className="mt-3 border-t border-border pt-3 text-[11px] text-muted-foreground">
-                  <span className="font-mono">{stats.services ?? nodes.length}</span> services ·{' '}
-                  <span className="font-mono">{stats.edges ?? edges.length}</span> edges ·{' '}
-                  <span className="font-mono font-bold text-foreground">
-                    {stats.topology_suppressions ?? 0}
-                  </span>{' '}
-                  suppressions on open incidents
-                </div>
+                <>
+                  <div className="mt-3 border-t border-border pt-3 text-[11px] text-muted-foreground">
+                    <span className="font-mono">{stats.services ?? nodes.length}</span> services ·{' '}
+                    <span className="font-mono">{stats.edges ?? edges.length}</span> edges ·{' '}
+                    <span className="font-mono font-bold text-foreground">
+                      {stats.topology_suppressions ?? 0}
+                    </span>{' '}
+                    suppressions on open incidents
+                  </div>
+                  <EdgeProvenance edges={edges} />
+                </>
               ) : null}
             </div>
           </div>
 
-          {/* add-edge panel */}
-          <div className="overflow-hidden rounded-xl border border-border bg-card">
-            <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
-              <Plus className="h-4 w-4 text-primary" />
-              <span className="text-sm font-semibold text-foreground">Add dependency edge</span>
-              <span className="ml-auto font-mono text-[10px] text-muted-foreground">
-                POST /api/v1/signal/topology/edges
-              </span>
+          {/* pinned-edge editing is an admin operation */}
+          {role === 'admin' ? (
+            <div className="overflow-hidden rounded-xl border border-border bg-card">
+              <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
+                <Plus className="h-4 w-4 text-primary" />
+                <span className="text-sm font-semibold text-foreground">Add dependency edge</span>
+                <span className="ml-auto font-mono text-[10px] text-muted-foreground">
+                  POST /api/v1/signal/topology/edges
+                </span>
+              </div>
+              <div className="p-4">
+                <AddEdgeForm onSubmit={addEdge} submitting={addingEdge} />
+              </div>
             </div>
-            <div className="p-4">
-              <AddEdgeForm onSubmit={addEdge} submitting={addingEdge} />
-            </div>
-          </div>
+          ) : null}
         </>
       )}
     </section>

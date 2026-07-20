@@ -9,12 +9,12 @@ import { Button } from '@/components/ui/button';
 const COPY_RESET_MS = 1800;
 
 /**
- * RecommendedBundles is the role-kit discovery rail. Rather than a stacked block
- * of half-empty cards, kits live in one horizontal, keyboard-scrollable strip
+ * RecommendedBundles is the role-bundle discovery rail. Rather than a stacked block
+ * of half-empty cards, bundles live in one horizontal, keyboard-scrollable strip
  * pinned above the catalog in browse mode only (the parent unmounts it once any
- * facet/search is active). Each kit is a category-filtered slice of the catalog:
- *   - "View kit" applies the category filter so the grid shows just that kit.
- *   - "Install all" copies the role-kit install command handled by the CLI.
+ * facet/search is active). Each bundle is a category-filtered slice of the catalog:
+ *   - "View bundle" applies the category filter so the grid shows just that bundle.
+ *   - "Install all" copies the role-bundle install command handled by the CLI.
  */
 export function RecommendedBundles({ skills, onViewKit }) {
   const { t } = useTranslation('marketplace');
@@ -23,7 +23,7 @@ export function RecommendedBundles({ skills, onViewKit }) {
 
   if (!collections.length) return null;
 
-  // Only show kits that actually have matching skills in the loaded catalog.
+  // Only show bundles that actually have matching skills in the loaded catalog.
   const withCounts = collections
     .map((c) => ({
       ...c,
@@ -34,7 +34,7 @@ export function RecommendedBundles({ skills, onViewKit }) {
   if (!withCounts.length) return null;
 
   const copyInstallAll = async (collection) => {
-    const cmd = `aziron skill kit install ${collection.slug} --yes`;
+    const cmd = `aziron skill bundle install ${collection.slug} --yes`;
     try {
       await navigator.clipboard.writeText(cmd);
       setCopiedSlug(collection.slug);
@@ -48,12 +48,12 @@ export function RecommendedBundles({ skills, onViewKit }) {
     <section
       className="py-3"
       data-testid="recommended-bundles"
-      aria-label={t('bundles.aria', 'Recommended kits')}
+      aria-label={t('bundles.aria', 'Recommended bundles')}
     >
       <div className="mb-2 flex items-center gap-1.5">
         <Layers className="size-3.5 text-muted-foreground" aria-hidden />
         <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          {t('bundles.heading', 'Start with a role kit')}
+          {t('bundles.heading', 'Start with a role bundle')}
         </h2>
       </div>
       <div
@@ -97,7 +97,7 @@ export function RecommendedBundles({ skills, onViewKit }) {
                 data-testid={`bundle-view-${c.slug}`}
                 onClick={() => onViewKit?.(c.category)}
               >
-                {t('bundles.view', 'View kit')}
+                {t('bundles.view', 'View bundle')}
               </Button>
               <Button
                 type="button"

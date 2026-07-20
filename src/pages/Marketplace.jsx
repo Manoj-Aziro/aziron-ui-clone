@@ -120,7 +120,7 @@ function normalizeCategory(value) {
   return String(value || '').trim();
 }
 
-const SKILL_TARGETS = ['claude', 'codex', 'copilot', 'aziron'];
+const SKILL_TARGETS = ['claude', 'codex', 'copilot', 'cursor', 'aziron'];
 
 function normalizeTarget(value) {
   const v = String(value || '')
@@ -483,7 +483,7 @@ export default function Marketplace() {
   }, [includesSkills, marketplaceSkills, skillsOnly, urlCategory, urlStage, urlTarget, urlTagsCsv]);
 
   // Browse mode (no facet/search active) shows the editorial stage-grouped
-  // catalog + kit rail; any active facet/search collapses to a flat ranked grid.
+  // catalog + bundle rail; any active facet/search collapses to a flat ranked grid.
   const isSkillQueryActive = Boolean(
     urlSearch || urlCategory || urlStage || urlTarget || parseTags(urlTagsCsv).length
   );

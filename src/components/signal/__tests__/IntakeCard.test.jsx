@@ -57,6 +57,11 @@ describe('IntakeCard', () => {
           name: 'Jira Cloud',
           enabled: true,
           description: 'Declares via Jira.',
+          health: {
+            key: 'jira',
+            state: 'receiving',
+            last_accepted: new Date(Date.now() - 125_000).toISOString(),
+          },
         }}
         stats={{ count: 12, last_seen: new Date(Date.now() - 125_000).toISOString() }}
       />
@@ -74,8 +79,12 @@ describe('IntakeCard', () => {
           name: 'Teams',
           enabled: true,
           description: 'Declares via Teams.',
-          last_error: 'signature mismatch',
-          last_rejected: new Date(Date.now() - 1_000).toISOString(),
+          health: {
+            key: 'teams',
+            state: 'rejecting',
+            last_error: 'signature mismatch',
+            last_rejected: new Date(Date.now() - 1_000).toISOString(),
+          },
         }}
         stats={{ count: 3, last_seen: new Date(Date.now() - 3_600_000).toISOString() }}
       />
@@ -83,7 +92,7 @@ describe('IntakeCard', () => {
     expect(screen.getByText(/rejecting/)).toBeInTheDocument();
   });
 
-  it('shows "waiting for first event" when enabled with no stats yet', () => {
+  it('shows "never seen" when the backend has not accepted an event', () => {
     render(
       <IntakeCard
         source={{
@@ -91,10 +100,11 @@ describe('IntakeCard', () => {
           name: 'Jira Cloud',
           enabled: true,
           description: 'Declares via Jira.',
+          health: { key: 'jira', state: 'never_seen' },
         }}
       />
     );
-    expect(screen.getByText(/waiting for first event/)).toBeInTheDocument();
+    expect(screen.getByText(/never seen/)).toBeInTheDocument();
   });
 
   it('toggles the source on and calls onChanged on success', async () => {
@@ -149,5 +159,17 @@ describe('IntakeCard', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /hide setup/i }));
     expect(screen.queryByText('Webhook URL')).not.toBeInTheDocument();
+  });
+
+  it('disables mutations and setup for a read-only viewer', () => {
+    render(
+      <IntakeCard
+        source={{ key: 'slack', name: 'Slack', enabled: true, description: 'x' }}
+        readOnly
+      />
+    );
+    expect(screen.getByRole('switch')).toBeDisabled();
+    expect(screen.getByText('read only')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /setup & connect/i })).not.toBeInTheDocument();
   });
 });

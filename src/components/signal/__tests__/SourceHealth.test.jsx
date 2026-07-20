@@ -1,43 +1,70 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi, afterEach } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import SourceHealth from '../SourceHealth';
 
 describe('SourceHealth', () => {
   afterEach(() => vi.useRealTimers());
 
-  it('shows the empty state when sources is missing', () => {
+  it('shows an operational empty state when no sources are registered', () => {
     render(<SourceHealth />);
     expect(
-      screen.getByText('No events received yet. Run a scenario or the simulator CLI.')
+      screen.getByText('No telemetry sources are registered for this environment.')
     ).toBeInTheDocument();
   });
 
-  it('shows the empty state when sources is an empty object', () => {
-    render(<SourceHealth sources={{}} />);
-    expect(screen.getByText(/No events received yet/)).toBeInTheDocument();
+  it('honors explicit backend status and accepted/rejected counts', () => {
+    render(
+      <SourceHealth
+        sources={[
+          {
+            key: 'prometheus',
+            state: 'rejecting',
+            accepted: 42,
+            rejected: 3,
+            last_accepted: '2026-07-14T12:00:00Z',
+          },
+        ]}
+      />
+    );
+    expect(screen.getByText('Prometheus')).toBeInTheDocument();
+    expect(screen.getByText(/42 accepted · 3 rejected/)).toBeInTheDocument();
+    expect(screen.getByText('rejecting')).toBeInTheDocument();
   });
 
-  it('renders one row per source with its display name, event count, and receiving status', () => {
+  it('derives receiving, idle, and stale truthfully for legacy snapshots', () => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-07-03T00:01:00Z'));
+    vi.setSystemTime(new Date('2026-07-14T12:10:00Z'));
     render(
       <SourceHealth
         sources={{
-          cloudwatch: { count: 42, last_seen: '2026-07-03T00:00:30Z' },
-          jira: { count: 3, last_seen: '2026-07-03T00:00:00Z' },
+          cloudwatch: {
+            count: 5,
+            last_seen: '2026-07-14T12:09:00Z',
+            expected_cadence_seconds: 120,
+          },
+          jira: { count: 2, last_seen: '2026-07-14T12:06:00Z', expected_cadence_seconds: 120 },
+          jenkins: { count: 1, last_seen: '2026-07-14T11:00:00Z', expected_cadence_seconds: 120 },
         }}
       />
     );
-    expect(screen.getByText('CloudWatch')).toBeInTheDocument();
-    expect(screen.getByText(/42 events · last 30s ago/)).toBeInTheDocument();
-    expect(screen.getByText('Jira')).toBeInTheDocument();
-    expect(screen.getByText(/3 events · last 1m ago/)).toBeInTheDocument();
-    expect(screen.getAllByText('receiving')).toHaveLength(2);
+    expect(screen.getByText('receiving')).toBeInTheDocument();
+    expect(screen.getByText('idle')).toBeInTheDocument();
+    expect(screen.getByText('stale')).toBeInTheDocument();
   });
 
-  it('falls back to the raw key as the display name for an unregistered source', () => {
-    render(<SourceHealth sources={{ 'custom-tool': { count: 1, last_seen: null } }} />);
-    expect(screen.getByText('custom-tool')).toBeInTheDocument();
+  it('distinguishes disabled, unconfigured, and never-seen sources', () => {
+    render(
+      <SourceHealth
+        sources={{
+          cloudwatch: { enabled: false },
+          grafana: { configured: false },
+          jenkins: { enabled: true, configured: true },
+        }}
+      />
+    );
+    expect(screen.getByText('disabled')).toBeInTheDocument();
+    expect(screen.getByText('unconfigured')).toBeInTheDocument();
+    expect(screen.getByText('never seen')).toBeInTheDocument();
   });
 });

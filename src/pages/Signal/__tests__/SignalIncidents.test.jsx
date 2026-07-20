@@ -4,17 +4,24 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
+  setSearchParams: vi.fn(),
+  searchParams: new URLSearchParams(),
   useSignalIncidents: vi.fn(),
+  role: 'responder',
   declareProps: null,
 }));
 
 vi.mock('react-router-dom', async (importOriginal) => {
   const actual = await importOriginal();
-  return { ...actual, useNavigate: () => mocks.navigate };
+  return {
+    ...actual,
+    useNavigate: () => mocks.navigate,
+    useSearchParams: () => [mocks.searchParams, mocks.setSearchParams],
+  };
 });
 
 vi.mock('@/pages/Signal/hooks/useSignalIncidents', () => ({
-  useSignalIncidents: () => mocks.useSignalIncidents(),
+  useSignalIncidents: (...args) => mocks.useSignalIncidents(...args),
   STATE_FILTER_OPTIONS: [
     { value: 'all', label: 'All states' },
     { value: 'OPEN', label: 'Open' },
@@ -23,6 +30,10 @@ vi.mock('@/pages/Signal/hooks/useSignalIncidents', () => ({
     { value: 'all', label: 'All severities' },
     { value: 'P1', label: 'P1' },
   ],
+}));
+
+vi.mock('@/pages/Signal/SignalRuntimeContext', () => ({
+  useSignalRuntime: () => ({ role: mocks.role }),
 }));
 
 // Stub the dialog like the repo's PulseTickets test stubs CreateTicketDialog —
@@ -45,13 +56,10 @@ function setHook(overrides = {}) {
     loading: false,
     error: null,
     lastUpdated: null,
-    stateFilter: 'all',
-    setStateFilter: vi.fn(),
-    severityFilter: 'all',
-    setSeverityFilter: vi.fn(),
-    serviceFilter: 'all',
-    setServiceFilter: vi.fn(),
+    hasMore: false,
+    loadingMore: false,
     reload: vi.fn(),
+    loadMore: vi.fn(),
     ...overrides,
   });
 }
@@ -67,6 +75,8 @@ function renderPage() {
 describe('SignalIncidents', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.searchParams = new URLSearchParams();
+    mocks.role = 'responder';
     mocks.declareProps = null;
   });
 
@@ -110,7 +120,18 @@ describe('SignalIncidents', () => {
     });
     renderPage();
     expect(screen.getByText('orders-db saturation')).toBeInTheDocument();
-    expect(screen.getByText(/1 total · 1 open · 0 forming/)).toBeInTheDocument();
+    expect(screen.getByText(/1 loaded · 1 open · 0 forming/)).toBeInTheDocument();
+  });
+
+  it('keeps the board visible with one degraded state after a refresh failure', () => {
+    setHook({
+      lastUpdated: new Date(),
+      error: new Error('poll failed'),
+      filtered: [{ id: 'INC-1', state: 'OPEN' }],
+      lanes: [{ id: 'OPEN', label: 'Open', dot: '#DC2626', note: '', items: [] }],
+    });
+    renderPage();
+    expect(screen.getByText(/Incident refresh is degraded/)).toBeInTheDocument();
   });
 
   it('opens the declare dialog from the header action', () => {
@@ -119,6 +140,14 @@ describe('SignalIncidents', () => {
     expect(screen.queryByTestId('declare-dialog')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /declare incident/i }));
     expect(screen.getByTestId('declare-dialog')).toBeInTheDocument();
+  });
+
+  it('does not expose incident declaration to viewers', () => {
+    mocks.role = 'viewer';
+    setHook();
+    renderPage();
+    expect(screen.queryByRole('button', { name: /declare incident/i })).not.toBeInTheDocument();
+    expect(mocks.declareProps).toBeNull();
   });
 
   it('navigates to the new incident when the dialog declares one with an id', () => {
@@ -159,37 +188,62 @@ describe('SignalIncidents', () => {
     expect(screen.getByRole('button', { name: /refresh/i })).toBeDisabled();
   });
 
-  it('changes the state filter through the real Select control', () => {
+  it('changes the state filter through the URL-backed Select control', () => {
     // The shared custom <Select> mirrors the raw `value` (not its label) into the
     // trigger before opening it, so "all" — not "All states" — is what's on
     // screen. Give the OTHER two selects a non-"all" value so "all" uniquely
     // identifies the state trigger among the three filter Selects.
-    const setStateFilter = vi.fn();
     setHook({
       lastUpdated: new Date(),
-      setStateFilter,
-      severityFilter: 'P2',
-      serviceFilter: 'orders-x',
     });
+    mocks.searchParams = new URLSearchParams('severity=P2&service=orders-x');
     renderPage();
     const trigger = screen.getAllByRole('button').find((b) => b.textContent.trim() === 'all');
     fireEvent.click(trigger);
     fireEvent.click(screen.getByText('Open'));
-    expect(setStateFilter).toHaveBeenCalledWith('OPEN');
+    const next = mocks.setSearchParams.mock.calls[0][0];
+    expect(next.get('state')).toBe('OPEN');
   });
 
   it('builds the service filter options from the live topology plus an "All services" entry', () => {
     // Same reasoning as above: give state/severity a non-"all" value so the
     // service trigger (still defaulted to "all") is the unique match.
-    setHook({
-      lastUpdated: new Date(),
-      services: ['orders-api'],
-      stateFilter: 'OPEN',
-      severityFilter: 'P2',
-    });
+    setHook({ lastUpdated: new Date(), services: ['orders-api'] });
+    mocks.searchParams = new URLSearchParams('state=OPEN&severity=P2');
     renderPage();
     const trigger = screen.getAllByRole('button').find((b) => b.textContent.trim() === 'all');
     fireEvent.click(trigger);
     expect(screen.getByText('orders-api')).toBeInTheDocument();
+  });
+
+  it('forwards URL-backed filters and the default live window to the hook', () => {
+    mocks.searchParams = new URLSearchParams(
+      'range=6h&state=OPEN&severity=P1&service=orders-api&q=latency'
+    );
+    setHook();
+    renderPage();
+    expect(mocks.useSignalIncidents).toHaveBeenCalledWith({
+      limit: 100,
+      state: 'OPEN',
+      severity: 'P1',
+      service: 'orders-api',
+      q: 'latency',
+      from: '6h',
+      origin: 'live',
+    });
+  });
+
+  it('offers a Load more action for a cursor envelope', () => {
+    const loadMore = vi.fn();
+    setHook({
+      lastUpdated: new Date(),
+      hasMore: true,
+      loadMore,
+      filtered: [{ id: 'INC-1' }],
+      lanes: [],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: /load more incidents/i }));
+    expect(loadMore).toHaveBeenCalled();
   });
 });

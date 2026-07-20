@@ -10,6 +10,12 @@ afterEach(() => {
   cleanup();
 
   vi.clearAllMocks();
+
+  // Reset the controllable IntersectionObserver mock so observers from one test
+  // don't leak into the next.
+  if (window.global.IntersectionObserver?.clearInstances) {
+    window.global.IntersectionObserver.clearInstances();
+  }
 });
 
 // Mock window.matchMedia
@@ -37,10 +43,33 @@ Object.defineProperty(window, 'matchMedia', {
 });
 
 // Mock IntersectionObserver
+// Tests can call window.IntersectionObserver.triggerAll(true) to fire intersection
+// callbacks for every currently-observed element, which is useful for viewport-gated
+// components that defer mounting/fetching until they become visible.
 
 window.global.IntersectionObserver = class IntersectionObserver {
-  constructor() {
+  static instances = [];
+
+  static triggerAll(isIntersecting = true) {
+    for (const instance of IntersectionObserver.instances) {
+      const entries = Array.from(instance.observedElements).map((target) => ({
+        target,
+        isIntersecting,
+        intersectionRatio: isIntersecting ? 1 : 0,
+      }));
+      instance.callback(entries, instance);
+    }
+  }
+
+  static clearInstances() {
+    IntersectionObserver.instances = [];
+  }
+
+  constructor(callback, options) {
+    this.callback = callback;
+    this.options = options;
     this.observedElements = new Set();
+    IntersectionObserver.instances.push(this);
   }
 
   disconnect() {

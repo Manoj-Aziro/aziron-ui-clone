@@ -55,6 +55,97 @@ describe('IncidentCard', () => {
     expect(screen.queryByText('CloudWatch')).not.toBeInTheDocument();
   });
 
+  it('marks synthetic incidents as test data regardless of their sources', () => {
+    renderCard({
+      ...baseIncident,
+      data_origin: 'synthetic',
+      origin: { channel: 'ui', reporter: 'admin@example.com' },
+      jira: { key: 'OPS-4800', simulated: true },
+      sources: ['ui', 'grafana'],
+      events: [{ id: 'legacy-shaped-event' }],
+    });
+    expect(screen.getByLabelText('Incident provenance: Synthetic test')).toHaveTextContent(
+      'not live incident data'
+    );
+  });
+
+  it('marks legacy simulated-delivery records without durable event identity as unverified', () => {
+    renderCard({
+      ...baseIncident,
+      jira: { key: 'OPS-4801', simulated: true },
+      sources: ['grafana', 'fluentbit'],
+      events: [{ id: 'legacy-1', resource: 'Signal-Demo' }],
+    });
+    expect(screen.getByLabelText('Incident provenance: Legacy record')).toHaveTextContent(
+      'provenance unverified'
+    );
+    expect(screen.queryByLabelText('Incident provenance: Synthetic test')).not.toBeInTheDocument();
+  });
+
+  it('does not let a simulated Jira delivery override durable telemetry provenance', () => {
+    renderCard({
+      ...baseIncident,
+      jira: { key: 'OPS-4802', simulated: true },
+      sources: ['grafana', 'fluentbit'],
+      events: [{ id: 'evt-1', external_id: 'grafana-alert-1', fingerprint: 'alert-fingerprint-1' }],
+    });
+    expect(screen.getByLabelText('Incident provenance: Telemetry / system')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Incident provenance: Legacy record')).not.toBeInTheDocument();
+  });
+
+  it('marks a declared incident as manual when telemetry is not verified', () => {
+    renderCard({
+      ...baseIncident,
+      origin: { channel: 'ui', reporter: 'admin@example.com' },
+      sources: ['ui'],
+    });
+    expect(screen.getByLabelText('Incident provenance: Manual declaration')).toHaveTextContent(
+      'telemetry not verified'
+    );
+  });
+
+  it('treats an incident with only human intake sources as manual', () => {
+    renderCard({ ...baseIncident, sources: ['slack', 'jira'] });
+    expect(screen.getByLabelText('Incident provenance: Manual declaration')).toBeInTheDocument();
+  });
+
+  it('marks an incident from known operational sources as telemetry/system sourced', () => {
+    renderCard({ ...baseIncident, sources: ['grafana', 'fluentbit'] });
+    expect(screen.getByLabelText('Incident provenance: Telemetry / system')).toHaveTextContent(
+      'detected from an operational source'
+    );
+  });
+
+  it('uses the same telemetry vocabulary as the incident detail view', () => {
+    renderCard({ ...baseIncident, sources: ['pulse', 'tempo', 'go-mcp'] });
+    expect(screen.getByLabelText('Incident provenance: Telemetry / system')).toBeInTheDocument();
+  });
+
+  it('marks a declared incident with operational sources as mixed', () => {
+    renderCard({
+      ...baseIncident,
+      origin: { channel: 'ui', reporter: 'admin@example.com' },
+      sources: ['ui', 'grafana'],
+    });
+    expect(screen.getByLabelText('Incident provenance: Manual + telemetry')).toHaveTextContent(
+      'human declaration with system signals'
+    );
+  });
+
+  it('does not guess when an incident has no recognized source or declaration', () => {
+    const { rerender } = renderCard({ ...baseIncident, sources: ['custom-source'] });
+    expect(screen.getByLabelText('Incident provenance: Provenance unknown')).toHaveTextContent(
+      'origin could not be verified'
+    );
+
+    rerender(
+      <MemoryRouter>
+        <IncidentCard incident={baseIncident} />
+      </MemoryRouter>
+    );
+    expect(screen.getByLabelText('Incident provenance: Provenance unknown')).toBeInTheDocument();
+  });
+
   it('renders the Jira ticket key with a simulated marker', () => {
     renderCard({ ...baseIncident, jira: { key: 'OPS-4801', simulated: true } });
     expect(screen.getByText(/OPS-4801/)).toBeInTheDocument();

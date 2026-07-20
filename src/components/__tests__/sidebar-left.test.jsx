@@ -1,12 +1,13 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SidebarLeft } from '../sidebar-left';
 
 const navigateMock = vi.fn();
 const logoutMock = vi.fn();
 const toastSuccessMock = vi.fn();
+const originalLocation = window.location;
 
 const roleFlags = {
   isAdmin: false,
@@ -14,6 +15,8 @@ const roleFlags = {
   isStakeholder: false,
   isInterviewAdmin: false,
   isPulse: false,
+  isSignal: false,
+  isSignalAdmin: false,
 };
 
 const apiGetMock = vi.fn(() => Promise.resolve({ data: { data: [] } }));
@@ -46,6 +49,8 @@ vi.mock('@/hooks/use-auth', () => ({
   isStakeholdersUser: () => roleFlags.isStakeholder,
   isInterviewAdminUser: () => roleFlags.isInterviewAdmin,
   isPulseUser: () => roleFlags.isPulse,
+  isSignalUser: () => roleFlags.isSignal,
+  isSignalAdmin: () => roleFlags.isSignalAdmin,
 }));
 
 vi.mock('@/lib/apiClient', () => ({
@@ -139,7 +144,7 @@ vi.mock('sonner', () => ({
 describe('SidebarLeft', () => {
   beforeEach(() => {
     navigateMock.mockClear();
-    logoutMock.mockClear();
+    logoutMock.mockReset();
     toastSuccessMock.mockClear();
     sidebarContext.setOpen.mockClear();
     sidebarContext.setOpenMobile.mockClear();
@@ -150,8 +155,21 @@ describe('SidebarLeft', () => {
     roleFlags.isStakeholder = false;
     roleFlags.isInterviewAdmin = false;
     roleFlags.isPulse = false;
+    roleFlags.isSignal = false;
+    roleFlags.isSignalAdmin = false;
     apiGetMock.mockReset();
     apiGetMock.mockResolvedValue({ data: { data: [] } });
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { ...originalLocation, assign: vi.fn() },
+    });
+  });
+
+  afterEach(() => {
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: originalLocation,
+    });
   });
 
   it('renders user details in the footer', () => {
@@ -173,6 +191,20 @@ describe('SidebarLeft', () => {
     expect(logoutMock).toHaveBeenCalledTimes(1);
     expect(toastSuccessMock).toHaveBeenCalled();
     expect(navigateMock).toHaveBeenCalledWith('/login', { replace: true });
+  });
+
+  it('sends visitor staff to the visitor kiosk landing page after logout', async () => {
+    const user = userEvent.setup();
+    logoutMock.mockReturnValue('http://172.30.62.31:8888/');
+    render(<SidebarLeft />);
+
+    await user.click(screen.getByRole('button', { name: /sign out/i }));
+    await user.click(screen.getByRole('button', { name: 'Confirm Logout' }));
+
+    expect(logoutMock).toHaveBeenCalledTimes(1);
+    expect(toastSuccessMock).toHaveBeenCalled();
+    expect(window.location.assign).toHaveBeenCalledWith('http://172.30.62.31:8888/');
+    expect(navigateMock).not.toHaveBeenCalledWith('/login', { replace: true });
   });
 
   it('navigates to the profile page from the menu', async () => {
@@ -304,6 +336,22 @@ describe('SidebarLeft', () => {
     render(<SidebarLeft />);
 
     expect(await screen.findByText('Pulse')).toBeInTheDocument();
+  });
+
+  it('shows Integrations to a non-admin Signal user while hiding admin-only tools', async () => {
+    roleFlags.isSignal = true;
+    apiGetMock.mockResolvedValue({
+      data: {
+        data: [{ status: 'active', route_prefix: '/signal', access_mode: 'groups_only' }],
+      },
+    });
+
+    render(<SidebarLeft />);
+
+    expect(await screen.findByText('Signal · AIOps')).toBeInTheDocument();
+    expect(screen.getByText('Integrations')).toBeInTheDocument();
+    expect(screen.queryByText('Correlation admin')).not.toBeInTheDocument();
+    expect(screen.queryByText('Demo lab')).not.toBeInTheDocument();
   });
 
   it('handles the apps request failing gracefully', async () => {

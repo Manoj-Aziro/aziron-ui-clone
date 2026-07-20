@@ -1,6 +1,8 @@
-import { useNavigate } from 'react-router-dom';
+import { useMemo } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Activity,
+  AlertTriangle,
   CircleDot,
   Filter,
   History,
@@ -18,13 +20,13 @@ import { cn } from '@/lib/utils';
 import { ago } from '@/lib/signal/format';
 import KpiRow from '@/components/signal/KpiRow';
 import NoiseFunnel from '@/components/signal/NoiseFunnel';
-import ScenarioGrid from '@/components/signal/ScenarioGrid';
 import SourceHealth from '@/components/signal/SourceHealth';
 import { useSignalOverview } from '@/pages/Signal/hooks/useSignalOverview';
 
 // SignalOverview — the Overview view from the prototype web/index.html: KPI row,
-// scenario fixtures, the live noise-reduction funnel, engine activity, and source
-// health. Data comes from useSignalOverview (overview + scenarios, polled 2500ms).
+// live noise-reduction funnel, engine activity, and truthful source health.
+
+const RANGE_OPTIONS = ['1h', '6h', '24h', '7d'];
 
 const ACTIVITY_ICON = {
   incident: Siren,
@@ -57,7 +59,7 @@ function ActivityList({ activity, onOpen }) {
   if (!rows.length) {
     return (
       <div className="px-4 py-6 text-sm text-muted-foreground">
-        No engine activity yet — run a scenario.
+        No engine activity in this window.
       </div>
     );
   }
@@ -84,6 +86,52 @@ function ActivityList({ activity, onOpen }) {
                 {a.kind} · {ago(a.at)}
               </div>
             </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function ServiceCoverageList({ services }) {
+  const rows = services || [];
+  if (!rows.length) {
+    return (
+      <div className="px-4 py-6 text-sm text-muted-foreground">
+        No catalog services are registered for this environment.
+      </div>
+    );
+  }
+  return (
+    <ul className="max-h-[360px] divide-y divide-border overflow-y-auto">
+      {rows.map((service) => {
+        const state = service.state || 'never_seen';
+        return (
+          <li key={service.service || service.name} className="flex items-center gap-3 px-4 py-3">
+            <span
+              className={cn(
+                'h-2 w-2 shrink-0 rounded-full',
+                state === 'receiving'
+                  ? 'bg-success'
+                  : state === 'stale' || state === 'degraded'
+                    ? 'bg-destructive'
+                    : 'bg-amber-500'
+              )}
+            />
+            <div className="min-w-0 flex-1">
+              <div className="truncate font-mono text-[12px] font-semibold text-foreground">
+                {service.service || service.name}
+              </div>
+              <div className="text-[10.5px] text-muted-foreground">
+                {service.owner || 'owner not assigned'}
+                {service.last_event_at
+                  ? ` · last ${ago(service.last_event_at)}`
+                  : ' · no live event'}
+              </div>
+            </div>
+            <span className="text-[10px] font-semibold text-muted-foreground">
+              {state.replaceAll('_', ' ')}
+            </span>
           </li>
         );
       })}
@@ -122,8 +170,22 @@ function OverviewSkeleton() {
 
 export default function SignalOverview() {
   const navigate = useNavigate();
-  const { overview, scenarios, loading, error, busyName, reload, runScenario } =
-    useSignalOverview();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const range = RANGE_OPTIONS.includes(searchParams.get('range'))
+    ? searchParams.get('range')
+    : '24h';
+  const filters = useMemo(
+    () => ({
+      range,
+      environment: searchParams.get('environment') || '',
+      service: searchParams.get('service') || '',
+      severity: searchParams.get('severity') || '',
+      source: searchParams.get('source') || '',
+    }),
+    [range, searchParams]
+  );
+  const { overview, sourceHealth, serviceCoverage, loading, error, sourceHealthError, reload } =
+    useSignalOverview(filters);
 
   const initialLoading = loading && !overview;
   const openIncident = (id) => navigate(`/signal/incidents/${id}`);
@@ -132,22 +194,46 @@ export default function SignalOverview() {
     <section className="space-y-6 px-4 py-6 lg:px-8">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-semibold text-foreground">Signal — AIOps</h1>
+          <h1 className="text-3xl font-semibold text-foreground">Signal incident control</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Live correlation service
+            Live incidents, evidence, ownership, and alert quality
             {overview?.active_profile ? (
               <>
                 {' · '}
                 <span className="font-mono">{overview.active_profile}</span> profile
               </>
             ) : null}
-            {' · every number below is computed by the engine.'}
+            {` · ${range} operational window · synthetic data excluded.`}
           </p>
         </div>
         <Button variant="outline" size="sm" className="gap-1.5" onClick={reload}>
           <RefreshCcw className="h-4 w-4" />
           Refresh
         </Button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2" aria-label="Overview time range">
+        <span className="mr-1 text-xs font-medium text-muted-foreground">Window</span>
+        {RANGE_OPTIONS.map((option) => (
+          <Button
+            key={option}
+            type="button"
+            size="sm"
+            variant={range === option ? 'default' : 'outline'}
+            aria-pressed={range === option}
+            onClick={() => {
+              const next = new URLSearchParams(searchParams);
+              if (option === '24h') next.delete('range');
+              else next.set('range', option);
+              setSearchParams(next, { replace: true });
+            }}
+          >
+            {option}
+          </Button>
+        ))}
+        <span className="ml-auto rounded-full border border-success/30 bg-success/10 px-2 py-1 text-[10px] font-semibold text-success">
+          live origin only
+        </span>
       </div>
 
       {initialLoading ? (
@@ -163,9 +249,14 @@ export default function SignalOverview() {
         </div>
       ) : (
         <>
-          <KpiRow overview={overview} />
+          {error ? (
+            <div className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
+              <AlertTriangle className="h-4 w-4" />
+              Live refresh is degraded. Showing the last successful overview snapshot.
+            </div>
+          ) : null}
 
-          <ScenarioGrid scenarios={scenarios} onRun={runScenario} busyName={busyName} />
+          <KpiRow overview={overview} />
 
           <Panel icon={Filter} title="Noise-reduction pipeline" live>
             <div className="p-4">
@@ -173,12 +264,21 @@ export default function SignalOverview() {
             </div>
           </Panel>
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
             <Panel icon={History} title="Engine activity">
               <ActivityList activity={overview?.activity} onOpen={openIncident} />
             </Panel>
             <Panel icon={SatelliteDish} title="Source health">
-              <SourceHealth sources={overview?.sources} />
+              {sourceHealthError ? (
+                <div className="flex items-center gap-2 border-b border-amber-500/20 bg-amber-500/5 px-4 py-2 text-[11px] text-amber-700 dark:text-amber-300">
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                  Source-health endpoint is degraded; showing the last known or legacy snapshot.
+                </div>
+              ) : null}
+              <SourceHealth sources={sourceHealth || overview?.sources} />
+            </Panel>
+            <Panel icon={Network} title="Service coverage">
+              <ServiceCoverageList services={serviceCoverage} />
             </Panel>
           </div>
         </>
