@@ -30,7 +30,7 @@ pipeline {
         booleanParam(
             name: 'RUN_UT',
             defaultValue: true,
-            description: 'Run the stg02/aziron-ui-ut downstream pipeline after deployment.'
+            description: 'Run the stg02/aziron-ui/aziron-ui-ut downstream pipeline after deployment.'
         )
         text(
             name: 'UT_TEST_FILES',
@@ -227,7 +227,7 @@ exit 1
             steps {
                 script {
                     def unitBuild = build(
-                        job: 'stg02/aziron-ui-ut',
+                        job: 'stg02/aziron-ui/aziron-ui-ut',
                         wait: true,
                         propagate: true,
                         parameters: [
