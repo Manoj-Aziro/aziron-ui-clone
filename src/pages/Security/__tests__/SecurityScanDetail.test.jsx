@@ -129,6 +129,38 @@ describe('SecurityScanDetail', () => {
     expect(screen.getByText('acme/payments')).toBeInTheDocument();
   });
 
+  it('filters the defects table by free-text search and resets it with the reset button', async () => {
+    mocks.pulseApi.securityFindings.mockResolvedValue([
+      FINDING,
+      {
+        id: 'f-2',
+        title: 'SQL string concatenation',
+        severity: 'high',
+        file_path: 'src/payments/handler.js',
+        start_line: 88,
+        source: 'semgrep',
+        baseline_status: 'new',
+      },
+    ]);
+    renderPage();
+
+    expect(await screen.findByText('Hardcoded AWS key')).toBeInTheDocument();
+    expect(screen.getByText('SQL string concatenation')).toBeInTheDocument();
+
+    // Search matches title/location/scanner text and narrows the rows.
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search defects' }), {
+      target: { value: 'payments/handler' },
+    });
+    expect(screen.queryByText('Hardcoded AWS key')).not.toBeInTheDocument();
+    expect(screen.getByText('SQL string concatenation')).toBeInTheDocument();
+    expect(screen.getByText('1 of 2 shown')).toBeInTheDocument();
+
+    // Reset restores the full list and clears the box.
+    fireEvent.click(screen.getByRole('button', { name: /Reset filters/ }));
+    expect(await screen.findByText('Hardcoded AWS key')).toBeInTheDocument();
+    expect(screen.getByRole('searchbox', { name: 'Search defects' })).toHaveValue('');
+  });
+
   it('shows a page-level error with retry when the scan request fails', async () => {
     mocks.pulseApi.securityScan.mockRejectedValue(new Error('backend unreachable'));
     renderPage();

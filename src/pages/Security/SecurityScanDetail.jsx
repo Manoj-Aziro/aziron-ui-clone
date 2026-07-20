@@ -17,6 +17,7 @@ import {
   Play,
   Radar,
   RefreshCcw,
+  Search,
   ServerCog,
   ShieldAlert,
   Sparkles,
@@ -27,6 +28,7 @@ import { toast } from 'sonner';
 import { useQuery } from '@tanstack/react-query';
 
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import {
   Pagination,
   PaginationContent,
@@ -732,26 +734,42 @@ export default function SecurityScanDetail() {
   const bugTypeRollups = useMemo(() => getBugTypeRollups(findings), [findings]);
   const [severityFilter, setSeverityFilter] = useState('all');
   const [reviewFilter, setReviewFilter] = useState('all');
-  const visibleFindings = useMemo(
-    () =>
-      findings.filter((finding) => {
-        if (bugTypeFilter !== 'all' && classifySecurityFinding(finding).key !== bugTypeFilter) {
-          return false;
-        }
-        if (
-          severityFilter !== 'all' &&
-          String(finding.severity || 'info').toLowerCase() !== severityFilter
-        ) {
-          return false;
-        }
-        if (reviewFilter !== 'all') {
-          const verdict = String(finding.llm_verdict || '');
-          if (reviewFilter === 'pending' ? verdict : verdict !== reviewFilter) return false;
-        }
-        return true;
-      }),
-    [findings, bugTypeFilter, severityFilter, reviewFilter]
-  );
+  const [search, setSearch] = useState('');
+  const visibleFindings = useMemo(() => {
+    // Free-text search spans the fields a user might paste or remember: title, file/package
+    // location, CWE/CVE ids, and the scanner that reported the finding.
+    const query = search.trim().toLowerCase();
+    return findings.filter((finding) => {
+      if (bugTypeFilter !== 'all' && classifySecurityFinding(finding).key !== bugTypeFilter) {
+        return false;
+      }
+      if (
+        severityFilter !== 'all' &&
+        String(finding.severity || 'info').toLowerCase() !== severityFilter
+      ) {
+        return false;
+      }
+      if (reviewFilter !== 'all') {
+        const verdict = String(finding.llm_verdict || '');
+        if (reviewFilter === 'pending' ? verdict : verdict !== reviewFilter) return false;
+      }
+      if (query) {
+        const haystack = [
+          finding.title,
+          formatSecurityLocation(finding, ''),
+          finding.cwe,
+          finding.cve,
+          finding.source,
+          finding.package_name,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(query)) return false;
+      }
+      return true;
+    });
+  }, [findings, bugTypeFilter, severityFilter, reviewFilter, search]);
   // Review options come from the data (verdict vocabulary varies by backend model version).
   const reviewOptions = useMemo(() => {
     const verdicts = [...new Set(findings.map((finding) => finding.llm_verdict).filter(Boolean))];
@@ -770,19 +788,24 @@ export default function SecurityScanDetail() {
   );
 
   const filtersActive =
-    filter !== 'new' || severityFilter !== 'all' || bugTypeFilter !== 'all' || reviewFilter !== 'all';
+    filter !== 'new' ||
+    severityFilter !== 'all' ||
+    bugTypeFilter !== 'all' ||
+    reviewFilter !== 'all' ||
+    search.trim() !== '';
   const resetFilters = () => {
     setFilter('new');
     setSeverityFilter('all');
     setBugTypeFilter('all');
     setReviewFilter('all');
+    setSearch('');
   };
 
   // Client-side paging over the loaded set; jump back to page 1 whenever either filter changes
   // (adjusted during render, React's recommended pattern). currentPage clamps rather than
   // writing state so a shrinking refetch can't strand the pager past the end.
   const [page, setPage] = useState(1);
-  const filterKey = `${filter}|${bugTypeFilter}|${severityFilter}|${reviewFilter}`;
+  const filterKey = `${filter}|${bugTypeFilter}|${severityFilter}|${reviewFilter}|${search}`;
   const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
   if (filterKey !== prevFilterKey) {
     setPrevFilterKey(filterKey);
@@ -1093,6 +1116,20 @@ export default function SecurityScanDetail() {
             <Filter className="h-3.5 w-3.5" />
             Filters
           </span>
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search defects…"
+              aria-label="Search defects"
+              className={cn(
+                'h-8 w-[200px] pl-8 text-xs',
+                search.trim() && 'border-primary/60 bg-primary/5'
+              )}
+            />
+          </div>
           <FilterSelect
             label="State"
             value={filter}

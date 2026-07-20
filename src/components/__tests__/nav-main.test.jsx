@@ -80,7 +80,7 @@ describe('NavMain', () => {
   });
 
   describe('Desktop behavior', () => {
-    it('expands the sidebar when clicking a collapsed parent item with subitems', async () => {
+    it('expands the sidebar AND navigates when clicking a collapsed parent item with subitems', async () => {
       const user = userEvent.setup();
 
       render(
@@ -106,7 +106,11 @@ describe('NavMain', () => {
         expect(screen.getByTestId('sidebar-state')).toHaveTextContent('expanded');
       });
 
-      expect(screen.getByTestId('location-path')).toHaveTextContent('/dashboard');
+      // The collapsed parent icon navigates to the parent route (same as the
+      // expanded-mode parent Link) in addition to revealing the submenu.
+      await waitFor(() => {
+        expect(screen.getByTestId('location-path')).toHaveTextContent('/invoices/dashboard');
+      });
       expect(screen.getByText('Invoice Management')).toBeInTheDocument();
       expect(screen.getByText('Dashboard')).toBeInTheDocument();
     });

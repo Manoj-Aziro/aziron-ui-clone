@@ -169,10 +169,16 @@ export function NavMain({ items }) {
 
   const openItem = (itemKey) => setItemOpen(itemKey, true);
 
-  const openItemAfterCollapsedLabelClose = (itemKey) => {
+  const openItemAfterCollapsedLabelClose = (item, itemKey) => {
     runAfterCollapsedLabelClose(itemKey, () => {
       sidebar.setOpen?.(true);
       openItem(itemKey);
+      // A collapsed parent icon must also NAVIGATE, exactly like its expanded-mode row
+      // (which is a real Link). Expanding the submenu alone stranded users on the current
+      // page — e.g. the Security icon appeared to do nothing beyond re-opening the sidebar.
+      if (typeof item.url === 'string' && item.url && !item.external) {
+        navigate(item.url);
+      }
     });
   };
 
@@ -247,7 +253,7 @@ export function NavMain({ items }) {
             isActive={isActive}
             onMouseEnter={() => handleCollapsedIconMouseEnter(itemKey)}
             onMouseLeave={() => handleCollapsedIconMouseLeave(itemKey)}
-            onClick={() => openItemAfterCollapsedLabelClose(itemKey)}
+            onClick={() => openItemAfterCollapsedLabelClose(item, itemKey)}
             className={cn(
               'justify-start border border-transparent transition-all duration-200 ease-out',
               'hover:border-sidebar-border hover:bg-sidebar',
