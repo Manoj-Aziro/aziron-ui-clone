@@ -39,6 +39,7 @@ import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/use-auth';
 import { getBackendBaseUrl } from '@/lib/backendUrl';
 import { buildPipeline } from '@/lib/pulseTimeline';
+import { isQueuedCommand, queuedCommandMessage } from '@/services/pulseCommandResult';
 import { pulseApi, pulseEventsUrl } from '@/services/pulseApiService';
 
 const typeIcon = {
@@ -585,7 +586,11 @@ function PulseSessionDetailContent({ sessionId }) {
       setFixingFindingID(finding.finding_id);
       try {
         const fixFlow = await startFindingFixAsync({ findingId: finding.finding_id });
-        if (fixFlow?.flow_run_id && fixFlow?.flow_definition_id) {
+        // Command control queues the fix and creates the flow run later. Without this branch a
+        // successfully queued fix fell through and reported "Fix flow was not created".
+        if (isQueuedCommand(fixFlow)) {
+          toast.success(queuedCommandMessage(fixFlow, 'Fix'));
+        } else if (fixFlow?.flow_run_id && fixFlow?.flow_definition_id) {
           toast.success('Multi-mode fix flow started');
           navigate(`/pulse/flows/${fixFlow.flow_definition_id}/runs/${fixFlow.flow_run_id}`);
         } else {
