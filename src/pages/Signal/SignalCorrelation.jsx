@@ -8,6 +8,7 @@ import DimensionCards from '@/components/signal/DimensionCards';
 import ChainList from '@/components/signal/ChainList';
 import ChainDesigner from '@/components/signal/ChainDesigner';
 import ThresholdTuner from '@/components/signal/ThresholdTuner';
+import RuleProposalQueue from '@/components/signal/RuleProposalQueue';
 import { useSignalCorrelation } from '@/pages/Signal/hooks/useSignalCorrelation';
 
 // SignalCorrelation — the Correlation Engine view from the prototype: five
@@ -145,6 +146,8 @@ export default function SignalCorrelation() {
       ) : (
         <>
           <ThresholdTuner open={tuneOpen} config={config} onApply={putConfig} saving={saving} />
+
+          <RuleProposalQueue />
 
           {/* the five dimensions */}
           <div>

@@ -287,6 +287,28 @@ describe('signalApiService', () => {
     expect(apiClient.delete).toHaveBeenCalledWith(SIGNAL.CHAIN('db-saturation'));
   });
 
+  it('proposals(params) GETs the tenant-scoped ratification queue', async () => {
+    await signalApi.proposals({ status: 'pending' });
+    expect(apiClient.get).toHaveBeenCalledWith(SIGNAL.PROPOSALS, {
+      params: { status: 'pending' },
+    });
+  });
+
+  it('refreshProposals() POSTs the discovery refresh endpoint', async () => {
+    await signalApi.refreshProposals();
+    expect(apiClient.post).toHaveBeenCalledWith(SIGNAL.REFRESH_PROPOSALS);
+  });
+
+  it('approveProposal(id) POSTs the native-write ratification endpoint', async () => {
+    await signalApi.approveProposal('PROP-1');
+    expect(apiClient.post).toHaveBeenCalledWith(SIGNAL.APPROVE_PROPOSAL('PROP-1'));
+  });
+
+  it('rejectProposal(id) POSTs the no-dispatch endpoint', async () => {
+    await signalApi.rejectProposal('PROP-1');
+    expect(apiClient.post).toHaveBeenCalledWith(SIGNAL.REJECT_PROPOSAL('PROP-1'));
+  });
+
   it('hygiene() GETs the hygiene report', async () => {
     await signalApi.hygiene();
     expect(apiClient.get).toHaveBeenCalledWith(SIGNAL.HYGIENE);

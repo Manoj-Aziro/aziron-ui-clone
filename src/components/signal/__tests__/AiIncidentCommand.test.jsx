@@ -442,7 +442,7 @@ describe('AiIncidentCommand', () => {
     );
 
     const pack = screen.getByRole('region', { name: 'Incident reasoning decision pack' });
-    expect(pack).toHaveTextContent('Server-issued deterministic decision pack');
+    expect(pack).toHaveTextContent('Deterministic decision pack');
     expect(pack).toHaveTextContent('deterministic fallback · no model-generated reasoning');
     expect(screen.getByText('Verify current impact')).toBeInTheDocument();
     expect(screen.getByText(/AI pack attributes saturation/i)).toBeInTheDocument();

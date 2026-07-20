@@ -1,5 +1,15 @@
-import { useEffect, useState } from 'react';
-import { ClipboardList, Copy, FlaskConical, KeyRound, Shield, Wrench } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  Boxes,
+  ClipboardList,
+  Copy,
+  FlaskConical,
+  KeyRound,
+  Plus,
+  Shield,
+  Trash2,
+  Wrench,
+} from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -182,6 +192,251 @@ export function SourceSetup({ sourceKey, onChanged }) {
   );
 }
 
+// InstancePanel — the per-source instance manager (multi-workspace, PR5). Lists
+// every addressable instance of a source (default first), lets an admin add a
+// new instance (Instance id + optional credential), delete a non-default one,
+// send a synthetic test through it, and reveal its instance-addressed webhook
+// URL. In a live profile the credential inputs are deployment-managed; the
+// server's 409 is surfaced as a toast rather than pretending the write took.
+export function InstancePanel({ sourceKey, readOnly, onChanged }) {
+  const [instances, setInstances] = useState(null);
+  const [error, setError] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const [form, setForm] = useState({ instance_id: '', token: '', hmac_secret: '' });
+  const [busy, setBusy] = useState(false);
+  const [openSetup, setOpenSetup] = useState(null); // instance_id whose setup is shown
+  const [setupById, setSetupById] = useState({});
+
+  const reload = useCallback(() => {
+    signalApi
+      .instances(sourceKey)
+      .then((res) => {
+        setInstances(Array.isArray(res?.instances) ? res.instances : []);
+        setError(null);
+      })
+      .catch((err) => setError(err));
+  }, [sourceKey]);
+
+  useEffect(() => {
+    reload();
+  }, [reload]);
+
+  const addInstance = async () => {
+    const id = form.instance_id.trim();
+    if (!id) return;
+    setBusy(true);
+    try {
+      const body = { instance_id: id, enabled: true };
+      if (form.token.trim()) body.token = form.token.trim();
+      if (form.hmac_secret.trim()) body.hmac_secret = form.hmac_secret.trim();
+      await signalApi.createInstance(sourceKey, body);
+      toast.success(`Instance ${id} created`);
+      setForm({ instance_id: '', token: '', hmac_secret: '' });
+      setAdding(false);
+      reload();
+      onChanged?.();
+    } catch (err) {
+      const msg =
+        err?.response?.data?.message ||
+        err?.response?.data?.error ||
+        err?.message ||
+        'failed to create instance';
+      toast.error(msg);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const removeInstance = async (id) => {
+    try {
+      await signalApi.deleteInstance(sourceKey, id);
+      toast.success(`Instance ${id} deleted`);
+      if (openSetup === id) setOpenSetup(null);
+      reload();
+      onChanged?.();
+    } catch (err) {
+      toast.error(
+        err?.response?.data?.message ||
+          err?.response?.data?.error ||
+          err?.message ||
+          'delete failed'
+      );
+    }
+  };
+
+  const testInstance = async (id) => {
+    try {
+      const res = await signalApi.testInstance(sourceKey, id);
+      toast.success(`✓ ${id}: accepted ${res.event_id || ''}${res.signed ? ' (signed)' : ''}`);
+    } catch (err) {
+      toast.error(err?.response?.data?.error || err?.message || 'test failed');
+    }
+  };
+
+  const toggleSetup = (id) => {
+    if (openSetup === id) {
+      setOpenSetup(null);
+      return;
+    }
+    setOpenSetup(id);
+    if (!setupById[id]) {
+      signalApi
+        .instanceSetup(sourceKey, id)
+        .then((res) => setSetupById((m) => ({ ...m, [id]: res })))
+        .catch(() => {});
+    }
+  };
+
+  if (error) {
+    return (
+      <p className="mt-3 border-t border-dashed border-border pt-3 text-[11px] text-destructive">
+        {error.message || 'Failed to load instances'}
+      </p>
+    );
+  }
+
+  const rows = instances || [];
+
+  return (
+    <div className="mt-3 space-y-2 border-t border-dashed border-border pt-3">
+      <div className="flex items-center justify-between">
+        <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+          Instances ({rows.length})
+        </span>
+        {!readOnly ? (
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-6 gap-1 px-2 text-[11px]"
+            onClick={() => setAdding((v) => !v)}
+          >
+            <Plus className="h-3 w-3" /> Add instance
+          </Button>
+        ) : null}
+      </div>
+
+      {adding && !readOnly ? (
+        <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-2.5">
+          <div className="space-y-1">
+            <Label htmlFor={`inst-id-${sourceKey}`} className="text-[11px] text-muted-foreground">
+              Instance id (e.g. <span className="font-mono">us-east-1</span>)
+            </Label>
+            <Input
+              id={`inst-id-${sourceKey}`}
+              value={form.instance_id}
+              placeholder="us-east-1"
+              onChange={(e) => setForm((f) => ({ ...f, instance_id: e.target.value }))}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <Input
+              type="password"
+              value={form.token}
+              placeholder="static token (optional)"
+              onChange={(e) => setForm((f) => ({ ...f, token: e.target.value }))}
+            />
+            <Input
+              type="password"
+              value={form.hmac_secret}
+              placeholder="HMAC secret (optional)"
+              onChange={(e) => setForm((f) => ({ ...f, hmac_secret: e.target.value }))}
+            />
+          </div>
+          <p className="text-[10px] leading-relaxed text-muted-foreground">
+            In a live profile, instance credentials are deployment-managed
+            (SIGNAL_SOURCE_&lt;KEY&gt;__&lt;INSTANCE&gt;_*). Supplying one here returns a 409 you
+            can leave blank to create a config-only instance.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" size="sm" onClick={() => setAdding(false)}>
+              Cancel
+            </Button>
+            <Button size="sm" onClick={addInstance} disabled={busy || !form.instance_id.trim()}>
+              {busy ? 'Creating…' : 'Create instance'}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      <div className="space-y-1.5">
+        {rows.map((inst) => {
+          const isDefault = inst.instance_id === 'default';
+          const setup = setupById[inst.instance_id];
+          return (
+            <div
+              key={inst.instance_id}
+              className="rounded-lg border border-border bg-card px-2.5 py-2"
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-[11.5px] font-semibold text-foreground">
+                  {sourceKey} · {inst.instance_id}
+                </span>
+                <span className="rounded border border-border bg-muted/50 px-1.5 text-[9.5px] font-semibold text-muted-foreground">
+                  {inst.state || 'unknown'}
+                </span>
+                {inst.has_secret || inst.has_token ? (
+                  <span className="text-[9.5px] font-semibold text-success">
+                    {inst.credential_source === 'env' ? 'env cred' : 'cred set'}
+                  </span>
+                ) : (
+                  <span className="text-[9.5px] font-semibold text-muted-foreground">no cred</span>
+                )}
+                <span className="ml-auto flex items-center gap-1">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-6 gap-1 px-1.5 text-[10.5px]"
+                    onClick={() => toggleSetup(inst.instance_id)}
+                  >
+                    <Wrench className="h-3 w-3" /> Setup
+                  </Button>
+                  {!readOnly ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-6 gap-1 px-1.5 text-[10.5px]"
+                      onClick={() => testInstance(inst.instance_id)}
+                      disabled={!inst.enabled}
+                    >
+                      <FlaskConical className="h-3 w-3" /> Test
+                    </Button>
+                  ) : null}
+                  {!readOnly && !isDefault ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-6 gap-1 px-1.5 text-[10.5px] text-destructive"
+                      onClick={() => removeInstance(inst.instance_id)}
+                      disabled={inst.credential_source === 'env'}
+                      title={
+                        inst.credential_source === 'env'
+                          ? 'Env-managed instance — remove the env var and restart'
+                          : undefined
+                      }
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </Button>
+                  ) : null}
+                </span>
+              </div>
+              {openSetup === inst.instance_id ? (
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 border-t border-dashed border-border pt-1.5">
+                  <span className="text-[9.5px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Webhook URL
+                  </span>
+                  <span className="break-all rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[10.5px] text-primary">
+                    {setup?.webhook_url || 'loading…'}
+                  </span>
+                </div>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function credentialLabel(source) {
   if (source.has_secret && source.has_token) return { text: 'HMAC + token', tone: 'text-success' };
   if (source.has_secret) return { text: 'HMAC required', tone: 'text-success' };
@@ -195,8 +450,10 @@ function credentialLabel(source) {
 export default function IntegrationCard({ source, stats, onChanged, readOnly = false }) {
   const [showSetup, setShowSetup] = useState(false);
   const [showCatalog, setShowCatalog] = useState(false);
+  const [showInstances, setShowInstances] = useState(false);
   const [busy, setBusy] = useState(false);
   const [testResult, setTestResult] = useState(null);
+  const instanceCount = Number(source.instance_count || 1);
 
   const meta = sourceMeta(source.key);
   const state = sourceState(source);
@@ -281,6 +538,17 @@ export default function IntegrationCard({ source, stats, onChanged, readOnly = f
             <ClipboardList className="h-3.5 w-3.5" />
             {showCatalog ? 'Hide incident types' : 'Incident types'}
           </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-7 gap-1.5 px-2"
+            onClick={() => setShowInstances((v) => !v)}
+          >
+            <Boxes className="h-3.5 w-3.5" />
+            {showInstances
+              ? 'Hide instances'
+              : `Instances${instanceCount > 1 ? ` · ${instanceCount}` : ''}`}
+          </Button>
           {!readOnly ? (
             <Button
               variant="outline"
@@ -314,6 +582,9 @@ export default function IntegrationCard({ source, stats, onChanged, readOnly = f
 
         {!readOnly && showSetup ? (
           <SourceSetup sourceKey={source.key} onChanged={onChanged} />
+        ) : null}
+        {showInstances ? (
+          <InstancePanel sourceKey={source.key} readOnly={readOnly} onChanged={onChanged} />
         ) : null}
         {showCatalog ? <CatalogPanel sourceKey={source.key} /> : null}
       </div>

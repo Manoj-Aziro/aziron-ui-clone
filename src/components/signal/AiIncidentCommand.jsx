@@ -1086,6 +1086,10 @@ function DecisionPackStatus({
   const statusLabel = pack.preview
     ? `Preview${previewBasis > 0 ? ` from R${previewBasis}` : ''}`
     : `Recorded R${pack.revision || 1}`;
+  // Engineering provenance (schema ids, prompt versions, attempt telemetry,
+  // revision chips) is audit material, not triage material — one disclosure,
+  // collapsed by default, keeps it a click away instead of above the fold.
+  const [showProvenance, setShowProvenance] = useState(false);
 
   return (
     <section
@@ -1095,13 +1099,11 @@ function DecisionPackStatus({
       <div className="flex flex-wrap items-center gap-2">
         <div>
           <h3 className="text-xs font-semibold text-foreground">
-            {externalModelPack
-              ? 'Server-issued AI decision pack'
-              : 'Server-issued deterministic decision pack'}
+            {externalModelPack ? 'AI decision pack' : 'Deterministic decision pack'}
           </h3>
           <p className="mt-0.5 text-[9.5px] text-muted-foreground">
-            {identity || 'Provider identity not recorded'} · prompt{' '}
-            {pack.prompt_version || 'version not recorded'} · {hhmmss(pack.generated_at)}
+            generated {hhmmss(pack.generated_at)}
+            {pack.shadow === true ? ' · advisory only — never acts on its own' : ''}
           </p>
         </div>
         <span
@@ -1132,71 +1134,87 @@ function DecisionPackStatus({
         ) : null}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 text-[9.5px] text-muted-foreground">
-        <span className="font-mono">schema: {pack.schema_version || 'unknown'}</span>
-        <span className="font-mono">
-          generation: {pack.generation_status?.replaceAll('_', ' ') || 'legacy unknown'}
+      {pack.fallback ? (
+        <span className="inline-block rounded border border-amber-300/50 bg-amber-500/10 px-1.5 py-0.5 text-[9.5px] font-semibold text-amber-700 dark:text-amber-300">
+          deterministic fallback · no model-generated reasoning
         </span>
-        <span className="font-mono">
-          response plan: {pack.response_plan_id || 'preview'}
-          {pack.response_plan_revision ? ` R${pack.response_plan_revision}` : ''}
-        </span>
-        <span>{pack.shadow === true ? 'shadow advisory' : 'authority boundary unverified'}</span>
-        {pack.fallback ? (
-          <span className="rounded border border-amber-300/50 bg-amber-500/10 px-1.5 py-0.5 font-semibold text-amber-700 dark:text-amber-300">
-            deterministic fallback · no model-generated reasoning
-          </span>
-        ) : null}
-      </div>
-
-      {(pack.reasoning_attempts || []).length ? (
-        <div aria-label="Reasoning execution provenance" className="flex flex-wrap gap-1.5">
-          {pack.reasoning_attempts.map((attempt, index) => (
-            <span
-              key={`${attempt.provider || 'provider'}-${attempt.model || 'model'}-${index}`}
-              className={cn(
-                'rounded border px-1.5 py-0.5 font-mono text-[8.5px]',
-                attempt.status === 'succeeded'
-                  ? 'border-emerald-300/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                  : 'border-amber-300/50 bg-amber-500/10 text-amber-700 dark:text-amber-300'
-              )}
-            >
-              {attempt.provider || 'unknown'} / {attempt.model || 'unknown'} ·{' '}
-              {attempt.status || 'unknown'}
-              {attempt.error_code ? ` · ${attempt.error_code.replaceAll('_', ' ')}` : ''}
-              {Number.isFinite(attempt.duration_ms) ? ` · ${attempt.duration_ms} ms` : ''}
-            </span>
-          ))}
-        </div>
-      ) : (
-        <p className="text-[9px] text-amber-700 dark:text-amber-300">
-          Execution provenance was not recorded for this legacy decision pack.
-        </p>
-      )}
-
-      {error ? (
-        <p role="status" className="text-[9.5px] text-amber-700 dark:text-amber-300">
-          Latest refresh failed; retaining the last-known-good decision pack.
-        </p>
       ) : null}
 
-      <div aria-label="Decision pack history" className="flex flex-wrap items-center gap-1.5">
-        <span className="text-[9px] font-bold uppercase tracking-wide text-muted-foreground">
-          Recorded history
-        </span>
-        {revisions.length ? (
-          revisions.slice(0, 8).map((item) => (
-            <span
-              key={item.id || item.revision}
-              title={`${item.id || `revision ${item.revision}`} · ${hhmmss(item.generated_at)}`}
-              className="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[8.5px] text-muted-foreground"
-            >
-              R{item.revision}
-            </span>
-          ))
+      <button
+        type="button"
+        onClick={() => setShowProvenance((v) => !v)}
+        className="text-[9.5px] font-semibold text-violet-700 hover:underline dark:text-violet-300"
+        aria-expanded={showProvenance}
+      >
+        {showProvenance ? 'Hide technical provenance' : 'Technical provenance'}
+      </button>
+
+      <div className={showProvenance ? 'space-y-2' : 'hidden'}>
+        <p className="text-[9.5px] text-muted-foreground">
+          {identity || 'Provider identity not recorded'} · prompt{' '}
+          {pack.prompt_version || 'version not recorded'}
+        </p>
+        <div className="flex flex-wrap items-center gap-2 text-[9.5px] text-muted-foreground">
+          <span className="font-mono">schema: {pack.schema_version || 'unknown'}</span>
+          <span className="font-mono">
+            generation: {pack.generation_status?.replaceAll('_', ' ') || 'legacy unknown'}
+          </span>
+          <span className="font-mono">
+            response plan: {pack.response_plan_id || 'preview'}
+            {pack.response_plan_revision ? ` R${pack.response_plan_revision}` : ''}
+          </span>
+          <span>{pack.shadow === true ? 'shadow advisory' : 'authority boundary unverified'}</span>
+        </div>
+
+        {(pack.reasoning_attempts || []).length ? (
+          <div aria-label="Reasoning execution provenance" className="flex flex-wrap gap-1.5">
+            {pack.reasoning_attempts.map((attempt, index) => (
+              <span
+                key={`${attempt.provider || 'provider'}-${attempt.model || 'model'}-${index}`}
+                className={cn(
+                  'rounded border px-1.5 py-0.5 font-mono text-[8.5px]',
+                  attempt.status === 'succeeded'
+                    ? 'border-emerald-300/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                    : 'border-amber-300/50 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                )}
+              >
+                {attempt.provider || 'unknown'} / {attempt.model || 'unknown'} ·{' '}
+                {attempt.status || 'unknown'}
+                {attempt.error_code ? ` · ${attempt.error_code.replaceAll('_', ' ')}` : ''}
+                {Number.isFinite(attempt.duration_ms) ? ` · ${attempt.duration_ms} ms` : ''}
+              </span>
+            ))}
+          </div>
         ) : (
-          <span className="text-[9px] text-muted-foreground">none yet</span>
+          <p className="text-[9px] text-amber-700 dark:text-amber-300">
+            Execution provenance was not recorded for this legacy decision pack.
+          </p>
         )}
+
+        {error ? (
+          <p role="status" className="text-[9.5px] text-amber-700 dark:text-amber-300">
+            Latest refresh failed; retaining the last-known-good decision pack.
+          </p>
+        ) : null}
+
+        <div aria-label="Decision pack history" className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[9px] font-bold uppercase tracking-wide text-muted-foreground">
+            Recorded history
+          </span>
+          {revisions.length ? (
+            revisions.slice(0, 8).map((item) => (
+              <span
+                key={item.id || item.revision}
+                title={`${item.id || `revision ${item.revision}`} · ${hhmmss(item.generated_at)}`}
+                className="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[8.5px] text-muted-foreground"
+              >
+                R{item.revision}
+              </span>
+            ))
+          ) : (
+            <span className="text-[9px] text-muted-foreground">none yet</span>
+          )}
+        </div>
       </div>
     </section>
   );

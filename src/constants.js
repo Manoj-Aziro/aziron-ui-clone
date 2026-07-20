@@ -364,6 +364,8 @@ export const API_ENDPOINTS = {
     RUN_ACTION: (id, name) => `/api/v1/signal/incidents/${id}/actions/${name}`,
     // Canonical service ownership / runbook catalog
     SERVICES: '/api/v1/signal/services',
+    // Code intelligence — emitting log sites from the Atlas-generated catalog
+    CODESITES: '/api/v1/signal/codesites',
     // Maintenance windows
     MAINTENANCE: '/api/v1/signal/maintenance',
     END_MAINTENANCE: (id) => `/api/v1/signal/maintenance/${id}/end`,
@@ -373,6 +375,11 @@ export const API_ENDPOINTS = {
     // Correlation chains
     CHAINS: '/api/v1/signal/chains',
     CHAIN: (name) => `/api/v1/signal/chains/${name}`,
+    // Discovered correlation rules awaiting operator ratification
+    PROPOSALS: '/api/v1/signal/proposals',
+    REFRESH_PROPOSALS: '/api/v1/signal/proposals/refresh',
+    APPROVE_PROPOSAL: (id) => `/api/v1/signal/proposals/${id}/approve`,
+    REJECT_PROPOSAL: (id) => `/api/v1/signal/proposals/${id}/reject`,
     // Hygiene
     HYGIENE: '/api/v1/signal/hygiene',
     // Config
@@ -384,6 +391,16 @@ export const API_ENDPOINTS = {
     INTEGRATION: (key) => `/api/v1/signal/integrations/${key}`,
     INTEGRATION_SETUP: (key) => `/api/v1/signal/integrations/${key}/setup`,
     INTEGRATION_TEST: (key) => `/api/v1/signal/integrations/${key}/test`,
+    // Source instances (multi-workspace, PR5)
+    INSTANCES: (key) => `/api/v1/signal/integrations/${key}/instances`,
+    INSTANCE: (key, instance) => `/api/v1/signal/integrations/${key}/instances/${instance}`,
+    INSTANCE_SETUP: (key, instance) =>
+      `/api/v1/signal/integrations/${key}/instances/${instance}/setup`,
+    INSTANCE_TEST: (key, instance) =>
+      `/api/v1/signal/integrations/${key}/instances/${instance}/test`,
+    // Workstations (multi-workstation, PR4/PR5)
+    WORKSTATIONS: '/api/v1/signal/workstations',
+    WORKSTATION: (id) => `/api/v1/signal/workstations/${id}`,
     // Delivery routing
     DELIVERY: '/api/v1/signal/delivery',
     // AWS onboarding stack

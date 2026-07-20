@@ -1,11 +1,17 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   useSignalIntegrations: vi.fn(),
   putDelivery: vi.fn(),
+  signalConfig: vi.fn(),
+  signalMeta: vi.fn(),
+  signalEvents: vi.fn(),
+  signalProposals: vi.fn(),
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
+  toastInfo: vi.fn(),
   awsStackWizardProps: null,
   integrationCardCalls: [],
   intakeCardCalls: [],
@@ -16,29 +22,55 @@ vi.mock('@/pages/Signal/hooks/useSignalIntegrations', () => ({
   useSignalIntegrations: (...args) => mocks.useSignalIntegrations(...args),
 }));
 
+// The workstation shim polls incidents + probes an API; stub the hook to a stable
+// default workstation so the board renders deterministically, while keeping the
+// pure view-helper exports (workstationSummary/workstationLabels) that WorkstationBar
+// and ManageWorkstations import from the same module.
+vi.mock('@/pages/Signal/hooks/useSignalWorkstations', async (importOriginal) => ({
+  ...(await importOriginal()),
+  useSignalWorkstations: () => ({
+    workstations: [{ id: 'default', name: 'stg01 · aziron-mesh', labels: {}, stats: {} }],
+    active: 'default',
+    activeWs: { id: 'default', name: 'stg01 · aziron-mesh', labels: {}, stats: {} },
+    recent: ['default'],
+    incidents: [],
+    apiAvailable: false,
+    mode: 'board',
+    setMode: vi.fn(),
+    setActive: vi.fn(),
+    createWorkstation: vi.fn(),
+    renameWorkstation: vi.fn(),
+    archiveWorkstation: vi.fn(),
+  }),
+}));
+
 vi.mock('@/pages/Signal/SignalRuntimeContext', () => ({
   useSignalRuntime: () => ({ role: mocks.signalRole }),
 }));
 
-// DeliveryCard is already covered by its own stable test suite
-// (DeliveryCard.test.jsx) and is simple to wire, so it is rendered for real
-// here to also exercise the page's onSaved=reload plumbing. That means its
-// own dependencies need mocking so the real signalApiService/apiClient chain
-// never loads.
+// Stage 3 engine snapshot (config / events sample / pending proposals) — the
+// page tolerates each part being absent, but the mocks mirror the real engine
+// response shapes; per-test fixtures configure the flagged-capability states.
 vi.mock('@/services/signalApiService', () => ({
-  signalApi: { putDelivery: (...a) => mocks.putDelivery(...a) },
+  signalApi: {
+    putDelivery: (...a) => mocks.putDelivery(...a),
+    config: (...a) => mocks.signalConfig(...a),
+    meta: (...a) => mocks.signalMeta(...a),
+    events: (...a) => mocks.signalEvents(...a),
+    proposals: (...a) => mocks.signalProposals(...a),
+  },
 }));
 
 vi.mock('sonner', () => ({
   toast: {
     error: (...a) => mocks.toastError(...a),
     success: (...a) => mocks.toastSuccess(...a),
+    info: (...a) => mocks.toastInfo(...a),
   },
 }));
 
-// AwsStackWizard / IntegrationCard / IntakeCard are owned by other agents'
-// batches of component tests — stub them and capture the props the page
-// passes down.
+// AwsStackWizard / IntegrationCard / IntakeCard live inside the inspector Sheet;
+// stub them and capture the props the page passes down when a node is opened.
 vi.mock('@/components/signal/AwsStackWizard', () => ({
   default: (props) => {
     mocks.awsStackWizardProps = props;
@@ -61,6 +93,14 @@ vi.mock('@/components/signal/IntakeCard', () => ({
 }));
 
 import SignalIntegrations from '../SignalIntegrations';
+
+function renderPage() {
+  return render(
+    <MemoryRouter>
+      <SignalIntegrations />
+    </MemoryRouter>
+  );
+}
 
 function setHook(overrides = {}) {
   mocks.useSignalIntegrations.mockReturnValue({
@@ -86,29 +126,41 @@ describe('SignalIntegrations', () => {
     mocks.integrationCardCalls = [];
     mocks.intakeCardCalls = [];
     mocks.signalRole = 'admin';
+    // Default engine snapshot: live config, no flagged fields anywhere, an
+    // older engine without the /meta capabilities surface (presence-detection
+    // fallback), and a build without the discovery layer (proposals endpoint
+    // unavailable).
+    mocks.signalConfig.mockResolvedValue({
+      weights: { signature: 0.4, topology: 0.25, causal: 0.2, change: 0.1, temporal: 0.05 },
+      attach_threshold: 0.6,
+    });
+    mocks.signalMeta.mockRejectedValue(new Error('meta unavailable'));
+    mocks.signalEvents.mockResolvedValue({ events: [] });
+    mocks.signalProposals.mockRejectedValue(new Error('proposals unavailable'));
   });
 
   it('shows the skeleton while loading with no sources or delivery yet', () => {
     setHook({ loading: true, sources: [], delivery: null });
-    render(<SignalIntegrations />);
+    renderPage();
     expect(screen.getByLabelText('Loading integrations')).toBeInTheDocument();
   });
 
-  it('keeps showing data during a quiet background poll instead of the skeleton', () => {
+  it('keeps showing the board during a quiet background poll instead of the skeleton', () => {
     setHook({
       loading: true,
-      sources: [{ key: 'cloudwatch', kind: 'alerts' }],
+      sources: [{ key: 'cloudwatch', kind: 'alerts', enabled: true }],
       delivery: { jira_project: 'SIG' },
     });
-    render(<SignalIntegrations />);
+    renderPage();
     expect(screen.queryByLabelText('Loading integrations')).not.toBeInTheDocument();
-    expect(screen.getByTestId('aws-stack-wizard')).toBeInTheDocument();
+    expect(screen.getByText('Senders')).toBeInTheDocument();
+    expect(screen.getByText('Outcomes')).toBeInTheDocument();
   });
 
   it('shows an error panel with a retry action when loading failed with no sources yet', () => {
     const reload = vi.fn();
     setHook({ error: new Error('integrations service unreachable'), sources: [], reload });
-    render(<SignalIntegrations />);
+    renderPage();
     expect(screen.getByText('integrations service unreachable')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /retry/i }));
     expect(reload).toHaveBeenCalled();
@@ -116,127 +168,99 @@ describe('SignalIntegrations', () => {
 
   it('falls back to a generic error message when the error has none', () => {
     setHook({ error: {}, sources: [] });
-    render(<SignalIntegrations />);
+    renderPage();
     expect(screen.getByText('Failed to load integrations')).toBeInTheDocument();
   });
 
-  it('ignores a stale error and keeps rendering once sources have already loaded', () => {
-    setHook({
-      error: new Error('poll hiccup'),
-      sources: [{ key: 'cloudwatch', kind: 'alerts' }],
-    });
-    render(<SignalIntegrations />);
-    expect(screen.queryByText('poll hiccup')).not.toBeInTheDocument();
-    expect(screen.getByTestId('aws-stack-wizard')).toBeInTheDocument();
-  });
-
-  it('splits sources into alert and intake cards and forwards per-source stats', () => {
+  it('renders sources as board nodes and opens the source inspector on click', () => {
     setHook({
       sources: [
         {
           key: 'cloudwatch',
           kind: 'alerts',
           name: 'CloudWatch',
+          enabled: true,
           health: { key: 'cloudwatch', state: 'stale' },
         },
-        { key: 'datadog', name: 'Datadog' },
-        { key: 'slack', name: 'Slack' },
-        { key: 'custom-hook', kind: 'intake', name: 'Custom hook' },
+        { key: 'slack', name: 'Slack', enabled: true },
       ],
-      sourceStats: { cloudwatch: { count: 12 }, slack: { count: 3 } },
+      sourceStats: { cloudwatch: { count: 12 } },
       delivery: {},
-      awsStack: { status: 'ready' },
     });
-    render(<SignalIntegrations />);
+    renderPage();
 
+    // sources appear as nodes, not inline cards
+    expect(screen.getByText('CloudWatch')).toBeInTheDocument();
+    expect(screen.getByText('Slack')).toBeInTheDocument();
+    expect(mocks.integrationCardCalls).toHaveLength(0);
+
+    // clicking a telemetry node opens its IntegrationCard inspector with live stats
+    fireEvent.click(screen.getByRole('button', { name: /CloudWatch/ }));
     expect(screen.getByTestId('integration-card-cloudwatch')).toBeInTheDocument();
-    expect(screen.getByTestId('integration-card-datadog')).toBeInTheDocument();
-    expect(screen.getByTestId('intake-card-slack')).toBeInTheDocument();
+    const call = mocks.integrationCardCalls.at(-1);
+    expect(call.stats).toEqual({ count: 12 });
+    expect(call.source.health).toEqual({ key: 'cloudwatch', state: 'stale' });
+  });
+
+  it('opens an intake source in the IntakeCard inspector', () => {
+    setHook({
+      sources: [{ key: 'custom-hook', kind: 'intake', name: 'Custom hook', enabled: true }],
+      sourceStats: { 'custom-hook': { count: 3 } },
+      delivery: {},
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: /Custom hook/ }));
     expect(screen.getByTestId('intake-card-custom-hook')).toBeInTheDocument();
+    expect(mocks.intakeCardCalls.at(-1).stats).toEqual({ count: 3 });
+  });
 
-    expect(mocks.integrationCardCalls).toHaveLength(2);
-    expect(mocks.intakeCardCalls).toHaveLength(2);
-
-    const cloudwatchCall = mocks.integrationCardCalls.find((p) => p.source.key === 'cloudwatch');
-    expect(cloudwatchCall.stats).toEqual({ count: 12 });
-    expect(cloudwatchCall.source.health).toEqual({ key: 'cloudwatch', state: 'stale' });
-    const datadogCall = mocks.integrationCardCalls.find((p) => p.source.key === 'datadog');
-    expect(datadogCall.stats).toBeUndefined();
-    const slackCall = mocks.intakeCardCalls.find((p) => p.source.key === 'slack');
-    expect(slackCall.stats).toEqual({ count: 3 });
-
+  it('opens AWS onboarding (AwsStackWizard) from the AWS sender group', () => {
+    setHook({
+      sources: [{ key: 'cloudwatch', kind: 'alerts', name: 'CloudWatch', enabled: true }],
+      sourceStats: { cloudwatch: { count: 12 } },
+      awsStack: { status: 'ready' },
+      delivery: {},
+    });
+    renderPage();
+    expect(screen.queryByTestId('aws-stack-wizard')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /AWS onboarding/i }));
+    expect(screen.getByTestId('aws-stack-wizard')).toBeInTheDocument();
     expect(mocks.awsStackWizardProps.awsStack).toEqual({ status: 'ready' });
-    expect(mocks.awsStackWizardProps.sourceStats).toEqual({
-      cloudwatch: { count: 12 },
-      slack: { count: 3 },
-    });
-  });
-
-  it('renders no intake grid when every source is an alert source', () => {
-    setHook({
-      sources: [{ key: 'cloudwatch', kind: 'alerts' }],
-      delivery: {},
-    });
-    render(<SignalIntegrations />);
-    expect(screen.getByTestId('integration-card-cloudwatch')).toBeInTheDocument();
-    expect(mocks.intakeCardCalls).toHaveLength(0);
-  });
-
-  it('wires the shared reload callback into every child component', () => {
-    const reload = vi.fn();
-    setHook({
-      sources: [{ key: 'cloudwatch', kind: 'alerts' }, { key: 'slack' }],
-      delivery: {},
-      awsStack: {},
-      reload,
-    });
-    render(<SignalIntegrations />);
-    expect(mocks.awsStackWizardProps.onChanged).toBe(reload);
-    expect(mocks.integrationCardCalls[0].onChanged).toBe(reload);
-    expect(mocks.intakeCardCalls[0].onChanged).toBe(reload);
   });
 
   it('calls reload when the Refresh button is clicked', () => {
     const reload = vi.fn();
-    setHook({ sources: [{ key: 'cloudwatch' }], delivery: {}, reload });
-    render(<SignalIntegrations />);
+    setHook({ sources: [{ key: 'cloudwatch', enabled: true }], delivery: {}, reload });
+    renderPage();
     fireEvent.click(screen.getByRole('button', { name: /refresh/i }));
     expect(reload).toHaveBeenCalled();
   });
 
-  it('reports source-health partial failure while preserving integration rows and counts', () => {
+  it('surfaces an optional-data partial failure banner', () => {
     setHook({
-      sources: [
-        {
-          key: 'cloudwatch',
-          name: 'CloudWatch',
-          health: { key: 'cloudwatch', state: 'idle' },
-        },
-      ],
+      sources: [{ key: 'cloudwatch', name: 'CloudWatch', enabled: true }],
       sourceStats: { cloudwatch: { count: 120 } },
       delivery: {},
       optionalErrors: ['source health'],
     });
-
-    render(<SignalIntegrations />);
-
+    renderPage();
     expect(screen.getByText(/Integration data is unavailable: source health/)).toBeInTheDocument();
-    expect(mocks.integrationCardCalls[0].source.health.state).toBe('idle');
-    expect(mocks.integrationCardCalls[0].stats).toEqual({ count: 120 });
   });
 
-  it('renders a read-only viewer surface without admin onboarding or mutation controls', () => {
+  it('renders a read-only viewer surface and forwards readOnly to the inspector', () => {
     mocks.signalRole = 'viewer';
     setHook({
-      sources: [{ key: 'cloudwatch', kind: 'alerts', name: 'CloudWatch' }],
+      sources: [{ key: 'cloudwatch', kind: 'alerts', name: 'CloudWatch', enabled: true }],
       delivery: { jira_project: 'SIG', mode: 'shadow' },
     });
-    render(<SignalIntegrations />);
+    renderPage();
 
     expect(mocks.useSignalIntegrations).toHaveBeenCalledWith({ admin: false });
-    expect(screen.getByText(/Read-only integration view/)).toBeInTheDocument();
+    expect(screen.getByText(/Read-only workstation view/)).toBeInTheDocument();
     expect(screen.queryByTestId('aws-stack-wizard')).not.toBeInTheDocument();
-    expect(mocks.integrationCardCalls[0].readOnly).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: /CloudWatch/ }));
+    expect(mocks.integrationCardCalls.at(-1).readOnly).toBe(true);
     expect(screen.queryByRole('button', { name: /apply/i })).not.toBeInTheDocument();
   });
 
@@ -248,7 +272,7 @@ describe('SignalIntegrations', () => {
       delivery: { jira_project: 'OPS', slack_channel: '#ops-alerts' },
       reload,
     });
-    render(<SignalIntegrations />);
+    renderPage();
 
     expect(screen.getByPlaceholderText('SIG')).toHaveValue('OPS');
     expect(screen.getByPlaceholderText('#incidents')).toHaveValue('#ops-alerts');
@@ -261,5 +285,174 @@ describe('SignalIntegrations', () => {
       })
     );
     expect(reload).toHaveBeenCalled();
+  });
+
+  // ---- Stage 3 · Correlate — live engine story -----------------------------
+
+  const capabilityChip = (key) => document.querySelector(`[data-capability="${key}"]`);
+
+  it('renders the deterministic Stage 3 story with every capability chip muted when no flagged fields are present', async () => {
+    setHook({
+      sources: [{ key: 'cloudwatch', name: 'CloudWatch', enabled: true }],
+      delivery: {},
+      overview: { ingested: 12, correlated_groups: 3, suppressed: 9 },
+    });
+    renderPage();
+
+    // Live decision core: weighted sum + attach threshold from config.
+    expect(await screen.findByText('weighted sum ≥ 0.60 · live config')).toBeInTheDocument();
+    expect(screen.getByText('Decision · deterministic')).toBeInTheDocument();
+    expect(screen.getByText('attach threshold')).toBeInTheDocument();
+    expect(screen.getByText('root-cause signature')).toBeInTheDocument();
+
+    // All six capability chips render, all muted — a correct flags-off state.
+    expect(screen.getByText('Engine capabilities')).toBeInTheDocument();
+    for (const key of [
+      'coverage',
+      'ordered_chains',
+      'proximity',
+      'calibration',
+      'index',
+      'signature',
+    ]) {
+      expect(capabilityChip(key)).not.toBeNull();
+      expect(capabilityChip(key).dataset.state).toBe('off');
+    }
+    expect(screen.getByText('signature · exact')).toBeInTheDocument();
+
+    // No advisory panel and no coverage tiles — absent fields, not fake zeros.
+    expect(screen.queryByText('Learning layer')).not.toBeInTheDocument();
+    expect(screen.queryByText('Unclassified')).not.toBeInTheDocument();
+    expect(screen.queryByText('Low coverage')).not.toBeInTheDocument();
+  });
+
+  it('labels the decision core with engine defaults when config is unavailable', async () => {
+    mocks.signalConfig.mockRejectedValue(new Error('config unreachable'));
+    setHook({ sources: [{ key: 'cloudwatch', enabled: true }], delivery: {} });
+    renderPage();
+    expect(await screen.findByText('weighted sum ≥ 0.60 · engine defaults')).toBeInTheDocument();
+  });
+
+  it('lights capability chips, coverage tiles and the advisory bands when the engine emits flagged fields', async () => {
+    mocks.signalConfig.mockResolvedValue({
+      weights: { signature: 0.4, topology: 0.25, causal: 0.2, change: 0.1, temporal: 0.05 },
+      attach_threshold: 0.72,
+    });
+    mocks.signalEvents.mockResolvedValue({
+      events: [
+        {
+          event_id: 'e1',
+          coverage: 0.65,
+          confidence: 0.93,
+          confidence_band: 'auto_merge',
+          template_id: 'tpl-9',
+          dimensions: { topology: 0.45 },
+        },
+        { event_id: 'e2', confidence: 0.55, confidence_band: 'suggest' },
+        { event_id: 'e3', confidence: 0.2 },
+      ],
+    });
+    setHook({
+      sources: [{ key: 'cloudwatch', name: 'CloudWatch', enabled: true }],
+      delivery: {},
+      overview: { ingested: 40, unclassified: 4, low_coverage: 2 },
+    });
+    renderPage();
+
+    expect(await screen.findByText('weighted sum ≥ 0.72 · live config')).toBeInTheDocument();
+
+    // Evidence-backed chips light; the unobservable ones stay muted.
+    expect(capabilityChip('coverage').dataset.state).toBe('on');
+    expect(capabilityChip('proximity').dataset.state).toBe('on');
+    expect(capabilityChip('calibration').dataset.state).toBe('on');
+    expect(capabilityChip('signature').dataset.state).toBe('on');
+    expect(screen.getByText('signature · template')).toBeInTheDocument();
+    expect(capabilityChip('ordered_chains').dataset.state).toBe('off');
+    expect(capabilityChip('index').dataset.state).toBe('off');
+
+    // Coverage counters surface as outcome tiles only because they exist.
+    expect(screen.getByText('Unclassified')).toBeInTheDocument();
+    expect(screen.getByText('4')).toBeInTheDocument();
+    expect(screen.getByText('Low coverage')).toBeInTheDocument();
+
+    // Advisory panel: band distribution in the muted advisory treatment,
+    // explicitly subordinate to the deterministic decision.
+    expect(screen.getByText('Learning layer')).toBeInTheDocument();
+    expect(screen.getByText('Confidence bands')).toBeInTheDocument();
+    expect(screen.getByText('3/3 recent events')).toBeInTheDocument();
+    expect(screen.getByText('auto-merge')).toBeInTheDocument();
+    expect(screen.getByText('suggest')).toBeInTheDocument();
+    expect(screen.getByText('low')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Advisory only — merges are decided by the deterministic weighted sum above.'
+      )
+    ).toBeInTheDocument();
+    // Proposals endpoint unavailable in this fixture — no proposals row.
+    expect(screen.queryByText('Pending rule proposals')).not.toBeInTheDocument();
+  });
+
+  it('surfaces the pending rule-proposal count with a review link into the Correlation admin view', async () => {
+    mocks.signalProposals.mockResolvedValue({
+      proposals: [{ id: 'p1' }, { id: 'p2' }, { id: 'p3' }],
+    });
+    setHook({ sources: [{ key: 'cloudwatch', enabled: true }], delivery: {} });
+    renderPage();
+
+    expect(await screen.findByText('Pending rule proposals')).toBeInTheDocument();
+    expect(screen.getByText('3')).toBeInTheDocument();
+    expect(mocks.signalProposals).toHaveBeenCalledWith({ status: 'pending' });
+    const review = screen.getByRole('link', { name: 'Review' });
+    expect(review).toHaveAttribute('href', '/signal/correlation');
+    // Advisory framing wraps the discovery queue too.
+    expect(screen.getByText('Learning layer')).toBeInTheDocument();
+  });
+
+  it('drives capability chips authoritatively from /meta, lighting ordered chains + index and true-zero coverage tiles', async () => {
+    mocks.signalMeta.mockResolvedValue({
+      instance_id: 'stg01',
+      correlation_capabilities: {
+        index: true,
+        coverage: true,
+        ordered_chains: true,
+        proximity: true,
+        calibration: true,
+        signature_mode: 'template',
+      },
+    });
+    setHook({
+      sources: [{ key: 'cloudwatch', name: 'CloudWatch', enabled: true }],
+      delivery: {},
+      // No unclassified/low_coverage counters — with coverage reported ON these
+      // are TRUE zeros, so the tiles must render 0 instead of hiding.
+      overview: { ingested: 5 },
+    });
+    renderPage();
+
+    expect(await screen.findByText('signature · template')).toBeInTheDocument();
+    for (const key of [
+      'coverage',
+      'ordered_chains',
+      'proximity',
+      'calibration',
+      'index',
+      'signature',
+    ]) {
+      expect(capabilityChip(key).dataset.state).toBe('on');
+      expect(capabilityChip(key).dataset.source).toBe('reported');
+    }
+
+    expect(screen.getByText('Unclassified').parentElement).toHaveTextContent('0');
+    expect(screen.getByText('Low coverage').parentElement).toHaveTextContent('0');
+  });
+
+  it('shows the proposal count without the admin review link for read-only viewers', async () => {
+    mocks.signalRole = 'viewer';
+    mocks.signalProposals.mockResolvedValue({ proposals: [{ id: 'p1' }] });
+    setHook({ sources: [{ key: 'cloudwatch', enabled: true }], delivery: {} });
+    renderPage();
+
+    expect(await screen.findByText('Pending rule proposals')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Review' })).not.toBeInTheDocument();
   });
 });

@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 import {
   AlertTriangle,
   CheckCircle2,
@@ -44,6 +46,122 @@ const displayedEvidenceResult = (result) => {
     return String(result);
   }
 };
+
+// Legacy citations arrive one string per normalized event — a duplicate storm
+// produces hundreds of near-identical lines differing only in event id and
+// timestamp. Group them by their descriptive tail so the reader gets "what
+// happened ×N over a time range", not a wall to scroll.
+const CITATION_RE = /^normalized event \S+ — (.*?)(?: at (\S+))?$/;
+function groupCitations(items) {
+  const groups = new Map();
+  for (const raw of items) {
+    const text = String(raw);
+    const m = text.match(CITATION_RE);
+    const key = m ? m[1] : text;
+    const at = m && m[2] ? m[2] : null;
+    const g = groups.get(key) || { label: key, count: 0, first: null, last: null };
+    g.count += 1;
+    if (at) {
+      if (!g.first || at < g.first) g.first = at;
+      if (!g.last || at > g.last) g.last = at;
+    }
+    groups.set(key, g);
+  }
+  return [...groups.values()];
+}
+
+function CitationList({ items }) {
+  const [showAll, setShowAll] = useState(false);
+  const groups = groupCitations(items);
+  const visible = showAll ? groups : groups.slice(0, 8);
+  return (
+    <div className="space-y-1.5">
+      {visible.map((g) => (
+        <div key={g.label} className="flex gap-2 text-[12px] text-muted-foreground">
+          <Fingerprint className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          <span className="min-w-0">
+            {g.label}
+            {g.count > 1 ? (
+              <span className="ml-1.5 rounded-full border border-border bg-muted px-1.5 py-px font-mono text-[9.5px] font-bold text-foreground">
+                ×{g.count}
+              </span>
+            ) : null}
+            {g.first ? (
+              <span className="ml-1.5 font-mono text-[9.5px] text-muted-foreground/80">
+                {hhmmss(g.first)}
+                {g.last && g.last !== g.first ? ` – ${hhmmss(g.last)}` : ''}
+              </span>
+            ) : null}
+          </span>
+        </div>
+      ))}
+      {groups.length > 8 ? (
+        <button
+          type="button"
+          onClick={() => setShowAll((v) => !v)}
+          className="text-[10.5px] font-semibold text-primary hover:underline"
+        >
+          {showAll ? 'Show less' : `Show all ${groups.length} evidence groups`}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+// Provider evidence that failed for the SAME configuration reason is one
+// problem, not N problems — surface a single actionable callout and keep the
+// raw per-collection records behind a disclosure for whoever needs them.
+function ProviderEvidenceList({ records }) {
+  const [showRaw, setShowRaw] = useState(false);
+  const failed = new Map();
+  const healthy = [];
+  for (const item of records) {
+    const err = typeof item.error === 'string' ? item.error.trim() : '';
+    if (err) {
+      const g = failed.get(err) || [];
+      g.push(item);
+      failed.set(err, g);
+    } else healthy.push(item);
+  }
+  return (
+    <div className="space-y-2">
+      {[...failed.entries()].map(([err, items]) => (
+        <div
+          key={err}
+          className="rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-500/30 dark:bg-amber-500/10"
+        >
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <div className="min-w-0 flex-1 text-[11.5px] leading-relaxed text-amber-800 dark:text-amber-200">
+              <b>Provider evidence unavailable</b> — {err}
+              {items.length > 1 ? ` (affects ${items.length} checks)` : ''}. Ask an operator to
+              configure the Signal engine; correlation evidence above is unaffected.
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowRaw((v) => !v)}
+            className="mt-1.5 pl-5 text-[10px] font-semibold text-amber-700 hover:underline dark:text-amber-300"
+          >
+            {showRaw
+              ? 'Hide raw records'
+              : `Show ${items.length} raw record${items.length > 1 ? 's' : ''}`}
+          </button>
+          {showRaw ? (
+            <div className="mt-2 space-y-2 pl-5">
+              {items.map((item, index) => (
+                <StructuredEvidence key={item.id || `${item.provider}-${index}`} item={item} />
+              ))}
+            </div>
+          ) : null}
+        </div>
+      ))}
+      {healthy.map((item, index) => (
+        <StructuredEvidence key={item.id || `${item.provider}-${index}`} item={item} />
+      ))}
+    </div>
+  );
+}
 
 // ConfidenceRing — the RCA confidence donut. Full circumference is 2πr with r=31
 // ≈ 194.8 (matching the prototype's dasharray math). Amber while the RCA is
@@ -197,7 +315,7 @@ export default function RcaPanel({
     : contradicted
       ? 'Contradicted RCA claim'
       : rca.root_cause
-        ? 'Legacy RCA claim · unverified'
+        ? 'Correlation hypothesis · unverified'
         : 'RCA hypothesis · unverified';
 
   return (
@@ -220,7 +338,7 @@ export default function RcaPanel({
               </span>
               <span className="text-[10px] font-semibold text-muted-foreground">
                 RCA engine: {rca.model || 'not recorded'}
-                {!supported ? ' · NOT CAUSALLY VERIFIED' : ''}
+                {!supported ? ' · not causally verified yet' : ''}
               </span>
             </div>
             <h3 className="text-sm font-bold leading-snug text-foreground">
@@ -283,18 +401,13 @@ export default function RcaPanel({
             ) : null}
           </div>
           {legacyEvidence.length ? (
-            <section aria-label="RCA citations" className="space-y-1.5">
+            <section aria-label="Correlated evidence" className="space-y-1.5">
               {evidenceRecords.length ? (
                 <h4 className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  RCA citations
+                  Correlated evidence
                 </h4>
               ) : null}
-              {legacyEvidence.map((item, i) => (
-                <div key={i} className="flex gap-2 text-[12px] text-muted-foreground">
-                  <Fingerprint className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                  <span>{item}</span>
-                </div>
-              ))}
+              <CitationList items={legacyEvidence} />
             </section>
           ) : null}
           {evidenceRecords.length ? (
@@ -310,9 +423,7 @@ export default function RcaPanel({
                   Provider evidence
                 </h4>
               ) : null}
-              {evidenceRecords.map((item, index) => (
-                <StructuredEvidence key={item.id || `${item.provider}-${index}`} item={item} />
-              ))}
+              <ProviderEvidenceList records={evidenceRecords} />
             </section>
           ) : null}
           {!legacyEvidence.length && !evidenceRecords.length ? (
@@ -324,7 +435,7 @@ export default function RcaPanel({
           <div className="mb-2 flex items-center justify-between gap-2">
             <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
               <Wrench className="h-4 w-4 text-primary" />
-              {supported ? 'Advisory remediation' : 'Legacy advisory notes'}
+              {supported ? 'Advisory remediation' : 'Suggested next steps'}
             </span>
             {rca.estimated_resolution ? (
               <span className="text-[10px] text-muted-foreground">{rca.estimated_resolution}</span>

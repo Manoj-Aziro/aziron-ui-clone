@@ -566,6 +566,37 @@ export function useSignalIncidentDetail(id) {
     }
   }, [flashActionError, id, load, loadDecisionPack, loadResponsePlan]);
 
+  // Human-approved remediation. Signal only executes an action the operator
+  // clicked AND that an operator allowlisted server-side
+  // (SIGNAL_REMEDIATE_CONFIG); everything else stays simulated. The backend
+  // re-checks its own gates (change anchor, RCA confidence) and answers 409
+  // when they fail, so the button's disabled state is a hint, never the
+  // guarantee — surface the server's reason verbatim.
+  const runAction = useCallback(
+    async (name) => {
+      const action = String(name || '').trim();
+      if (!id || !action) return { ok: false, validation: true };
+      setPendingAction(`action:${action}`);
+      try {
+        const run = await signalApi.runAction(id, action, {});
+        setActionError('');
+        toast.success(`${action} dispatched — Signal is verifying the outcome`);
+        return { ok: true, run };
+      } catch (err) {
+        const message = err.message || `Failed to run ${action}`;
+        flashActionError(message);
+        toast.error(message);
+        return { ok: false, message };
+      } finally {
+        setPendingAction(null);
+        load({ quiet: true });
+        loadResponsePlan({ quiet: true });
+        loadDecisionPack({ quiet: true });
+      }
+    },
+    [flashActionError, id, load, loadDecisionPack, loadResponsePlan]
+  );
+
   const refreshResponsePlan = useCallback(async () => {
     if (!id) return false;
     setPendingAction('response-plan');
@@ -766,6 +797,7 @@ export function useSignalIncidentDetail(id) {
     addNote,
     addFeedback,
     refreshEvidence,
+    runAction,
     refreshResponsePlan,
     refreshDecisionPack,
     reviewResponseDecision,

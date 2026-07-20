@@ -59,6 +59,49 @@ function DecisionTag({ decision, incidentId }) {
   );
 }
 
+function CoverageTag({ coverage, lowCoverage }) {
+  const measured = Number.isFinite(Number(coverage));
+  if (!measured && !lowCoverage) return <span aria-label="Coverage unavailable">—</span>;
+  const percent = Math.round(Number(coverage || 0) * 100);
+  return (
+    <span
+      className={cn(
+        'inline-block rounded-md border px-1.5 py-0.5 text-[10px] font-semibold',
+        lowCoverage
+          ? 'border-destructive/30 bg-destructive/10 text-destructive'
+          : 'border-border bg-muted/60 text-muted-foreground'
+      )}
+      title={
+        lowCoverage
+          ? 'Low correlation coverage: structurally reachable score is below 40%'
+          : 'Structurally reachable correlation weight'
+      }
+    >
+      {percent}%{lowCoverage ? ' low' : ''}
+    </span>
+  );
+}
+
+function ConfidenceTag({ confidence, band }) {
+  if (!Number.isFinite(Number(confidence))) {
+    return <span aria-label="Advisory confidence unavailable">—</span>;
+  }
+  const label = band ? band.replace('_', ' ') : 'advisory';
+  return (
+    <span
+      className={cn(
+        'inline-block rounded-md border px-1.5 py-0.5 text-[10px] font-semibold',
+        band === 'auto_merge'
+          ? 'border-success/30 bg-success/10 text-success'
+          : 'border-primary/20 bg-primary/5 text-primary'
+      )}
+      title="Calibrated advisory probability; deterministic correlation remains authoritative"
+    >
+      {Math.round(Number(confidence) * 100)}% {label}
+    </span>
+  );
+}
+
 export default function EventStreamTable({ events, onRowClick }) {
   const rows = events || [];
 
@@ -74,6 +117,8 @@ export default function EventStreamTable({ events, onRowClick }) {
             <TableHead>Service</TableHead>
             <TableHead className="w-[70px]">Sev</TableHead>
             <TableHead className="w-[70px]">Score</TableHead>
+            <TableHead>Coverage</TableHead>
+            <TableHead>Advisory</TableHead>
             <TableHead>Decision</TableHead>
           </TableRow>
         </TableHeader>
@@ -121,6 +166,12 @@ export default function EventStreamTable({ events, onRowClick }) {
                     {ev.score ? ev.score.toFixed(2) : ''}
                   </TableCell>
                   <TableCell>
+                    <CoverageTag coverage={ev.coverage} lowCoverage={ev.low_coverage} />
+                  </TableCell>
+                  <TableCell>
+                    <ConfidenceTag confidence={ev.confidence} band={ev.confidence_band} />
+                  </TableCell>
+                  <TableCell>
                     <DecisionTag decision={ev.decision} incidentId={ev.incident_id} />
                   </TableCell>
                 </TableRow>
@@ -128,7 +179,7 @@ export default function EventStreamTable({ events, onRowClick }) {
             })
           ) : (
             <TableRow>
-              <TableCell colSpan={8} className="py-10 text-center text-sm text-muted-foreground">
+              <TableCell colSpan={10} className="py-10 text-center text-sm text-muted-foreground">
                 No live events match the current operational filters.
               </TableCell>
             </TableRow>

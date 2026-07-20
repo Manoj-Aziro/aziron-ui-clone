@@ -146,6 +146,11 @@ export const signalApi = {
   addMaintenance: async (body) => (await apiClient.post(SIGNAL.MAINTENANCE, body)).data,
   endMaintenance: async (id) => (await apiClient.post(SIGNAL.END_MAINTENANCE(id))).data,
 
+  // Code intelligence — Atlas log-site catalog lookup for a service
+  codesites: async (service, cls = '') =>
+    (await apiClient.get(SIGNAL.CODESITES, { params: { service, ...(cls ? { class: cls } : {}) } }))
+      .data,
+
   // Topology
   topology: async () => (await apiClient.get(SIGNAL.TOPOLOGY)).data,
   addEdge: async (body) => (await apiClient.post(SIGNAL.TOPOLOGY_EDGES, body)).data,
@@ -155,6 +160,12 @@ export const signalApi = {
   upsertChain: async (body) => (await apiClient.post(SIGNAL.CHAINS, body)).data,
   updateChain: async (name, body) => (await apiClient.put(SIGNAL.CHAIN(name), body)).data,
   deleteChain: async (name) => (await apiClient.delete(SIGNAL.CHAIN(name))).data,
+
+  // Deterministically discovered rules remain advisory until ratified here.
+  proposals: async (params = {}) => (await apiClient.get(SIGNAL.PROPOSALS, { params })).data,
+  refreshProposals: async () => (await apiClient.post(SIGNAL.REFRESH_PROPOSALS)).data,
+  approveProposal: async (id) => (await apiClient.post(SIGNAL.APPROVE_PROPOSAL(id))).data,
+  rejectProposal: async (id) => (await apiClient.post(SIGNAL.REJECT_PROPOSAL(id))).data,
 
   // Hygiene
   hygiene: async () => (await apiClient.get(SIGNAL.HYGIENE)).data,
@@ -171,6 +182,28 @@ export const signalApi = {
   updateIntegration: async (key, body) => (await apiClient.put(SIGNAL.INTEGRATION(key), body)).data,
   integrationSetup: async (key) => (await apiClient.get(SIGNAL.INTEGRATION_SETUP(key))).data,
   testIntegration: async (key) => (await apiClient.post(SIGNAL.INTEGRATION_TEST(key))).data,
+
+  // Source instances (multi-workspace, PR5). Each source def carries an implicit
+  // "default" instance plus any additional addressable instances.
+  instances: async (key) => (await apiClient.get(SIGNAL.INSTANCES(key))).data,
+  createInstance: async (key, body) => (await apiClient.post(SIGNAL.INSTANCES(key), body)).data,
+  instance: async (key, instance) => (await apiClient.get(SIGNAL.INSTANCE(key, instance))).data,
+  updateInstance: async (key, instance, body) =>
+    (await apiClient.put(SIGNAL.INSTANCE(key, instance), body)).data,
+  deleteInstance: async (key, instance) =>
+    (await apiClient.delete(SIGNAL.INSTANCE(key, instance))).data,
+  instanceSetup: async (key, instance) =>
+    (await apiClient.get(SIGNAL.INSTANCE_SETUP(key, instance))).data,
+  testInstance: async (key, instance) =>
+    (await apiClient.post(SIGNAL.INSTANCE_TEST(key, instance))).data,
+
+  // Workstations (multi-workstation, PR4/PR5). The list is the {workstations:[...]}
+  // envelope (D8); callers read `.workstations`.
+  workstations: async () => (await apiClient.get(SIGNAL.WORKSTATIONS)).data,
+  createWorkstation: async (body) => (await apiClient.post(SIGNAL.WORKSTATIONS, body)).data,
+  workstation: async (id) => (await apiClient.get(SIGNAL.WORKSTATION(id))).data,
+  updateWorkstation: async (id, body) => (await apiClient.put(SIGNAL.WORKSTATION(id), body)).data,
+  deleteWorkstation: async (id) => (await apiClient.delete(SIGNAL.WORKSTATION(id))).data,
 
   // Delivery routing
   delivery: async () => (await apiClient.get(SIGNAL.DELIVERY)).data,

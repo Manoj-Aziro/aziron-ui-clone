@@ -54,6 +54,10 @@ vi.mock('@/components/signal/ThresholdTuner', () => ({
   },
 }));
 
+vi.mock('@/components/signal/RuleProposalQueue', () => ({
+  default: () => <div data-testid="rule-proposal-queue">rule-proposal-queue-stub</div>,
+}));
+
 import SignalCorrelation from '../SignalCorrelation';
 
 function setHook(overrides = {}) {

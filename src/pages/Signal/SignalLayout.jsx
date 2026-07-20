@@ -42,14 +42,18 @@ function RuntimeStatus() {
       </span>
       <span className="inline-flex items-center gap-1 font-mono">
         <Server className="h-3 w-3" />
-        {instance} · {environment} · {profile}
-      </span>
-      <span className="capitalize">access: {role || 'none'}</span>
-      <span className="font-mono">
-        {build} · {persistence}
+        {instance} · {environment}
       </span>
       <span>
         {meta?.last_event_at ? `last event ${ago(meta.last_event_at)}` : 'no live events yet'}
+      </span>
+      {/* build/persistence/profile/role are operator-debug facts, not triage
+          facts — keep them out of every pageview but one hover away. */}
+      <span
+        className="cursor-help font-mono text-muted-foreground/60"
+        title={`profile ${profile} · access ${role || 'none'} · build ${build} · persistence ${persistence}`}
+      >
+        runtime
       </span>
       <span
         className={cn(

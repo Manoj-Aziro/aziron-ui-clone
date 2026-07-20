@@ -8,7 +8,7 @@ describe('RcaPanel', () => {
     const { container } = render(<RcaPanel incident={{}} />);
     expect(screen.getByText('No RCA hypothesis has been recorded yet.')).toBeInTheDocument();
     expect(
-      screen.getByText(/RCA engine: not recorded · NOT CAUSALLY VERIFIED/)
+      screen.getByText(/RCA engine: not recorded · not causally verified yet/)
     ).toBeInTheDocument();
     expect(screen.getByText('RCA hypothesis · unverified')).toBeInTheDocument();
     expect(screen.getByText(/No change anchor in lookback window/)).toBeInTheDocument();
@@ -42,8 +42,10 @@ describe('RcaPanel', () => {
       },
     };
     const { container } = render(<RcaPanel incident={incident} />);
-    expect(screen.getByText(/RCA engine: gpt-5-rca · NOT CAUSALLY VERIFIED/)).toBeInTheDocument();
-    expect(screen.getByText('Legacy RCA claim · unverified')).toBeInTheDocument();
+    expect(
+      screen.getByText(/RCA engine: gpt-5-rca · not causally verified yet/)
+    ).toBeInTheDocument();
+    expect(screen.getByText('Correlation hypothesis · unverified')).toBeInTheDocument();
     expect(screen.getByText('Deploy deploy-123 introduced a connection leak')).toBeInTheDocument();
     expect(screen.getByText('deploy-123')).toBeInTheDocument();
     expect(screen.getByText('db-outage-chain')).toBeInTheDocument();
@@ -56,7 +58,7 @@ describe('RcaPanel', () => {
     expect(screen.getByText('orders-api')).toBeInTheDocument();
     expect(screen.getByText('orders-db')).toBeInTheDocument();
     expect(screen.getByText('87%')).toBeInTheDocument();
-    expect(screen.getByText('Legacy advisory notes')).toBeInTheDocument();
+    expect(screen.getByText('Suggested next steps')).toBeInTheDocument();
     expect(container.querySelector('.stroke-emerald-600')).not.toBeInTheDocument();
     expect(container.querySelector('.stroke-amber-500')).toBeInTheDocument();
   });
@@ -64,7 +66,7 @@ describe('RcaPanel', () => {
   it('shows the pending badge and amber ring while investigation is in progress, with no anchor', () => {
     const incident = { rca: { pending: true, confidence: 35, model: 'heuristic-v1' } };
     const { container } = render(<RcaPanel incident={incident} />);
-    expect(screen.getByText(/NOT CAUSALLY VERIFIED/)).toBeInTheDocument();
+    expect(screen.getByText(/not causally verified yet/)).toBeInTheDocument();
     expect(screen.getByText(/No change anchor in lookback window/)).toBeInTheDocument();
     expect(screen.getByText('35%')).toBeInTheDocument();
     expect(container.querySelector('.stroke-amber-500')).toBeInTheDocument();
@@ -87,7 +89,7 @@ describe('RcaPanel', () => {
 
     expect(screen.getByText('Supported root-cause claim')).toBeInTheDocument();
     expect(screen.getByText(/RCA engine: aziron-llm\/gpt-5.4/)).toBeInTheDocument();
-    expect(screen.queryByText(/NOT CAUSALLY VERIFIED/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/not causally verified yet/)).not.toBeInTheDocument();
     expect(container.querySelector('.stroke-emerald-600')).toBeInTheDocument();
     expect(container.querySelector('.stroke-amber-500')).not.toBeInTheDocument();
   });
@@ -131,8 +133,9 @@ describe('RcaPanel', () => {
     expect(document.getElementById('signal-evidence-evd-1')).toBeInTheDocument();
     expect(screen.getByText('collection collection-7')).toBeInTheDocument();
     expect(screen.getByText('binding bound')).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'RCA citations' })).toHaveTextContent(
-      'normalized event evt-root'
+    // citations render grouped: the descriptive tail, not the raw event id
+    expect(screen.getByRole('region', { name: 'Correlated evidence' })).toHaveTextContent(
+      'HTTP5xxSpike from prometheus on aziron-server'
     );
     expect(screen.getByRole('region', { name: 'Provider evidence' })).toHaveTextContent(
       '5xx rate breached the service baseline'
@@ -221,6 +224,10 @@ describe('RcaPanel', () => {
     );
 
     expect(screen.getByText('degraded')).toBeInTheDocument();
+    // failed records collapse into one actionable callout; raw per-record
+    // status stays available behind the disclosure
+    expect(screen.getByText(/Provider evidence unavailable/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText(/Show 1 raw record/));
     expect(screen.getByText('error')).toBeInTheDocument();
     expect(screen.getByText('unavailable')).toBeInTheDocument();
     expect(screen.queryByText('empty')).not.toBeInTheDocument();

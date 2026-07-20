@@ -175,6 +175,65 @@ describe('EventStreamTable', () => {
     expect(screen.queryByText('0.00')).not.toBeInTheDocument();
   });
 
+  it('surfaces reachable-weight coverage and calibrated advisory confidence when enabled', () => {
+    render(
+      <EventStreamTable
+        events={[
+          {
+            event_id: 'e1',
+            event_type: 'NovelAlert',
+            class: 'other',
+            service: 'unmapped-service',
+            source: 'api',
+            coverage: 0.05,
+            low_coverage: true,
+            confidence: 0.92,
+            confidence_band: 'auto_merge',
+          },
+          {
+            event_id: 'e2',
+            event_type: 'KnownAlert',
+            class: 'api_5xx',
+            service: 'orders-api',
+            source: 'api',
+            coverage: 0.65,
+            confidence: 0.61,
+            confidence_band: 'suggest',
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getByText('5% low')).toHaveAttribute(
+      'title',
+      expect.stringContaining('Low correlation coverage')
+    );
+    expect(screen.getByText('65%')).toBeInTheDocument();
+    expect(screen.getByText('92% auto merge')).toHaveAttribute(
+      'title',
+      expect.stringContaining('deterministic correlation remains authoritative')
+    );
+    expect(screen.getByText('61% suggest')).toBeInTheDocument();
+  });
+
+  it('shows unavailable markers when coverage and calibration flags are off', () => {
+    render(
+      <EventStreamTable
+        events={[
+          {
+            event_id: 'e1',
+            event_type: 'LegacyEvent',
+            class: 'api_5xx',
+            service: 'orders-api',
+            source: 'api',
+          },
+        ]}
+      />
+    );
+    expect(screen.getByLabelText('Coverage unavailable')).toBeInTheDocument();
+    expect(screen.getByLabelText('Advisory confidence unavailable')).toBeInTheDocument();
+  });
+
   it('calls onRowClick with the event id for every identified row', () => {
     const onRowClick = vi.fn();
     render(
