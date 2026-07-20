@@ -8,7 +8,10 @@ execution can evolve independently:
   exact checked-out commit.
 - `stg02/aziron-ui/aziron-ui-ut` runs all Vitest tests or a safe subset supplied through
   `TEST_FILES` and/or `TEST_NAME_PATTERN`. These parameters are the integration
-  point for a future Pulse-selected test set.
+  point for a future Pulse-selected test set. Jenkins publishes the JUnit
+  result on each completed build and archives a JSON result plus the concise
+  Vitest log. Console output from passing test fixtures is suppressed; logs
+  from failed tests remain visible.
 - `stg02/aziron-ui/aziron-ui-e2e` is a separate Playwright job against an already
   deployed URL. It is not triggered by the main pipeline yet.
 

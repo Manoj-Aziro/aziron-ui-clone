@@ -150,9 +150,13 @@ mapfile -t selected_tests < reports/selected-tests.txt
 
 vitest_args=(
   run
-  --reporter=dot
+  --silent=passed-only
+  --no-color
+  --reporter=minimal
   --reporter=junit
+  --reporter=json
   --outputFile.junit=reports/junit.xml
+  --outputFile.json=reports/vitest-results.json
 )
 
 for test_file in "${selected_tests[@]}"; do
@@ -179,11 +183,20 @@ exit "${test_status}"
 
     post {
         always {
-            junit(
-                testResults: 'reports/junit.xml',
-                allowEmptyResults: true,
-                keepLongStdio: true
-            )
+            script {
+                if (fileExists('reports/junit.xml')) {
+                    junit(
+                        testResults: 'reports/junit.xml',
+                        allowEmptyResults: false,
+                        keepLongStdio: false
+                    )
+                } else {
+                    echo 'JUnit report was not generated; see the failed pipeline stage above.'
+                    if (currentBuild.currentResult == 'SUCCESS') {
+                        error('Unit tests completed without producing reports/junit.xml.')
+                    }
+                }
+            }
             archiveArtifacts(
                 artifacts: 'reports/**, coverage/**',
                 allowEmptyArchive: true
