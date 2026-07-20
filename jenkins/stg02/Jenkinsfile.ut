@@ -159,11 +159,11 @@ for test_file in "${selected_tests[@]}"; do
   vitest_args+=("${test_file}")
 done
 
-if [[ -n "${TEST_NAME_PATTERN}" ]]; then
+if [[ -n "${TEST_NAME_PATTERN:-}" ]]; then
   vitest_args+=(--testNamePattern "${TEST_NAME_PATTERN}")
 fi
 
-if [[ "${RUN_COVERAGE}" == "true" ]]; then
+if [[ "${RUN_COVERAGE:-false}" == "true" ]]; then
   vitest_args+=(--coverage)
 fi
 

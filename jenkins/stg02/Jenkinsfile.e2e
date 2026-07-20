@@ -176,11 +176,11 @@ for test_file in "${selected_tests[@]}"; do
   playwright_args+=("${test_file}")
 done
 
-if [[ -n "${TEST_NAME_PATTERN}" ]]; then
+if [[ -n "${TEST_NAME_PATTERN:-}" ]]; then
   playwright_args+=(--grep "${TEST_NAME_PATTERN}")
 fi
 
-if [[ -n "${PLAYWRIGHT_PROJECT}" ]]; then
+if [[ -n "${PLAYWRIGHT_PROJECT:-}" ]]; then
   playwright_args+=(--project "${PLAYWRIGHT_PROJECT}")
 fi
 
