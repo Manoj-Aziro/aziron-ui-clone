@@ -60,10 +60,11 @@ export const LENSES = [
 
 export const FILTERS = [
   { key: 'all', label: 'All' },
-  { key: 'running', label: 'Running' },
-  { key: 'selection', label: 'Selection' },
-  { key: 'flake-fix', label: 'Flake-fix' },
   { key: 'attention', label: 'Needs attention' },
+  { key: 'real', label: 'Real failures' },
+  { key: 'blocked', label: 'Blocked · Infra' },
+  { key: 'passed', label: 'Passed' },
+  { key: 'flake-fix', label: 'Flake-fix' },
 ];
 
 export function stageIndex(stage) {
@@ -130,6 +131,10 @@ export function mapApiRun(run) {
     pr: run.pr_number,
     sha: run.head_sha ? String(run.head_sha).slice(0, 7) : '',
     title: run.pr_title || run.pr_url || run.repo_full_name || 'Untitled run',
+    repo: run.repo_full_name || 'Unknown repository',
+    repoName: String(run.repo_full_name || 'unknown')
+      .split('/')
+      .pop(),
     type: isFlakeFix ? 'flake-fix' : 'selection',
     state: running ? 'running' : 'done',
     stage,
@@ -137,6 +142,19 @@ export function mapApiRun(run) {
     total,
     ranked,
     result,
+    status: run.status,
+    executed: summary.executed ?? summary.total_executed ?? null,
+    passed: summary.passed ?? null,
+    failed: summary.failed ?? summary.real_failures_total ?? null,
+    coverage: summary.diff_coverage ?? summary.coverage ?? null,
+    probability: summary.p_fail ?? summary.top_p_fail ?? null,
+    attested: summary.attested ?? null,
+    adjudicator: summary.adjudicator || summary.model || '',
+    narrative:
+      summary.reason ||
+      summary.note ||
+      run.error_message ||
+      'Pulse persisted this run and prepared the selection and runtime evidence.',
     verdict:
       run.verdict === 'fail_real'
         ? 'real'
@@ -165,12 +183,11 @@ export function filterRuns(rows, { filter, query }) {
   const q = query.trim().toLowerCase();
 
   return rows.filter((run) => {
-    if (filter === 'running' && run.state !== 'running') return false;
-    if (filter === 'selection' && run.type !== 'selection') return false;
     if (filter === 'flake-fix' && run.type !== 'flake-fix') return false;
-    if (filter === 'attention' && run.verdict !== 'real' && run.result !== 'fail') {
-      return false;
-    }
+    if (filter === 'attention' && !needsAttention(run)) return false;
+    if (filter === 'real' && !isRealFailure(run)) return false;
+    if (filter === 'blocked' && !isBlockedOrInfra(run)) return false;
+    if (filter === 'passed' && run.result !== 'pass') return false;
     if (!q) return true;
 
     return `${run.display} ${run.pr || ''} ${run.branch || ''} ${run.sha || ''} ${run.title} ${
@@ -181,13 +198,26 @@ export function filterRuns(rows, { filter, query }) {
   });
 }
 
+function isRealFailure(run) {
+  return run.verdict === 'real' || (run.result === 'fail' && run.status !== 'blocked');
+}
+
+function isBlockedOrInfra(run) {
+  return run.status === 'blocked' || run.result === 'cancelled';
+}
+
+function needsAttention(run) {
+  return isRealFailure(run) || isBlockedOrInfra(run) || run.state === 'running';
+}
+
 export function buildRunCounts(rows) {
   return {
     all: rows.length,
-    running: rows.filter((run) => run.state === 'running').length,
-    selection: rows.filter((run) => run.type === 'selection').length,
+    attention: rows.filter(needsAttention).length,
+    real: rows.filter(isRealFailure).length,
+    blocked: rows.filter(isBlockedOrInfra).length,
+    passed: rows.filter((run) => run.result === 'pass').length,
     'flake-fix': rows.filter((run) => run.type === 'flake-fix').length,
-    attention: rows.filter((run) => run.verdict === 'real' || run.result === 'fail').length,
   };
 }
 
