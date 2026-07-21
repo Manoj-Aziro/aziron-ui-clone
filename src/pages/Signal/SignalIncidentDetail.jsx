@@ -19,6 +19,7 @@ import {
   LoaderCircle,
   Lock,
   RotateCcw,
+  Ticket,
   X,
 } from 'lucide-react';
 
@@ -44,8 +45,22 @@ import { cn } from '@/lib/utils';
 import { ago, hhmmss } from '@/lib/signal/format';
 import { signalApi } from '@/services/signalApiService';
 import { useSignalIncidentDetail } from '@/pages/Signal/hooks/useSignalIncidentDetail';
+import { workstationsClaimingIncident } from '@/pages/Signal/hooks/useSignalWorkstations';
 import { useSignalRuntime } from '@/pages/Signal/SignalRuntimeContext';
 import IncidentStory from '@/components/signal/IncidentStory';
+import ResolutionLearningCard from '@/components/signal/ResolutionLearningCard';
+import RecommendedActionCard from '@/components/signal/RecommendedActionCard';
+import { atlasChipClass } from '@/components/signal/atoms';
+import {
+  CodeVerdictBadge,
+  ConfidenceArithmetic,
+  CallPath,
+  SimilarIncidentsPanel,
+  UntestedChangedWarning,
+  baseName,
+  latestImpactFinding,
+  parseResultJSON,
+} from '@/components/signal/codeReceipts';
 
 // Correlation dimension weights (engine defaults; presentation only).
 const DIM_WEIGHTS = [
@@ -60,8 +75,7 @@ const CONFIDENCE_GATE = 70;
 const mono = 'font-mono tabular-nums';
 const micro = 'text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground';
 
-const atlasChip =
-  'inline-flex items-center gap-1 rounded border border-violet-400/50 px-1.5 py-0.5 font-mono text-[9px] tracking-wide text-violet-600 dark:text-violet-300';
+const atlasChip = atlasChipClass;
 
 /**
  * groupLookalikeEvents folds consecutive events that share class, service and
@@ -85,13 +99,179 @@ function groupLookalikeEvents(events) {
   return groups;
 }
 
-function parseResultJSON(record) {
-  if (!record?.result) return null;
-  try {
-    return JSON.parse(record.result);
-  } catch {
-    return null;
-  }
+/**
+ * EventRow — one ingested event, with the two things the chips alone cannot
+ * answer: WHAT the alert said, and WHY it attached. The score and per-dimension
+ * values are the engine's actual arithmetic; `reason` is its own words. All of
+ * it is already on the event — it was simply not being shown.
+ */
+// Canonical scoring dimensions; anything else in the map is an auxiliary
+// receipt (topology_proximity, topology_unknown) rendered as context, never
+// as a scored bar.
+const SCORING_DIMS = new Set(['signature', 'topology', 'causal', 'change', 'temporal']);
+
+function EventRow({ event, members }) {
+  const [open, setOpen] = useState(false);
+  const dims = Object.entries(event.dimensions || {}).filter(
+    ([key, v]) => v > 0 && SCORING_DIMS.has(key)
+  );
+  const proximity = event.dimensions?.topology_proximity;
+  const summary = event.annotations?.summary || '';
+  return (
+    <div className="mb-2 rounded-lg border border-border bg-muted/40 px-3 py-2">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="w-full text-left"
+        aria-expanded={open}
+      >
+        <div className="flex items-baseline justify-between gap-2">
+          <b className="truncate text-xs font-semibold text-foreground">
+            {event.class || event.event_type} · {event.service}
+            {members.length > 1 ? (
+              <span className={cn(mono, 'ml-1.5 font-normal text-muted-foreground')}>
+                ×{members.length}
+              </span>
+            ) : null}
+          </b>
+          <time className={cn('whitespace-nowrap text-[10px] text-muted-foreground', mono)}>
+            {hhmmss(event.observed_at || event.timestamp)}
+          </time>
+        </div>
+        {/* What actually fired — the alert's own words. */}
+        {summary ? (
+          <p className="mt-0.5 truncate text-[11px] text-foreground/80" title={summary}>
+            {summary}
+          </p>
+        ) : null}
+        {members.length > 1 ? (
+          <p className="mt-0.5 text-[10px] text-muted-foreground">
+            {members.length} distinct alerts in one grouped webhook —{' '}
+            <span className={mono}>
+              {members
+                .map((m) => String(m.fingerprint || m.event_id || '').slice(-6))
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+          </p>
+        ) : null}
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          <span className="rounded border border-border px-1.5 font-mono text-[9px] text-muted-foreground">
+            {event.source}
+          </span>
+          {event.decision ? (
+            <span
+              className={cn(
+                'rounded border px-1.5 font-mono text-[9px]',
+                event.decision === 'suppressed'
+                  ? 'border-amber-400/50 text-amber-600 dark:text-amber-300'
+                  : 'border-border text-muted-foreground'
+              )}
+            >
+              {event.decision}
+            </span>
+          ) : null}
+          {dims.map(([key]) => (
+            <span
+              key={key}
+              className="rounded border border-blue-400/40 px-1.5 font-mono text-[9px] uppercase text-blue-600 dark:text-blue-400"
+            >
+              {key}
+            </span>
+          ))}
+          {typeof event.score === 'number' ? (
+            <span className={cn(mono, 'ml-auto text-[10px] text-muted-foreground')}>
+              score {event.score.toFixed(2)}
+            </span>
+          ) : null}
+          <span className="text-[10px] text-muted-foreground">{open ? '▴' : '▾'}</span>
+        </div>
+      </button>
+
+      {open ? (
+        <div className="mt-2 border-t border-border pt-2">
+          {/* Why it attached: the engine's own sentence, then its arithmetic. */}
+          {event.reason ? (
+            <p className="mb-2 text-[11px] text-foreground/90">
+              <span className={micro}>decision · </span>
+              {event.reason}
+            </p>
+          ) : null}
+          {dims.length ? (
+            <div className="mb-2">
+              <div className={micro}>dimension scores</div>
+              {dims.map(([key, value]) => (
+                <div key={key} className="mt-1 grid grid-cols-[70px_1fr_34px] items-center gap-2">
+                  <span className="text-[10.5px] text-foreground/80">
+                    {key}
+                    {key === 'topology' && proximity ? (
+                      <span className="block text-[9px] text-muted-foreground">
+                        0.9×{Number(proximity).toFixed(2)} edge
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="h-1.5 overflow-hidden rounded bg-muted">
+                    <span
+                      className="block h-full rounded-r bg-blue-500"
+                      style={{ width: `${Math.min(100, Math.round(value * 100))}%` }}
+                    />
+                  </span>
+                  <span className={cn(mono, 'text-right text-[10.5px] text-foreground/70')}>
+                    {value.toFixed(2)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : null}
+          <div className="grid gap-0.5">
+            {[
+              ['alert rule', event.event_type],
+              ['resource', event.resource],
+              ['severity', event.severity],
+              ['status', event.status],
+              ['fingerprint', event.fingerprint || event.external_id],
+              ['observed', event.observed_at],
+              ['received', event.received_at],
+            ]
+              .filter(([, v]) => v)
+              .map(([label, value]) => (
+                <div key={label} className="flex justify-between gap-2 text-[10.5px]">
+                  <span className="text-muted-foreground">{label}</span>
+                  <span
+                    className={cn(mono, 'truncate text-right text-foreground/80')}
+                    title={value}
+                  >
+                    {value}
+                  </span>
+                </div>
+              ))}
+          </div>
+          {/* The monitoring tool's own webhook body, verbatim as ingested —
+              the ground truth every normalized field above derives from. */}
+          {event.raw_payload ? (
+            <details className="mt-2">
+              <summary className="cursor-pointer select-none text-[10.5px] font-medium text-muted-foreground hover:text-foreground">
+                raw payload · {event.source}
+                {event.source_instance ? `/${event.source_instance}` : ''} webhook (as received)
+              </summary>
+              <pre
+                className={cn(
+                  mono,
+                  'mt-1.5 max-h-64 overflow-auto rounded-md border border-border bg-muted/60 p-2 text-[10px] leading-relaxed text-foreground/80'
+                )}
+              >
+                {JSON.stringify(event.raw_payload, null, 2)}
+              </pre>
+            </details>
+          ) : (
+            <p className="mt-2 text-[10px] text-muted-foreground">
+              raw payload not retained for this event
+            </p>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 function Chip({ tone = 'default', children, title }) {
@@ -152,6 +332,24 @@ function FunnelRow({ label, width, value }) {
   );
 }
 
+// The estate Grafana hosting the Loki drilldown. Overridable per deployment;
+// the default is the dogfood estate this console currently observes.
+const GRAFANA_BASE_URL = import.meta.env?.VITE_GRAFANA_BASE_URL || 'http://172.30.38.246:3000';
+
+// grafanaLokiStreamUrl deep-links the Loki logs drilldown filtered to one
+// service's error stream. Signal stores the canonical environment (stg01/stg02)
+// while Loki streams carry the wire label (stg) — translate, never pass
+// through, or the drilldown opens empty.
+function grafanaLokiStreamUrl(service, environment) {
+  const lokiEnv = /^stg\d+$/.test(environment || '') ? 'stg' : environment || '';
+  const filters = [
+    `var-filters=${encodeURIComponent(`environment|=|${lokiEnv}`)}`,
+    `var-filters=${encodeURIComponent(`service_name|=|${service || ''}`)}`,
+    `var-filters=${encodeURIComponent('level|=|error')}`,
+  ].join('&');
+  return `${GRAFANA_BASE_URL}/a/grafana-lokiexplore-app/explore/environment/${encodeURIComponent(lokiEnv)}/logs?from=now-1h&to=now&var-ds=loki&${filters}`;
+}
+
 function Fact({ label, value, valueClass }) {
   return (
     <div className="my-1.5 flex justify-between gap-2 text-[11px]">
@@ -173,6 +371,103 @@ function VerdictHeading({ k, children }) {
       </span>
       {children}
     </h3>
+  );
+}
+
+// The three operator lanes (proto block 04). Deterministic response-plan
+// decisions, bucketed by operator level; the LLM does NOT author these. A lane
+// with no catalog runbook (source: generated_hypothesis) or unmet preconditions
+// renders locked with its real reason — never a fabricated "do this".
+const MOVE_LANES = [
+  { level: 'L1', title: 'OBSERVE' },
+  { level: 'L2', title: 'VERIFY' },
+  { level: 'L3', title: 'ESCALATE' },
+];
+
+function MoveLane({ title, level, decision, receipt }) {
+  if (!decision) {
+    return (
+      <div className="flex flex-col gap-1.5 rounded-lg border border-border bg-muted/40 px-3 py-2.5 opacity-70">
+        <div className="flex items-center justify-between">
+          <b className="text-[11px] tracking-wide text-foreground">{title}</b>
+          <span className="rounded border border-border px-1.5 font-mono text-[9px] text-muted-foreground">
+            {level}
+          </span>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          No move typed at this level for this incident.
+        </p>
+      </div>
+    );
+  }
+  const policy = decision.policy === 'approval_required' ? 'approval_required' : 'advisory';
+  // Locked = a mutating/approval move with no versioned failure-mode runbook
+  // backing it (the catalog gate), or explicit unmet preconditions.
+  const noRunbook = decision.source === 'generated_hypothesis' || !decision.runbook_id;
+  const locked = policy === 'approval_required' && noRunbook;
+  const lockReason =
+    (decision.preconditions && decision.preconditions[0]) ||
+    'preconditions unmet — no versioned failure modes for this service';
+  // W1.4 code receipt: only remediation-relevant lanes cite the change —
+  // L3/escalate, or any lane whose typed decision is a mitigate/rollback.
+  // The leading verb is the decision's real kind, never invented; without a
+  // kind the receipt starts at the anchor ref.
+  const remediationKind = decision.kind === 'mitigate' || decision.kind === 'rollback';
+  const receiptLine =
+    receipt && (level === 'L3' || remediationKind)
+      ? receipt.caution
+        ? receipt.body
+        : `${remediationKind ? `${decision.kind} ` : ''}${receipt.body}`
+      : null;
+  return (
+    <div
+      className={cn(
+        'flex flex-col gap-1.5 rounded-lg border border-border bg-muted/40 px-3 py-2.5',
+        locked && 'opacity-75'
+      )}
+    >
+      <div className="flex items-center justify-between">
+        <b className="text-[11px] tracking-wide text-foreground">{title}</b>
+        <span className="rounded border border-border px-1.5 font-mono text-[9px] text-muted-foreground">
+          {level} · {policy}
+        </span>
+      </div>
+      <p className="flex-1 text-xs text-foreground/80">{decision.instruction || decision.title}</p>
+      {receiptLine ? (
+        <p
+          title="from the incident's change anchor + Atlas code_incident_impact verdict · advisory"
+          className={cn(
+            'rounded border px-2 py-1 font-mono text-[10px]',
+            receipt.caution
+              ? 'border-amber-400/50 bg-amber-500/[0.07] text-amber-700 dark:text-amber-300'
+              : 'border-violet-400/40 bg-violet-500/[0.06] text-violet-700 dark:text-violet-300'
+          )}
+        >
+          {receiptLine}
+        </p>
+      ) : null}
+      {locked ? (
+        <span className="flex items-center gap-1.5 text-[10px] text-amber-600 dark:text-amber-400">
+          <Lock className="h-2.5 w-2.5" />
+          {lockReason}
+        </span>
+      ) : decision.deep_link ? (
+        <a
+          href={decision.deep_link}
+          target="_blank"
+          rel="noreferrer"
+          className="text-[11px] font-semibold text-blue-600 hover:underline dark:text-blue-400"
+        >
+          Open →
+        </a>
+      ) : (
+        // No deep link recorded on this decision — say so rather than render
+        // link-styled text that goes nowhere.
+        <span className="text-[10.5px] text-muted-foreground">
+          advisory — no deep link recorded; run from your observability tooling
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -203,14 +498,28 @@ function Blocker({ icon: Icon, title, detail, actionLabel, onAction, pending }) 
 // (code_incident_impact) — causality confirmed with commit + symbol citations,
 // or "argues against rollback". FALLBACK: the change-scan story (clean window
 // corroborates a non-change cause; in-window commits to inspect).
-function AtlasCorroboration({ impact, changeScan, logSites }) {
+function AtlasCorroboration({ impact, changeScan, logSites, service }) {
   const impactFinding = parseResultJSON(impact)?.results?.[0];
   if (impact && impact.status === 'ok' && impactFinding) {
     const intersects = impactFinding.finding === 'change_intersects';
     const against = impactFinding.finding === 'change_no_intersection';
     if (intersects || against) {
       const symbols = impactFinding.changed_symbols || [];
-      const owners = [...new Set(symbols.map((symbol) => symbol.owner).filter(Boolean))];
+      // Owner → owned changed symbols. The chip states its provenance
+      // ("CODEOWNERS of changed <file>") so operators can calibrate trust in
+      // the routing suggestion per source, not just see a bare handle.
+      const ownerGroups = new Map();
+      for (const symbol of symbols) {
+        if (!symbol.owner) continue;
+        const group = ownerGroups.get(symbol.owner) || [];
+        group.push(symbol);
+        ownerGroups.set(symbol.owner, group);
+      }
+      const owners = [...ownerGroups.entries()];
+      const callPaths = Array.isArray(impactFinding.intersecting_paths)
+        ? impactFinding.intersecting_paths.filter((path) => Array.isArray(path) && path.length)
+        : [];
+      const snapshot = String(impactFinding.snapshot_id || '').slice(0, 8);
       return (
         <div className="mt-2.5 grid grid-cols-[18px_1fr] items-start gap-2.5 rounded-lg border border-violet-400/50 bg-violet-500/[0.07] px-3 py-2.5">
           {intersects ? (
@@ -223,14 +532,21 @@ function AtlasCorroboration({ impact, changeScan, logSites }) {
               {intersects
                 ? 'Code causality confirmed — the anchored commit reaches the failing path'
                 : 'Anchored commit does not touch the failing path — argues against rollback'}
+              <CodeVerdictBadge verdict={impactFinding.finding} />
               <span className={atlasChip}>
                 {String(impactFinding.commit || '').slice(0, 9) || 'commit'}
               </span>
-              {owners.length ? (
-                <span className={atlasChip} title="CODEOWNERS of the changed files">
-                  suspect: {owners.slice(0, 2).join(' ')}
+              {snapshot ? <span className={atlasChip}>snapshot {snapshot}</span> : null}
+              {owners.slice(0, 2).map(([owner, ownedSymbols]) => (
+                <span
+                  key={owner}
+                  className={atlasChip}
+                  title={ownedSymbols.map((symbol) => `${symbol.file}:${symbol.line}`).join(', ')}
+                >
+                  {owner} — CODEOWNERS of changed {baseName(ownedSymbols[0].file)}
+                  {ownedSymbols.length > 1 ? ` +${ownedSymbols.length - 1}` : ''}
                 </span>
-              ) : null}
+              ))}
               <span className={atlasChip}>ATLAS · advisory</span>
             </div>
             <div className="mt-0.5 text-xs text-muted-foreground">
@@ -243,11 +559,7 @@ function AtlasCorroboration({ impact, changeScan, logSites }) {
                       className={cn(atlasChip, 'mr-1.5')}
                       title={symbol.symbol}
                     >
-                      {symbol.symbol} ·{' '}
-                      {String(symbol.file || '')
-                        .split('/')
-                        .pop()}
-                      :{symbol.line}
+                      {symbol.symbol} · {baseName(symbol.file)}:{symbol.line}
                     </span>
                   ))}
                   {symbols.length > 4 ? <>+{symbols.length - 4} more</> : null} in{' '}
@@ -262,6 +574,29 @@ function AtlasCorroboration({ impact, changeScan, logSites }) {
                 </>
               )}
             </div>
+            {callPaths.length ? (
+              <div className="mt-2">
+                <div className={micro}>
+                  call path — how the change reaches {service || 'the service'}
+                </div>
+                <div className="mt-1 grid gap-1">
+                  {callPaths.slice(0, 3).map((path, index) => (
+                    <CallPath key={path.join('→') || index} path={path} changedSymbols={symbols} />
+                  ))}
+                </div>
+                {callPaths.length > 3 ? (
+                  <p className="mt-1 text-[10.5px] text-muted-foreground">
+                    +{callPaths.length - 3} more paths
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+            <UntestedChangedWarning
+              className="mt-2"
+              symbols={impactFinding.untested_changed}
+              commit={impactFinding.commit}
+              snapshotId={impactFinding.snapshot_id}
+            />
           </div>
         </div>
       );
@@ -439,6 +774,12 @@ export default function SignalIncidentDetail() {
     postmortemLoading,
     loadPostmortem,
     resolutionGate,
+    responsePlan,
+    resolutionLearning,
+    resolutionLearningLoading,
+    resolutionLearningError,
+    recordResolutionOutcome,
+    reloadResolutionLearning,
     ack,
     resolve,
     refreshEvidence,
@@ -448,8 +789,35 @@ export default function SignalIncidentDetail() {
   // Cockpit answers "what do I do now"; Story answers "what happened and what
   // proved it" (proto-b). Remediation approval lives in Story's last chapter.
   const [view, setView] = useState('cockpit');
-  const { role } = useSignalRuntime();
+  // Correlation tuning comes from the running engine, so the Story's score
+  // formula shows what actually scored this incident rather than a UI copy of
+  // the weights that could silently drift from signal.yaml.
+  const [tuning, setTuning] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    signalApi
+      .config()
+      .then((cfg) => {
+        if (cancelled || !cfg?.weights) return;
+        const weights = cfg.weights;
+        const order = Object.keys(weights).sort((a, b) => weights[b] - weights[a]);
+        setTuning({
+          weights,
+          order,
+          threshold: Number(cfg.attach_threshold ?? 0),
+          sum: order.reduce((total, key) => total + weights[key], 0),
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const { role, meta: runtimeMeta } = useSignalRuntime();
   const canRespond = role === 'admin' || role === 'responder';
+  // Server-supplied Jira browse base (meta.jira_browse_base). Absent → the
+  // ticket key renders as a plain chip; the UI never invents a Jira host.
+  const jiraBrowseBase = runtimeMeta?.jira_browse_base || '';
   const [tab, setTab] = useState('stream');
   const [postmortemOpen, setPostmortemOpen] = useState(false);
   // Keyed by service so a route change never shows a stale service's sites;
@@ -474,6 +842,67 @@ export default function SignalIncidentDetail() {
     };
   }, [service]);
   const codeSites = codeSitesState.service === service ? codeSitesState.data : null;
+
+  // Workstation views claiming this incident. Server list preferred (D8 API);
+  // the seeded definitions are the labeled offline fallback. Keyed by service
+  // so a route change never shows a stale service's claims.
+  const [workstationState, setWorkstationState] = useState({ service: null, data: null });
+  useEffect(() => {
+    let cancelled = false;
+    if (!service) return undefined;
+    Promise.resolve()
+      .then(() => signalApi.workstations())
+      .then(async (response) => {
+        if (cancelled) return;
+        const list = Array.isArray(response?.workstations) ? response.workstations : null;
+        const claims = workstationsClaimingIncident(list, { service });
+        // Server-truth membership: a workstation scopes reads by its instance
+        // members + label_selector, which only the server can evaluate (the
+        // client can't see per-event source instances). Ask the scoped
+        // incident list per non-default row and claim on an exact id hit —
+        // this is the same filter the board and deep links use.
+        if (list && id) {
+          const rows = list.filter((w) => w.id !== 'default' && !claims.some((c) => c.id === w.id));
+          const hits = await Promise.all(
+            rows.map(async (w) => {
+              try {
+                const page = await signalApi.incidents({ workstation: w.id, limit: 100 });
+                return (page?.incidents || []).some((i) => i.id === id) ? w : null;
+              } catch {
+                return null;
+              }
+            })
+          );
+          if (cancelled) return;
+          for (const w of hits) {
+            if (w)
+              claims.push({
+                id: w.id,
+                name: w.name || w.id,
+                reason: 'server view scope — instance + label selector match',
+              });
+          }
+        }
+        setWorkstationState({
+          service,
+          data: {
+            server: Boolean(list),
+            claims,
+          },
+        });
+      })
+      .catch(() => {
+        if (!cancelled)
+          setWorkstationState({
+            service,
+            data: { server: false, claims: workstationsClaimingIncident(null, { service }) },
+          });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [service, id]);
+  const workstationClaims = workstationState.service === service ? workstationState.data : null;
 
   const derived = useMemo(() => {
     if (!incident) return null;
@@ -505,6 +934,9 @@ export default function SignalIncidentDetail() {
     // size of the bounded context. It is the measurable form of the
     // deterministic-evidence claim, so the story view leads with it.
     const codeContext = atlasRecords.find((record) => record.query_type === 'code_context');
+    // code_log_context resolves THIS incident's log phrases onto symbols —
+    // stronger than the service-level catalog lookup in code_log_sites.
+    const logContext = atlasRecords.find((record) => record.query_type === 'code_log_context');
     const logSites = parseResultJSON(logSiteRecord)?.results || [];
     const unavailable = evidence.filter((record) => record.status === 'unavailable').length;
     const corroborating = evidence.filter((record) => record.status === 'ok').length;
@@ -523,6 +955,57 @@ export default function SignalIncidentDetail() {
 
     const suppressed = incident.suppressed_count || 0;
     const confidence = incident.rca?.confidence ?? null;
+
+    // Block 04 lanes: the deterministic response-plan decisions bucketed by
+    // operator level (L1→observe, L2→verify, L3→escalate). The selected
+    // decision at each level wins; absent → the lane renders its empty state.
+    const decisions = responsePlan?.decisions || [];
+    const moveFor = (lvl) =>
+      decisions.find((x) => x.operator_level === lvl && x.selected) ||
+      decisions.find((x) => x.operator_level === lvl) ||
+      null;
+    const moves = ['L1', 'L2', 'L3'].map(moveFor);
+    const planGeneratedBy = responsePlan?.generated_by || '';
+
+    // W1.4 — the code receipt for remediation lanes: the anchored change's
+    // identity (ref + commit + changed symbols) cited on the move it
+    // justifies, or the wrong-rollback caution when the change provably does
+    // not reach this service. Assembled ONLY from real fields: no anchor
+    // commit or no ok code_incident_impact verdict → no receipt (the lane
+    // renders exactly as before). Owner and "untested" are echoed from the
+    // verdict payload, never inferred.
+    const anchor = incident.change_anchor || null;
+    let moveReceipt = null;
+    if (anchor?.commit_sha && incidentImpact?.status === 'ok') {
+      const impactRes = parseResultJSON(incidentImpact)?.results?.[0];
+      const shortSha = String(anchor.commit_sha).slice(0, 9);
+      const refText = anchor.ref ? `${anchor.ref} (${shortSha})` : shortSha;
+      // A verdict recorded for a different commit than the current anchor is
+      // stale — never presented as this anchor's receipt (mirrors the
+      // consumed-verdict guard in latestImpactFinding).
+      const commitMatches = !impactRes?.commit || impactRes.commit === anchor.commit_sha;
+      if (impactRes && commitMatches && impactRes.finding === 'change_intersects') {
+        const untested = new Set(impactRes.untested_changed || []);
+        const cited = (impactRes.changed_symbols || []).slice(0, 2).map((s) => {
+          const where = s.file
+            ? ` (${baseName(s.file)}:${s.line}${s.owner ? `, ${s.owner}` : ''})`
+            : s.owner
+              ? ` (${s.owner})`
+              : '';
+          return `${s.symbol}${where}${untested.has(s.symbol) ? ', untested' : ''}`;
+        });
+        moveReceipt = {
+          caution: false,
+          body: cited.length ? `${refText} — changed ${cited.join('; ')}` : refText,
+        };
+      } else if (impactRes && commitMatches && impactRes.finding === 'change_no_intersection') {
+        moveReceipt = {
+          caution: true,
+          body: `${refText} does not touch this service's path — rollback likely ineffective`,
+        };
+      }
+    }
+
     return {
       events,
       evidence,
@@ -534,14 +1017,18 @@ export default function SignalIncidentDetail() {
       logSites,
       freshness,
       codeContext,
+      logContext,
       unavailable,
       corroborating,
       dims: dimCount ? dims : null,
       suppressed,
       confidence,
+      moves,
+      planGeneratedBy,
+      moveReceipt,
       moments: storyMoments(incident),
     };
-  }, [incident]);
+  }, [incident, responsePlan]);
 
   if (loading && !incident) {
     return (
@@ -591,6 +1078,21 @@ export default function SignalIncidentDetail() {
         },
       ];
   const pendingRCA = inc.rca?.pending !== false;
+  const learningHasContent = Boolean(
+    resolutionLearning &&
+    (resolutionLearning.outcome ||
+      resolutionLearning.priorCases?.length ||
+      resolutionLearning.knowledgeGap)
+  );
+  // The verdict the RCA consumed vs the newest verdict on the current anchor.
+  // A divergence means the headline confidence was computed against evidence
+  // that has since flipped — say so instead of letting it stand silently.
+  const currentImpact = latestImpactFinding(inc);
+  const staleVerdict = Boolean(
+    inc.rca?.code_verdict &&
+    currentImpact?.finding &&
+    currentImpact.finding !== inc.rca.code_verdict
+  );
 
   return (
     <div className="flex min-h-full flex-col text-[13px]">
@@ -603,8 +1105,24 @@ export default function SignalIncidentDetail() {
         <span className="rounded bg-orange-600 px-1.5 py-0.5 font-mono text-[11px] font-bold text-white">
           {inc.severity}
         </span>
-        <h1 className="min-w-0 flex-1 truncate text-[15px] font-semibold text-foreground">
-          {inc.title}
+        {/* The header prefers the model-authored display title (stamped from
+            the accepted decision pack's headline) — operator language instead
+            of the engine's deterministic phrasing. The deterministic title
+            stays one hover away and remains the audit identity everywhere
+            else; the AI chip attributes the wording. */}
+        <h1
+          className="min-w-0 flex-1 truncate text-[15px] font-semibold text-foreground"
+          title={inc.display_title ? `deterministic: ${inc.title}` : undefined}
+        >
+          {inc.display_title || inc.title}
+          {inc.display_title ? (
+            <span
+              className="ml-2 inline-flex translate-y-[-1px] items-center rounded border border-violet-400/50 px-1 font-mono text-[9px] font-semibold uppercase text-violet-600 dark:text-violet-400"
+              title={`title by ${inc.display_title_by || 'AI reasoner'} — advisory`}
+            >
+              ai
+            </span>
+          ) : null}
         </h1>
         <Chip>
           <CircleDot className="h-2.5 w-2.5" />
@@ -626,6 +1144,27 @@ export default function SignalIncidentDetail() {
         <Chip title={inc.opened_at}>
           {inc.service} · {inc.environment} · opened {hhmmss(inc.opened_at)}
         </Chip>
+        {inc.jira?.key ? (
+          jiraBrowseBase ? (
+            <a
+              href={`${jiraBrowseBase}${inc.jira.key}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-blue-700 hover:underline dark:border-blue-500/30 dark:bg-blue-500/15 dark:text-blue-300"
+              title={inc.jira.title || inc.jira.key}
+            >
+              <Ticket className="h-3 w-3" />
+              {inc.jira.key}
+              {inc.jira.simulated ? ' · sim' : ''} ↗
+            </a>
+          ) : (
+            <Chip title={inc.jira.title || undefined}>
+              <Ticket className="h-2.5 w-2.5" />
+              {inc.jira.key}
+              {inc.jira.simulated ? ' · sim' : ''}
+            </Chip>
+          )
+        ) : null}
         <div className="flex overflow-hidden rounded-md border border-border" role="tablist">
           {[
             ['cockpit', 'Cockpit'],
@@ -677,6 +1216,7 @@ export default function SignalIncidentDetail() {
         <IncidentStory
           incident={inc}
           derived={d}
+          tuning={tuning}
           canRespond={canRespond}
           pendingAction={pendingAction}
           onRunAction={runAction}
@@ -775,8 +1315,64 @@ export default function SignalIncidentDetail() {
           <Fact label="service" value={inc.service} />
           <Fact label="environment" value={inc.environment} />
           <Fact label="sources" value={(inc.sources || []).join(', ') || '—'} />
-          <Fact label="signature" value={(inc.signature_hash || '').slice(0, 10) || '—'} />
+          <Fact
+            label="signature"
+            value={
+              inc.signature_hash ? (
+                /* The signature identifies one (class, resource, environment)
+                   error stream — the same stream the estate Grafana can show
+                   raw. Deep-link it to the Loki drilldown scoped to this
+                   incident's service + environment so "what is this actually?"
+                   is one click, not a manual filter build. */
+                <a
+                  href={grafanaLokiStreamUrl(inc.service, inc.environment)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline decoration-dotted underline-offset-2 hover:text-violet-600 dark:hover:text-violet-400"
+                  title={`Open the ${inc.service} ${inc.environment} error stream in Grafana`}
+                >
+                  {inc.signature_hash.slice(0, 10)}
+                </a>
+              ) : (
+                '—'
+              )
+            }
+          />
           {inc.chain_name ? <Fact label="chain" value={inc.chain_name} /> : null}
+          <div className="my-3.5 border-t border-border" />
+
+          {/* ─ Workstations claiming this incident. These are read-time views,
+              not an incident field: the default view shows everything and uc-*
+              views claim by service scope — each chip states its reason and
+              deep-links to that workstation's board (?ws= activates it). */}
+          <RailHeading>Workstations</RailHeading>
+          {workstationClaims === null ? (
+            <p className="text-[11px] text-muted-foreground">Resolving workstation views…</p>
+          ) : workstationClaims.claims.length === 0 ? (
+            <p className="text-[11px] text-muted-foreground">
+              No workstation view scopes this service.
+            </p>
+          ) : (
+            <>
+              <div className="flex flex-wrap gap-1.5">
+                {workstationClaims.claims.map((claim) => (
+                  <Link
+                    key={claim.id}
+                    to={`/signal/integrations?ws=${encodeURIComponent(claim.id)}`}
+                    title={claim.reason}
+                    className="inline-flex items-center gap-1 rounded border border-blue-400/40 px-1.5 py-0.5 font-mono text-[9.5px] text-blue-600 hover:bg-blue-500/10 dark:text-blue-400"
+                  >
+                    {claim.name || claim.id} →
+                  </Link>
+                ))}
+              </div>
+              <p className={cn(micro, 'mt-1.5 normal-case tracking-normal')}>
+                {workstationClaims.server
+                  ? 'from the workstation API — views, not incident fields'
+                  : 'seeded definitions (API unavailable) — views, not incident fields'}
+              </p>
+            </>
+          )}
           <div className="my-3.5 border-t border-border" />
 
           {/* ─ Atlas code context ─ */}
@@ -866,10 +1462,102 @@ export default function SignalIncidentDetail() {
                 <>No known causal chain matched.</>
               )}
             </p>
+            {/* The catalog's diagnosis — the deterministic bridge between the
+                alert storm and what the underlying telemetry actually says.
+                Rendered only from the compiled response plan: the matched
+                failure mode names the mechanism (e.g. "legacy webhooks
+                duplicate the command ingress") and the diagnostic summary
+                carries the measured value, so the operator can connect the
+                incident to the raw log/metric stream without guessing. */}
+            {responsePlan?.runbook_selection?.failure_mode_id ? (
+              <div className="mt-2 rounded-lg border border-border bg-muted/40 px-3 py-2">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Catalog diagnosis ·{' '}
+                  {responsePlan.runbook_selection.status === 'matched'
+                    ? 'confirmed failure mode'
+                    : 'candidate failure mode'}
+                </p>
+                <p className="mt-0.5 text-xs text-foreground">
+                  <span className={mono}>{responsePlan.runbook_selection.failure_mode_id}</span>
+                  {(() => {
+                    const checks = responsePlan?.diagnostic_assessment?.checks || [];
+                    const evaluated = checks.find(
+                      (check) => check.status === 'evaluated' && check.summary
+                    );
+                    return evaluated ? (
+                      <span className="text-muted-foreground"> — {evaluated.summary}</span>
+                    ) : null;
+                  })()}
+                </p>
+              </div>
+            ) : null}
+            {/* AI reasoning — the shadow decision pack rendered as ranked
+                hypotheses. The deterministic verdict above stays primary
+                (packs are validated shadow-only and never gate or execute);
+                this surfaces what the model concluded from the same evidence
+                ledger, with its provenance stated. Degraded generation renders
+                the honest degraded state, never stale hypotheses. */}
+            {inc.decision_pack?.generation_status === 'succeeded' &&
+            inc.decision_pack?.hypotheses?.length ? (
+              <div className="mt-3 rounded-lg border border-violet-300/40 bg-violet-500/[0.04] px-3 py-2.5 dark:border-violet-400/25">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-violet-600 dark:text-violet-400">
+                  AI hypotheses ·{' '}
+                  <span className={mono}>
+                    {inc.decision_pack.model || inc.decision_pack.provider || 'reasoner'}
+                  </span>{' '}
+                  · advisory
+                </p>
+                <ul className="mt-1.5 flex flex-col gap-1.5">
+                  {[...inc.decision_pack.hypotheses]
+                    .sort((a, b) => (b.confidence || 0) - (a.confidence || 0))
+                    .map((hyp) => (
+                      <li key={hyp.id || hyp.statement} className="flex items-start gap-2">
+                        <span
+                          className={cn(
+                            'mt-0.5 inline-block w-9 shrink-0 text-right text-[11px] font-bold',
+                            mono,
+                            (hyp.confidence || 0) >= 50
+                              ? 'text-foreground'
+                              : 'text-muted-foreground'
+                          )}
+                        >
+                          {hyp.confidence ?? 0}%
+                        </span>
+                        <span className="text-xs leading-snug text-foreground">
+                          {hyp.statement}
+                          {hyp.supporting_evidence_refs?.length ? (
+                            <span className="ml-1.5 text-[10px] text-muted-foreground">
+                              {hyp.supporting_evidence_refs.length} supporting citation
+                              {hyp.supporting_evidence_refs.length === 1 ? '' : 's'}
+                            </span>
+                          ) : null}
+                        </span>
+                      </li>
+                    ))}
+                </ul>
+                <p className="mt-1.5 text-[10px] text-muted-foreground">
+                  generated by {inc.decision_pack.provider || '—'}{' '}
+                  {inc.decision_pack.model ? `· ${inc.decision_pack.model}` : ''}
+                  {inc.decision_pack.reasoning_attempts?.[0]?.duration_ms
+                    ? ` · ${Math.round(inc.decision_pack.reasoning_attempts[0].duration_ms / 1000)}s`
+                    : ''}{' '}
+                  · cites only ledger evidence · shadow — never gates closure, never executes
+                </p>
+              </div>
+            ) : inc.decision_pack &&
+              inc.decision_pack.generation_status &&
+              inc.decision_pack.generation_status !== 'succeeded' ? (
+              <p className="mt-2 text-[11px] text-amber-600 dark:text-amber-400">
+                AI reasoning degraded (
+                <span className={mono}>{inc.decision_pack.generation_status}</span>) — showing the
+                deterministic verdict only.
+              </p>
+            ) : null}
             <AtlasCorroboration
               impact={d.incidentImpact}
               changeScan={d.changeScan}
               logSites={d.logSites}
+              service={inc.service}
             />
             {d.confidence !== null ? (
               <div className="mt-3 flex items-center gap-3">
@@ -897,6 +1585,66 @@ export default function SignalIncidentDetail() {
                     <AlertTriangle className="h-2.5 w-2.5" />
                     {CONFIDENCE_GATE - d.confidence} pts below gate
                   </Chip>
+                ) : null}
+              </div>
+            ) : null}
+            {inc.rca?.code_verdict ? (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <CodeVerdictBadge verdict={inc.rca.code_verdict} />
+                <span className={micro}>
+                  consumed at synthesis
+                  {inc.rca.synthesized_at ? ` · ${hhmmss(inc.rca.synthesized_at)}` : ''}
+                </span>
+                {staleVerdict ? (
+                  <Chip tone="warn">
+                    <AlertTriangle className="h-2.5 w-2.5" />
+                    verdict changed since synthesis — re-analysis pending
+                  </Chip>
+                ) : null}
+              </div>
+            ) : null}
+            <ConfidenceArithmetic
+              className="mt-2"
+              factors={inc.rca?.confidence_factors}
+              confidence={inc.rca?.confidence}
+            />
+            {/* RCA summary: the recorded advisory steps + blast radius. These
+                come from the matched chain's runbook (or the generic OBSERVE/
+                VERIFY/ESCALATE fallback) — rendered verbatim, never executed. */}
+            {Array.isArray(inc.rca?.remediation) && inc.rca.remediation.length ? (
+              <div className="mt-3 border-t border-border pt-2.5">
+                <div className={micro}>
+                  advisory next steps — recorded runbook, never auto-executed
+                </div>
+                <ol className="mt-1.5 grid gap-1">
+                  {inc.rca.remediation.map((step, index) => (
+                    <li key={step} className="flex gap-2 text-xs text-foreground/85">
+                      <span className={cn(mono, 'text-[10px] text-muted-foreground')}>
+                        {String(index + 1).padStart(2, '0')}
+                      </span>
+                      {step}
+                    </li>
+                  ))}
+                </ol>
+                {inc.rca.code_verdict === 'change_no_intersection' &&
+                inc.rca.remediation.some((step) => /rollback/i.test(step)) ? (
+                  <p className="mt-1.5 text-[10.5px] text-amber-700 dark:text-amber-400">
+                    Weigh the rollback step against the CODE ✗ receipt above — Atlas found no code
+                    path from the anchored change to this service.
+                  </p>
+                ) : null}
+                {inc.rca.impacted_services?.length ? (
+                  <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                    blast radius:
+                    {inc.rca.impacted_services.map((service) => (
+                      <span
+                        key={service}
+                        className="rounded border border-border px-1.5 py-0.5 font-mono text-[10px] text-foreground/80"
+                      >
+                        {service}
+                      </span>
+                    ))}
+                  </p>
                 ) : null}
               </div>
             ) : null}
@@ -948,6 +1696,69 @@ export default function SignalIncidentDetail() {
               ))}
             </div>
           </section>
+
+          <section className="rounded-xl border border-border bg-card px-4 py-3">
+            <VerdictHeading k="04">Your move</VerdictHeading>
+            {/* Zone C — the pause point. Recommendation (or its honest absence)
+                + the server action catalog + executed-run transcripts. */}
+            <RecommendedActionCard
+              recommendation={responsePlan?.recommended_action || null}
+              actions={inc.available_actions || []}
+              runs={inc.actions || []}
+              impact={currentImpact?.result || null}
+              canRespond={canRespond}
+              pendingAction={pendingAction}
+              onRunAction={runAction}
+            />
+            {/* The typed L1/L2/L3 lanes stay as compiled — the investigate/
+                escalate context beneath the decision. */}
+            {d.moves.some(Boolean) ? (
+              <>
+                <div className="mt-3.5 grid gap-2.5 sm:grid-cols-3">
+                  {MOVE_LANES.map((lane, i) => (
+                    <MoveLane
+                      key={lane.level}
+                      title={lane.title}
+                      level={lane.level}
+                      decision={d.moves[i]}
+                      receipt={d.moveReceipt}
+                    />
+                  ))}
+                </div>
+                <p className={cn(micro, 'mt-2.5')}>
+                  {d.planGeneratedBy
+                    ? `typed by ${d.planGeneratedBy} · advisory — Signal never executes`
+                    : 'deterministic runbook compiler · advisory — Signal never executes'}
+                </p>
+              </>
+            ) : null}
+          </section>
+
+          <section className="rounded-xl border border-border bg-card px-4 py-3">
+            <VerdictHeading k="05">Seen before — institutional memory</VerdictHeading>
+            {inc.similar?.length ? (
+              <SimilarIncidentsPanel className="mb-3" similar={inc.similar} />
+            ) : null}
+            {/* Mount the learning card only when it has something to say — a
+                header over an empty body reads as broken, not as honest. */}
+            {learningHasContent || resolutionLearningLoading || resolutionLearningError ? (
+              <ResolutionLearningCard
+                incident={inc}
+                learning={resolutionLearning}
+                loading={resolutionLearningLoading}
+                error={resolutionLearningError}
+                canRecord={canRespond}
+                onRetry={reloadResolutionLearning}
+                onRecord={recordResolutionOutcome}
+                pending={pendingAction === 'resolution-learning'}
+              />
+            ) : !inc.similar?.length ? (
+              <p className="text-xs text-muted-foreground">
+                No resembling past incident is on record for this service. Recorded resolution
+                outcomes and same-signature history will appear here.
+              </p>
+            ) : null}
+          </section>
         </main>
 
         {/* ═══ right rail : evidence ledger ═══ */}
@@ -980,75 +1791,11 @@ export default function SignalIncidentDetail() {
           <div className="flex-1 overflow-y-auto p-3">
             {tab === 'stream' ? (
               <>
-                {groupLookalikeEvents(d.events).map(({ key, members }) => {
-                  const event = members[0];
-                  return (
-                    <div
-                      key={key}
-                      className="mb-2 rounded-lg border border-border bg-muted/40 px-3 py-2"
-                    >
-                      <div className="flex items-baseline justify-between gap-2">
-                        <b className="truncate text-xs font-semibold text-foreground">
-                          {event.class || event.event_type} · {event.service}
-                          {members.length > 1 ? (
-                            <span className={cn(mono, 'ml-1.5 font-normal text-muted-foreground')}>
-                              ×{members.length}
-                            </span>
-                          ) : null}
-                        </b>
-                        <time
-                          className={cn(
-                            'whitespace-nowrap text-[10px] text-muted-foreground',
-                            mono
-                          )}
-                        >
-                          {hhmmss(event.observed_at || event.timestamp)}
-                        </time>
-                      </div>
-                      {members.length > 1 ? (
-                        <p className="mt-0.5 text-[10px] text-muted-foreground">
-                          {members.length} distinct alerts in one grouped webhook —{' '}
-                          <span className={mono}>
-                            {members
-                              .map((m) => String(m.fingerprint || m.event_id || '').slice(-6))
-                              .filter(Boolean)
-                              .join(' · ')}
-                          </span>
-                        </p>
-                      ) : null}
-                      <div className="mt-1.5 flex flex-wrap gap-1.5">
-                        <span className="rounded border border-border px-1.5 font-mono text-[9px] text-muted-foreground">
-                          {event.source}
-                        </span>
-                        {event.decision ? (
-                          <span
-                            className={cn(
-                              'rounded border px-1.5 font-mono text-[9px]',
-                              event.decision === 'suppressed'
-                                ? 'border-amber-400/50 text-amber-600 dark:text-amber-300'
-                                : 'border-border text-muted-foreground'
-                            )}
-                          >
-                            {event.decision}
-                          </span>
-                        ) : null}
-                        {Object.keys(event.dimensions || {})
-                          .filter((key) => event.dimensions[key] > 0)
-                          .map((key) => (
-                            <span
-                              key={key}
-                              className="rounded border border-blue-400/40 px-1.5 font-mono text-[9px] uppercase text-blue-600 dark:text-blue-400"
-                            >
-                              {key}
-                            </span>
-                          ))}
-                      </div>
-                    </div>
-                  );
-                })}
+                {groupLookalikeEvents(d.events).map(({ key, members }) => (
+                  <EventRow key={key} event={members[0]} members={members} />
+                ))}
               </>
             ) : null}
-
             {tab === 'evidence' ? (
               <>
                 {evidenceDegraded ? (

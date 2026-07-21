@@ -373,3 +373,45 @@ export function advisoryBands(events) {
   });
   return { sampled: evs.length, scored: scored.length, bands };
 }
+
+// atlasKnowledge summarizes WHERE the correlation engine's topology knowledge
+// comes from, over the live GET /topology payload. `source === 'atlas'` marks
+// edges written by the ratified-proposals pipeline (the engine stamps that
+// source on dispatch); pinned/observed are the operator/provider provenances.
+// Returns { available: false } when topology was not fetched or failed — the
+// board then hides the block entirely. A loaded graph with zero atlas edges is
+// an HONEST ZERO (`atlasCount: 0`), rendered as such, never hidden.
+export function atlasKnowledge(topology) {
+  const edges = topology?.edges;
+  if (!Array.isArray(edges)) return { available: false };
+  let atlasCount = 0;
+  let pinnedCount = 0;
+  let observedCount = 0;
+  let atlasConfidenceSum = 0;
+  let newestLastSeen = null;
+  for (const edge of edges) {
+    if (edge?.pinned) pinnedCount += 1;
+    else if (edge?.observed) observedCount += 1;
+    if (edge?.source === 'atlas') {
+      atlasCount += 1;
+      const confidence = Number(edge.confidence);
+      if (Number.isFinite(confidence)) atlasConfidenceSum += confidence;
+      const seen = Date.parse(edge.last_seen || '');
+      if (Number.isFinite(seen) && (newestLastSeen === null || seen > newestLastSeen)) {
+        newestLastSeen = seen;
+      }
+    }
+  }
+  return {
+    available: true,
+    total: edges.length,
+    atlasCount,
+    pinnedCount,
+    observedCount,
+    avgAtlasConfidence: atlasCount ? atlasConfidenceSum / atlasCount : null,
+    newestLastSeen: newestLastSeen === null ? null : new Date(newestLastSeen).toISOString(),
+    edgeTTLHours: Number.isFinite(Number(topology?.edge_ttl_hours))
+      ? Number(topology.edge_ttl_hours)
+      : null,
+  };
+}

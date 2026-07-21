@@ -194,6 +194,41 @@ describe('SignalTopology', () => {
     );
   });
 
+  it('renders the freshness cell only when the engine serializes it (G2)', () => {
+    setHook({
+      topology: {
+        ...TOPOLOGY,
+        edges: [
+          {
+            service: 'checkout',
+            depends_on: 'orders-api',
+            environment: 'prod',
+            source: 'atlas',
+            observed: true,
+            pinned: false,
+            confidence: 0.82,
+            freshness: 0.43,
+          },
+          {
+            service: 'worker',
+            depends_on: 'cache',
+            environment: 'prod',
+            source: 'kubernetes',
+            observed: true,
+            pinned: false,
+            confidence: 0.7,
+            // no freshness field — engines predating G2
+          },
+        ],
+      },
+    });
+    renderPage();
+    expect(screen.getByText(/checkout → orders-api/).closest('li')).toHaveTextContent(
+      'freshness 43%'
+    );
+    expect(screen.getByText(/worker → cache/).closest('li')).not.toHaveTextContent('freshness');
+  });
+
   it('falls back to nodes/edges length and zero suppressions when stats fields are missing', () => {
     setHook({ topology: { nodes: TOPOLOGY.nodes, edges: TOPOLOGY.edges } });
     renderPage();

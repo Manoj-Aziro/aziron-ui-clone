@@ -18,6 +18,7 @@ export function useSignalCorrelation() {
   const [config, setConfig] = useState(null);
   const [chains, setChains] = useState(null);
   const [incidents, setIncidents] = useState([]);
+  const [topology, setTopology] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -28,15 +29,21 @@ export function useSignalCorrelation() {
     loadSeq.current = seq;
     if (!quiet) setLoading(true);
     try {
+      // Topology rides allSettled beside the required trio: it only feeds the
+      // advisory Atlas-knowledge strip, so its failure must not fail the page.
       const [configRes, chainsRes, incidentsRes] = await Promise.all([
         signalApi.config(),
         signalApi.chains(),
         signalApi.incidents(),
       ]);
+      const [topologyRes] = await Promise.allSettled([
+        Promise.resolve().then(() => signalApi.topology()),
+      ]);
       if (loadSeq.current !== seq) return;
       setConfig(configRes || {});
       setChains(chainsRes || { chains: [], classes: [] });
       setIncidents(Array.isArray(incidentsRes) ? incidentsRes : incidentsRes?.incidents || []);
+      setTopology(topologyRes.status === 'fulfilled' ? topologyRes.value || null : null);
       setError(null);
       setLastUpdated(new Date());
     } catch (err) {
@@ -134,6 +141,7 @@ export function useSignalCorrelation() {
     config,
     chains,
     incidents,
+    topology,
     loading,
     error,
     saving,

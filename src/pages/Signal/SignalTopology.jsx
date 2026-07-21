@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/empty';
 import TopologyGraph from '@/components/signal/TopologyGraph';
 import AddEdgeForm from '@/components/signal/AddEdgeForm';
+import { ago } from '@/lib/signal/format';
 import { useSignalTopology } from '@/pages/Signal/hooks/useSignalTopology';
 import { useSignalRuntime } from '@/pages/Signal/SignalRuntimeContext';
 
@@ -77,7 +78,7 @@ function EdgeProvenance({ edges }) {
           return (
             <li
               key={`${edge.service}->${edge.depends_on}-${index}`}
-              className="grid gap-2 px-3 py-2.5 text-xs sm:grid-cols-[minmax(180px,1fr)_auto_auto_auto] sm:items-center"
+              className="grid gap-2 px-3 py-2.5 text-xs sm:grid-cols-[minmax(180px,1fr)_auto_auto_auto_auto] sm:items-center"
             >
               <div className="min-w-0">
                 <div className="truncate font-mono font-semibold text-foreground">
@@ -85,7 +86,7 @@ function EdgeProvenance({ edges }) {
                 </div>
                 <div className="mt-0.5 text-[10px] text-muted-foreground">
                   {edge.environment || 'environment unknown'} · source {edge.source || 'unknown'}
-                  {edge.last_seen ? ` · last seen ${edge.last_seen}` : ''}
+                  {edge.last_seen ? ` · last seen ${ago(edge.last_seen)}` : ''}
                 </div>
               </div>
               <span
@@ -115,6 +116,20 @@ function EdgeProvenance({ edges }) {
               >
                 {inferred ? 'inferred · ' : ''}confidence {confidenceLabel(edge.confidence)}
               </span>
+              {/* Freshness decays toward zero over the edge TTL half-life.
+                  Rendered only when the engine serializes it — an absent field
+                  renders nothing, never an invented number. */}
+              {Number.isFinite(Number(edge.freshness)) ? (
+                <span
+                  className={
+                    Number(edge.freshness) < 0.5
+                      ? 'font-mono font-semibold text-amber-700 dark:text-amber-300'
+                      : 'font-mono text-muted-foreground'
+                  }
+                >
+                  freshness {Math.round(Number(edge.freshness) * 100)}%
+                </span>
+              ) : null}
             </li>
           );
         })}

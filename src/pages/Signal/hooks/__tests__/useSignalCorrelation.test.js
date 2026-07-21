@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  topology: vi.fn(),
   config: vi.fn(),
   chains: vi.fn(),
   incidents: vi.fn(),
@@ -18,6 +19,7 @@ vi.mock('@/services/signalApiService', () => ({
     config: (...a) => mocks.config(...a),
     chains: (...a) => mocks.chains(...a),
     incidents: (...a) => mocks.incidents(...a),
+    topology: (...a) => mocks.topology(...a),
     putConfig: (...a) => mocks.putConfig(...a),
     upsertChain: (...a) => mocks.upsertChain(...a),
     updateChain: (...a) => mocks.updateChain(...a),
@@ -40,6 +42,7 @@ describe('useSignalCorrelation', () => {
     mocks.config.mockResolvedValue({ weights: { identity: 0.5 }, attach_window_s: 60 });
     mocks.chains.mockResolvedValue({ chains: [{ name: 'db-cascade' }], classes: ['timeout'] });
     mocks.incidents.mockResolvedValue([INC('INC-1', 'OPEN')]);
+    mocks.topology.mockResolvedValue({ edges: [] });
   });
 
   afterEach(() => {
@@ -70,6 +73,28 @@ describe('useSignalCorrelation', () => {
     });
     expect(result.current.incidents).toEqual([INC('INC-1', 'OPEN')]);
     expect(result.current.lastUpdated).toBeInstanceOf(Date);
+  });
+
+  it('exposes topology for the Atlas-knowledge strip and tolerates its failure', async () => {
+    mocks.topology.mockResolvedValue({
+      edges: [{ service: 'a', depends_on: 'b', source: 'atlas' }],
+    });
+    const { result, unmount } = await ready();
+    expect(result.current.topology).toEqual({
+      edges: [{ service: 'a', depends_on: 'b', source: 'atlas' }],
+    });
+    expect(result.current.error).toBeNull();
+    unmount();
+
+    // Topology is advisory: its failure must not fail the page load.
+    mocks.topology.mockRejectedValue(new Error('no topology surface'));
+    const second = await ready();
+    expect(second.result.current.topology).toBeNull();
+    expect(second.result.current.error).toBeNull();
+    expect(second.result.current.config).toEqual({
+      weights: { identity: 0.5 },
+      attach_window_s: 60,
+    });
   });
 
   it('unwraps a {incidents: [...]} envelope as well as a bare array', async () => {

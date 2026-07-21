@@ -8,6 +8,7 @@ import {
   GROUPS,
   STAGE_IDS,
   advisoryBands,
+  atlasKnowledge,
   attachThreshold,
   buildGroups,
   correlationCapabilities,
@@ -256,6 +257,10 @@ export default function PipelineBoard({
     [engineConfig]
   );
   const attach = useMemo(() => attachThreshold(engineConfig), [engineConfig]);
+  const knowledge = useMemo(() => atlasKnowledge(engine?.topology), [engine]);
+  // G3 receipt: /meta.discovery_refresh — absent on engines that predate it,
+  // in which case the line simply does not render.
+  const discoveryRefresh = engineMeta?.discovery_refresh || null;
   const capabilities = useMemo(
     () =>
       engineCapabilities({
@@ -668,6 +673,63 @@ export default function PipelineBoard({
             <CapabilityChip key={c.key} chip={c} />
           ))}
         </div>
+        {/* W1.3a — WHERE the engine's topology knowledge comes from. Every
+            number is computed from the live /topology payload; the block hides
+            only when that fetch failed. Zero atlas edges is an honest state. */}
+        {knowledge.available ? (
+          <>
+            <hr className="my-3 border-border" />
+            <div className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-violet-600 dark:text-violet-400">
+              Knowledge source · Atlas
+            </div>
+            {knowledge.atlasCount ? (
+              <div className="mt-1.5 flex flex-col gap-1 text-[11.5px] text-muted-foreground">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span>edges by provenance</span>
+                  <span className="font-mono text-foreground">
+                    {knowledge.atlasCount} atlas-ratified · {knowledge.pinnedCount} pinned ·{' '}
+                    {knowledge.observedCount} observed
+                    <span className="text-muted-foreground"> (of {knowledge.total})</span>
+                  </span>
+                </div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <span>avg confidence · atlas edges</span>
+                  <span className="font-mono text-foreground">
+                    {Math.round(knowledge.avgAtlasConfidence * 100)}%
+                  </span>
+                </div>
+                {knowledge.newestLastSeen ? (
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span>newest Atlas observation</span>
+                    <span className="font-mono text-foreground">
+                      {ago(knowledge.newestLastSeen)}
+                    </span>
+                  </div>
+                ) : null}
+                {discoveryRefresh?.last_run_at ? (
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span>last discovery refresh</span>
+                    <span className="font-mono text-foreground">
+                      {ago(discoveryRefresh.last_run_at)}
+                      {typeof discoveryRefresh.last_stored === 'number'
+                        ? ` · stored ${discoveryRefresh.last_stored}`
+                        : ''}
+                    </span>
+                  </div>
+                ) : null}
+                <div className="text-[10px]">
+                  confidence decays over the edge-TTL half-life
+                  {knowledge.edgeTTLHours ? ` (TTL ${knowledge.edgeTTLHours}h)` : ''}
+                </div>
+              </div>
+            ) : (
+              <div className="mt-1.5 text-[11.5px] text-muted-foreground">
+                no Atlas-derived edges ratified yet — proposals ratify into the graph via the
+                discovery queue
+              </div>
+            )}
+          </>
+        ) : null}
       </>
     ),
   };

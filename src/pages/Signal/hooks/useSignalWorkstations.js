@@ -227,6 +227,42 @@ export function workstationDisplayName(w) {
   return w?.name || '';
 }
 
+// workstationsClaimingIncident — which workstation VIEWS claim an incident, with
+// the reason stated. Workstations are read-time lenses, not incident fields:
+// the default view shows everything; a uc-* view claims by its service scope
+// (UC_META — the same rule the board's incident counts use). Rows without a
+// service scope claim nothing. Pass the server list when available; an empty/
+// absent list falls back to the seeded definitions so the answer stays honest
+// offline (callers should label that provenance).
+export function workstationsClaimingIncident(list, incident) {
+  const service = incident?.service;
+  if (!service) return [];
+  const rows =
+    Array.isArray(list) && list.length
+      ? list
+      : [{ id: 'default', name: 'Default workstation' }, ...SEEDED_WS];
+  const claims = [];
+  for (const w of rows) {
+    if (w.id === 'default') {
+      claims.push({
+        id: w.id,
+        name: workstationDisplayName(w) || 'Default workstation',
+        reason: 'default view — shows every incident',
+      });
+      continue;
+    }
+    const services = UC_META[w.id]?.services || w.services || [];
+    if (services.includes(service)) {
+      claims.push({
+        id: w.id,
+        name: workstationDisplayName(w),
+        reason: `service scope includes ${service}`,
+      });
+    }
+  }
+  return claims;
+}
+
 export function useSignalWorkstations({ sources = [], overview = null } = {}) {
   const [custom, setCustom] = useState(() => loadCustomWs());
   const [incidents, setIncidents] = useState([]);
@@ -367,6 +403,21 @@ export function useSignalWorkstations({ sources = [], overview = null } = {}) {
     });
     setMode('board');
   }, []);
+
+  // Deep link: /signal/integrations?ws=<id> activates that workstation once it
+  // exists in the list (server rows can arrive after first paint). Consumed
+  // once — after activation the stored selection is authoritative again.
+  const pendingDeepLink = useRef(
+    typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('ws') : null
+  );
+  useEffect(() => {
+    const want = pendingDeepLink.current;
+    if (!want) return;
+    if (workstations.some((w) => w.id === want)) {
+      pendingDeepLink.current = null;
+      setActive(want);
+    }
+  }, [workstations, setActive]);
 
   const createWorkstation = useCallback(
     async ({ name, labels, description }) => {

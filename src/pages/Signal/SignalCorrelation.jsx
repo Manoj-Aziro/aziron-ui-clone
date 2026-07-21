@@ -9,6 +9,8 @@ import ChainList from '@/components/signal/ChainList';
 import ChainDesigner from '@/components/signal/ChainDesigner';
 import ThresholdTuner from '@/components/signal/ThresholdTuner';
 import RuleProposalQueue from '@/components/signal/RuleProposalQueue';
+import { atlasKnowledge } from '@/components/signal/pipeline/pipelineModel';
+import { ago } from '@/lib/signal/format';
 import { useSignalCorrelation } from '@/pages/Signal/hooks/useSignalCorrelation';
 
 // SignalCorrelation — the Correlation Engine view from the prototype: five
@@ -52,6 +54,7 @@ export default function SignalCorrelation() {
     config,
     chains,
     incidents,
+    topology,
     loading,
     error,
     saving,
@@ -61,6 +64,7 @@ export default function SignalCorrelation() {
     deleteChain,
     reload,
   } = useSignalCorrelation();
+  const knowledge = useMemo(() => atlasKnowledge(topology), [topology]);
 
   const [tuneOpen, setTuneOpen] = useState(false);
   const [designerOpen, setDesignerOpen] = useState(false);
@@ -148,6 +152,39 @@ export default function SignalCorrelation() {
           <ThresholdTuner open={tuneOpen} config={config} onApply={putConfig} saving={saving} />
 
           <RuleProposalQueue />
+
+          {/* W1.3a — the same atlasKnowledge() numbers the pipeline Correlate
+              card shows, as a one-line strip. Hidden only when the topology
+              fetch failed; zero atlas edges renders the honest zero. */}
+          {knowledge.available ? (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-violet-400/40 bg-violet-500/[0.05] px-4 py-2.5 text-[11.5px] text-muted-foreground">
+              <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-violet-600 dark:text-violet-400">
+                Knowledge source · Atlas
+              </span>
+              {knowledge.atlasCount ? (
+                <>
+                  <span className="font-mono text-foreground">
+                    {knowledge.atlasCount} atlas-ratified · {knowledge.pinnedCount} pinned ·{' '}
+                    {knowledge.observedCount} observed (of {knowledge.total})
+                  </span>
+                  <span>
+                    avg confidence{' '}
+                    <b className="font-mono text-foreground">
+                      {Math.round(knowledge.avgAtlasConfidence * 100)}%
+                    </b>
+                  </span>
+                  {knowledge.newestLastSeen ? (
+                    <span>
+                      newest observation{' '}
+                      <b className="font-mono text-foreground">{ago(knowledge.newestLastSeen)}</b>
+                    </span>
+                  ) : null}
+                </>
+              ) : (
+                <span>no Atlas-derived edges ratified yet</span>
+              )}
+            </div>
+          ) : null}
 
           {/* the five dimensions */}
           <div>

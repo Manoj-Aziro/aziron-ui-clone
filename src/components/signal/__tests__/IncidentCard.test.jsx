@@ -182,4 +182,23 @@ describe('IncidentCard', () => {
     renderCard({ id: 'INC-2', severity: 'P2', state: 'FORMING', title: 't', service: 's' });
     expect(screen.getAllByText('0')).toHaveLength(2);
   });
+  it('renders the compact Atlas code-verdict badge when the list payload carries it', () => {
+    renderCard({
+      ...baseIncident,
+      rca: { confidence: 66, pending: false, code_verdict: 'change_no_intersection' },
+    });
+    expect(screen.getByText('CODE ✗')).toBeInTheDocument();
+
+    renderCard({
+      ...baseIncident,
+      id: 'INC-3',
+      rca: { confidence: 91, pending: false, code_verdict: 'change_intersects' },
+    });
+    expect(screen.getByText('CODE ✓')).toBeInTheDocument();
+  });
+
+  it('renders no verdict badge when the payload has no code_verdict', () => {
+    renderCard({ ...baseIncident, rca: { confidence: 92, pending: false } });
+    expect(screen.queryByText(/CODE [✓✗]/)).not.toBeInTheDocument();
+  });
 });

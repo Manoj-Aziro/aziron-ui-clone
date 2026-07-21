@@ -60,7 +60,74 @@ describe('RuleProposalQueue', () => {
     await waitFor(() =>
       expect(mocks.success).toHaveBeenCalledWith('Discovery complete — 2 new, 3 unchanged')
     );
-    expect(mocks.proposals).toHaveBeenCalledTimes(2);
+    // Each load fetches pending + the auto-approved ledger: 2 loads × 2 lists.
+    expect(mocks.proposals).toHaveBeenCalledTimes(4);
+  });
+
+  it('fetches both the pending queue and the auto-approved ledger on load', async () => {
+    render(<RuleProposalQueue />);
+    await screen.findByText('mined:http · api_5xx → conn_timeout');
+    expect(mocks.proposals).toHaveBeenCalledWith({ status: 'pending' });
+    expect(mocks.proposals).toHaveBeenCalledWith({ status: 'auto_approved' });
+  });
+
+  it('renders auto-approved rows read-only with the full audit receipt', async () => {
+    const autoProposal = {
+      id: 'PROP-9',
+      kind: 'topology_edge',
+      status: 'auto_approved',
+      payload: { service: 'mesh-gateway', depends_on: 'mesh-checkout' },
+      confidence: 0.94,
+      decided_at: '2026-07-21T09:00:00Z',
+      decided_by: 'auto:atlas',
+      result: 'topology edge added: mesh-gateway -> mesh-checkout',
+      provenance: { source: 'atlas', method: 'route-contract', commit_sha: '47888fad9aaa' },
+    };
+    mocks.proposals.mockImplementation((params) =>
+      Promise.resolve(
+        params?.status === 'auto_approved'
+          ? { proposals: [autoProposal] }
+          : { proposals: [proposal] }
+      )
+    );
+    render(<RuleProposalQueue />);
+    await screen.findByText('mined:http · api_5xx → conn_timeout');
+
+    fireEvent.click(screen.getByRole('tab', { name: /Auto-approved 1/ }));
+    expect(screen.getByText('mesh-gateway → mesh-checkout')).toBeInTheDocument();
+    expect(screen.getByText('auto-approved · atlas ≥ 0.90')).toBeInTheDocument();
+    expect(screen.getByText('auto:atlas')).toBeInTheDocument();
+    // The dispatch commit receipt, verbatim.
+    expect(
+      screen.getByText('topology edge added: mesh-gateway -> mesh-checkout')
+    ).toBeInTheDocument();
+    expect(screen.getByText(/atlas · route-contract · commit 47888fad9aaa/)).toBeInTheDocument();
+    // Read-only: the ledger offers no decision buttons.
+    expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument();
+  });
+
+  it('shows the honest empty-ledger copy and surfaces pending dispatch failures', async () => {
+    mocks.proposals.mockImplementation((params) =>
+      Promise.resolve(
+        params?.status === 'auto_approved'
+          ? { proposals: [] }
+          : {
+              proposals: [
+                { ...proposal, result: 'auto-approval dispatch failed: store not durable' },
+              ],
+            }
+      )
+    );
+    render(<RuleProposalQueue />);
+    // A pending proposal carrying a result is a failed auto-approval dispatch —
+    // it must be visible, not silently hidden.
+    expect(
+      await screen.findByText('auto-approval dispatch failed: store not durable')
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: /Auto-approved 0/ }));
+    expect(screen.getByText(/No auto-approved proposals\. Atlas proposals at/)).toBeInTheDocument();
   });
 
   it('ratifies or rejects through the native proposal endpoints', async () => {

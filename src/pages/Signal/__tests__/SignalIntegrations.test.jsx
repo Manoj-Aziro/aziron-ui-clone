@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   signalMeta: vi.fn(),
   signalEvents: vi.fn(),
   signalProposals: vi.fn(),
+  signalTopology: vi.fn(),
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
   toastInfo: vi.fn(),
@@ -58,6 +59,7 @@ vi.mock('@/services/signalApiService', () => ({
     meta: (...a) => mocks.signalMeta(...a),
     events: (...a) => mocks.signalEvents(...a),
     proposals: (...a) => mocks.signalProposals(...a),
+    topology: (...a) => mocks.signalTopology(...a),
   },
 }));
 
@@ -137,6 +139,7 @@ describe('SignalIntegrations', () => {
     mocks.signalMeta.mockRejectedValue(new Error('meta unavailable'));
     mocks.signalEvents.mockResolvedValue({ events: [] });
     mocks.signalProposals.mockRejectedValue(new Error('proposals unavailable'));
+    mocks.signalTopology.mockRejectedValue(new Error('topology unavailable'));
   });
 
   it('shows the skeleton while loading with no sources or delivery yet', () => {
@@ -324,6 +327,56 @@ describe('SignalIntegrations', () => {
     expect(screen.queryByText('Learning layer')).not.toBeInTheDocument();
     expect(screen.queryByText('Unclassified')).not.toBeInTheDocument();
     expect(screen.queryByText('Low coverage')).not.toBeInTheDocument();
+  });
+
+  it('names the Atlas knowledge source on the Correlate card from the live topology payload', async () => {
+    mocks.signalTopology.mockResolvedValue({
+      edges: [
+        {
+          service: 'g',
+          depends_on: 'c',
+          source: 'atlas',
+          observed: true,
+          confidence: 0.9,
+          last_seen: '2026-07-21T09:00:00Z',
+        },
+        {
+          service: 'c',
+          depends_on: 'd',
+          source: 'atlas',
+          observed: true,
+          confidence: 0.7,
+          last_seen: '2026-07-21T10:00:00Z',
+        },
+        { service: 'g', depends_on: 'd', source: 'config', pinned: true, confidence: 1 },
+      ],
+    });
+    setHook({ sources: [{ key: 'cloudwatch', enabled: true }], delivery: {} });
+    renderPage();
+    expect(await screen.findByText('Knowledge source · Atlas')).toBeInTheDocument();
+    expect(screen.getByText(/2 atlas-ratified · 1 pinned · 2 observed/)).toBeInTheDocument();
+    expect(screen.getByText('80%')).toBeInTheDocument();
+    expect(screen.getByText(/confidence decays over the edge-TTL half-life/)).toBeInTheDocument();
+    // No /meta discovery_refresh on this engine → the refresh line is absent.
+    expect(screen.queryByText('last discovery refresh')).not.toBeInTheDocument();
+  });
+
+  it('hides the knowledge block when topology fails, shows the honest zero when no atlas edges', async () => {
+    setHook({ sources: [{ key: 'cloudwatch', enabled: true }], delivery: {} });
+    const { unmount } = renderPage();
+    await screen.findByText('Decision · deterministic');
+    expect(screen.queryByText('Knowledge source · Atlas')).not.toBeInTheDocument();
+    unmount();
+
+    mocks.signalTopology.mockResolvedValue({
+      edges: [
+        { service: 'g', depends_on: 'c', source: 'runtime', observed: true, confidence: 0.5 },
+      ],
+    });
+    setHook({ sources: [{ key: 'cloudwatch', enabled: true }], delivery: {} });
+    renderPage();
+    expect(await screen.findByText('Knowledge source · Atlas')).toBeInTheDocument();
+    expect(screen.getByText(/no Atlas-derived edges ratified yet/)).toBeInTheDocument();
   });
 
   it('labels the decision core with engine defaults when config is unavailable', async () => {

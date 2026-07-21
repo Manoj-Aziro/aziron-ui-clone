@@ -4,6 +4,7 @@ import { Ticket } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ago } from '@/lib/signal/format';
 import { SeverityBadge, StateBadge, SourceChip } from '@/components/signal/atoms';
+import { CodeVerdictBadge } from '@/components/signal/codeReceipts';
 
 const HUMAN_SOURCES = new Set(['api', 'jira', 'manual', 'slack', 'teams', 'ui', 'user']);
 const SYSTEM_SOURCES = new Set([
@@ -169,6 +170,9 @@ export default function IncidentCard({ incident }) {
               RCA {rca.confidence ?? 0}%{rca.pending ? ' · pending' : ''}
             </span>
           ) : null}
+          {/* Renders only when the list payload carries the Atlas verdict —
+              absent field → no badge, never an "unknown" placeholder. */}
+          <CodeVerdictBadge compact verdict={rca?.code_verdict} />
         </div>
       ) : null}
     </Link>

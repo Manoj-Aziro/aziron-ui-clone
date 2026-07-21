@@ -258,3 +258,55 @@ describe('advisoryBands', () => {
     expect(summary.bands).toEqual({ auto_merge: 1, suggest: 1, low: 2 });
   });
 });
+
+// ── atlasKnowledge — the Correlate card's "Knowledge source · Atlas" numbers ──
+import { atlasKnowledge } from '../pipelineModel';
+
+describe('atlasKnowledge', () => {
+  const edge = (overrides) => ({
+    service: 'a',
+    depends_on: 'b',
+    source: 'atlas',
+    observed: true,
+    pinned: false,
+    confidence: 0.8,
+    last_seen: '2026-07-21T09:00:00Z',
+    ...overrides,
+  });
+
+  it('is unavailable when topology was not fetched or failed', () => {
+    expect(atlasKnowledge(null)).toEqual({ available: false });
+    expect(atlasKnowledge({})).toEqual({ available: false });
+  });
+
+  it('counts provenance and averages confidence over atlas edges only', () => {
+    const result = atlasKnowledge({
+      edges: [
+        edge({ confidence: 0.9, last_seen: '2026-07-21T09:00:00Z' }),
+        edge({ confidence: 0.7, last_seen: '2026-07-21T10:00:00Z' }),
+        edge({ source: 'config', pinned: true, observed: false, confidence: 1 }),
+        edge({ source: 'runtime', confidence: 0.4 }),
+      ],
+    });
+    expect(result.available).toBe(true);
+    expect(result.total).toBe(4);
+    expect(result.atlasCount).toBe(2);
+    expect(result.pinnedCount).toBe(1);
+    expect(result.observedCount).toBe(3);
+    expect(result.avgAtlasConfidence).toBeCloseTo(0.8);
+    expect(result.newestLastSeen).toBe('2026-07-21T10:00:00.000Z');
+  });
+
+  it('reports an honest zero when the graph has no atlas edges', () => {
+    const result = atlasKnowledge({ edges: [edge({ source: 'runtime' })] });
+    expect(result.available).toBe(true);
+    expect(result.atlasCount).toBe(0);
+    expect(result.avgAtlasConfidence).toBeNull();
+    expect(result.newestLastSeen).toBeNull();
+  });
+
+  it('passes edge_ttl_hours through only when serialized (G2)', () => {
+    expect(atlasKnowledge({ edges: [] }).edgeTTLHours).toBeNull();
+    expect(atlasKnowledge({ edges: [], edge_ttl_hours: 720 }).edgeTTLHours).toBe(720);
+  });
+});

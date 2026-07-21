@@ -54,6 +54,20 @@ export function sourceMeta(key) {
   return SIGNAL_SOURCES[key] || { name: key || 'unknown', color: '#94A3B8' };
 }
 
+// Atlas receipt chip — violet marks a claim sourced from the Atlas code graph
+// (advisory, never a decision input). One definition; SignalIncidentDetail and
+// IncidentStory previously carried duplicate copies of this class string.
+export const atlasChipClass =
+  'inline-flex items-center gap-1 rounded border border-violet-400/50 px-1.5 py-0.5 font-mono text-[9px] tracking-wide text-violet-600 dark:text-violet-300';
+
+export function AtlasChip({ children, title, className }) {
+  return (
+    <span title={title} className={cn(atlasChipClass, className)}>
+      {children}
+    </span>
+  );
+}
+
 // Severity badge (P1–P4). Accepts either a P-code or a raw severity word.
 export function SeverityBadge({ severity, className }) {
   const p = /^P[1-4]$/i.test(String(severity || ''))
@@ -105,4 +119,12 @@ export function SourceChip({ source, className }) {
   );
 }
 
-export default { SeverityBadge, StateBadge, SourceChip, sourceMeta, SIGNAL_SOURCES };
+export default {
+  SeverityBadge,
+  StateBadge,
+  SourceChip,
+  AtlasChip,
+  atlasChipClass,
+  sourceMeta,
+  SIGNAL_SOURCES,
+};

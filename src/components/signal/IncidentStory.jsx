@@ -16,31 +16,99 @@ import { AlertTriangle, Check, Lock, Play, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { ago, hhmmss } from '@/lib/signal/format';
+import { atlasChipClass } from '@/components/signal/atoms';
+import {
+  CodeVerdictBadge,
+  ConfidenceArithmetic,
+  CallPath,
+  SimilarIncidentsPanel,
+  SymbolChip,
+  UntestedChangedWarning,
+  baseName,
+  parseResultJSON,
+} from '@/components/signal/codeReceipts';
 
 const mono = 'font-mono tabular-nums';
 const micro = 'text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground';
-const atlasChip =
-  'inline-flex items-center gap-1 rounded border border-violet-400/50 px-1.5 py-0.5 font-mono text-[9px] tracking-wide text-violet-600 dark:text-violet-300';
+const atlasChip = atlasChipClass;
 const receipt =
   'inline-flex items-center rounded border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-[9.5px] text-muted-foreground';
 
-function parseResult(record) {
-  if (!record?.result) return null;
-  try {
-    return JSON.parse(record.result);
-  } catch {
-    return null;
-  }
-}
-
 function findingOf(record) {
-  return parseResult(record)?.results?.[0] || null;
+  return parseResultJSON(record)?.results?.[0] || null;
 }
 
-function baseName(path) {
-  return String(path || '')
-    .split('/')
-    .pop();
+/**
+ * openingStep finds the correlation step the ENGINE recorded when it decided
+ * this incident was new. The narrative must quote that decision rather than
+ * assert it: an incident whose first recorded step is something else (a
+ * declaration, an adoption from a ticket) has a different origin story, and
+ * claiming a clean dedup miss for it would be a lie the data does not support.
+ */
+function openingStep(incident) {
+  return (incident.agent_loop || []).find(
+    (step) => step.kind === 'correlation' && /dedup gate/i.test(step.title || '')
+  );
+}
+
+/** originOf reports how the incident came into being, from recorded facts. */
+function originOf(incident) {
+  const origin = incident.origin;
+  if (origin?.channel) return origin;
+  return null;
+}
+
+/**
+ * representativeFold picks the MOST COMMON scoring profile among the events
+ * that were folded in — a real event's real arithmetic, not an average across
+ * events that scored differently. Averaging would produce a formula that no
+ * event actually computed, which is exactly the kind of plausible-but-false
+ * number this view exists to avoid.
+ */
+function representativeFold(events) {
+  const folded = events.filter(
+    (e) => (e.decision === 'suppressed' || e.decision === 'attached') && e.dimensions
+  );
+  if (!folded.length) return null;
+  const buckets = new Map();
+  const SCORING = ['signature', 'topology', 'causal', 'change', 'temporal'];
+  for (const event of folded) {
+    const key = JSON.stringify(
+      Object.entries(event.dimensions)
+        .filter(([k, v]) => v > 0 && SCORING.includes(k))
+        .sort()
+    );
+    const bucket = buckets.get(key) || { count: 0, event, members: [] };
+    bucket.count += 1;
+    bucket.members.push(event);
+    buckets.set(key, bucket);
+  }
+  let best = null;
+  for (const bucket of buckets.values()) {
+    if (!best || bucket.count > best.count) best = bucket;
+  }
+  return best ? { ...best, totalFolded: folded.length } : null;
+}
+
+/** Human label for what a dimension score of this magnitude means. */
+function dimensionMeaning(key, value) {
+  if (value === undefined || value === null) {
+    return key === 'causal' ? 'no chain' : key === 'change' ? 'no anchor' : 'not scored';
+  }
+  switch (key) {
+    case 'signature':
+      return value === 1 ? 'exact match' : 'same class, related service';
+    case 'topology':
+      return value === 1 ? 'same service' : 'dependency edge';
+    case 'causal':
+      return value === 1 ? 'chain step' : 'shared chain';
+    case 'change':
+      return 'after change anchor';
+    case 'temporal':
+      return value === 1 ? 'same burst' : 'in window';
+    default:
+      return '';
+  }
 }
 
 /** One chapter on the spine: timestamp gutter, node, heading, body. */
@@ -130,20 +198,29 @@ Step.propTypes = {
 export default function IncidentStory({
   incident,
   derived,
-  actions,
+  tuning,
   canRespond,
   pendingAction,
   onRunAction,
 }) {
   if (!incident || !derived) return null;
-  const { events, suppressed, incidentImpact, codeContext, logSites, freshness } = derived;
+  const { events, suppressed, incidentImpact, codeContext, logContext, logSites, freshness } =
+    derived;
   const rca = incident.rca;
   const reopens = incident.reopen_count || 0;
   const runs = incident.actions || [];
-  const ingested = (incident.event_count || 0) + suppressed;
+  // event_count ALREADY counts the suppressed events — they are rows in the
+  // events array with decision="suppressed". Adding suppressed_count on top
+  // double-counts them and understates the noise ratio, which is how this read
+  // 122/39.3% while the cockpit funnel read the true 74/64.9%.
+  const ingested = incident.event_count || 0;
   const noisePct = ingested ? ((suppressed / ingested) * 100).toFixed(1) : null;
 
+  const fold = representativeFold(events);
+  const dedupStep = openingStep(incident);
+  const declaredOrigin = originOf(incident);
   const impact = findingOf(incidentImpact);
+  const logCtx = findingOf(logContext);
   const rawCodeCtx = findingOf(codeContext);
   // A count that is not a number is a bug upstream, not something to render:
   // show "—" rather than NaN, and never claim a token cost we do not have.
@@ -164,11 +241,13 @@ export default function IncidentStory({
   // Chapter numbers are positional: conditional chapters (Breathed, Remediated)
   // only exist when they actually happened, and the spine must stay 1..n with
   // no gaps. Derive the order once rather than mutating a counter mid-render.
+  const similar = Array.isArray(incident.similar) ? incident.similar : [];
   const order = [
     'detected',
     'correlated',
     ...(reopens > 0 ? ['breathed'] : []),
     'investigated',
+    ...(similar.length ? ['history'] : []),
     'code',
     ...(runs.length ? ['remediated'] : []),
     'move',
@@ -185,17 +264,37 @@ export default function IncidentStory({
           title="Detected"
           lead={
             <>
-              A {events[0]?.event_type || 'monitoring'} event on{' '}
-              <b className="text-foreground">{incident.service}</b> matched no open incident, so
-              Signal opened this one. The dedup gate searched back for signature{' '}
-              <span className={mono}>{String(incident.signature_hash || '').slice(0, 10)}…</span>{' '}
-              and found nothing — a genuinely new fault, not a duplicate.
+              {declaredOrigin ? (
+                <>
+                  This incident was <b className="text-foreground">declared</b> via{' '}
+                  {declaredOrigin.channel}
+                  {declaredOrigin.reporter ? <> by {declaredOrigin.reporter}</> : null} rather than
+                  opened by correlation.
+                </>
+              ) : (
+                <>
+                  A {events[0]?.event_type || 'monitoring'} event on{' '}
+                  <b className="text-foreground">{incident.service}</b>
+                  {events[0]?.source ? <> from {events[0].source}</> : null} opened this incident.
+                </>
+              )}{' '}
+              {dedupStep ? (
+                <>
+                  The engine recorded: <i>{dedupStep.result || dedupStep.title}</i>
+                </>
+              ) : (
+                <>
+                  No dedup-gate decision is recorded for this incident, so how it passed the
+                  duplicate check is not shown here.
+                </>
+              )}
             </>
           }
           receipts={[
             `signature ${String(incident.signature_hash || '').slice(0, 10)}`,
             `severity ${incident.severity}`,
             `environment ${incident.environment}`,
+            `origin ${events[0]?.origin || incident.data_origin || 'unknown'}`,
           ]}
         />
 
@@ -219,8 +318,115 @@ export default function IncidentStory({
             `ingested ${ingested}`,
             `suppressed ${suppressed}`,
             `sources ${(incident.sources || []).join(' · ') || '—'}`,
+            ...(tuning
+              ? [
+                  `weights signal.yaml · sum ${tuning.sum.toFixed(1)}`,
+                  `attach_threshold ${tuning.threshold.toFixed(2)}`,
+                ]
+              : []),
           ]}
         >
+          {fold && tuning ? (
+            <div className="mt-2.5 rounded-lg border border-border bg-muted/30 px-4 py-3">
+              {/* The engine's actual arithmetic for a real fold, weights and
+                  threshold read from the running config — not restated here. */}
+              <code className="block rounded bg-background/60 px-2.5 py-2 font-mono text-[11px] leading-relaxed text-foreground/90">
+                score ={' '}
+                {tuning.order.map((key, i) => {
+                  const value = fold.event.dimensions?.[key];
+                  const proximity =
+                    key === 'topology' ? fold.event.dimensions?.topology_proximity : null;
+                  return (
+                    <span key={key}>
+                      {i > 0 ? ' + ' : ''}
+                      {tuning.weights[key].toFixed(2)}×<b>{key}</b>{' '}
+                      {proximity
+                        ? `(0.9×${Number(proximity).toFixed(2)})`
+                        : value > 0
+                          ? value.toFixed(2)
+                          : '—'}
+                    </span>
+                  );
+                })}{' '}
+                = <b>{Number(fold.event.score).toFixed(3)}</b>{' '}
+                <span
+                  className={
+                    fold.event.score >= tuning.threshold
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-amber-600 dark:text-amber-400'
+                  }
+                >
+                  {fold.event.score >= tuning.threshold ? '≥' : '<'} {tuning.threshold.toFixed(2)}{' '}
+                  attach {fold.event.score >= tuning.threshold ? '✓' : '(joined at creation)'}
+                </span>
+              </code>
+              <div className="mt-2.5">
+                {tuning.order.map((key) => {
+                  const value = fold.event.dimensions?.[key];
+                  return (
+                    <div
+                      key={key}
+                      className="my-1 grid grid-cols-[80px_1fr_auto] items-center gap-3"
+                    >
+                      <span className="text-[11.5px] text-foreground/80">{key}</span>
+                      <span
+                        className={cn(
+                          'h-1.5 overflow-hidden rounded bg-muted',
+                          !value &&
+                            'bg-[repeating-linear-gradient(45deg,hsl(var(--muted))_0_4px,hsl(var(--border))_4px_5px)]'
+                        )}
+                      >
+                        {value ? (
+                          <span
+                            className="block h-full rounded-r bg-blue-500"
+                            style={{ width: `${Math.min(100, Math.round(value * 100))}%` }}
+                          />
+                        ) : null}
+                      </span>
+                      <span className={cn(mono, 'text-right text-[11px] text-muted-foreground')}>
+                        {value ? value.toFixed(2) : '—'} ·{' '}
+                        {key === 'topology' && fold.event.dimensions?.topology_proximity
+                          ? `edge confidence ${Number(
+                              fold.event.dimensions.topology_proximity
+                            ).toFixed(2)} (atlas)`
+                          : dimensionMeaning(key, value)}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+              <details className="mt-2.5 border-t border-border pt-2">
+                <summary className="cursor-pointer text-[12px] font-semibold text-blue-600 dark:text-blue-400">
+                  Expand the ×{fold.count} group
+                </summary>
+                <div className="mt-1.5 grid gap-1">
+                  {fold.members.slice(0, 6).map((member) => (
+                    <div
+                      key={member.event_id}
+                      className={cn(
+                        mono,
+                        'flex justify-between gap-3 text-[10.5px] text-muted-foreground'
+                      )}
+                    >
+                      <span className="truncate">
+                        {String(member.event_id).slice(-16)} · {member.class || member.event_type}
+                      </span>
+                      <span className="whitespace-nowrap">
+                        {hhmmss(member.observed_at || member.timestamp)} ·{' '}
+                        {Number(member.score ?? 0).toFixed(2)} · {member.decision}
+                      </span>
+                    </div>
+                  ))}
+                  {fold.count > 6 ? (
+                    <div className={cn(mono, 'text-[10.5px] text-muted-foreground')}>
+                      {fold.count - 6} more events with the identical scoring profile
+                    </div>
+                  ) : null}
+                </div>
+              </details>
+            </div>
+          ) : null}
+
           <div className="mt-2.5 flex items-center gap-5 rounded-lg border border-border bg-muted/30 px-4 py-3">
             <div>
               <div className={cn(mono, 'text-2xl font-bold leading-none text-foreground')}>
@@ -302,17 +508,46 @@ export default function IncidentStory({
             ) : null}
           </div>
           {rca ? (
-            <div className="mt-3 flex items-center gap-4 border-t border-border pt-3">
-              <div>
-                <div className={cn(mono, 'text-3xl font-bold leading-none text-foreground')}>
-                  {rca.confidence}%
+            <div className="mt-3 border-t border-border pt-3">
+              <div className="flex items-center gap-4">
+                <div>
+                  <div className={cn(mono, 'text-3xl font-bold leading-none text-foreground')}>
+                    {rca.confidence}%
+                  </div>
+                  <div className={micro}>RCA confidence</div>
+                  <CodeVerdictBadge className="mt-1" verdict={rca.code_verdict} />
                 </div>
-                <div className={micro}>RCA confidence</div>
+                <p className="max-w-[52ch] text-[12.5px] text-muted-foreground">{rca.root_cause}</p>
               </div>
-              <p className="max-w-[52ch] text-[12.5px] text-muted-foreground">{rca.root_cause}</p>
+              <ConfidenceArithmetic
+                className="mt-2"
+                factors={rca.confidence_factors}
+                confidence={rca.confidence}
+              />
             </div>
           ) : null}
         </Chapter>
+
+        {/* ── Seen before — institutional memory ───────────────────── */}
+        {similar.length ? (
+          <Chapter
+            index={n('history')}
+            at={incident.opened_at}
+            title={`Seen before — ${similar.length} resembling past incident${
+              similar.length > 1 ? 's' : ''
+            }`}
+            lead={
+              <>
+                Signal checked its institutional memory: past incidents whose recorded identity
+                overlaps this one. Each outcome below is the engine&apos;s recorded sentence,{' '}
+                <b className="text-foreground">verbatim</b> — the sentence is the receipt.
+              </>
+            }
+            receipts={[`similar ${similar.length}`]}
+          >
+            <SimilarIncidentsPanel className="mt-2.5" similar={similar} />
+          </Chapter>
+        ) : null}
 
         {/* ── Code intelligence · Atlas ────────────────────────────── */}
         <Chapter
@@ -376,6 +611,41 @@ export default function IncidentStory({
             </div>
           ) : null}
 
+          {/* The lines THIS incident produced, resolved to the code that emitted them */}
+          {logCtx ? (
+            <div className="mt-2.5 rounded-lg border border-border bg-card px-4 py-3">
+              <div className={micro}>
+                log context · {logCtx.matched_count} of{' '}
+                {logCtx.matched_count + logCtx.unmatched_count} phrase(s) resolved to code
+              </div>
+              <div className="mt-1.5 grid gap-1">
+                {(logCtx.matched || []).slice(0, 6).map((match) => (
+                  <div
+                    key={`${match.file}:${match.line}`}
+                    className="flex flex-wrap items-baseline gap-2"
+                  >
+                    <span className={cn(mono, 'text-[11px] text-violet-600 dark:text-violet-300')}>
+                      {baseName(match.file)}:{match.line}
+                    </span>
+                    <span className="text-[11px] font-semibold text-foreground">
+                      {match.symbol}
+                    </span>
+                    {match.owner ? <span className={atlasChip}>{match.owner}</span> : null}
+                    <span className="truncate text-[11px] text-muted-foreground">
+                      &ldquo;{match.phrase}&rdquo;
+                    </span>
+                  </div>
+                ))}
+              </div>
+              {logCtx.unmatched_count ? (
+                <p className="mt-1.5 text-[10.5px] text-muted-foreground">
+                  {logCtx.unmatched_count} phrase(s) map to no indexed code — reported as misses
+                  rather than attributed to nearby symbols.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
           {/* Where the incident's errors are emitted */}
           {logSites?.length ? (
             <div className="mt-2.5 rounded-lg border border-border bg-card px-4 py-3">
@@ -407,18 +677,52 @@ export default function IncidentStory({
                 {impact.finding === 'change_intersects'
                   ? 'The anchored commit reaches this service’s failing path'
                   : 'The anchored commit does not touch this service — argues against rollback'}
+                <CodeVerdictBadge verdict={impact.finding} />
                 <span className={atlasChip}>{String(impact.commit || '').slice(0, 9)}</span>
+                {impact.snapshot_id ? (
+                  <span className={atlasChip}>
+                    snapshot {String(impact.snapshot_id).slice(0, 8)}
+                  </span>
+                ) : null}
               </div>
               {changedSymbols.length ? (
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {changedSymbols.map((symbol) => (
-                    <span key={`${symbol.file}:${symbol.line}`} className={atlasChip}>
-                      {symbol.symbol} · {baseName(symbol.file)}:{symbol.line}
-                      {symbol.owner ? ` · ${symbol.owner}` : ''}
-                    </span>
-                  ))}
+                <>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {changedSymbols.map((symbol) => (
+                      <SymbolChip key={`${symbol.file}:${symbol.line}`} symbol={symbol} />
+                    ))}
+                  </div>
+                  {changedSymbols.some((symbol) => symbol.owner) ? (
+                    <p className={cn(micro, 'mt-1 normal-case tracking-normal')}>
+                      owners from CODEOWNERS of the changed files · ATLAS
+                    </p>
+                  ) : null}
+                </>
+              ) : null}
+              {Array.isArray(impact.intersecting_paths) &&
+              impact.intersecting_paths.filter((path) => path?.length).length ? (
+                <div className="mt-2">
+                  <div className={micro}>call path — how the change reaches {incident.service}</div>
+                  <div className="mt-1 grid gap-1">
+                    {impact.intersecting_paths
+                      .filter((path) => path?.length)
+                      .slice(0, 3)
+                      .map((path, index) => (
+                        <CallPath
+                          key={path.join('→') || index}
+                          path={path}
+                          changedSymbols={changedSymbols}
+                        />
+                      ))}
+                  </div>
                 </div>
               ) : null}
+              <UntestedChangedWarning
+                className="mt-2"
+                symbols={impact.untested_changed}
+                commit={impact.commit}
+                snapshotId={impact.snapshot_id}
+              />
               <p className="mt-1.5 text-[11.5px] text-muted-foreground">
                 This is the difference between &ldquo;a deploy happened near the incident&rdquo; and
                 &ldquo;
@@ -515,7 +819,7 @@ export default function IncidentStory({
         >
           <RemediationActions
             incident={incident}
-            actions={actions}
+            impact={impact}
             canRespond={canRespond}
             pendingAction={pendingAction}
             onRunAction={onRunAction}
@@ -529,7 +833,9 @@ export default function IncidentStory({
 IncidentStory.propTypes = {
   incident: PropTypes.object,
   derived: PropTypes.object,
-  actions: PropTypes.array,
+  // tuning: the RUNNING engine's weights/threshold from /config. Passed in
+  // rather than restated here so the formula can never drift from the engine.
+  tuning: PropTypes.object,
   canRespond: PropTypes.bool,
   pendingAction: PropTypes.string,
   onRunAction: PropTypes.func,
@@ -540,7 +846,13 @@ IncidentStory.propTypes = {
  * mirrors the ENGINE's gates so the reason is visible before clicking, but the
  * backend re-checks them and is the authority; a 409 surfaces verbatim.
  */
-export function RemediationActions({ incident, canRespond, pendingAction, onRunAction }) {
+export function RemediationActions({
+  incident,
+  impact = null,
+  canRespond,
+  pendingAction,
+  onRunAction,
+}) {
   // The catalog is the SERVER's: which actions exist, whether each is gated,
   // why it is gated, and whether it would reach infrastructure at all. The UI
   // renders that answer and never restates a threshold or invents an option —
@@ -565,73 +877,113 @@ export function RemediationActions({ incident, canRespond, pendingAction, onRunA
     );
   }
 
+  const impactSymbols = impact?.changed_symbols || [];
+  const untested = new Set(impact?.untested_changed || []);
+  const impactSha = String(impact?.commit || '').slice(0, 9);
+
   return (
-    <div className="mt-2.5 grid gap-3 sm:grid-cols-3">
-      {catalog.map((action) => {
-        const pending = pendingAction === `action:${action.name}`;
-        const disabled = !action.available || pending;
-        return (
-          <div
-            key={action.name}
-            className={cn(
-              'flex flex-col gap-2 rounded-lg border border-border bg-card p-3.5',
-              disabled && 'opacity-75'
-            )}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <b className="text-[11.5px] uppercase tracking-[0.06em] text-foreground">
-                {action.name}
-              </b>
-              <span
-                className={cn(
-                  mono,
-                  'rounded border border-border px-1.5 py-0.5 text-[9px] text-muted-foreground'
-                )}
-              >
-                {action.level}
-              </span>
-            </div>
-            <p className="flex-1 text-[12px] text-muted-foreground">{action.summary}</p>
-            <Button
-              size="sm"
-              variant={action.executable ? 'default' : 'outline'}
-              disabled={disabled}
-              onClick={() => onRunAction?.(action.name)}
-              title={action.reason || undefined}
-              className="w-full justify-start overflow-hidden"
-            >
-              {action.executable ? (
-                <ShieldCheck className="mr-1.5 h-3.5 w-3.5 shrink-0" />
-              ) : (
-                <Play className="mr-1.5 h-3.5 w-3.5 shrink-0" />
+    <>
+      {impact?.finding === 'change_intersects' ? (
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 rounded-lg border border-violet-400/50 bg-violet-500/[0.07] px-3 py-2 text-[11.5px] text-foreground/90">
+          This remediation targets change <span className={mono}>{impactSha}</span> — changed{' '}
+          {impactSymbols.slice(0, 3).map((symbol) => (
+            <SymbolChip key={`${symbol.file}:${symbol.line}`} symbol={symbol} />
+          ))}
+          {impactSymbols.length > 3 ? <>+{impactSymbols.length - 3} more</> : null}
+          {impactSymbols.some((symbol) => untested.has(symbol.symbol)) ? <>, untested</> : null}
+          <span className={atlasChip}>ATLAS · advisory</span>
+        </div>
+      ) : null}
+      {impact?.finding === 'change_no_intersection' ? (
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 rounded-lg border border-amber-400/50 bg-amber-500/[0.07] px-3 py-2 text-[11.5px] text-amber-700 dark:text-amber-300">
+          Atlas contradicts the change hypothesis — no code path from{' '}
+          <span className={mono}>{impactSha}</span> to {incident.service}; rollback is not
+          indicated.
+          <span className={atlasChip}>ATLAS · advisory</span>
+        </div>
+      ) : null}
+      <div className="mt-2.5 grid gap-3 sm:grid-cols-3">
+        {catalog.map((action) => {
+          const pending = pendingAction === `action:${action.name}`;
+          const disabled = !action.available || pending;
+          return (
+            <div
+              key={action.name}
+              className={cn(
+                'flex flex-col gap-2 rounded-lg border border-border bg-card p-3.5',
+                disabled && 'opacity-75'
               )}
-              <span className="truncate">
-                {pending ? 'Dispatching…' : action.executable ? 'Execute' : 'Simulate'}
-              </span>
-            </Button>
-            {action.target ? (
-              <span
-                className={cn(mono, 'truncate text-[10px] text-muted-foreground')}
-                title={action.target}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <b className="text-[11.5px] uppercase tracking-[0.06em] text-foreground">
+                  {action.name}
+                </b>
+                <span
+                  className={cn(
+                    mono,
+                    'rounded border border-border px-1.5 py-0.5 text-[9px] text-muted-foreground'
+                  )}
+                >
+                  {action.level}
+                </span>
+              </div>
+              <p className="flex-1 text-[12px] text-muted-foreground">{action.summary}</p>
+              <Button
+                size="sm"
+                variant={action.executable ? 'default' : 'outline'}
+                disabled={disabled}
+                onClick={() => onRunAction?.(action.name)}
+                title={action.reason || undefined}
+                className="w-full justify-start overflow-hidden"
               >
-                {action.target}
-              </span>
-            ) : null}
-            {action.reason ? (
-              <span className="flex items-center gap-1 text-[10.5px] text-amber-700 dark:text-amber-400">
-                <Lock className="h-3 w-3" />
-                {action.reason}
-              </span>
-            ) : null}
-          </div>
-        );
-      })}
-    </div>
+                {action.executable ? (
+                  <ShieldCheck className="mr-1.5 h-3.5 w-3.5 shrink-0" />
+                ) : (
+                  <Play className="mr-1.5 h-3.5 w-3.5 shrink-0" />
+                )}
+                <span className="truncate">
+                  {pending ? 'Dispatching…' : action.executable ? 'Execute' : 'Simulate'}
+                </span>
+              </Button>
+              {action.target ? (
+                <span
+                  className={cn(mono, 'truncate text-[10px] text-muted-foreground')}
+                  title={action.target}
+                >
+                  {action.target}
+                </span>
+              ) : null}
+              {action.name === 'rollback' && impactSymbols.length ? (
+                <span
+                  className={cn(mono, 'text-[10px] text-violet-600 dark:text-violet-300')}
+                  title={impactSymbols.map((symbol) => `${symbol.file}:${symbol.line}`).join(', ')}
+                >
+                  changed {impactSymbols[0].symbol} ({baseName(impactSymbols[0].file)}:
+                  {impactSymbols[0].line}
+                  {impactSymbols[0].owner ? `, ${impactSymbols[0].owner}` : ''})
+                  {untested.has(impactSymbols[0].symbol) ? ', untested' : ''}
+                  {impactSymbols.length > 1 ? ` +${impactSymbols.length - 1} more` : ''}
+                </span>
+              ) : null}
+              {action.reason ? (
+                <span className="flex items-center gap-1 text-[10.5px] text-amber-700 dark:text-amber-400">
+                  <Lock className="h-3 w-3" />
+                  {action.reason}
+                </span>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+    </>
   );
 }
 
 RemediationActions.propTypes = {
   incident: PropTypes.object.isRequired,
+  // The parsed code_incident_impact finding — lets the approval gate cite the
+  // code identity of what a rollback would revert. Null when unanchored.
+  impact: PropTypes.object,
   canRespond: PropTypes.bool,
   pendingAction: PropTypes.string,
   onRunAction: PropTypes.func,

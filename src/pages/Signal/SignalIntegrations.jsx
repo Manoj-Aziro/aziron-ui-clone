@@ -101,16 +101,18 @@ export default function SignalIntegrations() {
     meta: null,
     events: [],
     proposalsPending: null,
+    topology: null,
   });
   const engineSeq = useRef(0);
   const loadEngine = useCallback(async () => {
     const seq = engineSeq.current + 1;
     engineSeq.current = seq;
-    const [cfg, meta, evs, props] = await Promise.allSettled([
+    const [cfg, meta, evs, props, topo] = await Promise.allSettled([
       Promise.resolve().then(() => signalApi.config()),
       Promise.resolve().then(() => signalApi.meta()),
       Promise.resolve().then(() => signalApi.events({ limit: ENGINE_EVENT_SAMPLE })),
       Promise.resolve().then(() => signalApi.proposals({ status: 'pending' })),
+      Promise.resolve().then(() => signalApi.topology()),
     ]);
     if (engineSeq.current !== seq) return;
     setEngineSnapshot({
@@ -126,6 +128,9 @@ export default function SignalIntegrations() {
         props.status === 'fulfilled'
           ? (Array.isArray(props.value) ? props.value : props.value?.proposals || []).length
           : null,
+      // Feeds the Correlate card's "Knowledge source · Atlas" block; null on
+      // failure hides the block rather than showing invented provenance.
+      topology: topo.status === 'fulfilled' ? topo.value || null : null,
     });
   }, []);
   useEffect(() => {
@@ -187,7 +192,14 @@ export default function SignalIntegrations() {
 
   const activeWs = ws.activeWs;
   const isManage = ws.mode === 'manage';
-  const isScoped = !isManage && Boolean(activeWs?.seeded);
+  // A workstation renders the scoped pipeline board when it actually has a
+  // membership to scope BY: the seeded use-case rows, or any server-persisted
+  // row carrying source instances (D8). Only a row with no members left falls
+  // through to the empty state.
+  const isScoped =
+    !isManage &&
+    (Boolean(activeWs?.seeded) ||
+      (Boolean(activeWs?.server) && (activeWs?.instances?.length || 0) > 0));
   const isCustomEmpty = !isManage && !isScoped && activeWs?.id !== 'default';
   const isDefault = !isManage && activeWs?.id === 'default';
 
@@ -327,9 +339,48 @@ export default function SignalIntegrations() {
                 onAddSource={addSource}
                 onOpenAws={openAws}
               />
+              {/* The read scope in the server's own terms: which (source,
+                  instance) pairs this view reads and which labels it filters
+                  on. These are the exact parameters the API applies for
+                  ?workstation=<id> — a view over ingest, never a routing rule
+                  (every event still reaches the engine and correlates globally). */}
+              {activeWs?.server &&
+              ((activeWs.instances?.length || 0) > 0 ||
+                Object.keys(activeWs.label_selector || {}).length > 0) ? (
+                <div className="rounded-xl border border-border bg-card px-4 py-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Read scope · server-defined
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    {(activeWs.instances || []).map((ref) => (
+                      <span
+                        key={`${ref.source}/${ref.instance}`}
+                        className="rounded border border-border px-1.5 py-0.5 font-mono text-[10px] text-foreground/80"
+                        title={`ingest endpoint: /signal/ingest/${ref.source}/${ref.instance}`}
+                      >
+                        {ref.source}/{ref.instance}
+                      </span>
+                    ))}
+                    {Object.entries(activeWs.label_selector || {}).map(([key, value]) => (
+                      <span
+                        key={key}
+                        className="rounded border border-blue-400/40 px-1.5 py-0.5 font-mono text-[10px] text-blue-600 dark:text-blue-400"
+                        title="label selector applied to reads"
+                      >
+                        {key}={value}
+                      </span>
+                    ))}
+                  </div>
+                  <p className="mt-1.5 text-[10.5px] text-muted-foreground">
+                    Reads are filtered to these members; correlation and ingest stay global.
+                  </p>
+                </div>
+              ) : null}
               {/* full wiring detail for the scoped use case — rendered exactly
                   once here (the rail no longer duplicates the UC card). */}
-              <UseCaseWiring sources={sources} sourceStats={sourceStats} only={activeWs.id} />
+              {activeWs?.seeded ? (
+                <UseCaseWiring sources={sources} sourceStats={sourceStats} only={activeWs.id} />
+              ) : null}
             </>
           ) : isCustomEmpty ? (
             <div className="rounded-xl border border-border bg-card px-6 py-10 text-center">
@@ -340,10 +391,20 @@ export default function SignalIntegrations() {
                 {activeWs.name} — empty workstation
               </p>
               <p className="mx-auto mt-2 max-w-xl text-sm text-muted-foreground">
-                No source instances yet. This workstation lives in your browser for now (
-                <span className="font-mono text-[12px]">signal_workstations_v1</span>) — sources
-                attach to it once the workstation backend API ships. Live ingest keeps flowing into
-                the default workstation meanwhile.
+                {activeWs?.server ? (
+                  <>
+                    No source instances attached yet. Add members (source + instance) so this view
+                    scopes reads to them — correlation stays global either way, and live ingest
+                    keeps flowing into the default workstation meanwhile.
+                  </>
+                ) : (
+                  <>
+                    Local draft — this workstation lives in your browser (
+                    <span className="font-mono text-[12px]">signal_workstations_v1</span>) and has
+                    not been saved to the server. Live ingest keeps flowing into the default
+                    workstation meanwhile.
+                  </>
+                )}
               </p>
               <div className="mt-5 flex items-center justify-center gap-2">
                 <Button

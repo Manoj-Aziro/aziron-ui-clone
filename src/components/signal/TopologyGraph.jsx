@@ -30,6 +30,45 @@ function nodeWidth(name) {
   return Math.max(120, String(name || '').length * 8 + 30);
 }
 
+/**
+ * edgeVisual — how one dependency edge is drawn, from fields the topology API
+ * already serves per edge. Precedence, top wins:
+ *   impacted   → amber dashed (unchanged product meaning: suppression path)
+ *   pinned     → solid + anchor glyph (operator-declared; engine normalizes
+ *                pinned confidence to 1, so it also lands in the heavy tier)
+ *   observed   → solid;  inferred (neither) → dotted
+ * Line weight/opacity encode the confidence tier so a decayed inference reads
+ * faint-dotted while a ratified Atlas edge reads solid-heavy — scannable
+ * without a tooltip. Pure function, exported for direct unit testing.
+ */
+export function edgeVisual(edge) {
+  if (edge?.impacted) {
+    return {
+      stroke: '#F59E0B',
+      strokeWidth: 2,
+      strokeDasharray: '5 4',
+      opacity: 0.9,
+      anchor: false,
+    };
+  }
+  const confidence = Number.isFinite(Number(edge?.confidence)) ? Number(edge.confidence) : 1;
+  const tier =
+    confidence >= 0.85
+      ? { strokeWidth: 1.8, opacity: 0.75 }
+      : confidence >= 0.6
+        ? { strokeWidth: 1.4, opacity: 0.55 }
+        : { strokeWidth: 1.1, opacity: 0.38 };
+  if (edge?.pinned) {
+    return { stroke: '#2563EB', ...tier, strokeDasharray: undefined, anchor: true };
+  }
+  return {
+    stroke: '#CBD5E1',
+    ...tier,
+    strokeDasharray: edge?.observed ? undefined : '1.5 3.5',
+    anchor: false,
+  };
+}
+
 function subLabel(node) {
   if (node.health === 'root') return `ROOT CAUSE · ${node.incident_id || ''}`.trim();
   if (node.health === 'impacted') return 'impacted · suppressing';
@@ -81,17 +120,37 @@ export default function TopologyGraph({ nodes = [], edges = [], onNodeClick }) {
             const bx = b.x + 70;
             const by = b.y + NODE_HEIGHT / 2;
             const d = `M${ax} ${ay} C ${(ax + bx) / 2} ${ay}, ${(ax + bx) / 2} ${by}, ${bx} ${by}`;
+            const visual = edgeVisual(e);
+            // The cubic's midpoint (t=0.5) with these symmetric control points
+            // is exactly the average of the endpoints — no bezier math needed
+            // to place the pinned anchor glyph.
+            const midX = (ax + bx) / 2;
+            const midY = (ay + by) / 2;
             return (
-              <path
-                key={`${e.service}->${e.depends_on}-${i}`}
-                d={d}
-                fill="none"
-                stroke={e.impacted ? '#F59E0B' : '#CBD5E1'}
-                strokeWidth={e.impacted ? 2 : 1.4}
-                strokeDasharray={e.impacted ? '5 4' : undefined}
-                markerEnd="url(#signal-topo-arrow)"
-                opacity={e.impacted ? 0.9 : 0.6}
-              />
+              <g key={`${e.service}->${e.depends_on}-${i}`}>
+                <path
+                  d={d}
+                  fill="none"
+                  stroke={visual.stroke}
+                  strokeWidth={visual.strokeWidth}
+                  strokeDasharray={visual.strokeDasharray}
+                  markerEnd="url(#signal-topo-arrow)"
+                  opacity={visual.opacity}
+                />
+                {visual.anchor ? (
+                  <rect
+                    x={midX - 3}
+                    y={midY - 3}
+                    width={6}
+                    height={6}
+                    transform={`rotate(45 ${midX} ${midY})`}
+                    fill="#2563EB"
+                    data-testid="pinned-anchor"
+                  >
+                    <title>pinned edge — operator-declared, never decays</title>
+                  </rect>
+                ) : null}
+              </g>
             );
           })}
         </g>
@@ -163,6 +222,14 @@ export default function TopologyGraph({ nodes = [], edges = [], onNodeClick }) {
         />
         <LegendSwatch color="#BBF7D0" fill="rgba(22,163,74,0.05)" label="healthy" />
       </div>
+      {/* edge legend — the encodings edgeVisual() draws */}
+      <div className="mt-1.5 flex flex-wrap items-center gap-4 px-1 text-[11px] text-muted-foreground">
+        <LegendLine color="#2563EB" showAnchor label="pinned (anchored)" />
+        <LegendLine color="#CBD5E1" label="observed" />
+        <LegendLine color="#CBD5E1" dash="1.5 3.5" label="inferred (dotted)" />
+        <LegendLine color="#F59E0B" dash="5 4" label="impacted (suppression path)" />
+        <span className="text-[10px]">line weight = edge confidence</span>
+      </div>
     </div>
   );
 }
@@ -174,6 +241,28 @@ function LegendSwatch({ color, fill, label }) {
         className="inline-block h-3 w-3 rounded-[3px] border"
         style={{ borderColor: color, background: fill }}
       />
+      {label}
+    </span>
+  );
+}
+
+function LegendLine({ color, dash, showAnchor = false, label }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <svg width="22" height="8" aria-hidden>
+        <line
+          x1="0"
+          y1="4"
+          x2="22"
+          y2="4"
+          stroke={color}
+          strokeWidth="1.6"
+          strokeDasharray={dash}
+        />
+        {showAnchor ? (
+          <rect x="8" y="1" width="5" height="5" transform="rotate(45 10.5 3.5)" fill={color} />
+        ) : null}
+      </svg>
       {label}
     </span>
   );
