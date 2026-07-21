@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { useSuspenseQuery } from '@tanstack/react-query';
 
 import AgentChatSidebar from '@/components/agent/AgentChatSidebar';
-import { SourcesPanelContent } from '@/components/chat/source-citations/SourcesPanelContent';
+import { SourcesDrawer } from '@/components/chat/source-citations/SourcesDrawer';
 import { SourcesPanelContext } from '@/components/chat/source-citations/SourcesPanelContext';
 import { AgentsListView } from '@/components/agent/AgentsListView';
 import { AgentsLoadingSkeleton } from '@/components/agent/AgentsSkeleton';
@@ -210,41 +210,46 @@ export default function Agents() {
 
   return (
     <SourcesPanelContext.Provider value={setSourcesPanelData}>
-      <ResizableLayout>
-        <ResizableLayout.LeftPanel>
-          {sourcesPanelData ? (
-            <SourcesPanelContent
-              sources={sourcesPanelData}
-              onClose={() => setSourcesPanelData(null)}
-            />
-          ) : previewData ? (
-            <DocumentPreviewPanel
-              previewData={previewData}
-              onClose={() => dispatch(closeDocumentPreview())}
-            />
-          ) : (
-            <SuspenseWithErrBry
-              fallback={<AgentsLoadingSkeleton />}
-              errorFallback={({ error }) => <ErrorFallback error={error} />}
-            >
-              <AgentsContent />
-            </SuspenseWithErrBry>
-          )}
-        </ResizableLayout.LeftPanel>
+      {/* The sources drawer docks to the right of the whole layout (beside the
+          chat) and animates its width, so opening it reflows the layout in
+          lockstep — matching the dashboard. Wrapping the ResizableLayout keeps
+          the resizable panels' own sizing untouched. */}
+      <div className="relative flex h-full w-full overflow-hidden">
+        <div className="min-w-0 flex-1">
+          <ResizableLayout>
+            <ResizableLayout.LeftPanel>
+              {previewData ? (
+                <DocumentPreviewPanel
+                  previewData={previewData}
+                  onClose={() => dispatch(closeDocumentPreview())}
+                />
+              ) : (
+                <SuspenseWithErrBry
+                  fallback={<AgentsLoadingSkeleton />}
+                  errorFallback={({ error }) => <ErrorFallback error={error} />}
+                >
+                  <AgentsContent />
+                </SuspenseWithErrBry>
+              )}
+            </ResizableLayout.LeftPanel>
 
-        {isSidebarOpen && (
-          <ResizableLayout.RightPanel isSelectedAgent={isSidebarOpen} className="flex">
-            <StickToBottom className="w-full">
-              <AgentChatSidebar
-                key={selectedAgent.id}
-                agent={selectedAgent}
-                onClose={clearAgentSelection}
-                className="flex"
-              />
-            </StickToBottom>
-          </ResizableLayout.RightPanel>
-        )}
-      </ResizableLayout>
+            {isSidebarOpen && (
+              <ResizableLayout.RightPanel isSelectedAgent={isSidebarOpen} className="flex">
+                <StickToBottom className="w-full">
+                  <AgentChatSidebar
+                    key={selectedAgent.id}
+                    agent={selectedAgent}
+                    onClose={clearAgentSelection}
+                    className="flex"
+                  />
+                </StickToBottom>
+              </ResizableLayout.RightPanel>
+            )}
+          </ResizableLayout>
+        </div>
+
+        <SourcesDrawer sources={sourcesPanelData} onClose={() => setSourcesPanelData(null)} />
+      </div>
     </SourcesPanelContext.Provider>
   );
 }

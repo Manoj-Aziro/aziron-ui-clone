@@ -19,7 +19,7 @@ import { handleFilePreview, MAX_FILES_PER_UPLOAD } from '@/components/agent/util
 import { isDashboardToolSelectorEnabled } from '@/config/featureFlags';
 
 import ChatMessage from './chat-message';
-import { SourcesPanelContent } from '@/components/chat/source-citations/SourcesPanelContent';
+import { SourcesDrawer } from '@/components/chat/source-citations/SourcesDrawer';
 import { getAgentDatabaseIds } from './agent-config-utils';
 import { ComposerTriggerLegend } from './composer-trigger-legend';
 import DatabaseSelector from './database-selector';
@@ -315,19 +315,9 @@ function ChatView({
   const [voiceOptionsOpen, setVoiceOptionsOpen] = useState(false);
   const [previewData, setPreviewData] = useState(null);
   const [isPreviewLoading, setIsPreviewLoading] = useState(false);
-  // Sources for the docked right-side panel (opened from a message's "N sources"
-  // pill). Kept local so the panel reflows the chat instead of overlaying it.
-  // `displayedSources` lags `sourcesPanelData` so the panel keeps its content
-  // while it animates closed, then unmounts the content on transition end.
+  // Sources for the docked right-side drawer (opened from a message's "N sources"
+  // pill). Kept local so the drawer reflows the chat instead of overlaying it.
   const [sourcesPanelData, setSourcesPanelData] = useState(null);
-  const [displayedSources, setDisplayedSources] = useState(null);
-  const isSourcesPanelOpen = Boolean(sourcesPanelData);
-
-  const openSourcesPanel = useCallback((sources) => {
-    setSourcesPanelData(sources);
-    setDisplayedSources(sources);
-  }, []);
-  const closeSourcesPanel = useCallback(() => setSourcesPanelData(null), []);
 
   const mentionData =
     vaultVariables?.map((vault) => ({
@@ -504,7 +494,7 @@ function ChatView({
                   onRetry={onRetryMessage}
                   onShare={onShareMessage}
                   onFileAttachmentClick={handleFileAttachmentClick}
-                  onOpenSources={openSourcesPanel}
+                  onOpenSources={setSourcesPanelData}
                   allMessages={conversation.messages}
                   agentName="Assistant"
                 />
@@ -765,29 +755,9 @@ function ChatView({
         </div>
       </div>
 
-      {/* Sources drawer. Animating the wrapper's width (0 → 25rem) shrinks the
-          chat's flex column in lockstep, so opening the panel resizes the chat
-          smoothly instead of the slot snapping open and the panel sliding in
-          after. The inner content is a fixed width pinned to the right and
-          revealed by the clipping wrapper, so the text doesn't reflow mid-animation. */}
-      <div
-        data-testid="dashboard-sources-panel"
-        onTransitionEnd={(event) => {
-          if (event.propertyName === 'width' && !isSourcesPanelOpen) {
-            setDisplayedSources(null);
-          }
-        }}
-        className={cn(
-          'absolute inset-y-0 right-0 z-30 h-full flex-none overflow-hidden transition-[width] duration-300 ease-out md:relative md:inset-auto',
-          isSourcesPanelOpen ? 'w-screen md:w-[25rem]' : 'w-0'
-        )}
-      >
-        <div className="absolute right-0 top-0 h-full w-screen border-l border-border bg-background shadow-xl md:w-[25rem] md:shadow-none">
-          {displayedSources && (
-            <SourcesPanelContent sources={displayedSources} onClose={closeSourcesPanel} />
-          )}
-        </div>
-      </div>
+      {/* Sources drawer, docked to the right of the chat. Opening it animates its
+          width so the chat column reflows in lockstep (no overlap, no snap). */}
+      <SourcesDrawer sources={sourcesPanelData} onClose={() => setSourcesPanelData(null)} />
     </div>
   );
 }
