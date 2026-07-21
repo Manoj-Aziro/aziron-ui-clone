@@ -75,6 +75,14 @@ const PULSE_TABLE_HEAD =
 const ACTIVE = new Set(['queued', 'running']);
 const TERMINAL = new Set(['completed', 'failed', 'cancelled', 'blocked']);
 
+const DETAIL_SECTIONS = [
+  { id: 'summary', label: 'Summary', Icon: Activity },
+  { id: 'signalchain', label: 'SignalChain', Icon: GitFork },
+  { id: 'blast-radius', label: 'Blast radius', Icon: Network },
+  { id: 'wall-clock', label: 'Wall clock', Icon: ListTree },
+  { id: 'attestation', label: 'Attestation', Icon: BadgeCheck },
+];
+
 // Builtin / stdlib call targets that dominate the raw edge list as pure noise (e.g.
 // "main_with_db.go → append" ×N). The change-graph lens returns 6k+ edges, mostly these.
 // We collapse them out of the "hot callees" surface — mirrors the /tmp/pulse-recon condense logic.
@@ -896,6 +904,7 @@ export default function PulseRunDetail() {
   const [cancelling, setCancelling] = useState(false);
   const [showRaw, setShowRaw] = useState(false);
   const [feedbackState, setFeedbackState] = useState('');
+  const [activeSection, setActiveSection] = useState('summary');
   // Command-center lenses, fetched at page level (hero + KPIs + stepper + blast all read them).
   const [sig, setSig] = useState(null);
   const [sel, setSel] = useState(null);
@@ -1025,6 +1034,13 @@ export default function PulseRunDetail() {
     }
   };
 
+  const navigateToSection = (sectionId) => {
+    setActiveSection(sectionId);
+    const target = document.getElementById(`run-detail-${sectionId}`);
+    target?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    target?.focus({ preventScroll: true });
+  };
+
   if (loading) {
     return <div className="p-10 text-center text-sm text-muted-foreground">Loading run…</div>;
   }
@@ -1106,7 +1122,7 @@ export default function PulseRunDetail() {
   const vv = verdictView(displayVerdict);
 
   return (
-    <div className="flex min-h-full flex-col gap-4 p-6">
+    <div className="mx-auto flex min-h-full w-full max-w-[1500px] flex-col gap-4 p-5 sm:p-6">
       {/* run identity / actions */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -1173,8 +1189,10 @@ export default function PulseRunDetail() {
 
       {/* HERO verdict banner */}
       <div
+        id="run-detail-summary"
+        tabIndex={-1}
         className={cn(
-          'relative overflow-hidden rounded-xl border bg-card shadow-sm',
+          'relative scroll-mt-20 overflow-hidden rounded-xl border bg-card shadow-sm outline-none',
           timelineActive && 'border-primary/20'
         )}
       >
@@ -1399,6 +1417,37 @@ export default function PulseRunDetail() {
         </div>
       </div>
 
+      <nav
+        aria-label="Run detail sections"
+        className="sticky top-0 z-20 -mx-5 border-y bg-background/90 px-5 py-2 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:-mx-6 sm:px-6"
+      >
+        <div className="flex gap-1 overflow-x-auto">
+          {DETAIL_SECTIONS.map(({ id, label, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              aria-current={activeSection === id ? 'location' : undefined}
+              onClick={() => navigateToSection(id)}
+              className={cn(
+                'inline-flex h-9 shrink-0 items-center gap-2 rounded-lg border border-transparent px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                activeSection === id && 'border-border bg-accent text-foreground shadow-sm'
+              )}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              {label}
+              {id === 'signalchain' ? (
+                <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] leading-none">
+                  {sig?.tiers?.length || SIGNALCHAIN_AGENTS.length}
+                </span>
+              ) : null}
+              {id === 'attestation' && !attested ? (
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-label="Not attested" />
+              ) : null}
+            </button>
+          ))}
+        </div>
+      </nav>
+
       {run.error_message ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
           <div className="flex items-center gap-2 font-semibold">
@@ -1410,15 +1459,34 @@ export default function PulseRunDetail() {
       ) : null}
 
       {/* SignalChain stepper */}
-      <SignalChainStepper sig={sig} />
+      <section
+        id="run-detail-signalchain"
+        tabIndex={-1}
+        className="scroll-mt-20 outline-none"
+        aria-label="SignalChain"
+      >
+        <SignalChainStepper sig={sig} />
+      </section>
 
       {/* BODY: lens + timeline (left) · right rail */}
       <div className="grid gap-4 lg:grid-cols-[1fr_330px]">
         <div className="min-w-0 space-y-4">
           <LensNav runId={runId} sig={sig} sel={sel} cov={cov} />
-          <BlastRadiusMini graph={graph} denoise={denoise} runId={runId} />
+          <section
+            id="run-detail-blast-radius"
+            tabIndex={-1}
+            className="scroll-mt-20 outline-none"
+            aria-label="Blast radius"
+          >
+            <BlastRadiusMini graph={graph} denoise={denoise} runId={runId} />
+          </section>
 
-          <div className="rounded-xl border bg-card p-4 shadow-sm">
+          <section
+            id="run-detail-wall-clock"
+            tabIndex={-1}
+            className="scroll-mt-20 rounded-xl border bg-card p-4 shadow-sm outline-none"
+            aria-label="Wall clock"
+          >
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <ListTree className="h-4 w-4 text-primary" />
@@ -1429,7 +1497,7 @@ export default function PulseRunDetail() {
               </span>
             </div>
             <RunTimeline stages={stages} />
-          </div>
+          </section>
         </div>
 
         {/* RIGHT RAIL */}
@@ -1593,7 +1661,12 @@ export default function PulseRunDetail() {
           ) : null}
 
           {/* attestation badge */}
-          <div className="rounded-xl border bg-muted/20 p-4 shadow-sm">
+          <section
+            id="run-detail-attestation"
+            tabIndex={-1}
+            className="scroll-mt-20 rounded-xl border bg-muted/20 p-4 shadow-sm outline-none"
+            aria-label="Attestation"
+          >
             <div className="mb-3 flex items-center gap-2">
               <BadgeCheck className="h-4 w-4 text-muted-foreground" />
               <span className="text-[10.5px] font-bold uppercase tracking-wide text-muted-foreground">
@@ -1683,7 +1756,7 @@ export default function PulseRunDetail() {
                 </>
               )}
             </div>
-          </div>
+          </section>
         </div>
       </div>
 
