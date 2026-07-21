@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   getProjects: vi.fn(() => Promise.resolve({ data: [] })),
   generateCsv: vi.fn(() => 'csv'),
   downloadCsv: vi.fn(),
+  downloadExcel: vi.fn(),
 }));
 
 vi.mock('react-redux', () => ({
@@ -69,11 +70,16 @@ vi.mock('@/services/invoiceApiService', () => ({
 vi.mock('@/utils/csvHelper', () => ({
   generateCsv: (...a) => mocks.generateCsv(...a),
   downloadCsv: (...a) => mocks.downloadCsv(...a),
+  downloadExcel: (...a) => mocks.downloadExcel(...a),
 }));
 
 vi.mock('@/components/invoice/EntitySearchSelect', () => ({
   EntitySearchSelect: ({ value, onValueChange, options = [] }) => (
-    <select data-testid="entity-select" value={value} onChange={(e) => onValueChange(e.target.value)}>
+    <select
+      data-testid="entity-select"
+      value={value}
+      onChange={(e) => onValueChange(e.target.value)}
+    >
       <option value="" />
       {options.map((o) => (
         <option key={o.value} value={o.value}>
@@ -141,6 +147,7 @@ describe('Projects page', () => {
     mocks.toastError.mockClear();
     mocks.toastSuccess.mockClear();
     mocks.toastInfo.mockClear();
+    mocks.downloadExcel.mockClear();
     mocks.getProjects.mockResolvedValue({ data: [] });
   });
 
@@ -207,6 +214,16 @@ describe('Projects page', () => {
     fireEvent.click(screen.getByText('Export CSV'));
     await Promise.resolve();
     expect(mocks.getProjects).toHaveBeenCalled();
+  });
+
+  it('triggers Excel export', async () => {
+    mocks.state.project.projects = sampleProjects;
+    mocks.getProjects.mockResolvedValue({ data: sampleProjects });
+    render(<Projects />);
+    fireEvent.click(screen.getByText('Export Excel'));
+    await waitFor(() => {
+      expect(mocks.downloadExcel).toHaveBeenCalledWith(expect.any(Array), 'projects.xlsx');
+    });
   });
 
   it('opens edit dialog from action button and renders full form', () => {
@@ -382,9 +399,7 @@ describe('Projects page', () => {
       target: { value: 'AC-DUPPR-1234' },
     });
     fireEvent.click(screen.getByText('Create'));
-    await waitFor(() =>
-      expect(mocks.toastError).toHaveBeenCalledWith('Duplicate project code')
-    );
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('Duplicate project code'));
   });
 
   it('shows the generic error toast when update rejects with no message', async () => {
@@ -400,15 +415,25 @@ describe('Projects page', () => {
     fireEvent.click(buttons[buttons.length - 1]);
     expect(screen.getByText('Edit Project')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Update'));
-    await waitFor(() =>
-      expect(mocks.toastError).toHaveBeenCalledWith('Failed to save project')
-    );
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('Failed to save project'));
   });
 
   it('renders status badges for on_hold and unknown statuses', () => {
     mocks.state.project.projects = [
-      { id: 'h1', name: 'HoldProj', customer_id: 'c1', billing_type: 'fixed_price', status: 'on_hold' },
-      { id: 'u1', name: 'UnknownProj', customer_id: 'c1', billing_type: 'fixed_price', status: 'weird' },
+      {
+        id: 'h1',
+        name: 'HoldProj',
+        customer_id: 'c1',
+        billing_type: 'fixed_price',
+        status: 'on_hold',
+      },
+      {
+        id: 'u1',
+        name: 'UnknownProj',
+        customer_id: 'c1',
+        billing_type: 'fixed_price',
+        status: 'weird',
+      },
     ];
     mocks.state.project.pagination.total = 2;
     render(<Projects />);

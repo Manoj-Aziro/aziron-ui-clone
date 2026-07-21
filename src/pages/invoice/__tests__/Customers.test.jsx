@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   getCustomers: vi.fn(() => Promise.resolve({ data: [] })),
   generateCsv: vi.fn(() => 'csv'),
   downloadCsv: vi.fn(),
+  downloadExcel: vi.fn(),
   state: {
     customer: {
       customers: [],
@@ -64,6 +65,7 @@ vi.mock('@/services/invoiceApiService', () => ({
 vi.mock('@/utils/csvHelper', () => ({
   generateCsv: (...a) => mocks.generateCsv(...a),
   downloadCsv: (...a) => mocks.downloadCsv(...a),
+  downloadExcel: (...a) => mocks.downloadExcel(...a),
 }));
 
 vi.mock('@/components/invoice/InvoicePageHeader', () => ({
@@ -120,6 +122,7 @@ describe('Customers page', () => {
     mocks.toastError.mockClear();
     mocks.toastSuccess.mockClear();
     mocks.toastInfo.mockClear();
+    mocks.downloadExcel.mockClear();
     mocks.getCustomers.mockResolvedValue({ data: [] });
     mocks.state = {
       customer: {
@@ -189,6 +192,16 @@ describe('Customers page', () => {
     fireEvent.click(screen.getByText('Export CSV'));
     await waitFor(() => {
       expect(mocks.getCustomers).toHaveBeenCalled();
+    });
+  });
+
+  it('triggers Excel export', async () => {
+    mocks.state.customer.customers = sampleCustomers;
+    mocks.getCustomers.mockResolvedValue({ data: sampleCustomers });
+    render(<Customers />);
+    fireEvent.click(screen.getByText('Export Excel'));
+    await waitFor(() => {
+      expect(mocks.downloadExcel).toHaveBeenCalledWith(expect.any(Array), 'customers.xlsx');
     });
   });
 

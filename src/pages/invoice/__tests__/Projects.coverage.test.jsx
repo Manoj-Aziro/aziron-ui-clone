@@ -88,6 +88,7 @@ vi.mock('@/services/invoiceApiService', () => ({
 vi.mock('@/utils/csvHelper', () => ({
   generateCsv: vi.fn(() => 'csv-content'),
   downloadCsv: vi.fn(),
+  downloadExcel: vi.fn(),
 }));
 
 // The real EntitySearchSelect relies on a Radix Popover which does not open

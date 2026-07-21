@@ -66,9 +66,11 @@ vi.mock('@/services/invoiceApiService', () => ({
 
 const mockGenerateCsv = vi.fn(() => 'csv-content');
 const mockDownloadCsv = vi.fn();
+const mockDownloadExcel = vi.fn();
 vi.mock('@/utils/csvHelper', () => ({
   generateCsv: (...args) => mockGenerateCsv(...args),
   downloadCsv: (...args) => mockDownloadCsv(...args),
+  downloadExcel: (...args) => mockDownloadExcel(...args),
 }));
 
 import { toast } from 'sonner';
