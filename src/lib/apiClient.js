@@ -6,6 +6,7 @@ import { logout, normalizeAuthSessionPayload, setAuthSession } from '@/redux/sli
 import {
   getBackendBaseUrl,
   getCoreBackendBaseUrl,
+  getHarnessBackendBaseUrl,
   getSignalBackendBaseUrl,
   joinBackendUrl,
 } from '@/lib/backendUrl';
@@ -173,6 +174,29 @@ export const getValidAccessToken = async () => {
   return token;
 };
 
+// Best-effort variant for backends with their own auth story (e.g. the Harness
+// gateway, whose dev server needs no Aziron auth): attach a token when one can
+// be obtained, but never block the request or log the user out because the
+// core backend's refresh endpoint is unreachable. Genuine refresh rejections
+// (400/401/403) still log out inside requestTokenRefresh.
+const getAccessTokenLenient = async () => {
+  const store = getStore();
+  const authState = store?.getState()?.auth;
+  let token = authState?.token ?? null;
+
+  if ((!token || shouldRefreshToken(token, authState?.expiresAt)) && authState?.refreshToken) {
+    try {
+      const refreshedSession = await requestTokenRefresh(store);
+      token = refreshedSession?.token ?? token;
+    } catch {
+      // core backend unreachable — proceed with whatever token we hold;
+      // the target backend decides whether it needs one
+    }
+  }
+
+  return token;
+};
+
 const resolveAuthHeaders = async (headers) => {
   const nextHeaders = new globalThis.Headers(headers ?? {});
 
@@ -282,8 +306,11 @@ apiClient.interceptors.request.use(
     // Re-resolve on every request so a URL entered in the login form
     // takes effect without restarting the app
     const requestPath = String(config.url || '').split(/[?#]/, 1)[0];
+    const isHarnessRequest = requestPath.startsWith('/api/v1/harness');
     if (requestPath.startsWith('/api/v1/signal')) {
       config.baseURL = getSignalBackendBaseUrl();
+    } else if (isHarnessRequest) {
+      config.baseURL = getHarnessBackendBaseUrl();
     } else if (!config.preserveBaseURL && CORE_AUTH_PATHS.has(requestPath)) {
       config.baseURL = getCoreBackendBaseUrl();
     } else if (!config.preserveBaseURL) {
@@ -295,10 +322,14 @@ apiClient.interceptors.request.use(
     }
 
     const restConfig = config;
-    const token = await getValidAccessToken();
+    // Harness has its own auth story — never let a dead core-backend refresh
+    // block gateway traffic (see getAccessTokenLenient)
+    const token = isHarnessRequest ? await getAccessTokenLenient() : await getValidAccessToken();
     const headers = { ...restConfig.headers };
 
-    headers.Authorization = headers.Authorization || `Bearer ${token}`;
+    if (token) {
+      headers.Authorization = headers.Authorization || `Bearer ${token}`;
+    }
 
     const isFormData = typeof FormData !== 'undefined' && restConfig.data instanceof FormData;
 
