@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Plus, Filter, X, Upload, Loader2, Download, Search } from 'lucide-react';
+import { Plus, Filter, X, Upload, Loader2, Download, Search, FileSpreadsheet } from 'lucide-react';
 import {
   createColumnHelper,
   flexRender,
@@ -63,7 +63,7 @@ import {
 } from './shared/invoicePresentation';
 import { BulkInvoiceUploadDialog } from '@/components/invoice/BulkInvoiceUploadDialog';
 import * as invoiceApi from '@/services/invoiceApiService';
-import { generateCsv, downloadCsv } from '@/utils/csvHelper';
+import { generateCsv, downloadCsv, downloadExcel } from '@/utils/csvHelper';
 import { isArAdmin } from '@/hooks/use-auth';
 
 const columnHelper = createColumnHelper();
@@ -199,6 +199,7 @@ export default function InvoiceList() {
   const [showFilters, setShowFilters] = useState(true);
   const [bulkUploadOpen, setBulkUploadOpen] = useState(false);
   const [exportCsvLoading, setExportCsvLoading] = useState(false);
+  const [exportExcelLoading, setExportExcelLoading] = useState(false);
   const [invoiceSearch, setInvoiceSearch] = useState('');
   const [debouncedInvoiceSearch, setDebouncedInvoiceSearch] = useState('');
   const {
@@ -390,6 +391,33 @@ export default function InvoiceList() {
     }
   }, [sanitizedReduxFilters, allCustomers, allProjects]);
 
+  const handleExportInvoicesExcel = useCallback(async () => {
+    setExportExcelLoading(true);
+
+    try {
+      const exportParams = { ...sanitizedReduxFilters };
+      delete exportParams.page;
+      delete exportParams.limit;
+
+      const response = await invoiceApi.getInvoices(withInvoiceListSort(exportParams));
+      const exportInvoices = Array.isArray(response?.data) ? response.data : [];
+
+      if (exportInvoices.length === 0) {
+        toast.info('No invoices found for export with the current filters.');
+        return;
+      }
+
+      const rows = exportInvoices.map((invoice) =>
+        buildInvoiceCsvRow(invoice, allCustomers, allProjects)
+      );
+      await downloadExcel(rows, 'invoices.xlsx');
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Failed to export invoices'));
+    } finally {
+      setExportExcelLoading(false);
+    }
+  }, [sanitizedReduxFilters, allCustomers, allProjects]);
+
   const columns = [
     columnHelper.accessor('invoice_number', {
       header: t('list.table.invoiceNumber'),
@@ -543,6 +571,23 @@ export default function InvoiceList() {
                 <>
                   <Download className="h-4 w-4 mr-2" />
                   Export CSV
+                </>
+              )}
+            </Button>
+            <Button
+              variant="outline"
+              onClick={handleExportInvoicesExcel}
+              disabled={exportExcelLoading}
+            >
+              {exportExcelLoading ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Preparing Excel
+                </>
+              ) : (
+                <>
+                  <FileSpreadsheet className="h-4 w-4 mr-2" />
+                  Export Excel
                 </>
               )}
             </Button>

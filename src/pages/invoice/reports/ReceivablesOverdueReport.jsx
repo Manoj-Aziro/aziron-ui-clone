@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { ChevronsUpDown, Download, Loader2, Search } from 'lucide-react';
+import { ChevronsUpDown, Download, Loader2, Search, FileSpreadsheet } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   createColumnHelper,
@@ -33,7 +33,7 @@ import { DateDisplay } from '@/components/invoice/DateDisplay';
 import { InvoicePageHeader } from '@/components/invoice/InvoicePageHeader';
 import { getReceivablesOverdueReport } from '@/services/invoiceApiService';
 import { DataTablePagination } from '@/components/ui/pagination';
-import { downloadCsv, generateCsv } from '@/utils/csvHelper';
+import { downloadCsv, downloadExcel, generateCsv } from '@/utils/csvHelper';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 import { resolveInvoiceId } from '../shared/invoiceIdentity';
 import { isFinanceUser, useAuth } from '@/hooks/use-auth';
@@ -279,6 +279,7 @@ export default function ReceivablesOverdueReport() {
   const [fetchError, setFetchError] = useState('');
   const [pagination, setPagination] = useState(DEFAULT_PAGINATION_STATE);
   const [exportCsvLoading, setExportCsvLoading] = useState(false);
+  const [exportExcelLoading, setExportExcelLoading] = useState(false);
 
   useEffect(() => {
     if (!allCustomers?.length) {
@@ -394,6 +395,31 @@ export default function ReceivablesOverdueReport() {
       toast.error(getErrorMessage(error, 'Failed to export receivables report'));
     } finally {
       setExportCsvLoading(false);
+    }
+  }, [appliedFilters]);
+
+  const handleExportExcel = useCallback(async () => {
+    setExportExcelLoading(true);
+    try {
+      const exportResponse = await getReceivablesOverdueReport(
+        buildReceivablesQueryParams(appliedFilters)
+      );
+      const exportRows = Array.isArray(exportResponse?.data?.overdue_invoices)
+        ? exportResponse.data.overdue_invoices
+        : Array.isArray(exportResponse?.data)
+          ? exportResponse.data
+          : [];
+
+      if (!exportRows.length) {
+        toast.info('No receivables found for export with the current filters.');
+        return;
+      }
+
+      await downloadExcel(csvData(exportRows), 'receivables.xlsx');
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Failed to export receivables report'));
+    } finally {
+      setExportExcelLoading(false);
     }
   }, [appliedFilters]);
 
@@ -624,6 +650,19 @@ export default function ReceivablesOverdueReport() {
                 <>
                   <Download className="h-4 w-4 mr-2" />
                   Export CSV
+                </>
+              )}
+            </Button>
+            <Button variant="outline" onClick={handleExportExcel} disabled={exportExcelLoading}>
+              {exportExcelLoading ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Preparing Excel
+                </>
+              ) : (
+                <>
+                  <FileSpreadsheet className="h-4 w-4 mr-2" />
+                  Export Excel
                 </>
               )}
             </Button>
