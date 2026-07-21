@@ -155,6 +155,12 @@ vi.mock('lucide-react', () => ({
   FileText: () => <div data-testid="file-text-icon" />,
   File: () => <div data-testid="file-icon" />,
   Image: () => <div data-testid="image-icon" />,
+  BookOpen: () => <div data-testid="book-open-icon" />,
+  ExternalLink: () => <div data-testid="external-link-icon" />,
+  FileSpreadsheet: () => <div data-testid="file-spreadsheet-icon" />,
+  FileType: () => <div data-testid="file-type-icon" />,
+  Globe: () => <div data-testid="globe-icon" />,
+  Presentation: () => <div data-testid="presentation-icon" />,
   ArrowUpRight: () => <div data-testid="arrow-up-right-icon" />,
   Link: () => <div data-testid="link-icon" />,
   StarOff: () => <div data-testid="star-off-icon" />,
@@ -223,6 +229,74 @@ describe('ChatMessageItem', () => {
 
       expect(screen.getByTestId('streamdown')).toBeInTheDocument();
       expect(screen.getByText('Hello user')).toBeInTheDocument();
+    });
+
+    it('renders inline Sources as citation cards and strips them from the body', () => {
+      // Real dashboard search shape: answer with a trailing `Sources:` list.
+      const message = {
+        id: 'msg-src',
+        sender: 'agent',
+        content: [
+          "Russia's population is about 143.4 million.",
+          '',
+          'Sources:',
+          '- Worldometer: https://www.worldometers.info/world-population/russia-population/',
+          '- World Bank: https://data.worldbank.org/indicator/SP.POP.TOTL?locations=RU',
+          '',
+          'Ask me for a year-by-year table.',
+        ].join('\n'),
+      };
+
+      render(<ChatMessageItem message={message} isStreaming={false} onOpenSources={vi.fn()} />);
+
+      // Sources render as a compact "N sources" pill beneath the answer.
+      const pill = screen.getByTestId('source-citations');
+      expect(pill).toBeInTheDocument();
+      expect(pill).toHaveTextContent('2 sources');
+
+      // The `Sources:` list is stripped from the rendered answer body, but the
+      // surrounding prose is preserved.
+      const body = screen.getByTestId('streamdown').textContent;
+      expect(body).toContain('143.4 million');
+      expect(body).toContain('year-by-year table');
+      expect(body).not.toContain('worldometers.info');
+      expect(body).not.toContain('Sources:');
+    });
+
+    it('renders inline mid-paragraph citations (conversation history shape) as a pill', () => {
+      // Conversation-history shape: a `Sources:` label mid-paragraph followed by
+      // comma-separated markdown links, then more prose.
+      const message = {
+        id: 'msg-hist',
+        sender: 'agent',
+        content:
+          'Recent guidance is consistent on those points. ' +
+          'Sources: [Indeed](https://www.indeed.com/x), [LinkedIn](https://www.linkedin.com/y), ' +
+          '[Jobscan](https://www.jobscan.co/).\n\nA competitive resume should include a clear headline.',
+      };
+
+      render(<ChatMessageItem message={message} isStreaming={false} onOpenSources={vi.fn()} />);
+
+      expect(screen.getByTestId('source-citations')).toHaveTextContent('3 sources');
+
+      const body = screen.getByTestId('streamdown').textContent;
+      expect(body).toContain('consistent on those points.');
+      expect(body).toContain('A competitive resume should include a clear headline.');
+      expect(body).not.toContain('Sources:');
+      expect(body).not.toContain('indeed.com');
+    });
+
+    it('does not render the sources pill when no opener is available', () => {
+      const message = {
+        id: 'msg-nosrc',
+        sender: 'agent',
+        content: 'Answer. Sources: [A](https://a.com), [B](https://b.com).',
+      };
+      // No onOpenSources prop and no SourcesPanelContext provider → no pill.
+      render(<ChatMessageItem message={message} isStreaming={false} />);
+      expect(screen.queryByTestId('source-citations')).not.toBeInTheDocument();
+      // The citation run is still stripped from the rendered body.
+      expect(screen.getByTestId('streamdown').textContent).not.toContain('Sources:');
     });
 
     it('enables Streamdown animation while an agent message is streaming', () => {

@@ -19,6 +19,7 @@ import { handleFilePreview, MAX_FILES_PER_UPLOAD } from '@/components/agent/util
 import { isDashboardToolSelectorEnabled } from '@/config/featureFlags';
 
 import ChatMessage from './chat-message';
+import { SourcesPanelContent } from '@/components/chat/source-citations/SourcesPanelContent';
 import { getAgentDatabaseIds } from './agent-config-utils';
 import { ComposerTriggerLegend } from './composer-trigger-legend';
 import DatabaseSelector from './database-selector';
@@ -314,6 +315,9 @@ function ChatView({
   const [voiceOptionsOpen, setVoiceOptionsOpen] = useState(false);
   const [previewData, setPreviewData] = useState(null);
   const [isPreviewLoading, setIsPreviewLoading] = useState(false);
+  // Sources for the docked right-side panel (opened from a message's "N sources"
+  // pill). Kept local so the panel reflows the chat instead of overlaying it.
+  const [sourcesPanelData, setSourcesPanelData] = useState(null);
 
   const mentionData =
     vaultVariables?.map((vault) => ({
@@ -490,6 +494,7 @@ function ChatView({
                   onRetry={onRetryMessage}
                   onShare={onShareMessage}
                   onFileAttachmentClick={handleFileAttachmentClick}
+                  onOpenSources={setSourcesPanelData}
                   allMessages={conversation.messages}
                   agentName="Assistant"
                 />
@@ -749,6 +754,18 @@ function ChatView({
           {!isVoiceActive && <ComposerTriggerLegend className="mx-auto max-w-5xl justify-center" />}
         </div>
       </div>
+
+      {sourcesPanelData && (
+        <div
+          data-testid="dashboard-sources-panel"
+          className="absolute inset-y-0 right-0 z-30 w-full border-l border-border bg-background shadow-xl md:relative md:z-auto md:w-[22rem] md:min-w-[20rem] md:max-w-[26rem] md:shadow-none"
+        >
+          <SourcesPanelContent
+            sources={sourcesPanelData}
+            onClose={() => setSourcesPanelData(null)}
+          />
+        </div>
+      )}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { AlertCircle } from 'lucide-react';
 import PropTypes from 'prop-types';
-import { memo, useCallback } from 'react';
+import { memo, useCallback, useMemo } from 'react';
 import { Streamdown } from 'streamdown';
 
 import { useAppDispatch } from '@/hooks/useRedux';
@@ -23,6 +23,9 @@ import { useTheme } from 'next-themes';
 import { STREAMDOWN_COMPONENTS, STREAMDOWN_REHYPE_PLUGINS } from './renderers/streamdownConfig';
 import { GeneratedImagePreview } from './generated-image/GeneratedImagePreview';
 import { ImagePreviewProvider } from './generated-image/ImagePreviewContext';
+import { SourceCitations } from './source-citations/SourceCitations';
+import { useOpenSources } from './source-citations/SourcesPanelContext';
+import { extractInlineSources, findRawSources, normalizeSources } from '@/utils/source-citations';
 import { useSmoothReveal } from '@/hooks/useSmoothReveal';
 
 const resolveContent = (message) => {
@@ -102,15 +105,28 @@ export const AgentMessageItem = memo(function AgentMessageItem({
   showActions = true,
   onImagePreview,
   onGeneratedImagePreview,
+  onOpenSources,
 }) {
   const dispatch = useAppDispatch();
   const { closePan, isFullWidth } = useResizableLayout();
+  // The opener comes either from a direct prop (dashboard, which renders
+  // ChatMessage directly) or from context (agents, where it tunnels through the
+  // chat container). When neither is present the "N sources" pill is not shown.
+  const contextOpenSources = useOpenSources();
+  const openSources = onOpenSources ?? contextOpenSources;
   const { resolvedTheme } = useTheme();
 
   const shikiTheme = resolvedTheme?.includes('dark') ? ['dracula'] : ['github-light'];
 
   const content = resolveContent(message);
-  const formattedContent = formatJsonMarkdown(content);
+  // Web sources are frequently emitted inline as a trailing `Sources:` list in the
+  // answer (dashboard search). Pull them out and render the stripped body so the
+  // list isn't shown twice; structured metadata sources (agent RAG) are merged in.
+  const { sources: inlineSources, content: displayContent } = useMemo(
+    () => extractInlineSources(content),
+    [content]
+  );
+  const formattedContent = formatJsonMarkdown(displayContent);
   const flowStatusMessage = parseFlowStatusMessage(message, content);
   const isFlowStatusMessage = Boolean(flowStatusMessage);
 
@@ -122,6 +138,21 @@ export const AgentMessageItem = memo(function AgentMessageItem({
 
   const isError = Boolean(message?.error);
   const generatedImage = message?.metadata?.generated_image;
+  const sources = useMemo(() => {
+    const structured =
+      findRawSources(message?.metadata) || findRawSources(message?.metadata?.streamMetadata) || [];
+    return normalizeSources([...structured, ...inlineSources]);
+  }, [message?.metadata, inlineSources]);
+
+  const handleOpenSources = useCallback(() => {
+    openSources?.(sources);
+    // On the agents layout the chat can be full-width, collapsing the left
+    // preview panel to zero; exit full-width so the sources panel is visible.
+    // On the dashboard there is no resizable layout, so this is a no-op.
+    if (isFullWidth) {
+      closePan?.();
+    }
+  }, [openSources, sources, isFullWidth, closePan]);
 
   if (isError && typeof content !== 'string') {
     return null;
@@ -252,6 +283,10 @@ export const AgentMessageItem = memo(function AgentMessageItem({
           )}
         </div>
 
+        {!isError && sources.length > 0 && openSources && (
+          <SourceCitations sources={sources} onOpen={handleOpenSources} />
+        )}
+
         {showActions && !isStreaming && (
           <MessageActionBar
             message={message}
@@ -289,6 +324,7 @@ AgentMessageItem.propTypes = {
   showActions: PropTypes.bool,
   onImagePreview: PropTypes.func,
   onGeneratedImagePreview: PropTypes.func,
+  onOpenSources: PropTypes.func,
 };
 
 export default AgentMessageItem;

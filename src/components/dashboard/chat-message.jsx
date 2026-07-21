@@ -12,6 +12,7 @@ function ChatMessage({
   onRetry,
   onShare,
   onFileAttachmentClick,
+  onOpenSources,
   allMessages = [],
   agentName = '',
 }) {
@@ -41,6 +42,7 @@ function ChatMessage({
       onRetry={onRetry}
       onShare={onShare}
       onFileAttachmentClick={onFileAttachmentClick}
+      onOpenSources={onOpenSources}
       allMessages={allMessages}
       agentName={agentName}
     />
@@ -55,6 +57,7 @@ ChatMessage.propTypes = {
   onRetry: PropTypes.func,
   onShare: PropTypes.func,
   onFileAttachmentClick: PropTypes.func,
+  onOpenSources: PropTypes.func,
   allMessages: PropTypes.array,
   agentName: PropTypes.string,
 };

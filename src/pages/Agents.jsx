@@ -7,6 +7,8 @@ import { toast } from 'sonner';
 import { useSuspenseQuery } from '@tanstack/react-query';
 
 import AgentChatSidebar from '@/components/agent/AgentChatSidebar';
+import { SourcesPanelContent } from '@/components/chat/source-citations/SourcesPanelContent';
+import { SourcesPanelContext } from '@/components/chat/source-citations/SourcesPanelContext';
 import { AgentsListView } from '@/components/agent/AgentsListView';
 import { AgentsLoadingSkeleton } from '@/components/agent/AgentsSkeleton';
 import { revokeBlobUrls } from '@/components/agent/utils';
@@ -132,10 +134,15 @@ export default function Agents() {
   const previewData = useAppSelector(selectPreviewData);
   const selectedFiles = useAppSelector(selectPreviewSelectedFiles);
 
+  // Sources shown in the left preview panel (opened from a message's "N sources"
+  // pill via SourcesPanelContext).
+  const [sourcesPanelData, setSourcesPanelData] = useState(null);
+
   // Reset the preview whenever the active agent changes (or is cleared).
   useEffect(() => {
     dispatch(closeDocumentPreview());
     dispatch(clearSelectedFiles());
+    setSourcesPanelData(null);
   }, [selectedAgent?.id, dispatch]);
 
   // Cleanup any preview blob URLs on unmount.
@@ -202,35 +209,42 @@ export default function Agents() {
   ]);
 
   return (
-    <ResizableLayout>
-      <ResizableLayout.LeftPanel>
-        {previewData ? (
-          <DocumentPreviewPanel
-            previewData={previewData}
-            onClose={() => dispatch(closeDocumentPreview())}
-          />
-        ) : (
-          <SuspenseWithErrBry
-            fallback={<AgentsLoadingSkeleton />}
-            errorFallback={({ error }) => <ErrorFallback error={error} />}
-          >
-            <AgentsContent />
-          </SuspenseWithErrBry>
-        )}
-      </ResizableLayout.LeftPanel>
-
-      {isSidebarOpen && (
-        <ResizableLayout.RightPanel isSelectedAgent={isSidebarOpen} className="flex">
-          <StickToBottom className="w-full">
-            <AgentChatSidebar
-              key={selectedAgent.id}
-              agent={selectedAgent}
-              onClose={clearAgentSelection}
-              className="flex"
+    <SourcesPanelContext.Provider value={setSourcesPanelData}>
+      <ResizableLayout>
+        <ResizableLayout.LeftPanel>
+          {sourcesPanelData ? (
+            <SourcesPanelContent
+              sources={sourcesPanelData}
+              onClose={() => setSourcesPanelData(null)}
             />
-          </StickToBottom>
-        </ResizableLayout.RightPanel>
-      )}
-    </ResizableLayout>
+          ) : previewData ? (
+            <DocumentPreviewPanel
+              previewData={previewData}
+              onClose={() => dispatch(closeDocumentPreview())}
+            />
+          ) : (
+            <SuspenseWithErrBry
+              fallback={<AgentsLoadingSkeleton />}
+              errorFallback={({ error }) => <ErrorFallback error={error} />}
+            >
+              <AgentsContent />
+            </SuspenseWithErrBry>
+          )}
+        </ResizableLayout.LeftPanel>
+
+        {isSidebarOpen && (
+          <ResizableLayout.RightPanel isSelectedAgent={isSidebarOpen} className="flex">
+            <StickToBottom className="w-full">
+              <AgentChatSidebar
+                key={selectedAgent.id}
+                agent={selectedAgent}
+                onClose={clearAgentSelection}
+                className="flex"
+              />
+            </StickToBottom>
+          </ResizableLayout.RightPanel>
+        )}
+      </ResizableLayout>
+    </SourcesPanelContext.Provider>
   );
 }

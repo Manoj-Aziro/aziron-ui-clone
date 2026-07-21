@@ -4,6 +4,7 @@ import {
   resolveAgentStreamPayload,
 } from './agent-util';
 import { resolveFlowEventType } from './flow-util';
+import { findRawSources } from './source-citations';
 
 export const AGENT_STREAM_EVENT_TYPES = new Set([
   'thinking',
@@ -104,6 +105,11 @@ export const parseStreamEvent = (data) => {
       usage: payload?.usage || parsed?.usage || null,
       generatedImage:
         parsed?.metadata?.generated_image || payload?.metadata?.generated_image || null,
+      sources:
+        findRawSources(parsed?.metadata) ||
+        findRawSources(payload?.metadata) ||
+        findRawSources(parsed) ||
+        findRawSources(payload),
       executionId: parsed?.execution_id || parsed?.event?.execution_id || null,
       status: parsed?.status || parsed?.event?.status || null,
     };

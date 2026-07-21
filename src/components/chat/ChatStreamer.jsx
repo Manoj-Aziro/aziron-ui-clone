@@ -104,6 +104,7 @@ export function ChatStreamer() {
       let lastModel = null;
       let usageData = null;
       let generatedImage = null;
+      let sources = null;
       let lastFlowStatus = null;
       let lastFlowError = null;
       let lastConversationId = null;
@@ -139,6 +140,12 @@ export function ChatStreamer() {
               dispatch(setAgentConversationId(event.conversationId));
             }
             if (event.generatedImage) generatedImage = event.generatedImage;
+            // Retrieval sources may arrive on a mid-stream event (e.g.
+            // vector_search_complete) or on the final response; keep the last
+            // non-empty set so it rides on the persisted assistant message.
+            if (Array.isArray(event.sources) && event.sources.length > 0) {
+              sources = event.sources;
+            }
             if (event.status?.flow_status) lastFlowStatus = event.status.flow_status;
             if (event.status?.error_message) lastFlowError = event.status.error_message;
 
@@ -236,6 +243,9 @@ export function ChatStreamer() {
           const finalContent = fullResponse
             .replace(/<FINAL_RESPONSE>[\s\S]*?<\/FINAL_RESPONSE>/gi, '')
             .trim();
+          const finalMetadata = {};
+          if (generatedImage) finalMetadata.generated_image = generatedImage;
+          if (sources && sources.length > 0) finalMetadata.sources = sources;
           dispatch(
             addAgentMessage({
               response: {
@@ -243,7 +253,7 @@ export function ChatStreamer() {
                 content: finalContent || EMPTY_RESPONSE_FALLBACK,
                 model: lastModel,
                 usage: usageData,
-                ...(generatedImage && { metadata: { generated_image: generatedImage } }),
+                ...(Object.keys(finalMetadata).length > 0 && { metadata: finalMetadata }),
               },
             })
           );
