@@ -2,22 +2,24 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, Waypoints } from 'lucide-react';
-import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { harnessApi } from '@/services/harnessApiService';
 import {
-  DeltaChip,
-  HBar,
-  HarnessEmpty,
+  BudgetBar,
   HarnessError,
   HarnessLoading,
+  HealthChip,
   ProviderLabel,
-  Sparkline,
+  RangeSelector,
+  SpendByProviderBars,
+  StatTile,
   StatusChip,
+  TrafficChart,
 } from '@/pages/Harness/HarnessShared';
 import {
+  aggregateProviders,
   asList,
   deltaInfo,
   deltaPoints,
@@ -28,158 +30,298 @@ import {
   formatTokens,
   formatUsdAdaptive,
   getApiErrorMessage,
-  providerBarClass,
+  toMillis,
 } from '@/pages/Harness/harnessFormat';
 
-const RECENT_LIMIT = 8;
 const POLL_MS = 10_000;
+const FEED_LIMIT = 8;
+const EVENT_LIMIT = 12;
+// One broad ledger pull feeds the live feed, the events list and — because the
+// /overview endpoint only ever returns a 24h series — the client-side 7d/30d
+// aggregation. Every derived figure still traces to a real ledger row.
+const LEDGER_LIMIT = 500;
 
-// Stacked-bar fills — ok rides the brand primary; fallback/error/blocked reuse the
-// same amber/red/orange families as the status chips so the split reads at a glance.
-const STATUS_FILL = {
-  ok: 'var(--primary)',
-  fallback: '#f59e0b',
-  error: '#ef4444',
-  blocked: '#f97316',
-};
-const STATUS_LABEL = { ok: 'Succeeded', fallback: 'Fallback', error: 'Error', blocked: 'Blocked' };
-const STACK_ORDER = ['ok', 'fallback', 'error', 'blocked'];
+const HOUR_MS = 3_600_000;
+const DAY_MS = 86_400_000;
 
-const shortHour = (value) => {
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return '';
-  return `${String(d.getHours()).padStart(2, '0')}:00`;
+// Range → window length, bucket granularity, and the copy shown on the traffic
+// and spend cards. 24h rides the server's own hourly series; 7d/30d bucket the
+// ledger by day.
+const RANGE_MS = { '24h': 24 * HOUR_MS, '7d': 7 * DAY_MS, '30d': 30 * DAY_MS };
+const RANGE_STEP = { '24h': HOUR_MS, '7d': DAY_MS, '30d': DAY_MS };
+const RANGE_META = {
+  '24h': { chartSub: 'per hour · last 24 h', spendSub: 'last 24 h by provider', dur: '24 h' },
+  '7d': { chartSub: 'per day · last 7 days', spendSub: 'last 7 days by provider', dur: '7 days' },
+  '30d': {
+    chartSub: 'per day · last 30 days',
+    spendSub: 'last 30 days by provider',
+    dur: '30 days',
+  },
 };
+
+// Sparkline accents — requests/latency ride the brand primary; spend/fallback/
+// error reuse the status-chip families so a KPI's trend colour echoes its meaning.
+const SPARK = { spend: '#8b5cf6', fallback: '#f59e0b', error: '#ef4444' };
+const EMPTY_DELTA = { dir: 'flat', text: '' };
 
 const toneFor = (dir, up, down) => (dir === 'up' ? up : dir === 'down' ? down : 'muted');
 
-// ---- KPI tile -------------------------------------------------------------
-function MetricTile({ label, value, note, delta, badge, spark }) {
-  return (
-    <div className="rounded-lg border bg-card p-4 shadow-sm">
-      <div className="flex items-center gap-2">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-          {label}
-        </p>
-        {delta && <span className="ml-auto">{delta}</span>}
-      </div>
-      <div className="mt-1.5 flex items-end justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-2xl font-semibold tabular-nums tracking-tight">{value}</p>
-          {note && <p className="mt-0.5 text-[11px] text-muted-foreground">{note}</p>}
-          {badge}
-        </div>
-        {spark && <div className="flex-none pb-0.5">{spark}</div>}
-      </div>
-    </div>
-  );
+// Nearest-rank percentile over a real latency sample; null (not 0) when the
+// bucket has no measured latency so a caller can render an honest gap.
+function percentile(nums, p) {
+  const arr = (nums ?? []).filter((n) => Number.isFinite(n)).sort((a, b) => a - b);
+  if (arr.length === 0) return null;
+  const idx = Math.min(arr.length - 1, Math.max(0, Math.ceil((p / 100) * arr.length) - 1));
+  return arr[idx];
 }
 
-MetricTile.propTypes = {
-  label: PropTypes.string,
-  value: PropTypes.node,
-  note: PropTypes.node,
-  delta: PropTypes.node,
-  badge: PropTypes.node,
-  spark: PropTypes.node,
+// Bucket real ledger rows onto a fixed time grid — [startMs, startMs+count*step)
+// — keeping empty buckets so the series shows honest zero-traffic gaps rather
+// than a compressed, misleading curve.
+function bucketize(rows, startMs, stepMs, count) {
+  const buckets = Array.from({ length: count }, (_, i) => ({
+    t: startMs + i * stepMs,
+    requests: 0,
+    ok: 0,
+    fallback: 0,
+    error: 0,
+    blocked: 0,
+    tokens: 0,
+    spend: 0,
+    latencies: [],
+  }));
+  for (const r of rows ?? []) {
+    const t = toMillis(r.ts);
+    if (t == null) continue;
+    const idx = Math.floor((t - startMs) / stepMs);
+    if (idx < 0 || idx >= count) continue;
+    const b = buckets[idx];
+    b.requests += 1;
+    if (r.status && b[r.status] !== undefined) b[r.status] += 1;
+    b.tokens += (Number(r.tokens_in) || 0) + (Number(r.tokens_out) || 0);
+    b.spend += Number(r.cost_usd) || 0;
+    const ms = Number(r.latency_ms);
+    if (Number.isFinite(ms) && ms > 0) b.latencies.push(ms);
+  }
+  return buckets;
+}
+
+// Roll a window of ledger rows into the scalar KPIs (real rows only — every
+// request counts, even a blocked/exhausted row that carries no served provider).
+function windowStats(rows) {
+  let requests = 0;
+  let ok = 0;
+  let fb = 0;
+  let er = 0;
+  let blk = 0;
+  let tokens = 0;
+  let spend = 0;
+  const lat = [];
+  for (const r of rows ?? []) {
+    requests += 1;
+    if (r.status === 'ok') ok += 1;
+    else if (r.status === 'fallback') fb += 1;
+    else if (r.status === 'error') er += 1;
+    else if (r.status === 'blocked') blk += 1;
+    tokens += (Number(r.tokens_in) || 0) + (Number(r.tokens_out) || 0);
+    spend += Number(r.cost_usd) || 0;
+    const ms = Number(r.latency_ms);
+    if (Number.isFinite(ms) && ms > 0) lat.push(ms);
+  }
+  return {
+    requests,
+    ok,
+    fb,
+    er,
+    blk,
+    tokens,
+    spend,
+    p50: percentile(lat, 50),
+    p95: percentile(lat, 95),
+    fbRate: requests ? fb / requests : 0,
+    erRate: requests ? er / requests : 0,
+  };
+}
+
+const dayLabel = (t) => {
+  const ms = toMillis(t);
+  if (ms == null) return '';
+  return new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 };
 
-// ---- Traffic (stacked ok/fallback/error/blocked) --------------------------
-function TrafficChart({ series }) {
-  const data = useMemo(
-    () =>
-      (series ?? []).map((b) => ({
-        hour: shortHour(b.t),
-        ok: Number(b.ok ?? 0),
-        fallback: Number(b.fallback ?? 0),
-        error: Number(b.error ?? 0),
-        blocked: Number(b.blocked ?? 0),
-      })),
-    [series]
-  );
+// Normalise the selected range into one view object the JSX renders. 24h trusts
+// the server's authoritative /overview scalars + hourly series; 7d/30d derive
+// everything from the ledger window, with the prior equal window for deltas.
+function computeView(range, overview, ledger, now) {
+  const rangeMs = RANGE_MS[range] ?? RANGE_MS['24h'];
+  const stepMs = RANGE_STEP[range] ?? HOUR_MS;
+  const windowRows = (ledger ?? []).filter((r) => {
+    const t = toMillis(r.ts);
+    return t != null && t >= now - rangeMs && t <= now;
+  });
+  const incidents = windowRows.filter((r) => r.status && r.status !== 'ok').slice(0, EVENT_LIMIT);
 
-  if (data.length === 0) return <HarnessEmpty message="No hourly traffic yet." />;
+  if (range === '24h' && overview) {
+    const series = Array.isArray(overview.series) ? overview.series : [];
+    const startMs = series.length ? toMillis(series[0].t) : now - rangeMs;
+    // Ledger buckets on the same hourly grid supply spend/token/latency trends
+    // the /overview series does not carry.
+    const hourly = bucketize(ledger, startMs ?? now - rangeMs, HOUR_MS, series.length || 24);
+    const prev = overview.prev ?? {};
+    const lat = overview.latency_ms ?? {};
+    return {
+      requests: Number(overview.requests_24h ?? 0),
+      tokens: Number(overview.tokens_24h ?? 0),
+      spend: Number(overview.spend_24h_usd ?? 0),
+      errorRate: Number(overview.error_rate ?? 0),
+      fallbackRate: Number(overview.fallback_rate ?? 0),
+      p50: Number(lat.p50 ?? 0),
+      p95: Number(lat.p95 ?? 0),
+      unpriced: Number(overview.unpriced_requests_24h ?? 0),
+      series,
+      labelFor: undefined,
+      spendByProvider: Array.isArray(overview.spend_by_provider) ? overview.spend_by_provider : [],
+      deltas: {
+        req: deltaInfo(overview.requests_24h, prev.requests_24h),
+        spend: deltaInfo(overview.spend_24h_usd, prev.spend_24h_usd),
+        tok: deltaInfo(overview.tokens_24h, prev.tokens_24h),
+        // /overview.prev carries no latency baseline — hide the chip rather than
+        // invent a comparison.
+        lat: EMPTY_DELTA,
+        fb: deltaPoints(overview.fallback_rate, prev.fallback_rate),
+        er: deltaPoints(overview.error_rate, prev.error_rate),
+      },
+      sparks: {
+        req: series.map((b) => Number(b.requests ?? 0)),
+        spend: hourly.map((b) => b.spend),
+        tok: hourly.map((b) => b.tokens),
+        lat: hourly.map((b) => percentile(b.latencies, 50) ?? 0),
+        fb: series.map((b) => Number(b.fallback ?? 0)),
+        er: series.map((b) => Number(b.error ?? 0)),
+      },
+      incidents,
+    };
+  }
 
+  // 7d / 30d — real ledger aggregation.
+  const count = Math.max(1, Math.round(rangeMs / stepMs));
+  const startMs = now - count * stepMs;
+  const buckets = bucketize(ledger, startMs, stepMs, count);
+  const cur = windowStats(windowRows);
+  const prevRows = (ledger ?? []).filter((r) => {
+    const t = toMillis(r.ts);
+    return t != null && t >= now - 2 * rangeMs && t < now - rangeMs;
+  });
+  const prev = windowStats(prevRows);
+  const spendByProvider = [...aggregateProviders(windowRows).entries()]
+    .map(([provider, e]) => ({ provider, usd: e.spend, requests: e.requests }))
+    .sort((a, b) => b.usd - a.usd);
+  const unpriced = windowRows.filter(
+    (r) =>
+      (r.status === 'ok' || r.status === 'fallback') &&
+      r.provider &&
+      (Number(r.cost_usd) || 0) === 0 &&
+      (Number(r.tokens_in) || 0) + (Number(r.tokens_out) || 0) > 0
+  ).length;
+  return {
+    requests: cur.requests,
+    tokens: cur.tokens,
+    spend: cur.spend,
+    errorRate: cur.erRate,
+    fallbackRate: cur.fbRate,
+    p50: cur.p50 ?? 0,
+    p95: cur.p95 ?? 0,
+    unpriced,
+    series: buckets.map((b) => ({
+      t: b.t,
+      requests: b.requests,
+      ok: b.ok,
+      fallback: b.fallback,
+      error: b.error,
+      blocked: b.blocked,
+    })),
+    labelFor: dayLabel,
+    spendByProvider,
+    deltas: {
+      req: deltaInfo(cur.requests, prev.requests),
+      spend: deltaInfo(cur.spend, prev.spend),
+      tok: deltaInfo(cur.tokens, prev.tokens),
+      lat: deltaInfo(cur.p50, prev.p50),
+      fb: deltaPoints(cur.fbRate, prev.fbRate),
+      er: deltaPoints(cur.erRate, prev.erRate),
+    },
+    sparks: {
+      req: buckets.map((b) => b.requests),
+      spend: buckets.map((b) => b.spend),
+      tok: buckets.map((b) => b.tokens),
+      lat: buckets.map((b) => percentile(b.latencies, 50) ?? 0),
+      fb: buckets.map((b) => b.fallback),
+      er: buckets.map((b) => b.error),
+    },
+    incidents,
+  };
+}
+
+const gatewayHealth = (view) => {
+  if (!view || view.requests === 0) return 'idle';
+  if (view.errorRate >= 0.5) return 'down';
+  if (view.errorRate > 0 || view.fallbackRate > 0.1) return 'degraded';
+  return 'healthy';
+};
+
+// ---- Local (page-specific) pieces ----------------------------------------
+function CardHead({ title, sub, action }) {
   return (
-    <div className="h-52 w-full">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-          <XAxis
-            dataKey="hour"
-            tick={{ fontSize: 10 }}
-            interval="preserveStartEnd"
-            minTickGap={24}
-          />
-          <YAxis tick={{ fontSize: 10 }} width={34} allowDecimals={false} />
-          <Tooltip
-            cursor={{ fill: 'rgba(120,120,120,0.08)' }}
-            formatter={(value, name) => [formatCount(value), STATUS_LABEL[name] ?? name]}
-            labelFormatter={(label) => `Hour ${label}`}
-          />
-          {STACK_ORDER.map((key, i) => (
-            <Bar
-              key={key}
-              dataKey={key}
-              stackId="traffic"
-              fill={STATUS_FILL[key]}
-              radius={i === STACK_ORDER.length - 1 ? [2, 2, 0, 0] : undefined}
-            />
-          ))}
-        </BarChart>
-      </ResponsiveContainer>
+    <div className="flex items-start justify-between gap-3 border-b px-4 py-3">
+      <div>
+        <h2 className="text-sm font-semibold">{title}</h2>
+        {sub && <p className="mt-0.5 text-[11px] text-muted-foreground">{sub}</p>}
+      </div>
+      {action}
     </div>
   );
 }
 
-TrafficChart.propTypes = { series: PropTypes.arrayOf(PropTypes.object) };
+CardHead.propTypes = { title: PropTypes.node, sub: PropTypes.node, action: PropTypes.node };
 
+// Legend mirrors the shared TrafficChart palette (requests = primary, fallbacks
+// = amber, errors = red).
 function TrafficLegend() {
+  const items = [
+    ['Requests', 'var(--primary)'],
+    ['Fallbacks', SPARK.fallback],
+    ['Errors', SPARK.error],
+  ];
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-      {STACK_ORDER.map((key) => (
+      {items.map(([label, color]) => (
         <span
-          key={key}
+          key={label}
           className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground"
         >
-          <i className="h-2 w-2 rounded-[3px]" style={{ background: STATUS_FILL[key] }} />
-          {STATUS_LABEL[key]}
+          <i className="h-2 w-2 rounded-[3px]" style={{ background: color }} />
+          {label}
         </span>
       ))}
     </div>
   );
 }
 
-// A per-bucket rate strip (fallback / error) below the traffic chart — fed the real
-// per-hour counts, with the current 24h rate as the trailing figure.
-function RateStrip({ label, values, rate, stroke }) {
+function UnpricedBadge({ n }) {
+  if (!(n > 0)) return null;
   return (
-    <div className="grid grid-cols-[128px_1fr] items-center gap-3">
-      <span className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
-        <i className="h-2 w-2 rounded-[3px]" style={{ background: stroke }} />
-        {label}
-        <b className="ml-auto font-semibold tabular-nums text-foreground/80">{rate}</b>
-      </span>
-      <div className="h-6">
-        {values.some((v) => v > 0) ? (
-          <Sparkline values={values} width={520} height={24} stroke={stroke} className="w-full" />
-        ) : (
-          <div className="h-px w-full translate-y-3 bg-border" />
-        )}
-      </div>
-    </div>
+    <span className="mt-1 inline-block rounded-full bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+      {formatCount(n)} unpriced
+    </span>
   );
 }
 
-RateStrip.propTypes = {
-  label: PropTypes.string,
-  values: PropTypes.arrayOf(PropTypes.number),
-  rate: PropTypes.string,
-  stroke: PropTypes.string,
-};
+UnpricedBadge.propTypes = { n: PropTypes.number };
 
-// ---- Live requests feed ---------------------------------------------------
 function LiveFeed({ rows }) {
-  if (rows.length === 0) return <HarnessEmpty message="No requests recorded yet." />;
+  if (rows.length === 0) {
+    return <p className="p-4 text-sm text-muted-foreground">No requests recorded yet.</p>;
+  }
   return (
     <ul className="divide-y">
       {rows.map((row) => (
@@ -200,11 +342,11 @@ function LiveFeed({ rows }) {
           <span className="text-xs text-muted-foreground">
             <ProviderLabel provider={row.provider} />
           </span>
-          <span className="ml-auto font-mono text-xs tabular-nums text-muted-foreground">
-            {formatLatency(row.latency_ms)}
-          </span>
-          <span className="w-20 text-right font-mono text-xs tabular-nums text-muted-foreground">
+          <span className="ml-auto w-20 text-right font-mono text-xs tabular-nums text-muted-foreground">
             {formatUsdAdaptive(row.cost_usd)}
+          </span>
+          <span className="w-16 text-right font-mono text-xs tabular-nums text-muted-foreground">
+            {formatLatency(row.latency_ms)}
           </span>
           <StatusChip status={row.status} />
         </li>
@@ -215,7 +357,8 @@ function LiveFeed({ rows }) {
 
 LiveFeed.propTypes = { rows: PropTypes.arrayOf(PropTypes.object) };
 
-// ---- Events derived from the real ledger ----------------------------------
+// Events are derived from real ledger rows — fallback = amber, error = red,
+// blocked = orange — never fabricated. A clean window says so honestly.
 const EVENT_STYLES = {
   fallback: { icon: '▲', wrap: 'bg-amber-500/10 text-amber-600 dark:text-amber-400' },
   error: { icon: '!', wrap: 'bg-red-500/10 text-red-600 dark:text-red-400' },
@@ -249,8 +392,7 @@ function eventDescription(row) {
 }
 
 function OverviewEvents({ rows }) {
-  const incidents = (rows ?? []).filter((r) => r.status && r.status !== 'ok');
-  if (incidents.length === 0) {
+  if (rows.length === 0) {
     return (
       <div className="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
         <CheckCircle2 className="h-4 w-4 flex-none text-emerald-500" />
@@ -260,7 +402,7 @@ function OverviewEvents({ rows }) {
   }
   return (
     <ul className="divide-y">
-      {incidents.map((row) => {
+      {rows.map((row) => {
         const s = EVENT_STYLES[row.status] ?? EVENT_STYLES.error;
         return (
           <li key={row.id} className="flex items-start gap-3 px-4 py-2.5 text-xs">
@@ -286,41 +428,32 @@ function OverviewEvents({ rows }) {
 
 OverviewEvents.propTypes = { rows: PropTypes.arrayOf(PropTypes.object) };
 
-function CardHead({ title, sub, action }) {
-  return (
-    <div className="flex items-start justify-between gap-3 border-b px-4 py-3">
-      <div>
-        <h2 className="text-sm font-semibold">{title}</h2>
-        {sub && <p className="mt-0.5 text-[11px] text-muted-foreground">{sub}</p>}
-      </div>
-      {action}
-    </div>
-  );
-}
-
-CardHead.propTypes = { title: PropTypes.node, sub: PropTypes.node, action: PropTypes.node };
-
 // ---- Page -----------------------------------------------------------------
 export default function HarnessOverview() {
   const [overview, setOverview] = useState(null);
-  const [recent, setRecent] = useState([]);
+  const [ledger, setLedger] = useState([]);
+  const [keys, setKeys] = useState([]);
+  const [range, setRange] = useState('24h');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
 
-  // Keep a ref to the loader so the polling effect need not re-subscribe.
   const loadRef = useRef(null);
 
   const load = useCallback(async ({ silent = false } = {}) => {
     if (silent) setRefreshing(true);
     else setLoading(true);
     try {
-      const [overviewPayload, usagePayload] = await Promise.all([
+      const [overviewPayload, usagePayload, keysPayload] = await Promise.all([
         harnessApi.overview(),
-        harnessApi.usage({ limit: RECENT_LIMIT }),
+        harnessApi.usage({ limit: LEDGER_LIMIT }),
+        // Keys feed the month-to-date hero; a keys failure degrades that number
+        // to an honest empty rather than failing the whole page.
+        harnessApi.keys().catch(() => []),
       ]);
       setOverview(overviewPayload ?? null);
-      setRecent(asList(usagePayload));
+      setLedger(asList(usagePayload));
+      setKeys(asList(keysPayload));
       setError('');
     } catch (err) {
       setError(getApiErrorMessage(err, 'Failed to load the gateway overview.'));
@@ -349,31 +482,20 @@ export default function HarnessOverview() {
     };
   }, []);
 
-  const prev = overview?.prev ?? {};
-  const latency = overview?.latency_ms ?? {};
-  const unpriced = Number(overview?.unpriced_requests_24h ?? 0);
-  const reqSeries = useMemo(
-    () => (overview?.series ?? []).map((b) => Number(b.requests ?? 0)),
-    [overview]
+  // Range switching is a pure re-derivation over data already in hand (no
+  // refetch) — snappy, and every number still traces to a real row.
+  const view = useMemo(
+    () => (overview || ledger.length ? computeView(range, overview, ledger, Date.now()) : null),
+    [range, overview, ledger]
   );
-  const fbSeries = useMemo(
-    () => (overview?.series ?? []).map((b) => Number(b.fallback ?? 0)),
-    [overview]
-  );
-  const erSeries = useMemo(
-    () => (overview?.series ?? []).map((b) => Number(b.error ?? 0)),
-    [overview]
-  );
-  const spendByProvider = Array.isArray(overview?.spend_by_provider)
-    ? overview.spend_by_provider
-    : [];
-  const maxSpend = spendByProvider.reduce((m, p) => Math.max(m, Number(p.usd) || 0), 0);
 
-  const dReq = deltaInfo(overview?.requests_24h, prev.requests_24h);
-  const dTok = deltaInfo(overview?.tokens_24h, prev.tokens_24h);
-  const dSpend = deltaInfo(overview?.spend_24h_usd, prev.spend_24h_usd);
-  const dErr = deltaPoints(overview?.error_rate, prev.error_rate);
-  const dFb = deltaPoints(overview?.fallback_rate, prev.fallback_rate);
+  const feedRows = useMemo(() => ledger.slice(0, FEED_LIMIT), [ledger]);
+  const mtd = useMemo(
+    () => (keys ?? []).reduce((sum, k) => sum + (Number(k.spend_month_usd) || 0), 0),
+    [keys]
+  );
+  const keyCount = (keys ?? []).length;
+  const health = gatewayHealth(view);
 
   return (
     <div className="flex flex-col gap-4 p-6">
@@ -381,6 +503,7 @@ export default function HarnessOverview() {
         <div className="flex items-center gap-2">
           <Waypoints className="h-5 w-5 text-muted-foreground" />
           <h1 className="text-xl font-semibold">Harness gateway</h1>
+          {view && <HealthChip status={health} />}
         </div>
         <div className="flex items-center gap-3">
           <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -401,109 +524,115 @@ export default function HarnessOverview() {
         </div>
       </div>
 
-      {loading && <HarnessLoading />}
-      {!loading && error && !overview && <HarnessError message={error} onRetry={() => load()} />}
+      <div className="flex flex-wrap items-center gap-3">
+        <RangeSelector value={range} onChange={setRange} />
+        <span className="text-[11px] text-muted-foreground">window · {RANGE_META[range].dur}</span>
+      </div>
 
-      {!loading && overview && (
+      {loading && <HarnessLoading />}
+      {!loading && error && !view && <HarnessError message={error} onRetry={() => load()} />}
+
+      {!loading && view && (
         <>
-          {/* KPI tiles */}
+          {/* KPI tiles — each with a period-over-period delta chip + a real sparkline */}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-            <MetricTile
-              label="Requests · 24h"
-              value={formatCount(overview.requests_24h)}
-              note="vs previous 24h"
-              delta={<DeltaChip delta={dReq} tone={toneFor(dReq.dir, 'good', 'muted')} />}
-              spark={reqSeries.some((v) => v > 0) ? <Sparkline values={reqSeries} /> : null}
+            <StatTile
+              label="Requests"
+              value={formatCount(view.requests)}
+              delta={view.deltas.req}
+              deltaTone={toneFor(view.deltas.req.dir, 'good', 'muted')}
+              sparkline={view.sparks.req}
+              note="vs previous period"
             />
-            <MetricTile
-              label="Spend · 24h"
-              value={formatUsdAdaptive(overview.spend_24h_usd)}
+            <StatTile
+              label="Spend"
+              value={formatUsdAdaptive(view.spend)}
+              delta={view.deltas.spend}
+              deltaTone={toneFor(view.deltas.spend.dir, 'warn', 'good')}
+              sparkline={view.sparks.spend}
+              sparkColor={SPARK.spend}
               note="all providers"
-              delta={<DeltaChip delta={dSpend} tone={toneFor(dSpend.dir, 'warn', 'good')} />}
-              badge={
-                unpriced > 0 ? (
-                  <span className="mt-1 inline-block rounded-full bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400">
-                    {formatCount(unpriced)} unpriced
-                  </span>
-                ) : null
-              }
+              badge={<UnpricedBadge n={view.unpriced} />}
             />
-            <MetricTile
-              label="Tokens · 24h"
-              value={formatTokens(overview.tokens_24h)}
+            <StatTile
+              label="Tokens"
+              value={formatTokens(view.tokens)}
+              delta={view.deltas.tok}
+              deltaTone={toneFor(view.deltas.tok.dir, 'good', 'muted')}
+              sparkline={view.sparks.tok}
               note="in + out"
-              delta={<DeltaChip delta={dTok} tone={toneFor(dTok.dir, 'good', 'muted')} />}
             />
-            <MetricTile
+            <StatTile
               label="p50 latency"
-              value={formatLatency(latency.p50)}
-              note={`p95 ${formatLatency(latency.p95)}`}
+              value={formatLatency(view.p50)}
+              delta={view.deltas.lat}
+              deltaTone={toneFor(view.deltas.lat.dir, 'bad', 'good')}
+              sparkline={view.sparks.lat}
+              note={`p95 ${formatLatency(view.p95)}`}
             />
-            <MetricTile
+            <StatTile
               label="Fallback rate"
-              value={formatPercent(overview.fallback_rate)}
+              value={formatPercent(view.fallbackRate)}
+              delta={view.deltas.fb}
+              deltaTone={toneFor(view.deltas.fb.dir, 'warn', 'good')}
+              sparkline={view.sparks.fb}
+              sparkColor={SPARK.fallback}
               note="rerouted, not dropped"
-              delta={<DeltaChip delta={dFb} tone={toneFor(dFb.dir, 'warn', 'good')} />}
             />
-            <MetricTile
+            <StatTile
               label="Error rate"
-              value={formatPercent(overview.error_rate)}
+              value={formatPercent(view.errorRate)}
+              delta={view.deltas.er}
+              deltaTone={toneFor(view.deltas.er.dir, 'bad', 'good')}
+              sparkline={view.sparks.er}
+              sparkColor={SPARK.error}
               note="ladder exhausted"
-              delta={<DeltaChip delta={dErr} tone={toneFor(dErr.dir, 'bad', 'good')} />}
             />
           </div>
 
           {/* Traffic + spend */}
           <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr]">
             <div className="rounded-lg border bg-card shadow-sm">
-              <CardHead title="Traffic" sub="per hour · last 24h" action={<TrafficLegend />} />
+              <CardHead
+                title="Traffic"
+                sub={RANGE_META[range].chartSub}
+                action={<TrafficLegend />}
+              />
               <div className="p-4">
-                <TrafficChart series={overview.series} />
-                <div className="mt-3 flex flex-col gap-1.5">
-                  <RateStrip
-                    label="Fallbacks"
-                    values={fbSeries}
-                    rate={formatPercent(overview.fallback_rate)}
-                    stroke={STATUS_FILL.fallback}
-                  />
-                  <RateStrip
-                    label="Errors"
-                    values={erSeries}
-                    rate={formatPercent(overview.error_rate)}
-                    stroke={STATUS_FILL.error}
-                  />
-                </div>
+                <TrafficChart
+                  series={view.series}
+                  labelFor={view.labelFor}
+                  fallbackRate={formatPercent(view.fallbackRate)}
+                  errorRate={formatPercent(view.errorRate)}
+                  emptyMessage="No traffic in this window."
+                />
               </div>
             </div>
 
             <div className="rounded-lg border bg-card shadow-sm">
-              <CardHead title="Spend · 24h" sub="by provider" />
+              <CardHead title="Spend" sub="month to date" />
               <div className="px-4 pb-2 pt-4">
                 <p className="text-2xl font-semibold tabular-nums tracking-tight">
-                  {formatUsdAdaptive(overview.spend_24h_usd)}
+                  {formatUsdAdaptive(mtd)}
                 </p>
                 <p className="mt-0.5 text-[11px] text-muted-foreground">
-                  measured cost across {formatCount(spendByProvider.length)}{' '}
-                  {spendByProvider.length === 1 ? 'provider' : 'providers'}
-                  {unpriced > 0 ? ` · ${formatCount(unpriced)} unpriced` : ''}
+                  across {formatCount(keyCount)} {keyCount === 1 ? 'key' : 'keys'} · resets on the
+                  1st
                 </p>
+                <div className="mt-3">
+                  <BudgetBar used={mtd} cap={null} />
+                </div>
               </div>
-              <div className="flex flex-col gap-2.5 px-4 pb-4 pt-2">
-                {spendByProvider.length === 0 ? (
-                  <p className="py-2 text-xs text-muted-foreground">
-                    No provider spend in the last 24h.
-                  </p>
-                ) : (
-                  spendByProvider.map((p) => (
-                    <HBar
-                      key={p.provider}
-                      label={<ProviderLabel provider={p.provider} />}
-                      pct={maxSpend > 0 ? (Number(p.usd) / maxSpend) * 100 : 0}
-                      value={formatUsdAdaptive(p.usd)}
-                      barClassName={providerBarClass(p.provider)}
-                    />
-                  ))
-                )}
+              <div className="px-4 pb-1 pt-3">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  {RANGE_META[range].spendSub}
+                </span>
+              </div>
+              <div className="px-4 pb-4 pt-2">
+                <SpendByProviderBars
+                  rows={view.spendByProvider}
+                  emptyMessage={`No provider spend in the last ${RANGE_META[range].dur}.`}
+                />
               </div>
             </div>
           </div>
@@ -520,11 +649,11 @@ export default function HarnessOverview() {
                   </Link>
                 }
               />
-              <LiveFeed rows={recent} />
+              <LiveFeed rows={feedRows} />
             </div>
             <div className="rounded-lg border bg-card shadow-sm">
-              <CardHead title="Events" sub="derived from the request ledger" />
-              <OverviewEvents rows={recent} />
+              <CardHead title="Events" sub={`incidents · last ${RANGE_META[range].dur}`} />
+              <OverviewEvents rows={view.incidents} />
             </div>
           </div>
         </>

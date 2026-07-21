@@ -30,6 +30,10 @@ export const harnessApi = {
   plans: async () => (await apiClient.get(HARNESS.PLANS)).data,
   createPlan: async (body) => (await apiClient.post(HARNESS.PLANS, body)).data,
 
+  // Model aliases — the public model names callers request, each mapped to a
+  // provider/model with per-1M token pricing and a 24h call rollup. Read-only.
+  aliases: async () => (await apiClient.get(HARNESS.ALIASES)).data,
+
   // MCP + first-party tool registry — org-scoped catalog with live 24h
   // call/cost rollups. createTool registers a new tool in status "pending".
   tools: async () => (await apiClient.get(HARNESS.MCP_TOOLS)).data,

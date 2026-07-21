@@ -1,7 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { toast } from 'sonner';
-import { ArrowDown, ArrowUp, ListOrdered, Trash2 } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  ListOrdered,
+  PlayCircle,
+  SlidersHorizontal,
+  Trash2,
+} from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -13,57 +20,320 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { cn } from '@/lib/utils';
 import { harnessApi } from '@/services/harnessApiService';
 import {
   HarnessEmpty,
   HarnessError,
   HarnessLoading,
-  ProviderLabel,
+  LadderStep,
+  SeatBadge,
+  TwoPanel,
 } from '@/pages/Harness/HarnessShared';
-import { asList, formatCount, formatUsd, getApiErrorMessage } from '@/pages/Harness/harnessFormat';
+import {
+  aggregatePlanSteps,
+  asList,
+  formatCount,
+  formatPercent,
+  formatUsdAdaptive,
+  getApiErrorMessage,
+  toMap,
+} from '@/pages/Harness/harnessFormat';
 
 const EMPTY_STEP = { provider_id: '', model: '' };
+const USAGE_WINDOW = 1000;
+const POLL_MS = 10_000;
+const CLI_TYPES = new Set(['claude-cli', 'codex-cli']);
 
 const sortSteps = (steps) =>
   [...(steps ?? [])].sort((a, b) => Number(a.order ?? 0) - Number(b.order ?? 0));
 
-function PlanLadder({ steps, providers }) {
+// The gateway ladder is fixed policy: step 1 is primary, each later step is tried
+// on 429 / 5xx / timeout / bad-key, and the tail is the last resort. We describe
+// the position deterministically rather than inventing a per-step condition.
+const failoverCondition = (index, total) => {
+  if (total <= 1) return 'no fallback';
+  if (index === 0) return 'primary route';
+  if (index === total - 1) return 'last resort';
+  return 'on 429 · 5xx · timeout';
+};
+
+// ---- Failover simulation (an interactive what-if, clearly labelled — not a
+// ledger reading). Walks the ladder: primary fails, the next step wins. Emits a
+// per-step state array ('active'|'fail'|'win'|'dim') the shared LadderStep renders.
+const SIM_RESULT_TEXT = {
+  active: 'trying…',
+  fail: '429 rate_limited',
+  win: '200 OK',
+};
+
+function useFailoverSim() {
+  const [steps, setSteps] = useState(null); // array of 'active'|'fail'|'win'|'dim'|null
+  const [outcome, setOutcome] = useState(null); // 'win' | 'exhausted' | null
+  const [running, setRunning] = useState(false);
+  const timers = useRef([]);
+
+  const clear = useCallback(() => {
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
+    setSteps(null);
+    setOutcome(null);
+    setRunning(false);
+  }, []);
+
+  const run = useCallback((count) => {
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
+    if (!count) return;
+    setOutcome(null);
+    setRunning(true);
+    const snap = (overrides) => {
+      const a = new Array(count).fill(null);
+      for (let i = 2; i < count; i += 1) a[i] = 'dim';
+      Object.entries(overrides).forEach(([k, v]) => {
+        a[Number(k)] = v;
+      });
+      return a;
+    };
+    const push = (ms, fn) => timers.current.push(setTimeout(fn, ms));
+    push(150, () => setSteps(snap({ 0: 'active' })));
+    if (count > 1) {
+      push(950, () => setSteps(snap({ 0: 'fail', 1: 'active' })));
+      push(1950, () => {
+        setSteps(snap({ 0: 'fail', 1: 'win' }));
+        setOutcome('win');
+        setRunning(false);
+      });
+    } else {
+      push(1200, () => {
+        setSteps(snap({ 0: 'fail' }));
+        setOutcome('exhausted');
+        setRunning(false);
+      });
+    }
+  }, []);
+
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+
+  return { steps, outcome, running, run, clear };
+}
+
+// ---- Ladder (detail panel) — composes the shared <LadderStep> rungs ---------
+function PlanLadder({ steps, providersById, stepStats, sim }) {
   const ordered = sortSteps(steps);
   if (ordered.length === 0) {
-    return <p className="text-xs text-muted-foreground">Direct routing — no ladder steps.</p>;
+    return (
+      <p className="rounded-lg border border-dashed bg-muted/30 px-4 py-6 text-center text-xs text-muted-foreground">
+        Direct routing — this plan has no ladder steps.
+      </p>
+    );
   }
-
-  const providerOf = (providerId) => providers.find((provider) => provider.id === providerId);
-
   return (
-    <ol className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-2">
       {ordered.map((step, index) => {
-        const provider = providerOf(step.provider_id);
+        const provider = providersById.get(step.provider_id);
+        const isCli = provider && CLI_TYPES.has(provider.type);
+        // Stats key back to the plan's own step order (parsed from the ledger
+        // trace "plan step N"), not the render position.
+        const stat = stepStats?.get(Number(step.order));
+        const served = stat?.served ?? 0;
+        const successRatio = served > 0 ? stat.ok / served : null;
+        const state = sim?.[index] ?? undefined;
+        const result = state && SIM_RESULT_TEXT[state] ? `→ ${SIM_RESULT_TEXT[state]}` : undefined;
+        const keyLabel = provider ? (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="truncate">{provider.name}</span>
+            {isCli && <SeatBadge>seat</SeatBadge>}
+          </span>
+        ) : (
+          step.provider_id
+        );
         return (
-          <li
+          <LadderStep
             key={`${step.provider_id}-${step.model}-${index}`}
-            className="flex items-center gap-3 rounded border bg-background px-3 py-2 text-xs"
-          >
-            <span className="w-5 font-mono tabular-nums text-muted-foreground">{index + 1}.</span>
-            <ProviderLabel provider={provider?.type} name={provider?.name || step.provider_id} />
-            <span className="font-mono">{step.model}</span>
-            {index === 0 ? (
-              <span className="ml-auto text-muted-foreground">primary</span>
-            ) : (
-              <span className="ml-auto text-muted-foreground">failover {index}</span>
-            )}
-          </li>
+            order={index + 1}
+            provider={provider?.type ?? step.provider_id}
+            model={step.model}
+            keyLabel={keyLabel}
+            condition={failoverCondition(index, ordered.length)}
+            served={served > 0 ? formatCount(served) : '—'}
+            success={served > 0 ? formatPercent(successRatio) : undefined}
+            state={state}
+            result={result}
+            first={index === 0}
+            last={index === ordered.length - 1}
+          />
         );
       })}
-    </ol>
+    </div>
   );
 }
 
 PlanLadder.propTypes = {
   steps: PropTypes.arrayOf(PropTypes.object),
-  providers: PropTypes.arrayOf(PropTypes.object),
+  providersById: PropTypes.instanceOf(Map),
+  stepStats: PropTypes.instanceOf(Map),
+  sim: PropTypes.arrayOf(PropTypes.string),
 };
 
+// Compact plan KPI — the inline "label + value" tile of the prototype's
+// .plan-kpis row (not a bordered StatTile card, which is for page headers).
+function PlanKpi({ label, value }) {
+  return (
+    <div>
+      <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+        {label}
+      </div>
+      <div className="mt-0.5 text-sm font-semibold tabular-nums">{value}</div>
+    </div>
+  );
+}
+
+PlanKpi.propTypes = { label: PropTypes.string, value: PropTypes.node };
+
+// ---- Detail panel ---------------------------------------------------------
+function PlanDetail({ plan, providersById, stepStats, assignedKeys, planSpend }) {
+  const sim = useFailoverSim();
+  const stepCount = (plan.steps ?? []).length;
+
+  const budget =
+    plan.budget_usd_month != null ? `${formatUsdAdaptive(plan.budget_usd_month)} / mo` : 'No cap';
+  const rate = plan.rate_rpm != null ? `${formatCount(plan.rate_rpm)} rpm` : 'No limit';
+  const tokenLimit = plan.token_limit != null ? `${formatCount(plan.token_limit)} tpm` : 'No limit';
+
+  return (
+    <div className="rounded-lg border bg-card p-5 shadow-sm">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold">{plan.name}</h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {assignedKeys.length} {assignedKeys.length === 1 ? 'key' : 'keys'} · {stepCount}{' '}
+            {stepCount === 1 ? 'step' : 'steps'}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={sim.running || stepCount === 0}
+            onClick={() => sim.run(stepCount)}
+          >
+            <PlayCircle className="h-4 w-4" />
+            {sim.outcome ? 'Replay' : 'Simulate failover'}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              toast.info('Editing an existing ladder is not yet supported by the gateway.')
+            }
+          >
+            <SlidersHorizontal className="h-4 w-4" />
+            Edit ladder
+          </Button>
+        </div>
+      </div>
+
+      <div className="mt-4 flex flex-wrap gap-x-10 gap-y-3 border-y py-3">
+        <PlanKpi label="Budget" value={budget} />
+        <PlanKpi label="Rate limit" value={rate} />
+        <PlanKpi label="Token limit" value={tokenLimit} />
+        <PlanKpi label="Spend · month" value={formatUsdAdaptive(planSpend)} />
+      </div>
+
+      <div className="mt-4">
+        <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          Fallback ladder — tried in order
+        </div>
+        <PlanLadder
+          steps={plan.steps}
+          providersById={providersById}
+          stepStats={stepStats}
+          sim={sim.steps}
+        />
+        {sim.outcome === 'win' && (
+          <p className="mt-2 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+            Simulation: primary failed with 429 — request served by the next ladder step, 0 dropped.
+          </p>
+        )}
+        {sim.outcome === 'exhausted' && (
+          <p className="mt-2 text-[11px] font-medium text-red-600 dark:text-red-400">
+            Simulation: single step with no fallback — a 429 is returned straight to the caller.
+          </p>
+        )}
+      </div>
+
+      <div className="mt-4 rounded-lg border border-violet-500/25 bg-violet-500/[0.06] px-3.5 py-3 text-xs text-muted-foreground">
+        <b className="font-semibold text-violet-600 dark:text-violet-400">No overlays active.</b>{' '}
+        All traffic on this plan follows the ladder as-is. Per-user and per-group overlays are not
+        configured on this gateway.
+      </div>
+
+      <div className="mt-4">
+        <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          Assigned to
+        </div>
+        {assignedKeys.length === 0 ? (
+          <p className="text-xs text-muted-foreground">No keys assigned to this plan yet.</p>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {assignedKeys.map((key) => (
+              <span
+                key={key.id}
+                className="rounded-full border bg-muted/50 px-2.5 py-1 text-[11px] text-muted-foreground"
+              >
+                key: <span className="font-medium text-foreground">{key.name}</span>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+PlanDetail.propTypes = {
+  plan: PropTypes.object,
+  providersById: PropTypes.instanceOf(Map),
+  stepStats: PropTypes.instanceOf(Map),
+  assignedKeys: PropTypes.arrayOf(PropTypes.object),
+  planSpend: PropTypes.number,
+};
+
+// ---- Left list row --------------------------------------------------------
+function PlanListItem({ plan, keyCount, spend, sharePct, active, onSelect }) {
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      className={cn(
+        'rounded-lg border px-3 py-2.5 text-left transition-colors',
+        active ? 'border-primary/30 bg-primary/[0.08]' : 'border-transparent hover:bg-muted/50'
+      )}
+    >
+      <div className="truncate text-sm font-semibold">{plan.name}</div>
+      <div className="mt-0.5 text-[11px] text-muted-foreground">
+        {keyCount} {keyCount === 1 ? 'key' : 'keys'} · {formatUsdAdaptive(spend)} this month
+      </div>
+      {/* Real relative-spend density across plans — an empty track when the plan
+          has no ledger spend, never a fabricated budget percentage. */}
+      <div className="mt-2 h-1 overflow-hidden rounded-full bg-muted">
+        <div className="h-full rounded-full bg-primary/50" style={{ width: `${sharePct}%` }} />
+      </div>
+    </button>
+  );
+}
+
+PlanListItem.propTypes = {
+  plan: PropTypes.object,
+  keyCount: PropTypes.number,
+  spend: PropTypes.number,
+  sharePct: PropTypes.number,
+  active: PropTypes.bool,
+  onSelect: PropTypes.func,
+};
+
+// ---- Create-plan dialog (unchanged flow) ----------------------------------
 function CreatePlanDialog({ providers, onClose, onCreated }) {
   const [name, setName] = useState('');
   const [budget, setBudget] = useState('');
@@ -254,73 +524,147 @@ CreatePlanDialog.propTypes = {
 export default function HarnessPlans() {
   const [plans, setPlans] = useState([]);
   const [providers, setProviders] = useState([]);
+  const [keys, setKeys] = useState([]);
+  const [usage, setUsage] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showCreate, setShowCreate] = useState(false);
+  const [selectedId, setSelectedId] = useState(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
+  // Keep a ref to the loader so the polling effect need not re-subscribe.
+  const loadRef = useRef(null);
+
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
-      const [plansPayload, providersPayload] = await Promise.all([
+      const [plansPayload, providersPayload, keysPayload, usagePayload] = await Promise.all([
         harnessApi.plans(),
         harnessApi.providers(),
+        harnessApi.keys(),
+        harnessApi.usage({ limit: USAGE_WINDOW }),
       ]);
-      setPlans(asList(plansPayload));
+      const planList = asList(plansPayload);
+      setPlans(planList);
       setProviders(asList(providersPayload));
+      setKeys(asList(keysPayload));
+      setUsage(asList(usagePayload));
+      setSelectedId((current) =>
+        current && planList.some((p) => p.id === current) ? current : (planList[0]?.id ?? null)
+      );
+      setError('');
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Failed to load plans.'));
+      if (!silent) setError(getApiErrorMessage(err, 'Failed to load plans.'));
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
+
+  loadRef.current = load;
 
   useEffect(() => {
     load();
   }, [load]);
+
+  // Visibility-aware 10s polling: never poll a hidden tab; refresh on return.
+  useEffect(() => {
+    const tick = () => {
+      if (document.visibilityState === 'visible') loadRef.current?.({ silent: true });
+    };
+    const id = setInterval(tick, POLL_MS);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, []);
+
+  const providersById = useMemo(() => toMap(providers), [providers]);
+  const keysById = useMemo(() => toMap(keys), [keys]);
+  const planStepStats = useMemo(() => aggregatePlanSteps(usage, keysById), [usage, keysById]);
+
+  // Real per-plan assigned keys + month spend, derived from the keys list.
+  const keysByPlan = useMemo(() => {
+    const map = new Map();
+    for (const key of keys) {
+      const list = map.get(key.plan_id) || [];
+      list.push(key);
+      map.set(key.plan_id, list);
+    }
+    return map;
+  }, [keys]);
+
+  const planSpend = useCallback(
+    (planId) =>
+      (keysByPlan.get(planId) ?? []).reduce((sum, k) => sum + (Number(k.spend_month_usd) || 0), 0),
+    [keysByPlan]
+  );
+
+  const maxSpend = useMemo(
+    () => plans.reduce((m, p) => Math.max(m, planSpend(p.id)), 0),
+    [plans, planSpend]
+  );
+
+  const selectedPlan = plans.find((p) => p.id === selectedId) ?? null;
 
   return (
     <div className="flex flex-col gap-4 p-6">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <ListOrdered className="h-5 w-5 text-muted-foreground" />
-          <h1 className="text-xl font-semibold">Plans</h1>
+          <h1 className="text-xl font-semibold">Plans &amp; ladders</h1>
         </div>
         <Button size="sm" onClick={() => setShowCreate(true)}>
-          + Create plan
+          + New plan
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">
         A plan defines the fallback ladder, budget, and rate limits shared by the virtual keys
-        attached to it.
+        attached to it. Served / success per step come from the request ledger.
       </p>
 
       {loading && <HarnessLoading />}
-      {!loading && error && <HarnessError message={error} onRetry={load} />}
+      {!loading && error && <HarnessError message={error} onRetry={() => load()} />}
       {!loading && !error && plans.length === 0 && (
         <HarnessEmpty message="No plans yet. Create one to define a fallback ladder for virtual keys." />
       )}
 
       {!loading && !error && plans.length > 0 && (
-        <div className="grid gap-3 lg:grid-cols-2">
-          {plans.map((plan) => (
-            <div key={plan.id} className="rounded-lg border bg-card p-4 shadow-sm">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h2 className="text-sm font-semibold">{plan.name}</h2>
-                <p className="text-xs tabular-nums text-muted-foreground">
-                  {plan.budget_usd_month != null
-                    ? `${formatUsd(plan.budget_usd_month)} / month`
-                    : 'no budget cap'}
-                  {' · '}
-                  {plan.rate_rpm != null ? `${formatCount(plan.rate_rpm)} rpm` : 'no rate limit'}
-                </p>
-              </div>
-              <div className="mt-3">
-                <PlanLadder steps={plan.steps} providers={providers} />
-              </div>
+        <TwoPanel
+          ratio="256px_1fr"
+          list={
+            <div className="flex flex-col gap-1 rounded-lg border bg-card p-1.5 shadow-sm">
+              {plans.map((plan) => {
+                const assigned = keysByPlan.get(plan.id) ?? [];
+                const spend = planSpend(plan.id);
+                return (
+                  <PlanListItem
+                    key={plan.id}
+                    plan={plan}
+                    keyCount={assigned.length}
+                    spend={spend}
+                    sharePct={maxSpend > 0 ? (spend / maxSpend) * 100 : 0}
+                    active={plan.id === selectedId}
+                    onSelect={() => setSelectedId(plan.id)}
+                  />
+                );
+              })}
             </div>
-          ))}
-        </div>
+          }
+          detail={
+            selectedPlan ? (
+              <PlanDetail
+                key={selectedPlan.id}
+                plan={selectedPlan}
+                providersById={providersById}
+                stepStats={planStepStats.get(selectedPlan.id)}
+                assignedKeys={keysByPlan.get(selectedPlan.id) ?? []}
+                planSpend={planSpend(selectedPlan.id)}
+              />
+            ) : (
+              <HarnessEmpty message="Select a plan to see its ladder." />
+            )
+          }
+        />
       )}
 
       {showCreate && (

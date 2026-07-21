@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
+import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Plug } from 'lucide-react';
+import { AlertTriangle, Plug, Plus } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -20,35 +21,151 @@ import {
   HarnessEmpty,
   HarnessError,
   HarnessLoading,
-  ProviderLabel,
+  HealthChip,
+  MonoChip,
+  ProviderGlyph,
+  SeatBadge,
+  Sparkline,
+  StatTile,
 } from '@/pages/Harness/HarnessShared';
-import { asList, getApiErrorMessage } from '@/pages/Harness/harnessFormat';
+import {
+  aggregateProviders,
+  asList,
+  deltaInfo,
+  formatCount,
+  formatLatency,
+  formatUsdAdaptive,
+  getApiErrorMessage,
+  median,
+  providerBarClass,
+  toMillis,
+} from '@/pages/Harness/harnessFormat';
 
 const PROVIDER_TYPES = ['anthropic', 'openai', 'ollama', 'cohere'];
+const CLI_TYPES = new Set(['claude-cli', 'codex-cli']);
+const USAGE_WINDOW = 1000;
+const REFRESH_MS = 10_000;
+const TREND_HOURS = 24;
 
-const EMPTY_PROVIDER_FORM = { type: 'anthropic', name: '', base_url: '', api_key: '' };
+// Header + rows share one grid template so columns stay aligned. Literal class
+// string (Tailwind's JIT keeps it) — the column order mirrors the prototype
+// providers view: identity · health · share · latency · credential · spend · toggle.
+const GRID_COLS =
+  'md:grid-cols-[minmax(215px,1.2fr)_108px_minmax(130px,0.9fr)_118px_minmax(170px,1fr)_84px_76px]';
 
-function HasKeyBadge({ hasKey }) {
+// Per-provider sparkline stroke — a hex that reads in both light and dark themes;
+// unknown providers fall back to the brand primary. Mirrors the ProviderDot family.
+const PROVIDER_HEX = {
+  anthropic: '#3b82f6',
+  'claude-cli': '#3b82f6',
+  openai: '#10b981',
+  'codex-cli': '#10b981',
+  xai: '#f59e0b',
+  google: '#16a34a',
+  ollama: '#8b5cf6',
+  cohere: '#f97316',
+};
+
+// Health is derived from the ledger, never asserted: a provider with no rows is
+// "idle" (honest unknown — the ledger simply has not exercised it), a low error
+// rate is "healthy", a high one "degraded/down".
+const healthFromAgg = (agg) => {
+  if (!agg || agg.requests === 0) return 'idle';
+  const errRate = (agg.error + agg.blocked) / agg.requests;
+  if (errRate >= 0.5) return 'down';
+  if (errRate >= 0.2) return 'degraded';
+  return 'healthy';
+};
+
+// {status, detail} — detail is the honest error rate behind a non-healthy state,
+// shown under the chip and in the degraded banner. null when there is nothing to say.
+const healthOf = (agg) => {
+  const status = healthFromAgg(agg);
+  if (!agg || agg.requests === 0) return { status, detail: null };
+  const errRate = (agg.error + agg.blocked) / agg.requests;
+  const detail = status === 'healthy' ? null : `${Math.round(errRate * 100)}% errors in window`;
+  return { status, detail };
+};
+
+const healthLabel = (status) => (status === 'idle' ? 'no traffic' : status);
+
+const endpointLabel = (provider) => {
+  if (provider.base_url) return provider.base_url;
+  if (provider.type === 'claude-cli') return 'claude CLI transport · local seat';
+  if (provider.type === 'codex-cli') return 'codex CLI transport · local seat';
+  return `${provider.type} · default endpoint`;
+};
+
+// Real per-provider hourly request counts over the trailing window — feeds the
+// row sparkline. Never fabricated: a provider with fewer than two active buckets
+// renders no spark (Sparkline returns null), an honest empty trend.
+const hourlyRequests = (rows, type, hours = TREND_HOURS, now = Date.now()) => {
+  const start = now - hours * 3_600_000;
+  const buckets = new Array(hours).fill(0);
+  for (const r of rows ?? []) {
+    if (r.provider !== type) continue;
+    const t = toMillis(r.ts);
+    if (t == null || t < start) continue;
+    const idx = Math.min(hours - 1, Math.max(0, Math.floor((t - start) / 3_600_000)));
+    buckets[idx] += 1;
+  }
+  return buckets;
+};
+
+// The /providers response only carries has_key, so a provider shows a single
+// credential chip — never a fabricated per-key breakdown. A CLI-transport
+// provider bills against a login seat, not a metered key.
+function ProviderKeyChips({ provider }) {
+  if (provider.has_key) {
+    return <MonoChip dot="bg-emerald-500">key configured</MonoChip>;
+  }
+  if (CLI_TYPES.has(provider.type)) {
+    return <MonoChip dot="bg-violet-500">{provider.name || 'seat login'}</MonoChip>;
+  }
+  return <MonoChip dot="bg-muted-foreground/50">no key</MonoChip>;
+}
+
+ProviderKeyChips.propTypes = { provider: PropTypes.object };
+
+// Honest degraded banner — only rendered when the ledger actually shows a
+// provider degraded or down. Mirrors the prototype's amber alert strip.
+function DegradedBanner({ items }) {
+  if (!items.length) return null;
+  const lead =
+    items.length === 1 ? (
+      <>
+        <b className="font-semibold text-foreground">{items[0].name} degraded</b>
+        {items[0].detail ? ` — ${items[0].detail}` : ''}
+      </>
+    ) : (
+      <>
+        <b className="font-semibold text-foreground">{items.length} providers degraded</b> —{' '}
+        {items.map((i) => `${i.name}${i.detail ? ` (${i.detail})` : ''}`).join(', ')}
+      </>
+    );
   return (
-    <span
-      className={cn(
-        'inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold',
-        hasKey
-          ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-          : 'bg-muted text-muted-foreground'
-      )}
-    >
-      {hasKey ? 'key configured' : 'no key'}
-    </span>
+    <div className="flex items-center gap-3 rounded-lg border border-l-[3px] border-amber-500/25 border-l-amber-500 bg-amber-500/5 px-4 py-2.5 text-[12.5px] text-muted-foreground">
+      <AlertTriangle className="h-4 w-4 flex-none text-amber-500" aria-hidden="true" />
+      <span className="min-w-0">
+        {lead}. Ladders auto-demote a failing provider to last resort; requests continue on the next
+        rung.
+      </span>
+      <Link
+        to="/harness/requests"
+        className="ml-auto whitespace-nowrap text-xs font-semibold text-amber-600 dark:text-amber-400"
+      >
+        View affected traffic →
+      </Link>
+    </div>
   );
 }
 
-HasKeyBadge.propTypes = {
-  hasKey: PropTypes.bool,
+DegradedBanner.propTypes = {
+  items: PropTypes.arrayOf(PropTypes.object),
 };
 
 function AddProviderDialog({ onClose, onCreated }) {
-  const [form, setForm] = useState(EMPTY_PROVIDER_FORM);
+  const [form, setForm] = useState({ type: 'anthropic', name: '', base_url: '', api_key: '' });
   const [loading, setLoading] = useState(false);
 
   const set = (field) => (e) => setForm((f) => ({ ...f, [field]: e.target.value }));
@@ -153,32 +270,248 @@ AddProviderDialog.propTypes = {
   onCreated: PropTypes.func,
 };
 
+// The prototype's dashed "＋ Add provider" affordance at the foot of the list.
+function AddProviderRow({ onClick }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex w-full items-center gap-3 px-4 py-3 text-left text-[12.5px] text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground"
+    >
+      <span className="grid h-9 w-9 flex-none place-items-center rounded-lg border border-dashed border-border text-base leading-none">
+        +
+      </span>
+      <span className="min-w-0">
+        <span className="block font-semibold text-foreground">Add provider</span>
+        <span className="block truncate text-[11px]">
+          Anthropic · OpenAI · xAI · Google · Ollama · any OpenAI-compatible URL · CLI transport
+        </span>
+      </span>
+    </button>
+  );
+}
+
+AddProviderRow.propTypes = { onClick: PropTypes.func };
+
+function ProviderRow({
+  provider,
+  spend,
+  shareReq,
+  totalReq,
+  p50,
+  health,
+  trend,
+  toggling,
+  onToggle,
+}) {
+  const share = totalReq > 0 ? (shareReq / totalReq) * 100 : 0;
+  const isCli = CLI_TYPES.has(provider.type);
+  const stroke = PROVIDER_HEX[provider.type] ?? 'var(--primary)';
+
+  return (
+    <div className={cn('grid grid-cols-1 items-center gap-x-3.5 gap-y-3 px-4 py-3', GRID_COLS)}>
+      {/* identity */}
+      <div className="flex min-w-0 items-center gap-3">
+        <ProviderGlyph provider={provider.type} label={provider.name} />
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 text-sm font-semibold">
+            <span className="truncate">{provider.name}</span>
+            {isCli && <SeatBadge />}
+          </div>
+          <div className="truncate font-mono text-[11px] text-muted-foreground">
+            {endpointLabel(provider)}
+          </div>
+        </div>
+      </div>
+
+      {/* health */}
+      <div className="min-w-0">
+        <HealthChip status={health.status} label={healthLabel(health.status)} />
+        {health.detail && (
+          <div className="mt-1 truncate text-[10px] text-muted-foreground">{health.detail}</div>
+        )}
+      </div>
+
+      {/* traffic share */}
+      <div>
+        <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+          <div
+            className={cn('h-full rounded-full', providerBarClass(provider.type))}
+            style={{ width: `${share > 0 ? Math.max(2, share) : 0}%` }}
+          />
+        </div>
+        <div className="mt-1 text-[11px] tabular-nums text-muted-foreground">
+          {shareReq > 0 ? `${share.toFixed(1)}% · ${formatCount(shareReq)} req` : 'no traffic'}
+        </div>
+      </div>
+
+      {/* p50 latency + real hourly-request spark */}
+      <div className="md:text-right">
+        <div className="text-sm font-semibold tabular-nums">
+          {p50 != null ? formatLatency(p50) : '—'}
+        </div>
+        <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-muted-foreground md:justify-end">
+          <span>p50</span>
+          {trend && (
+            <Sparkline values={trend} width={56} height={16} stroke={stroke} fill={false} />
+          )}
+        </div>
+      </div>
+
+      {/* credential */}
+      <div className="flex flex-wrap gap-1.5">
+        <ProviderKeyChips provider={provider} />
+      </div>
+
+      {/* spend */}
+      <div className="text-sm font-semibold tabular-nums md:text-right">
+        {formatUsdAdaptive(spend)}
+      </div>
+
+      {/* toggle */}
+      <div className="flex justify-start md:justify-end">
+        <Switch
+          checked={Boolean(provider.enabled)}
+          disabled={toggling}
+          onCheckedChange={(enabled) => onToggle(provider, enabled)}
+          aria-label={`${provider.enabled ? 'Disable' : 'Enable'} ${provider.name}`}
+        />
+      </div>
+    </div>
+  );
+}
+
+ProviderRow.propTypes = {
+  provider: PropTypes.object,
+  spend: PropTypes.number,
+  shareReq: PropTypes.number,
+  totalReq: PropTypes.number,
+  p50: PropTypes.number,
+  health: PropTypes.object,
+  trend: PropTypes.arrayOf(PropTypes.number),
+  toggling: PropTypes.bool,
+  onToggle: PropTypes.func,
+};
+
 export default function HarnessProviders() {
   const [providers, setProviders] = useState([]);
+  const [usage, setUsage] = useState([]);
+  const [overview, setOverview] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showAdd, setShowAdd] = useState(false);
   const [togglingId, setTogglingId] = useState(null);
+  // True while a toggle is in flight — a silent auto-refresh must not clobber the
+  // optimistic switch state before the server reflects it.
+  const busyRef = useRef(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
+  const fetchAll = useCallback(async (silent) => {
+    if (!silent) {
+      setLoading(true);
+      setError('');
+    }
     try {
-      setProviders(asList(await harnessApi.providers()));
+      const [providersPayload, usagePayload, overviewPayload] = await Promise.all([
+        harnessApi.providers(),
+        harnessApi.usage({ limit: USAGE_WINDOW }),
+        harnessApi.overview(),
+      ]);
+      setProviders(asList(providersPayload));
+      setUsage(asList(usagePayload));
+      setOverview(overviewPayload ?? null);
+      setError('');
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Failed to load providers.'));
+      if (!silent) setError(getApiErrorMessage(err, 'Failed to load providers.'));
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
+
+  const load = useCallback(() => fetchAll(false), [fetchAll]);
+  const refresh = useCallback(() => {
+    if (!busyRef.current) fetchAll(true);
+  }, [fetchAll]);
 
   useEffect(() => {
     load();
   }, [load]);
 
+  // 10s visibility-aware auto-refresh — pauses while the tab is hidden and
+  // catches up the moment it becomes visible again.
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (!document.hidden) refresh();
+    }, REFRESH_MS);
+    const onVisible = () => {
+      if (!document.hidden) refresh();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [refresh]);
+
+  // p50 + health come from the raw /usage ledger (it carries status + latency);
+  // spend and the requests share come from the authoritative /overview 24h
+  // spend_by_provider rollup. Both key by provider type.
+  const usageAgg = useMemo(() => aggregateProviders(usage), [usage]);
+  const spendByType = useMemo(
+    () => new Map((overview?.spend_by_provider ?? []).map((s) => [s.provider, s])),
+    [overview]
+  );
+  const totalReq = useMemo(
+    () =>
+      (overview?.spend_by_provider ?? []).reduce((sum, s) => sum + (Number(s.requests) || 0), 0),
+    [overview]
+  );
+
+  const rows = useMemo(
+    () =>
+      providers.map((provider) => {
+        const u = usageAgg.get(provider.type);
+        const sp = spendByType.get(provider.type);
+        return {
+          provider,
+          spend: Number(sp?.usd ?? 0),
+          shareReq: Number(sp?.requests ?? 0),
+          totalReq,
+          p50: median(u?.latencies ?? []),
+          health: healthOf(u),
+          trend: hourlyRequests(usage, provider.type),
+        };
+      }),
+    [providers, usageAgg, spendByType, totalReq, usage]
+  );
+
+  const degraded = useMemo(
+    () =>
+      rows
+        .filter((r) => r.health.status === 'degraded' || r.health.status === 'down')
+        .map((r) => ({ name: r.provider.name, detail: r.health.detail })),
+    [rows]
+  );
+
+  const fallbackSaved = useMemo(() => usage.filter((r) => r.status === 'fallback').length, [usage]);
+  const reqSeries = useMemo(
+    () => (overview?.series ?? []).map((b) => Number(b.requests) || 0),
+    [overview]
+  );
+  const reqDelta = useMemo(
+    () => (overview ? deltaInfo(overview.requests_24h, overview.prev?.requests_24h) : null),
+    [overview]
+  );
+  const spendDelta = useMemo(
+    () => (overview ? deltaInfo(overview.spend_24h_usd, overview.prev?.spend_24h_usd) : null),
+    [overview]
+  );
+  const gatewayP50 = overview?.latency_ms?.p50;
+  const gatewayP95 = overview?.latency_ms?.p95;
+  const seatCount = providers.filter((p) => CLI_TYPES.has(p.type)).length;
+
   const handleToggle = async (provider, enabled) => {
     setTogglingId(provider.id);
-    // Optimistic flip so the switch answers immediately; reverted on failure.
+    busyRef.current = true;
     setProviders((current) => current.map((p) => (p.id === provider.id ? { ...p, enabled } : p)));
     try {
       await harnessApi.updateProvider(provider.id, { enabled });
@@ -190,65 +523,102 @@ export default function HarnessProviders() {
       toast.error(getApiErrorMessage(err, `Failed to update ${provider.name}`));
     } finally {
       setTogglingId(null);
+      busyRef.current = false;
     }
   };
 
   return (
     <div className="flex flex-col gap-4 p-6">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Plug className="h-5 w-5 text-muted-foreground" />
-          <h1 className="text-xl font-semibold">Providers</h1>
-        </div>
-        <Button size="sm" onClick={() => setShowAdd(true)}>
-          + Add provider
-        </Button>
+      <div className="flex items-center gap-2">
+        <Plug className="h-5 w-5 text-muted-foreground" />
+        <h1 className="text-xl font-semibold">Providers</h1>
       </div>
 
       {loading && <HarnessLoading />}
       {!loading && error && <HarnessError message={error} onRetry={load} />}
-      {!loading && !error && providers.length === 0 && (
-        <HarnessEmpty message="No providers configured. Add one so plans can route requests to it." />
-      )}
 
-      {!loading && !error && providers.length > 0 && (
-        <div className="overflow-x-auto rounded-lg border">
-          <table className="w-full text-sm">
-            <thead className="bg-muted/50">
-              <tr className="border-b text-left text-muted-foreground">
-                <th className="px-4 py-3">Provider</th>
-                <th className="px-4 py-3">Type</th>
-                <th className="px-4 py-3">Base URL</th>
-                <th className="px-4 py-3">Credential</th>
-                <th className="px-4 py-3">Enabled</th>
-              </tr>
-            </thead>
-            <tbody>
-              {providers.map((provider) => (
-                <tr key={provider.id} className="border-b last:border-0 hover:bg-muted/40">
-                  <td className="px-4 py-3 font-medium">
-                    <ProviderLabel provider={provider.type} name={provider.name} />
-                  </td>
-                  <td className="px-4 py-3 text-xs text-muted-foreground">{provider.type}</td>
-                  <td className="max-w-[280px] truncate px-4 py-3 font-mono text-xs text-muted-foreground">
-                    {provider.base_url || 'default'}
-                  </td>
-                  <td className="px-4 py-3">
-                    <HasKeyBadge hasKey={Boolean(provider.has_key)} />
-                  </td>
-                  <td className="px-4 py-3">
-                    <Switch
-                      checked={Boolean(provider.enabled)}
-                      disabled={togglingId === provider.id}
-                      onCheckedChange={(enabled) => handleToggle(provider, enabled)}
-                      aria-label={`${provider.enabled ? 'Disable' : 'Enable'} ${provider.name}`}
-                    />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      {!loading && !error && (
+        <>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <StatTile
+              label="Requests routed · 24h"
+              value={overview ? formatCount(overview.requests_24h) : '—'}
+              delta={reqDelta}
+              deltaTone="good"
+              sparkline={reqSeries}
+            />
+            <StatTile
+              label="Spend · 24h"
+              value={overview ? formatUsdAdaptive(overview.spend_24h_usd) : '—'}
+              delta={spendDelta}
+              deltaTone="warn"
+            />
+            <StatTile
+              label="Gateway p50 latency"
+              value={gatewayP50 != null ? formatLatency(gatewayP50) : '—'}
+              note={gatewayP95 != null ? `p95 ${formatLatency(gatewayP95)}` : undefined}
+            />
+            <StatTile
+              label="Saved by failover"
+              value={formatCount(fallbackSaved)}
+              accent={fallbackSaved > 0 ? 'good' : 'default'}
+              note="fallbacks that recovered · window"
+            />
+          </div>
+
+          <DegradedBanner items={degraded} />
+
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-xs text-muted-foreground">
+              {providers.length} {providers.length === 1 ? 'provider' : 'providers'} · {seatCount}{' '}
+              CLI {seatCount === 1 ? 'seat' : 'seats'} — provider keys are stored encrypted and
+              never leave this host.
+            </p>
+            <Button size="sm" className="ml-auto" onClick={() => setShowAdd(true)}>
+              <Plus className="mr-1 h-4 w-4" />
+              Add provider
+            </Button>
+          </div>
+
+          {providers.length === 0 ? (
+            <div className="rounded-lg border bg-card shadow-sm">
+              <HarnessEmpty message="No providers configured. Add one so plans can route requests to it." />
+              <div className="border-t">
+                <AddProviderRow onClick={() => setShowAdd(true)} />
+              </div>
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-lg border bg-card shadow-sm">
+              <div
+                className={cn(
+                  'hidden gap-x-3.5 border-b bg-muted/40 px-4 py-2.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground md:grid',
+                  GRID_COLS
+                )}
+              >
+                <span>Provider</span>
+                <span>Health</span>
+                <span>Traffic share</span>
+                <span className="text-right">Latency</span>
+                <span>Credential</span>
+                <span className="text-right">Spend</span>
+                <span className="text-right">Enabled</span>
+              </div>
+              <div className="divide-y">
+                {rows.map((row) => (
+                  <ProviderRow
+                    key={row.provider.id}
+                    {...row}
+                    toggling={togglingId === row.provider.id}
+                    onToggle={handleToggle}
+                  />
+                ))}
+              </div>
+              <div className="border-t">
+                <AddProviderRow onClick={() => setShowAdd(true)} />
+              </div>
+            </div>
+          )}
+        </>
       )}
 
       {showAdd && (
