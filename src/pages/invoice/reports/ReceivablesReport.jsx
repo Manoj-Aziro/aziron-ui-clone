@@ -438,7 +438,11 @@ export default function ReceivablesReport() {
         actions={
           <div className="flex items-center gap-2">
             <CurrencySelector value={selectedCurrency} onChange={setSelectedCurrency} />
-            <CsvExportButton data={csvRows} filename={`receivables_${reportCurrency}.csv`} />
+            <CsvExportButton
+              data={csvRows}
+              filename={`receivables_${reportCurrency}.csv`}
+              currency={reportCurrency}
+            />
           </div>
         }
       />

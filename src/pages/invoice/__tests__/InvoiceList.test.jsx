@@ -10,7 +10,15 @@ const mocks = vi.hoisted(() => ({
   getInvoices: vi.fn(() => Promise.resolve({ data: [] })),
   generateCsv: vi.fn(() => 'csv'),
   downloadCsv: vi.fn(),
-  filterState: { status: '', customer_id: '', project_id: '', division: '', date_from: '', date_to: '' },
+  downloadExcel: vi.fn(),
+  filterState: {
+    status: '',
+    customer_id: '',
+    project_id: '',
+    division: '',
+    date_from: '',
+    date_to: '',
+  },
   setFilter: vi.fn(),
   replaceFilters: vi.fn(),
   state: {
@@ -19,7 +27,14 @@ const mocks = vi.hoisted(() => ({
       loading: false,
       error: null,
       pagination: { page: 1, limit: 10, total: 0, totalPages: 1 },
-      filters: { status: '', customer_id: '', project_id: '', division: '', date_from: '', date_to: '' },
+      filters: {
+        status: '',
+        customer_id: '',
+        project_id: '',
+        division: '',
+        date_from: '',
+        date_to: '',
+      },
     },
     customer: { allCustomers: [{ id: 'c1', name: 'Acme' }] },
     project: { allProjects: [{ id: 'p1', name: 'Alpha', customer_id: 'c1' }] },
@@ -80,6 +95,7 @@ vi.mock('@/services/invoiceApiService', () => ({
 vi.mock('@/utils/csvHelper', () => ({
   generateCsv: (...a) => mocks.generateCsv(...a),
   downloadCsv: (...a) => mocks.downloadCsv(...a),
+  downloadExcel: (...a) => mocks.downloadExcel(...a),
 }));
 
 vi.mock('@/components/invoice/InvoiceStatusBadge', () => ({
@@ -124,7 +140,11 @@ vi.mock('@/components/invoice/InvoiceTableActions', () => ({
 
 vi.mock('@/components/invoice/EntitySearchSelect', () => ({
   EntitySearchSelect: ({ value, onValueChange, options = [] }) => (
-    <select data-testid="entity-select" value={value || ''} onChange={(e) => onValueChange(e.target.value)}>
+    <select
+      data-testid="entity-select"
+      value={value || ''}
+      onChange={(e) => onValueChange(e.target.value)}
+    >
       {options.map((o) => (
         <option key={o.value} value={o.value}>
           {o.label}
@@ -166,15 +186,30 @@ describe('InvoiceList page', () => {
     mocks.isArAdmin = true;
     mocks.toastError.mockClear();
     mocks.toastInfo.mockClear();
+    mocks.downloadExcel.mockClear();
     mocks.getInvoices.mockResolvedValue({ data: [] });
-    mocks.filterState = { status: '', customer_id: '', project_id: '', division: '', date_from: '', date_to: '' };
+    mocks.filterState = {
+      status: '',
+      customer_id: '',
+      project_id: '',
+      division: '',
+      date_from: '',
+      date_to: '',
+    };
     mocks.state = {
       invoice: {
         invoices: [],
         loading: false,
         error: null,
         pagination: { page: 1, limit: 10, total: 0, totalPages: 1 },
-        filters: { status: '', customer_id: '', project_id: '', division: '', date_from: '', date_to: '' },
+        filters: {
+          status: '',
+          customer_id: '',
+          project_id: '',
+          division: '',
+          date_from: '',
+          date_to: '',
+        },
       },
       customer: { allCustomers: [{ id: 'c1', name: 'Acme' }] },
       project: { allProjects: [{ id: 'p1', name: 'Alpha', customer_id: 'c1' }] },
@@ -279,6 +314,16 @@ describe('InvoiceList page', () => {
     fireEvent.click(screen.getByText('Export CSV'));
     await waitFor(() => {
       expect(mocks.getInvoices).toHaveBeenCalled();
+    });
+  });
+
+  it('exports invoices to Excel', async () => {
+    mocks.state.invoice.invoices = sampleInvoices;
+    mocks.getInvoices.mockResolvedValue({ data: sampleInvoices });
+    render(<InvoiceList />);
+    fireEvent.click(screen.getByText('Export Excel'));
+    await waitFor(() => {
+      expect(mocks.downloadExcel).toHaveBeenCalledWith(expect.any(Array), 'invoices.xlsx');
     });
   });
 

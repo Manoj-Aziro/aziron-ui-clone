@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { Plus, Edit, Search, Download, Loader2 } from 'lucide-react';
+import { Plus, Edit, Search, Download, Loader2, FileSpreadsheet } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import {
   createColumnHelper,
@@ -80,7 +80,7 @@ import {
   toInputDate,
 } from './shared/formValueTransforms';
 import * as invoiceApi from '@/services/invoiceApiService';
-import { generateCsv, downloadCsv } from '@/utils/csvHelper';
+import { generateCsv, downloadCsv, downloadExcel } from '@/utils/csvHelper';
 
 const columnHelper = createColumnHelper();
 const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
@@ -477,6 +477,7 @@ export default function Projects() {
     pageSize: pagination.limit,
   });
   const [exportCsvLoading, setExportCsvLoading] = useState(false);
+  const [exportExcelLoading, setExportExcelLoading] = useState(false);
   const {
     isDialogOpen,
     isEditMode,
@@ -561,6 +562,31 @@ export default function Projects() {
       toast.error(getErrorMessage(error, 'Failed to export projects'));
     } finally {
       setExportCsvLoading(false);
+    }
+  };
+
+  const handleExportProjectsExcel = async () => {
+    setExportExcelLoading(true);
+
+    try {
+      const response = await invoiceApi.getProjects();
+      const exportProjects = Array.isArray(response?.data)
+        ? response.data
+        : Array.isArray(response)
+          ? response
+          : [];
+
+      if (exportProjects.length === 0) {
+        toast.info('No projects found for export.');
+        return;
+      }
+
+      const rows = exportProjects.map(buildProjectCsvRow);
+      await downloadExcel(rows, 'projects.xlsx');
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Failed to export projects'));
+    } finally {
+      setExportExcelLoading(false);
     }
   };
 
@@ -775,6 +801,23 @@ export default function Projects() {
                 <>
                   <Download className="h-4 w-4 mr-2" />
                   Export CSV
+                </>
+              )}
+            </Button>
+            <Button
+              variant="outline"
+              onClick={handleExportProjectsExcel}
+              disabled={exportExcelLoading}
+            >
+              {exportExcelLoading ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Preparing Excel
+                </>
+              ) : (
+                <>
+                  <FileSpreadsheet className="h-4 w-4 mr-2" />
+                  Export Excel
                 </>
               )}
             </Button>

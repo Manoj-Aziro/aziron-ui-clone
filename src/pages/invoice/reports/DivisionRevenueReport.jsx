@@ -251,7 +251,13 @@ export default function DivisionRevenueReport() {
         description={t('divisionRevenue.description')}
         backHref="/invoice-reports"
         backLabel={t('common.backToReports')}
-        actions={<CsvExportButton data={csvData} filename="month_on_month_revenue_report.csv" />}
+        actions={
+          <CsvExportButton
+            data={csvData}
+            filename="month_on_month_revenue_report.csv"
+            currency={reportCurrency}
+          />
+        }
       />
 
       <InvoiceFilterCard
