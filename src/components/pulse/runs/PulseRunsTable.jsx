@@ -513,7 +513,6 @@ export default function PulseRunsTable({
   rows,
 }) {
   const [mode, setMode] = useState('list');
-  const [density, setDensity] = useState('comfortable');
   const [threaded, setThreaded] = useState(true);
   const [selectedRun, setSelectedRun] = useState(null);
   const [feedbackByRun, setFeedbackByRun] = useState({});
@@ -575,22 +574,6 @@ export default function PulseRunsTable({
               Board
             </button>
           </div>
-          <div className="hidden rounded-lg border bg-muted p-0.5 lg:inline-flex">
-            {['comfortable', 'compact'].map((value) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={density === value}
-                onClick={() => setDensity(value)}
-                className={cn(
-                  'h-8 rounded-md px-2.5 text-xs font-semibold capitalize',
-                  density === value ? 'bg-card shadow-sm' : 'text-muted-foreground'
-                )}
-              >
-                {value}
-              </button>
-            ))}
-          </div>
           <Button
             variant={threaded ? 'secondary' : 'outline'}
             size="sm"
@@ -641,12 +624,7 @@ export default function PulseRunsTable({
                               '[&>td:first-child]:border-l-[3px] [&>td:first-child]:border-l-blue-500'
                           )}
                         >
-                          <td
-                            className={cn(
-                              'border-b px-3 first:pl-4',
-                              density === 'compact' ? 'py-1.5' : 'py-3'
-                            )}
-                          >
+                          <td className="border-b px-3 py-3 first:pl-4">
                             <VerdictBadge run={run} />
                           </td>
                           <td className="border-b px-3 py-2">
@@ -662,12 +640,7 @@ export default function PulseRunsTable({
                                 {run.repoName}
                               </span>
                             </div>
-                            <div
-                              className={cn(
-                                'ml-6 font-mono text-[11px] text-muted-foreground',
-                                density === 'compact' && 'hidden'
-                              )}
-                            >
+                            <div className="ml-6 font-mono text-[11px] text-muted-foreground">
                               {run.sha || 'index'} · {run.type}
                             </div>
                             <ChainDots run={run} />
@@ -677,12 +650,7 @@ export default function PulseRunsTable({
                               {run.title}
                             </div>
                             {run.flag ? (
-                              <div
-                                className={cn(
-                                  'mt-1 truncate text-[11px] text-amber-700',
-                                  density === 'compact' && 'hidden'
-                                )}
-                              >
+                              <div className="mt-1 truncate text-[11px] text-amber-700">
                                 <AlertTriangle className="mr-1 inline h-3 w-3" />
                                 {run.flag}
                               </div>
