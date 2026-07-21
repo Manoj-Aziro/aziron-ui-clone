@@ -13,16 +13,18 @@ import {
   StatusChip,
 } from '@/pages/Harness/HarnessShared';
 import {
-  REQUEST_STATUSES,
   asList,
   formatCount,
   formatDateTime,
   formatLatency,
-  formatUsd,
+  formatUsdAdaptive,
   getApiErrorMessage,
 } from '@/pages/Harness/harnessFormat';
 
 const PAGE_SIZE = 50;
+// Incident-oriented filter set (the ledger is already newest-first): all + the three
+// non-ok outcomes an operator triages by.
+const REQUEST_FILTERS = ['all', 'fallback', 'error', 'blocked'];
 
 const isSuccessfulAttempt = (result) => /^2\d\d/.test(String(result ?? '').trim());
 
@@ -66,7 +68,7 @@ AttemptTrace.propTypes = {
 };
 
 function StatusFilter({ value, onChange }) {
-  const options = ['all', ...REQUEST_STATUSES];
+  const options = REQUEST_FILTERS;
   return (
     <div className="flex items-center gap-1.5" role="group" aria-label="Filter by status">
       {options.map((option) => (
@@ -147,6 +149,11 @@ export default function HarnessRequests() {
         <StatusFilter value={statusFilter} onChange={setStatusFilter} />
       </div>
 
+      <p className="text-xs text-muted-foreground">
+        Newest first · click a row for its ladder trace — each attempt shows provider · result ·
+        latency.
+      </p>
+
       {loading && <HarnessLoading />}
       {!loading && error && <HarnessError message={error} onRetry={() => load()} />}
       {!loading && !error && rows.length === 0 && (
@@ -205,7 +212,7 @@ export default function HarnessRequests() {
                         {formatCount(row.tokens_in)} / {formatCount(row.tokens_out)}
                       </td>
                       <td className="px-3 py-2.5 text-right font-mono text-xs tabular-nums">
-                        {formatUsd(row.cost_usd, { precise: true })}
+                        {formatUsdAdaptive(row.cost_usd)}
                       </td>
                       <td className="px-3 py-2.5 text-right font-mono text-xs tabular-nums">
                         {formatLatency(row.latency_ms)}

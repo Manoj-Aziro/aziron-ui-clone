@@ -29,6 +29,15 @@ export const harnessApi = {
   // Plans with their ordered ladder steps
   plans: async () => (await apiClient.get(HARNESS.PLANS)).data,
   createPlan: async (body) => (await apiClient.post(HARNESS.PLANS, body)).data,
+
+  // MCP + first-party tool registry — org-scoped catalog with live 24h
+  // call/cost rollups. createTool registers a new tool in status "pending".
+  tools: async () => (await apiClient.get(HARNESS.MCP_TOOLS)).data,
+  createTool: async (body) => (await apiClient.post(HARNESS.MCP_TOOLS, body)).data,
+
+  // Aziron Atlas recall-savings passthrough (params: scope). Never fabricated —
+  // atlas_ok:false degrades to honest zeros, never fake savings.
+  savings: async (params = {}) => (await apiClient.get(HARNESS.SAVINGS, { params })).data,
 };
 
 export default harnessApi;

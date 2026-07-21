@@ -42,6 +42,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Plug,
+  PiggyBank,
   Waypoints,
 } from 'lucide-react';
 
@@ -366,6 +367,8 @@ export function SidebarLeft({ data, ...props }) {
               { title: 'Virtual keys', url: '/harness/keys', icon: KeyRound },
               { title: 'Plans', url: '/harness/plans', icon: ListOrdered },
               { title: 'Providers', url: '/harness/providers', icon: Plug },
+              { title: 'MCP tools', url: '/harness/mcp-tools', icon: Wrench },
+              { title: 'Savings', url: '/harness/savings', icon: PiggyBank },
             ],
           },
           {

@@ -402,6 +402,10 @@ export const API_ENDPOINTS = {
     KEY: (id) => `/api/v1/harness/keys/${encodeURIComponent(id)}`,
     PLANS: '/api/v1/harness/plans',
     ALIASES: '/api/v1/harness/aliases',
+    // MCP + first-party tool registry (org-scoped catalog)
+    MCP_TOOLS: '/api/v1/harness/mcp/tools',
+    // Aziron Atlas recall-savings passthrough
+    SAVINGS: '/api/v1/harness/savings',
   },
   FILES: {
     EXTRACT_TEXT: '/api/v1/files/extract',
