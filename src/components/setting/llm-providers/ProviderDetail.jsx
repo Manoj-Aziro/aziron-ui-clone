@@ -16,6 +16,8 @@ export default function ProviderDetail({ provider, onChanged }) {
   const [baseUrl, setBaseUrl] = useState(provider.base_url || '');
   const [displayName, setDisplayName] = useState(provider.display_name || '');
   const [hasCli, setHasCli] = useState(!!provider.has_cli);
+  // Default true when the field is absent (older providers predate the flag).
+  const [requiresApiKey, setRequiresApiKey] = useState(provider.requires_api_key !== false);
   const [enabled, setEnabled] = useState(!!provider.enabled);
   const [saving, setSaving] = useState(false);
 
@@ -23,6 +25,7 @@ export default function ProviderDetail({ provider, onChanged }) {
     setBaseUrl(provider.base_url || '');
     setDisplayName(provider.display_name || '');
     setHasCli(!!provider.has_cli);
+    setRequiresApiKey(provider.requires_api_key !== false);
     setEnabled(!!provider.enabled);
   }, [provider]);
 
@@ -30,6 +33,7 @@ export default function ProviderDetail({ provider, onChanged }) {
     baseUrl !== (provider.base_url || '') ||
     displayName !== (provider.display_name || '') ||
     hasCli !== !!provider.has_cli ||
+    requiresApiKey !== (provider.requires_api_key !== false) ||
     enabled !== !!provider.enabled;
 
   const handleSave = async () => {
@@ -38,7 +42,8 @@ export default function ProviderDetail({ provider, onChanged }) {
       await updateLlmProvider(provider.id, {
         display_name: displayName.trim(),
         base_url: baseUrl.trim(),
-        has_cli: hasCli,
+        has_cli: requiresApiKey ? hasCli : false,
+        requires_api_key: requiresApiKey,
         enabled,
       });
       toast.success('Provider updated');
@@ -77,12 +82,23 @@ export default function ProviderDetail({ provider, onChanged }) {
 
       <div className="flex items-center justify-between rounded-md border border-border/60 px-3 py-2">
         <div>
+          <Label>Requires API key</Label>
+          <p className="text-xs text-muted-foreground">
+            Turn off for keyless local providers (Ollama, LM Studio, vLLM). Keyless providers are
+            available to every org with no credentials.
+          </p>
+        </div>
+        <Switch checked={requiresApiKey} onCheckedChange={setRequiresApiKey} />
+      </div>
+
+      <div className="flex items-center justify-between rounded-md border border-border/60 px-3 py-2">
+        <div>
           <Label>Has CLI tier</Label>
           <p className="text-xs text-muted-foreground">
             CLI credentials are tried before API keys within this provider.
           </p>
         </div>
-        <Switch checked={hasCli} onCheckedChange={setHasCli} />
+        <Switch checked={hasCli} disabled={!requiresApiKey} onCheckedChange={setHasCli} />
       </div>
 
       <div className="flex items-center justify-between rounded-md border border-border/60 px-3 py-2">

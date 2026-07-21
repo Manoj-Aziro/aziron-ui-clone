@@ -220,6 +220,28 @@ export default function KeyDialog({
     }
   };
 
+  // Defensive: keyless providers have no credentials. The Keys tab already hides
+  // this dialog for them; this guard guarantees a keyless provider can never be
+  // asked for (or saved with) a secret even if the dialog is reached some other way.
+  if (provider.requires_api_key === false) {
+    return (
+      <Dialog open={open} onOpenChange={(o) => !o && onClose?.()}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>No credentials required</DialogTitle>
+            <DialogDescription>
+              {provider.display_name || provider.name} is a keyless provider — it needs no API key
+              or CLI credential and is available to every organization automatically.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button onClick={() => onClose?.()}>Close</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose?.()}>
       <DialogContent className="max-h-[85vh] overflow-y-auto">
