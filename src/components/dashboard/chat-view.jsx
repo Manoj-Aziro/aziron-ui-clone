@@ -317,7 +317,17 @@ function ChatView({
   const [isPreviewLoading, setIsPreviewLoading] = useState(false);
   // Sources for the docked right-side panel (opened from a message's "N sources"
   // pill). Kept local so the panel reflows the chat instead of overlaying it.
+  // `displayedSources` lags `sourcesPanelData` so the panel keeps its content
+  // while it animates closed, then unmounts the content on transition end.
   const [sourcesPanelData, setSourcesPanelData] = useState(null);
+  const [displayedSources, setDisplayedSources] = useState(null);
+  const isSourcesPanelOpen = Boolean(sourcesPanelData);
+
+  const openSourcesPanel = useCallback((sources) => {
+    setSourcesPanelData(sources);
+    setDisplayedSources(sources);
+  }, []);
+  const closeSourcesPanel = useCallback(() => setSourcesPanelData(null), []);
 
   const mentionData =
     vaultVariables?.map((vault) => ({
@@ -494,7 +504,7 @@ function ChatView({
                   onRetry={onRetryMessage}
                   onShare={onShareMessage}
                   onFileAttachmentClick={handleFileAttachmentClick}
-                  onOpenSources={setSourcesPanelData}
+                  onOpenSources={openSourcesPanel}
                   allMessages={conversation.messages}
                   agentName="Assistant"
                 />
@@ -755,17 +765,29 @@ function ChatView({
         </div>
       </div>
 
-      {sourcesPanelData && (
-        <div
-          data-testid="dashboard-sources-panel"
-          className="absolute inset-y-0 right-0 z-30 w-full border-l border-border bg-background shadow-xl md:relative md:z-auto md:w-[22rem] md:min-w-[20rem] md:max-w-[26rem] md:shadow-none"
-        >
-          <SourcesPanelContent
-            sources={sourcesPanelData}
-            onClose={() => setSourcesPanelData(null)}
-          />
+      {/* Sources drawer. Animating the wrapper's width (0 → 25rem) shrinks the
+          chat's flex column in lockstep, so opening the panel resizes the chat
+          smoothly instead of the slot snapping open and the panel sliding in
+          after. The inner content is a fixed width pinned to the right and
+          revealed by the clipping wrapper, so the text doesn't reflow mid-animation. */}
+      <div
+        data-testid="dashboard-sources-panel"
+        onTransitionEnd={(event) => {
+          if (event.propertyName === 'width' && !isSourcesPanelOpen) {
+            setDisplayedSources(null);
+          }
+        }}
+        className={cn(
+          'absolute inset-y-0 right-0 z-30 h-full flex-none overflow-hidden transition-[width] duration-300 ease-out md:relative md:inset-auto',
+          isSourcesPanelOpen ? 'w-screen md:w-[25rem]' : 'w-0'
+        )}
+      >
+        <div className="absolute right-0 top-0 h-full w-screen border-l border-border bg-background shadow-xl md:w-[25rem] md:shadow-none">
+          {displayedSources && (
+            <SourcesPanelContent sources={displayedSources} onClose={closeSourcesPanel} />
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }
