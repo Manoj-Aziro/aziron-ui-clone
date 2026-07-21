@@ -184,12 +184,9 @@ export function filterRuns(rows, { filter, query }) {
 
   return rows.filter((run) => {
     if (filter === 'flake-fix' && run.type !== 'flake-fix') return false;
-    if (filter === 'attention' && run.verdict !== 'real' && run.result !== 'fail') {
-      if (run.state !== 'running' && run.status !== 'blocked') return false;
-    }
-    if (filter === 'real' && run.verdict !== 'real' && run.result !== 'fail') return false;
-    if (filter === 'blocked' && run.status !== 'blocked' && run.result !== 'cancelled')
-      return false;
+    if (filter === 'attention' && !needsAttention(run)) return false;
+    if (filter === 'real' && !isRealFailure(run)) return false;
+    if (filter === 'blocked' && !isBlockedOrInfra(run)) return false;
     if (filter === 'passed' && run.result !== 'pass') return false;
     if (!q) return true;
 
@@ -201,18 +198,24 @@ export function filterRuns(rows, { filter, query }) {
   });
 }
 
+function isRealFailure(run) {
+  return run.verdict === 'real' || (run.result === 'fail' && run.status !== 'blocked');
+}
+
+function isBlockedOrInfra(run) {
+  return run.status === 'blocked' || run.result === 'cancelled';
+}
+
+function needsAttention(run) {
+  return isRealFailure(run) || isBlockedOrInfra(run) || run.state === 'running';
+}
+
 export function buildRunCounts(rows) {
   return {
     all: rows.length,
-    attention: rows.filter(
-      (run) =>
-        run.verdict === 'real' ||
-        run.result === 'fail' ||
-        run.state === 'running' ||
-        run.status === 'blocked'
-    ).length,
-    real: rows.filter((run) => run.verdict === 'real' || run.result === 'fail').length,
-    blocked: rows.filter((run) => run.status === 'blocked' || run.result === 'cancelled').length,
+    attention: rows.filter(needsAttention).length,
+    real: rows.filter(isRealFailure).length,
+    blocked: rows.filter(isBlockedOrInfra).length,
     passed: rows.filter((run) => run.result === 'pass').length,
     'flake-fix': rows.filter((run) => run.type === 'flake-fix').length,
   };
