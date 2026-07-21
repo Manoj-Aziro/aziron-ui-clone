@@ -87,8 +87,8 @@ export function useSignalRuntime() {
 export function signalScenariosEnabled(meta) {
   return Boolean(
     meta?.scenarios_enabled ??
-      meta?.scenario_enabled ??
-      meta?.capabilities?.scenarios ??
-      meta?.features?.scenarios
+    meta?.scenario_enabled ??
+    meta?.capabilities?.scenarios ??
+    meta?.features?.scenarios
   );
 }

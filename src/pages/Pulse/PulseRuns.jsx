@@ -1,7 +1,5 @@
 import PulseRunsHeader from '@/components/pulse/runs/PulseRunsHeader';
-import PulseRunsMetrics from '@/components/pulse/runs/PulseRunsMetrics';
 import PulseRunsTable from '@/components/pulse/runs/PulseRunsTable';
-import { RUNS_EMPTY_NOTE, RUNS_LENS_NOTE } from '@/components/pulse/runs/pulseRunsData';
 import { PulseStartRunDialog } from '@/pages/Pulse/PulseStartRun';
 import { usePulseRunsData } from '@/pages/Pulse/hooks/usePulseRunsData';
 
@@ -9,11 +7,8 @@ export default function PulseRuns() {
   const {
     clearFilters,
     counts,
-    expanded,
     filter,
     filteredRows,
-    isEmpty,
-    kpis,
     latestRun,
     loading,
     onRunCreated,
@@ -25,46 +20,31 @@ export default function PulseRuns() {
     setQuery,
     setStartRunOpen,
     startRunOpen,
-    toggleExpanded,
   } = usePulseRunsData();
 
   return (
-    <div className="flex min-h-full flex-col bg-muted/20">
-      <main className="mx-auto flex w-full max-w-[1500px] flex-col gap-5 p-6">
+    <div className="flex h-[calc(100svh-4rem)] max-h-[calc(100svh-4rem)] min-h-0 flex-col overflow-hidden bg-background">
+      <main className="flex min-h-0 flex-1 flex-col">
         <PulseRunsHeader
           latestRun={latestRun}
           loading={loading}
+          onQueryChange={setQuery}
           onRefresh={refresh}
           onStartRun={() => setStartRunOpen(true)}
+          query={query}
           refreshing={refreshing}
         />
 
-        {isEmpty ? (
-          <div className="rounded-lg border border-dashed bg-card px-4 py-3 text-sm text-muted-foreground">
-            {RUNS_EMPTY_NOTE}
-          </div>
-        ) : null}
-
-        <PulseRunsMetrics kpis={kpis} />
-
         <PulseRunsTable
           counts={counts}
-          expanded={expanded}
           filter={filter}
           filteredRows={filteredRows}
           loading={loading}
           onClearFilters={clearFilters}
           onFilterChange={setFilter}
-          onQueryChange={setQuery}
           onStartRun={() => setStartRunOpen(true)}
-          onToggleExpanded={toggleExpanded}
-          query={query}
           rows={rows}
         />
-
-        <div className="rounded-lg border bg-card p-3 text-xs text-muted-foreground">
-          {RUNS_LENS_NOTE}
-        </div>
       </main>
       <PulseStartRunDialog
         open={startRunOpen}

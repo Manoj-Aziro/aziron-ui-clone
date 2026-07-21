@@ -20,7 +20,10 @@ const LOCAL_WORKERS = 4;
 // pass E2E_PORT when 3000 is busy (see scripts/e2e-coverage.js) so the instrumented
 // server, baseURL, and webServer.url all agree on the same port.
 const PORT = Number(process.env.E2E_PORT) || 3000;
-const BASE_URL = `http://localhost:${PORT}`;
+// Jenkins points E2E_BASE_URL at the already-deployed stg02 UI. When it is set,
+// Playwright must not start a second local Vite server.
+const EXTERNAL_BASE_URL = process.env.E2E_BASE_URL?.trim();
+const BASE_URL = EXTERNAL_BASE_URL || `http://localhost:${PORT}`;
 
 export default defineConfig({
   testDir: './e2e',
@@ -159,15 +162,17 @@ export default defineConfig({
     },
   ],
 
-  webServer: {
-    command: 'npm run dev', // switch to 'npm run preview' after `npm run build` for faster serving
-    url: BASE_URL,
-    // Local default: reuse whatever is on port 3000 so tests always run whether or
-    // not a dev server is already up. CI: always start a fresh, self-contained server.
-    // Coverage runs: `scripts/e2e-coverage.js` sets E2E_FRESH_SERVER=true so Playwright
-    // boots a new server with VITE_E2E_COVERAGE=true — required for vite-plugin-istanbul
-    // to instrument the bundle. Reusing an uninstrumented dev server silently produces
-    // no coverage data.
-    reuseExistingServer: !process.env.CI && !process.env.E2E_FRESH_SERVER,
-  },
+  webServer: EXTERNAL_BASE_URL
+    ? undefined
+    : {
+        command: 'npm run dev', // switch to 'npm run preview' after `npm run build` for faster serving
+        url: BASE_URL,
+        // Local default: reuse whatever is on port 3000 so tests always run whether or
+        // not a dev server is already up. CI: always start a fresh, self-contained server.
+        // Coverage runs: `scripts/e2e-coverage.js` sets E2E_FRESH_SERVER=true so Playwright
+        // boots a new server with VITE_E2E_COVERAGE=true — required for vite-plugin-istanbul
+        // to instrument the bundle. Reusing an uninstrumented dev server silently produces
+        // no coverage data.
+        reuseExistingServer: !process.env.CI && !process.env.E2E_FRESH_SERVER,
+      },
 });

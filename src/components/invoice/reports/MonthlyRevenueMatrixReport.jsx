@@ -1347,6 +1347,17 @@ export function MonthlyRevenueMatrixReport({
     });
   }, [rows, monthColumns, includeProjectFilter, isPendingVariant, t]);
 
+  const excelCurrencyColumns = useMemo(() => {
+    if (isPendingVariant) {
+      return [];
+    }
+
+    return [
+      ...monthColumns.map((month) => formatMonthLabel(month)),
+      t('monthlyMatrix.totalRevenueLabel'),
+    ];
+  }, [isPendingVariant, monthColumns, t]);
+
   const detailPagination = useMemo(() => {
     const pageSize = detailPageSize || DEFAULT_DETAIL_PAGE_SIZE;
     const totalPages = detailPaginationMeta.totalPages || 1;
@@ -1411,6 +1422,8 @@ export function MonthlyRevenueMatrixReport({
                   ? 'pending_invoice_report.csv'
                   : `${mode}_monthly_revenue_matrix_report.csv`
               }
+              currency={reportCurrency}
+              excelOptions={{ currencyColumns: excelCurrencyColumns }}
             />
           </div>
         }

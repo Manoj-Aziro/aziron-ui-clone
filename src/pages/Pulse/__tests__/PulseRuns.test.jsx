@@ -91,8 +91,8 @@ describe('PulseRuns', () => {
     renderPage();
 
     expect(await screen.findByText('#7')).toBeInTheDocument();
-    expect(screen.getByText('Refactor pulse runs route')).toBeInTheDocument();
-    expect(screen.getByText('Running now')).toBeInTheDocument();
+    expect(screen.getAllByText('Refactor pulse runs route').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('RUNNING').length).toBeGreaterThan(0);
     expect(pulseApi.testRuns).toHaveBeenCalledWith({ limit: 200 });
   });
 
@@ -112,13 +112,13 @@ describe('PulseRuns', () => {
 
     renderPage();
 
-    expect(await screen.findByText('Flake fix only')).toBeInTheDocument();
+    expect((await screen.findAllByText('Flake fix only')).length).toBeGreaterThan(0);
 
     fireEvent.change(screen.getByPlaceholderText('Search run #, PR, commit, test...'), {
       target: { value: 'flake fix only' },
     });
 
-    expect(screen.getByText('Flake fix only')).toBeInTheDocument();
+    expect(screen.getAllByText('Flake fix only').length).toBeGreaterThan(0);
     expect(screen.queryByText('Refactor pulse runs route')).not.toBeInTheDocument();
   });
 
@@ -131,5 +131,69 @@ describe('PulseRuns', () => {
       expect(toast.error).toHaveBeenCalledWith('runs unavailable');
     });
     expect(await screen.findByText('No Pulse test runs yet.')).toBeInTheDocument();
+  });
+
+  it('switches between the responsive list and board views', async () => {
+    pulseApi.testRuns.mockResolvedValue({ runs: [makeRun()] });
+
+    renderPage();
+
+    await screen.findAllByText('Refactor pulse runs route');
+    const boardButton = screen.getByRole('button', { name: 'Board' });
+    fireEvent.click(boardButton);
+
+    expect(boardButton).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('region', { name: 'Passed' })).toBeInTheDocument();
+  });
+
+  it('opens a selected run in the side inspector with a full-run link', async () => {
+    pulseApi.testRuns.mockResolvedValue({
+      runs: [
+        makeRun({
+          report_summary: {
+            run_number: 7,
+            selected: 3,
+            total_candidates: 483,
+            diff_coverage: 33.333333333333336,
+          },
+        }),
+      ],
+    });
+
+    renderPage();
+
+    const runButton = await screen.findByRole('button', { name: '#7' });
+    fireEvent.click(runButton);
+
+    expect(screen.getByRole('complementary', { name: 'Run #7 details' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Open full run/i })).toHaveAttribute(
+      'href',
+      '/pulse/runs/run-1'
+    );
+    expect(screen.getByText('33.3%')).toBeInTheDocument();
+  });
+
+  it('resets the inspector scroll position when another run is selected', async () => {
+    pulseApi.testRuns.mockResolvedValue({
+      runs: [
+        makeRun(),
+        makeRun({
+          id: 'run-2',
+          pr_number: 43,
+          report_summary: { run_number: 8, selected: 2, total_candidates: 8 },
+        }),
+      ],
+    });
+
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: '#7' }));
+    const inspectorScroll = screen.getByTestId('run-inspector-scroll');
+    inspectorScroll.scrollTop = 240;
+
+    fireEvent.click(screen.getByRole('button', { name: '#8' }));
+
+    expect(inspectorScroll).toHaveProperty('scrollTop', 0);
+    expect(screen.getByRole('complementary', { name: 'Run #8 details' })).toBeInTheDocument();
   });
 });

@@ -8,7 +8,9 @@ const mocks = vi.hoisted(() => ({
   getReceivablesOverdueReport: vi.fn(),
   generateCsv: vi.fn(() => 'CSV_CONTENT'),
   downloadCsv: vi.fn(),
+  downloadExcel: vi.fn(),
   getErrorMessage: vi.fn((error, fallback) => fallback),
+  t: vi.fn((key, options) => options?.defaultValue || key),
   toastInfo: vi.fn(),
   toastError: vi.fn(),
   isFinanceUser: vi.fn(() => false),
@@ -17,7 +19,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (k, o) => o?.defaultValue || k }),
+  useTranslation: () => ({ t: mocks.t }),
 }));
 
 vi.mock('react-redux', () => ({
@@ -44,6 +46,7 @@ vi.mock('@/services/invoiceApiService', () => ({
 vi.mock('@/utils/csvHelper', () => ({
   generateCsv: (...args) => mocks.generateCsv(...args),
   downloadCsv: (...args) => mocks.downloadCsv(...args),
+  downloadExcel: (...args) => mocks.downloadExcel(...args),
 }));
 
 vi.mock('@/lib/getErrorMessage', () => ({
@@ -88,7 +91,10 @@ vi.mock('@/components/invoice/InvoicePageHeader', () => ({
 vi.mock('@/components/ui/pagination', () => ({
   DataTablePagination: ({ table }) => (
     <div data-testid="pagination">
-      <button type="button" onClick={() => table.nextPage()}>
+      <button
+        type="button"
+        onClick={() => table.setPageIndex(table.getState().pagination.pageIndex + 1)}
+      >
         next-page
       </button>
     </div>
@@ -513,8 +519,10 @@ describe('ReceivablesOverdueReport', () => {
         currency: 'USD',
       },
     ];
-    mocks.getReceivablesOverdueReport.mockResolvedValue(
-      makeResponse(rows, { page: 1, limit: 25, total: 100, totalPages: 4 })
+    mocks.getReceivablesOverdueReport.mockImplementation((params) =>
+      Promise.resolve(
+        makeResponse(rows, { page: params?.page ?? 1, limit: 25, total: 100, totalPages: 4 })
+      )
     );
 
     render(<ReceivablesOverdueReport />);
