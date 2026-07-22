@@ -37,9 +37,13 @@ import {
   Activity,
   AlertTriangle,
   Bell,
+  KeyRound,
+  ListOrdered,
   ShieldAlert,
   ShieldCheck,
   Plug,
+  PiggyBank,
+  Waypoints,
 } from 'lucide-react';
 
 import { StorageIcon } from '@/components/icons/sidebar-icons';
@@ -350,6 +354,21 @@ export function SidebarLeft({ data, ...props }) {
                 icon: SlidersHorizontal,
                 signalAdminOnly: true,
               },
+            ],
+          },
+          {
+            title: 'Harness',
+            url: '/harness',
+            icon: Waypoints,
+            description: 'LLM gateway — virtual keys, fallback ladders, and a usage ledger.',
+            items: [
+              { title: 'Overview', url: '/harness', icon: LayoutDashboard, exact: true },
+              { title: 'Requests', url: '/harness/requests', icon: History },
+              { title: 'Virtual keys', url: '/harness/keys', icon: KeyRound },
+              { title: 'Plans', url: '/harness/plans', icon: ListOrdered },
+              { title: 'Providers', url: '/harness/providers', icon: Plug },
+              { title: 'MCP tools', url: '/harness/mcp-tools', icon: Wrench },
+              { title: 'Savings', url: '/harness/savings', icon: PiggyBank },
             ],
           },
           {

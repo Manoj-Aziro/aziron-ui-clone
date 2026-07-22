@@ -409,6 +409,21 @@ export const API_ENDPOINTS = {
     SCENARIOS: '/api/v1/signal/scenarios',
     RUN_SCENARIO: (name) => `/api/v1/signal/scenarios/${name}/run`,
   },
+  HARNESS: {
+    // Aziron Harness — LLM gateway admin plane (docs/HARNESS_GATEWAY_API.md)
+    OVERVIEW: '/api/v1/harness/overview',
+    USAGE: '/api/v1/harness/usage',
+    PROVIDERS: '/api/v1/harness/providers',
+    PROVIDER: (id) => `/api/v1/harness/providers/${encodeURIComponent(id)}`,
+    KEYS: '/api/v1/harness/keys',
+    KEY: (id) => `/api/v1/harness/keys/${encodeURIComponent(id)}`,
+    PLANS: '/api/v1/harness/plans',
+    ALIASES: '/api/v1/harness/aliases',
+    // MCP + first-party tool registry (org-scoped catalog)
+    MCP_TOOLS: '/api/v1/harness/mcp/tools',
+    // Aziron Atlas recall-savings passthrough
+    SAVINGS: '/api/v1/harness/savings',
+  },
   FILES: {
     EXTRACT_TEXT: '/api/v1/files/extract',
   },

@@ -103,6 +103,14 @@ const SignalHygienePage = lazy(() => import('@/pages/Signal/SignalHygiene'));
 const SignalIntegrationsPage = lazy(() => import('@/pages/Signal/SignalIntegrations'));
 const SignalSettingsPage = lazy(() => import('@/pages/Signal/SignalSettings'));
 const SignalLabPage = lazy(() => import('@/pages/Signal/SignalLab'));
+const HarnessLayout = lazy(() => import('@/pages/Harness/HarnessLayout'));
+const HarnessOverviewPage = lazy(() => import('@/pages/Harness/HarnessOverview'));
+const HarnessRequestsPage = lazy(() => import('@/pages/Harness/HarnessRequests'));
+const HarnessKeysPage = lazy(() => import('@/pages/Harness/HarnessKeys'));
+const HarnessPlansPage = lazy(() => import('@/pages/Harness/HarnessPlans'));
+const HarnessProvidersPage = lazy(() => import('@/pages/Harness/HarnessProviders'));
+const HarnessMcpToolsPage = lazy(() => import('@/pages/Harness/HarnessMcpTools'));
+const HarnessSavingsPage = lazy(() => import('@/pages/Harness/HarnessSavings'));
 const CanvasProjectsPage = lazy(() => import('@/pages/Canvas/CanvasProjects'));
 const CanvasBuilderPage = lazy(() => import('@/pages/Canvas/CanvasBuilder'));
 const CanvasStudioPage = lazy(() => import('@/pages/Canvas/CanvasStudio'));
@@ -537,6 +545,15 @@ function App() {
                   <Route path="settings/:section" element={<PulseSettingsPage />} />
                   <Route path="sessions/:sessionId" element={<PulseSessionDetailPage />} />
                   <Route path="code-search" element={<Navigate to="/pulse" replace />} />
+                </Route>
+                <Route path="harness" element={<HarnessLayout />}>
+                  <Route index element={<HarnessOverviewPage />} />
+                  <Route path="requests" element={<HarnessRequestsPage />} />
+                  <Route path="keys" element={<HarnessKeysPage />} />
+                  <Route path="plans" element={<HarnessPlansPage />} />
+                  <Route path="providers" element={<HarnessProvidersPage />} />
+                  <Route path="mcp-tools" element={<HarnessMcpToolsPage />} />
+                  <Route path="savings" element={<HarnessSavingsPage />} />
                 </Route>
                 <Route path="canvas" element={<CanvasProjectsPage />} />
                 <Route path="canvas/new" element={<Navigate to="/canvas" replace />} />
