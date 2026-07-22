@@ -7,6 +7,7 @@
 // Atlas code intelligence renders as a first-class layer (violet accent):
 // left-rail code context, the 01 corroboration strip, code-evidence rows,
 // with honest states for "no linked repository" and "no code mapping".
+import PropTypes from 'prop-types';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
@@ -374,6 +375,91 @@ function VerdictHeading({ k, children }) {
   );
 }
 
+// TriageStrip — zone B of block 04. The triage actions (Ack / Assign / Note)
+// that are never gated by remediation: an operator can always take ownership of
+// an incident and record a note, independent of whether any action can run.
+// Assign prefills from the engine's suggested_owner.
+function TriageStrip({ incident, canRespond, pendingAction, onAck, onAssign, onNote }) {
+  const [owner, setOwner] = useState(incident?.owner || incident?.suggested_owner || '');
+  const [note, setNote] = useState('');
+  if (!canRespond) return null;
+  const acked = Boolean(incident?.acked_by);
+  const assigned = Boolean(incident?.owner);
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2">
+      <span className={cn(micro, 'text-[10px]')}>triage</span>
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={acked || pendingAction === 'ack'}
+        onClick={onAck}
+        title={acked ? `acknowledged by ${incident.acked_by}` : undefined}
+      >
+        {acked ? `Acked · ${incident.acked_by}` : 'Ack'}
+      </Button>
+      <div className="flex items-center gap-1">
+        <input
+          value={owner}
+          onChange={(e) => setOwner(e.target.value)}
+          placeholder="owner@team"
+          className="h-8 w-44 rounded-md border border-border bg-background px-2 text-[12px] outline-none focus:ring-1 focus:ring-ring"
+        />
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={!owner.trim() || pendingAction === 'assign'}
+          onClick={() => onAssign?.(owner.trim())}
+        >
+          {assigned ? 'Reassign' : 'Assign'}
+        </Button>
+        {incident?.suggested_owner && owner !== incident.suggested_owner ? (
+          <button
+            type="button"
+            onClick={() => setOwner(incident.suggested_owner)}
+            className="text-[10.5px] text-muted-foreground underline hover:text-foreground"
+            title="use the engine's suggested owner"
+          >
+            suggested: {incident.suggested_owner}
+          </button>
+        ) : null}
+      </div>
+      <div className="flex flex-1 items-center gap-1">
+        <input
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && note.trim()) {
+              onNote?.(note.trim());
+              setNote('');
+            }
+          }}
+          placeholder="add a note…"
+          className="h-8 min-w-[8rem] flex-1 rounded-md border border-border bg-background px-2 text-[12px] outline-none focus:ring-1 focus:ring-ring"
+        />
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={!note.trim() || pendingAction === 'note'}
+          onClick={() => {
+            onNote?.(note.trim());
+            setNote('');
+          }}
+        >
+          Note
+        </Button>
+      </div>
+    </div>
+  );
+}
+TriageStrip.propTypes = {
+  incident: PropTypes.object,
+  canRespond: PropTypes.bool,
+  pendingAction: PropTypes.string,
+  onAck: PropTypes.func,
+  onAssign: PropTypes.func,
+  onNote: PropTypes.func,
+};
+
 // The three operator lanes (proto block 04). Deterministic response-plan
 // decisions, bucketed by operator level; the LLM does NOT author these. A lane
 // with no catalog runbook (source: generated_hypothesis) or unmet preconditions
@@ -384,7 +470,7 @@ const MOVE_LANES = [
   { level: 'L3', title: 'ESCALATE' },
 ];
 
-function MoveLane({ title, level, decision, receipt }) {
+function MoveLane({ title, level, decision, receipt, canRespond, pendingAction, onReview }) {
   if (!decision) {
     return (
       <div className="flex flex-col gap-1.5 rounded-lg border border-border bg-muted/40 px-3 py-2.5 opacity-70">
@@ -467,9 +553,79 @@ function MoveLane({ title, level, decision, receipt }) {
           advisory — no deep link recorded; run from your observability tooling
         </span>
       )}
+      {/* Accept / Reject / Defer — records the operator's disposition on this
+          decision via the review endpoint. Never executes; it is the audited
+          "I acted on this / I'm not / later" signal. */}
+      {canRespond && decision.id ? (
+        <DecisionReview
+          decision={decision}
+          pending={pendingAction === `decision:${decision.id}`}
+          onReview={onReview}
+        />
+      ) : null}
     </div>
   );
 }
+MoveLane.propTypes = {
+  title: PropTypes.string,
+  level: PropTypes.string,
+  decision: PropTypes.object,
+  receipt: PropTypes.object,
+  canRespond: PropTypes.bool,
+  pendingAction: PropTypes.string,
+  onReview: PropTypes.func,
+};
+
+// DecisionReview — the Accept/Reject/Defer control for one response-plan
+// decision. Shows the current disposition when one exists; the three buttons
+// record a new one. Disabled while the plan is an unrefreshed preview (the hook
+// enforces that and surfaces the reason).
+function DecisionReview({ decision, pending, onReview }) {
+  const reviews = decision.reviews || [];
+  const current = reviews.length ? reviews[reviews.length - 1].disposition : null;
+  const tone = {
+    accepted: 'text-emerald-600 dark:text-emerald-400',
+    rejected: 'text-red-600 dark:text-red-400',
+    deferred: 'text-amber-600 dark:text-amber-400',
+  };
+  const options = [
+    { key: 'accepted', label: 'Accept' },
+    { key: 'rejected', label: 'Reject' },
+    { key: 'deferred', label: 'Defer' },
+  ];
+  return (
+    <div className="mt-1 flex items-center gap-1.5 border-t border-border/60 pt-1.5">
+      {current ? (
+        <span className={cn('text-[10px] font-semibold', tone[current])}>{current}</span>
+      ) : (
+        <span className={cn(micro, 'text-[9px]')}>disposition</span>
+      )}
+      <div className="ml-auto flex items-center gap-1">
+        {options.map((opt) => (
+          <button
+            key={opt.key}
+            type="button"
+            disabled={pending || current === opt.key}
+            onClick={() => onReview?.(decision.id, opt.key)}
+            className={cn(
+              'rounded border px-1.5 py-0.5 text-[10px] font-semibold transition-colors disabled:opacity-40',
+              current === opt.key
+                ? 'border-foreground/30 bg-foreground/[0.06] text-foreground'
+                : 'border-border text-muted-foreground hover:bg-accent hover:text-foreground'
+            )}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+DecisionReview.propTypes = {
+  decision: PropTypes.object,
+  pending: PropTypes.bool,
+  onReview: PropTypes.func,
+};
 
 function Blocker({ icon: Icon, title, detail, actionLabel, onAction, pending }) {
   return (
@@ -781,9 +937,13 @@ export default function SignalIncidentDetail() {
     recordResolutionOutcome,
     reloadResolutionLearning,
     ack,
+    assign,
+    addNote,
     resolve,
     refreshEvidence,
     runAction,
+    resolveOp,
+    reviewResponseDecision,
   } = useSignalIncidentDetail(id);
 
   // Cockpit answers "what do I do now"; Story answers "what happened and what
@@ -1080,9 +1240,9 @@ export default function SignalIncidentDetail() {
   const pendingRCA = inc.rca?.pending !== false;
   const learningHasContent = Boolean(
     resolutionLearning &&
-    (resolutionLearning.outcome ||
-      resolutionLearning.priorCases?.length ||
-      resolutionLearning.knowledgeGap)
+      (resolutionLearning.outcome ||
+        resolutionLearning.priorCases?.length ||
+        resolutionLearning.knowledgeGap)
   );
   // The verdict the RCA consumed vs the newest verdict on the current anchor.
   // A divergence means the headline confidence was computed against evidence
@@ -1090,8 +1250,8 @@ export default function SignalIncidentDetail() {
   const currentImpact = latestImpactFinding(inc);
   const staleVerdict = Boolean(
     inc.rca?.code_verdict &&
-    currentImpact?.finding &&
-    currentImpact.finding !== inc.rca.code_verdict
+      currentImpact?.finding &&
+      currentImpact.finding !== inc.rca.code_verdict
   );
 
   return (
@@ -1699,16 +1859,29 @@ export default function SignalIncidentDetail() {
 
           <section className="rounded-xl border border-border bg-card px-4 py-3">
             <VerdictHeading k="04">Your move</VerdictHeading>
+            {/* Zone B — triage, never gated by remediation. */}
+            <TriageStrip
+              incident={inc}
+              canRespond={canRespond}
+              pendingAction={pendingAction}
+              onAck={ack}
+              onAssign={assign}
+              onNote={addNote}
+            />
             {/* Zone C — the pause point. Recommendation (or its honest absence)
                 + the server action catalog + executed-run transcripts. */}
             <RecommendedActionCard
               recommendation={responsePlan?.recommended_action || null}
+              routing={inc.decision_pack?.remediation || null}
+              reasonerModel={inc.decision_pack?.model || inc.decision_pack?.provider || null}
+              incidentId={inc.id}
               actions={inc.available_actions || []}
               runs={inc.actions || []}
               impact={currentImpact?.result || null}
               canRespond={canRespond}
               pendingAction={pendingAction}
               onRunAction={runAction}
+              onOpAction={(runId, opId, disposition) => resolveOp(runId, opId, disposition)}
             />
             {/* The typed L1/L2/L3 lanes stay as compiled — the investigate/
                 escalate context beneath the decision. */}
@@ -1722,6 +1895,9 @@ export default function SignalIncidentDetail() {
                       level={lane.level}
                       decision={d.moves[i]}
                       receipt={d.moveReceipt}
+                      canRespond={canRespond}
+                      pendingAction={pendingAction}
+                      onReview={reviewResponseDecision}
                     />
                   ))}
                 </div>

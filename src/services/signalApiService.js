@@ -137,6 +137,16 @@ export const signalApi = {
     ).data,
   runAction: async (id, name, body) =>
     (await apiClient.post(SIGNAL.RUN_ACTION(id, name), body)).data,
+  // The per-run execution transcript, proxied from the allowlisted runner so
+  // the State X terminal pane can tail a live execution (rung 2).
+  runLog: async (id, runId, offset = 0) =>
+    (await apiClient.get(SIGNAL.RUN_LOG(id, runId), { params: { offset } })).data,
+  // app_remediate per-operation approval — approve mints a single-use grant and
+  // executes exactly that op; deny records the refusal. Both return the updated
+  // incident.
+  approveOp: async (id, runId, opId) =>
+    (await apiClient.post(SIGNAL.OP_APPROVE(id, runId, opId))).data,
+  denyOp: async (id, runId, opId) => (await apiClient.post(SIGNAL.OP_DENY(id, runId, opId))).data,
 
   // Canonical service ownership / runbook catalog
   services: async (params = {}) => (await apiClient.get(SIGNAL.SERVICES, { params })).data,

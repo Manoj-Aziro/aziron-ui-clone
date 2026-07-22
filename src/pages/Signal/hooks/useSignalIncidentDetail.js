@@ -573,17 +573,35 @@ export function useSignalIncidentDetail(id) {
   // when they fail, so the button's disabled state is a hint, never the
   // guarantee — surface the server's reason verbatim.
   const runAction = useCallback(
-    async (name) => {
+    async (name, opts = {}) => {
       const action = String(name || '').trim();
       if (!id || !action) return { ok: false, validation: true };
       setPendingAction(`action:${action}`);
+      const acknowledgeWarnings = Boolean(opts.acknowledgeWarnings);
       try {
-        const run = await signalApi.runAction(id, action, {});
+        // acknowledge_warnings carries the operator's explicit override of the
+        // advisory gate warnings (RESOLVED state, sub-90 RCA, no anchor, …).
+        // The backend re-evaluates the gates at dispatch and answers 409
+        // warnings_unacknowledged when they are live and unacknowledged — that
+        // is the pause point, not a failure.
+        const run = await signalApi.runAction(id, action, {
+          acknowledge_warnings: acknowledgeWarnings,
+        });
         setActionError('');
-        toast.success(`${action} dispatched — Signal is verifying the outcome`);
+        toast.success(
+          acknowledgeWarnings
+            ? `${action} dispatched with acknowledged warnings — Signal is verifying`
+            : `${action} dispatched — Signal is verifying the outcome`
+        );
         return { ok: true, run };
       } catch (err) {
-        const message = err.message || `Failed to run ${action}`;
+        const data = err.response?.data;
+        if (data?.code === 'warnings_unacknowledged') {
+          // Not an error — the operator must acknowledge the warnings. Return
+          // them so the card opens the confirm sheet; no toast, no red flash.
+          return { ok: false, needsAck: true, warnings: data.warnings || [] };
+        }
+        const message = data?.error || err.message || `Failed to run ${action}`;
         flashActionError(message);
         toast.error(message);
         return { ok: false, message };
@@ -595,6 +613,36 @@ export function useSignalIncidentDetail(id) {
       }
     },
     [flashActionError, id, load, loadDecisionPack, loadResponsePlan]
+  );
+
+  // app_remediate per-op approval. Approve mints a single-use grant server-side
+  // and executes exactly that op; deny records the refusal. Both reload the
+  // incident so the op queue reflects the new state immediately.
+  const resolveOp = useCallback(
+    async (runId, opId, disposition) => {
+      if (!id || !runId || !opId) return { ok: false };
+      setPendingAction(`op:${opId}`);
+      try {
+        if (disposition === 'approve') {
+          await signalApi.approveOp(id, runId, opId);
+          toast.success('Operation approved and executed');
+        } else {
+          await signalApi.denyOp(id, runId, opId);
+          toast.success('Operation denied');
+        }
+        setActionError('');
+        return { ok: true };
+      } catch (err) {
+        const message = err.response?.data?.error || err.message || 'Failed to resolve operation';
+        flashActionError(message);
+        toast.error(message);
+        return { ok: false, message };
+      } finally {
+        setPendingAction(null);
+        load({ quiet: true });
+      }
+    },
+    [flashActionError, id, load]
   );
 
   const refreshResponsePlan = useCallback(async () => {
@@ -798,6 +846,7 @@ export function useSignalIncidentDetail(id) {
     addFeedback,
     refreshEvidence,
     runAction,
+    resolveOp,
     refreshResponsePlan,
     refreshDecisionPack,
     reviewResponseDecision,
