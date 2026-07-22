@@ -164,7 +164,7 @@ function HonestyCharter() {
 // composition, tinted muted so it never reads as savings.
 // ---------------------------------------------------------------------------
 const TIER_META = {
-  automation_replay: { label: 'Automation replay', bar: 'bg-emerald-500' },
+  automation_replay: { label: 'Deterministic replay', bar: 'bg-emerald-500' },
   exact_cache: { label: 'Exact cache', bar: 'bg-primary' },
   semantic_cache: { label: 'Semantic cache', bar: 'bg-blue-500' },
   live_llm: { label: 'Live LLM (paid)', bar: 'bg-muted-foreground/50' },
@@ -212,7 +212,7 @@ function TierBreakdown({ breakdown }) {
             })}
           </div>
           <p className="text-[11px] leading-relaxed text-muted-foreground">
-            <b className="font-semibold text-foreground">Automation replay</b> is the dominant
+            <b className="font-semibold text-foreground">Deterministic replay</b> is the dominant
             source: a trusted skill template re-runs its recorded steps deterministically, so the
             gateway serves the request without ever paying for the model call. Each replay is valued
             at the real Opus baseline that first established the skill — expand a skill below for
