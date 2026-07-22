@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Search, SlidersHorizontal, X } from 'lucide-react';
+import { GitFork, Search, SlidersHorizontal, X } from 'lucide-react';
 
 import AgentChatSidebar from '@/components/agent/AgentChatSidebar';
 import { AgentUnpublishDialog } from '@/components/agent/AgentUnpublishDialog';
@@ -18,14 +18,22 @@ import { SkillFacetRail } from '@/components/marketplace/skill-facet-rail';
 import { SkillResults } from '@/components/marketplace/skill-results';
 import { useMarketplaceSkills } from '@/components/marketplace/hooks/useMarketplaceSkills';
 import StickToBottom from '@/components/stick-to-bottom';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useSlashFocus } from '@/hooks/use-slash-focus';
 import { ResizableLayout } from '@/layouts/resize-layout';
+import {
+  FORK_ACTION_CONFIRM_UPDATE,
+  FORK_ACTION_REDIRECT,
+  parseForkRequired,
+} from '@/lib/forkRequired';
 import { appRoutes } from '@/lib/routes';
 import { getStage, isValidStage, stageForCategory } from '@/lib/sdlc-stages';
 import {
   forkMarketplaceAgent,
   forkMarketplaceFlow,
+  getAgent,
+  getFlow,
   getMarketplaceAssets,
   unpublishAgent,
   unpublishFlow,
@@ -319,6 +327,10 @@ export default function Marketplace() {
   const [metadata, setMetadata] = useState(null);
   const [forkTarget, setForkTarget] = useState(null);
   const [forkError, setForkError] = useState('');
+  // Set when the user has a fork of an OLDER version of a published asset. Their fork may hold
+  // their own edits, so this is offered as a choice — open what they have, or fork the new
+  // version — never resolved silently in either direction.
+  const [forkUpdatePrompt, setForkUpdatePrompt] = useState(null);
   const [forkSubmitting, setForkSubmitting] = useState(false);
   const [precheckContext, setPrecheckContext] = useState(null);
   const [unpublishTarget, setUnpublishTarget] = useState(null);
@@ -734,34 +746,101 @@ export default function Marketplace() {
     });
   }, []);
 
-  const handleOpenFork = async (asset, type) => {
-    if (type === 'agent') {
-      const canProceed = await openPrecheckGate({
-        action: 'fork',
-        asset: {
-          ...asset,
-          type: 'agent',
-        },
-      });
+  const handleOpenFork = useCallback(
+    async (asset, type) => {
+      if (type === 'agent') {
+        const canProceed = await openPrecheckGate({
+          action: 'fork',
+          asset: {
+            ...asset,
+            type: 'agent',
+          },
+        });
 
-      if (!canProceed) {
-        return;
+        if (!canProceed) {
+          return;
+        }
       }
-    }
 
-    setForkError('');
-    setForkTarget({
-      id: asset.id,
-      name: asset.name || '',
-      description: asset.description || '',
-      type,
-    });
-  };
+      setForkError('');
+      setForkTarget({
+        id: asset.id,
+        name: asset.name || '',
+        description: asset.description || '',
+        type,
+      });
+    },
+    [openPrecheckGate]
+  );
+
+  // Clicking a marketplace card means different things depending on who owns the asset.
+  //
+  // Owner: it's their own asset, published or not — open it directly.
+  // Non-owner: publishing grants discovery, not use, so the asset itself is never opened. What
+  //   happens instead depends on what they already have, which only the backend knows — so ask
+  //   it, and act on the answer rather than showing the user an error.
+  const isOwnedByMe = (asset) => Boolean(asset?.is_owned_by_me);
+
+  /**
+   * Decides what a non-owner's click should do, by probing the asset and reading the 409.
+   *
+   *   - already forked, source unchanged  → open their fork
+   *   - already forked, source changed    → ask (their fork may hold edits; never migrate silently)
+   *   - not forked                        → offer to fork
+   *
+   * The probe is the same request the destination page would make, so this costs one round trip
+   * and never shows a raw error. If the asset turns out to be openable after all (e.g. a share),
+   * it returns false and the caller proceeds normally.
+   */
+  const routeNonOwnerToFork = useCallback(
+    async (asset, type) => {
+      try {
+        await (type === 'agent' ? getAgent(asset.id) : getFlow(asset.id));
+        return false; // no 409 — the caller may open it
+      } catch (error) {
+        const fork = parseForkRequired(error);
+        if (!fork) {
+          throw error;
+        }
+
+        if (fork.action === FORK_ACTION_REDIRECT && fork.existingForkId) {
+          navigate(
+            type === 'agent'
+              ? appRoutes.agentEdit(fork.existingForkId)
+              : appRoutes.flowEdit(fork.existingForkId),
+            { state: { from: 'marketplace' } }
+          );
+          return true;
+        }
+
+        if (fork.action === FORK_ACTION_CONFIRM_UPDATE) {
+          setForkUpdatePrompt({
+            asset,
+            type,
+            existingForkId: fork.existingForkId,
+            message: fork.message,
+          });
+          return true;
+        }
+
+        handleOpenFork(asset, type);
+        return true;
+      }
+    },
+    [navigate, handleOpenFork]
+  );
 
   const handleOpenAgentWithPrecheck = useCallback(
     async (agent) => {
       if (!agent?.id) {
         return;
+      }
+
+      // A non-owner cannot chat with a published agent — fork it, or open the fork they have.
+      if (!isOwnedByMe(agent)) {
+        if (await routeNonOwnerToFork(agent, 'agent')) {
+          return;
+        }
       }
 
       const canProceed = await openPrecheckGate({
@@ -778,13 +857,20 @@ export default function Marketplace() {
 
       selectAgent(agent);
     },
-    [openPrecheckGate, selectAgent]
+    [openPrecheckGate, selectAgent, routeNonOwnerToFork]
   );
 
   const handleOpenFlow = useCallback(
     async (flow) => {
       if (!flow?.id) {
         return;
+      }
+
+      // A non-owner cannot open or run a published flow — fork it, or open the fork they have.
+      if (!isOwnedByMe(flow)) {
+        if (await routeNonOwnerToFork(flow, 'flow')) {
+          return;
+        }
       }
 
       const canProceed = await openPrecheckGate({
@@ -812,7 +898,7 @@ export default function Marketplace() {
         state: { flowData: flowSummary, pageMode: 'edit', from: 'marketplace' },
       });
     },
-    [navigate, openPrecheckGate]
+    [navigate, openPrecheckGate, routeNonOwnerToFork]
   );
 
   useEffect(() => {
@@ -1257,6 +1343,49 @@ export default function Marketplace() {
             agentName={unpublishTarget?.asset?.name || ''}
             busy={unpublishBusy}
             onConfirm={handleConfirmUnpublish}
+          />
+
+          {/*
+            The user already forked this asset, but the publisher has released a new version
+            since. Both options are legitimate, so we ask rather than choose for them: their
+            existing fork may carry their own edits, which a silent update would destroy.
+          */}
+          <ConfirmDialog
+            open={Boolean(forkUpdatePrompt)}
+            variant="default"
+            icon={GitFork}
+            title={t('forkUpdate.title', 'A newer version is available')}
+            description={
+              forkUpdatePrompt?.message ||
+              t(
+                'forkUpdate.description',
+                'You already have a fork of this, taken from an earlier version. Open the fork you have, or fork the new version?'
+              )
+            }
+            confirmText={t('forkUpdate.confirm', 'Fork new version')}
+            cancelText={t('forkUpdate.openExisting', 'Open my fork')}
+            // onClose fires for the cancel button AND for ESC/overlay dismiss, so it must be the
+            // non-destructive branch: it opens something the user already owns. Creating a new
+            // fork stays behind the explicit confirm click and can never happen by accident.
+            onClose={() => {
+              const prompt = forkUpdatePrompt;
+              setForkUpdatePrompt(null);
+              if (prompt?.existingForkId) {
+                navigate(
+                  prompt.type === 'agent'
+                    ? appRoutes.agentEdit(prompt.existingForkId)
+                    : appRoutes.flowEdit(prompt.existingForkId),
+                  { state: { from: 'marketplace' } }
+                );
+              }
+            }}
+            onConfirm={() => {
+              const prompt = forkUpdatePrompt;
+              setForkUpdatePrompt(null);
+              if (prompt) {
+                handleOpenFork(prompt.asset, prompt.type);
+              }
+            }}
           />
 
           <SkillDetailSheet
