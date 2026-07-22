@@ -35,6 +35,7 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog';
 
 import {
   listLlmModels,
+  listLlmLiveModels,
   createLlmModel,
   updateLlmModel,
   deleteLlmModel,
@@ -62,6 +63,44 @@ export default function ModelsRegistry({ provider }) {
   const [form, setForm] = useState(blank);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [importing, setImporting] = useState(false);
+
+  // Seed the registry from the models actually present on the provider's host.
+  // Registry rows are what discovery and the auto-router resolve against, and for a
+  // self-hosted provider they drift as models are pulled/removed on the box.
+  // Existing rows are left untouched so admin-tuned tiers aren't clobbered.
+  const handleImport = async () => {
+    setImporting(true);
+    try {
+      const { data } = await listLlmLiveModels(provider.id);
+      const live = Array.isArray(data) ? data : [];
+      if (live.length === 0) {
+        toast.info('No models reported by the host (it may be unreachable).');
+        return;
+      }
+      const known = new Set(models.map((m) => m.name));
+      const missing = live.filter((name) => !known.has(name));
+      if (missing.length === 0) {
+        toast.success('Registry already matches the host.');
+        return;
+      }
+      // Imported rows default to the mid tier; the admin can retune per model.
+      for (const name of missing) {
+        await createLlmModel(provider.id, {
+          provider_id: provider.id,
+          name,
+          tier: 'mid',
+          enabled: true,
+        });
+      }
+      toast.success(`Imported ${missing.length} model(s) from the host`);
+      load();
+    } catch (err) {
+      toast.error(errMsg(err, 'Failed to import models from host'));
+    } finally {
+      setImporting(false);
+    }
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -155,9 +194,14 @@ export default function ModelsRegistry({ provider }) {
           Per-model metadata (tier, context window, capabilities) — the config-driven source for
           fallback model selection and auto-routing.
         </p>
-        <Button size="sm" variant="outline" onClick={openAdd}>
-          <Plus className="h-4 w-4 mr-1" /> Add model
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="outline" onClick={handleImport} disabled={importing}>
+            {importing ? 'Importing…' : 'Import from host'}
+          </Button>
+          <Button size="sm" variant="outline" onClick={openAdd}>
+            <Plus className="h-4 w-4 mr-1" /> Add model
+          </Button>
+        </div>
       </div>
 
       <div className="rounded-md border border-border/60">

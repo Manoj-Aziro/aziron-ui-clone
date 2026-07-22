@@ -40,17 +40,25 @@ export const API_ENDPOINTS = {
     KEY: (id, keyId) => `/api/admin/llm-providers/${id}/keys/${keyId}`, // PUT / DELETE
     KEY_ORDER: (id) => `/api/admin/llm-providers/${id}/keys/order`, // PUT [{id, priority}]
     MODELS: (id) => `/api/admin/llm-providers/${id}/models`, // GET / POST (P2)
+    // Models actually present on the provider's host — used to seed/refresh the
+    // registry for self-hosted providers (e.g. Ollama) instead of hand-typing names.
+    LIVE_MODELS: (id) => `/api/admin/llm-providers/${id}/live-models`, // GET
     MODEL: (id, modelId) => `/api/admin/llm-providers/${id}/models/${modelId}`, // PUT / DELETE (P2)
     FALLBACK: (id) => `/api/admin/llm-providers/${id}/fallback`, // PUT {chain, advance_on} (P2)
     COOLDOWN_STATUS: '/api/admin/llm-providers/cooldown-status', // GET
     HEALTH: '/api/admin/llm-providers/health', // GET breaker snapshot (P2)
   },
-  // Plans: named key-ladder overlays assigned to users/groups; the org default
-  // plan applies to everyone unassigned. Super-admin only.
+  // Plans: standalone key ladders assigned to users/groups. A plan owns its own
+  // keys (is_plan_key), invisible to the org ladder; an assigned user can ONLY
+  // use that plan's keys (hard isolation — no org fallback, ever). Unassigned
+  // users get the org ladder. Super-admin only.
   LLM_PLANS: {
     LIST: '/api/admin/llm-plans', // GET ?org_id= / POST create
     GET_ONE: (planId) => `/api/admin/llm-plans/${planId}`, // GET / PUT / DELETE
-    KEYS: (planId) => `/api/admin/llm-plans/${planId}/keys`, // GET / PUT full replace [{key_id, priority}]
+    KEYS: (planId) => `/api/admin/llm-plans/${planId}/keys`, // GET the plan's ladder (full key objects)
+    KEY: (planId, keyId) => `/api/admin/llm-plans/${planId}/keys/${keyId}`, // POST attach / DELETE detach
+    KEY_ORDER: (planId) => `/api/admin/llm-plans/${planId}/keys/order`, // PUT [{id, priority}]
+    UNATTACHED_KEYS: '/api/admin/llm-plans/unattached-keys', // GET ?org_id= — plan keys in no plan (attach pool)
     ASSIGNMENTS: (planId) => `/api/admin/llm-plans/${planId}/assignments`, // GET / POST {user_id|group_id}
     ASSIGNMENT: (planId, assignmentId) =>
       `/api/admin/llm-plans/${planId}/assignments/${assignmentId}`, // DELETE

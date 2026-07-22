@@ -95,16 +95,6 @@ const secretField = (key, label, required) => ({
   secret: true,
 });
 
-const jsonSecretField = (key, label, required, placeholder = '', help = '') => ({
-  key,
-  label,
-  type: 'json',
-  required,
-  placeholder,
-  help,
-  secret: true,
-});
-
 const appConnectAppPropType = PropTypes.shape({
   id: PropTypes.string,
 });
@@ -206,42 +196,6 @@ const FALLBACK_APP_CONNECT_PROVIDERS = [
     setupFields: [],
     credentialFields: [],
     configuredState: 'configured',
-  },
-  {
-    id: 'codex_cli',
-    provider: 'codex_cli',
-    connectionProvider: 'codex_cli',
-    name: 'Codex CLI',
-    providerLabel: 'API token',
-    description: 'OpenAI Codex CLI auth JSON for org-scoped LLM transport.',
-    scopes: [],
-    isAvailable: true,
-    authType: 'api_token',
-    setupFields: [],
-    credentialFields: [
-      jsonSecretField(
-        'auth_json',
-        'Codex auth.json',
-        true,
-        '{"auth_mode":"chatgpt","tokens":{"id_token":"...","access_token":"...","refresh_token":"...","account_id":"..."}}',
-        'Paste the full Codex auth.json content or upload the auth.json file.'
-      ),
-    ],
-    configuredState: 'needs_account_setup',
-  },
-  {
-    id: 'claude_cli',
-    provider: 'claude_cli',
-    connectionProvider: 'claude_cli',
-    name: 'Claude CLI',
-    providerLabel: 'API token',
-    description: 'Claude CLI OAuth token for per-user LLM transport.',
-    scopes: [],
-    isAvailable: true,
-    authType: 'api_token',
-    setupFields: [],
-    credentialFields: [secretField('oauth_token', 'OAuth token', true)],
-    configuredState: 'needs_account_setup',
   },
   {
     id: 'slack',
@@ -792,19 +746,6 @@ function AppIcon({ app, className }) {
         )}
       >
         <FaGithub className="h-6 w-6" />
-      </span>
-    );
-  }
-
-  if (app.id === 'codex_cli' || app.id === 'claude_cli') {
-    return (
-      <span
-        className={cn(
-          'flex size-11 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700',
-          className
-        )}
-      >
-        <KeyRound className="h-5 w-5" />
       </span>
     );
   }

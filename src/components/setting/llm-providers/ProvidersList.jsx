@@ -33,7 +33,13 @@ import {
 } from '@/services/llmProvidersService';
 import { errMsg } from './utils';
 
-const emptyForm = { name: '', display_name: '', base_url: '', has_cli: false, enabled: true };
+const emptyForm = {
+  name: '',
+  display_name: '',
+  base_url: '',
+  has_cli: false,
+  enabled: true,
+};
 
 // Screen A — global LLM providers list. Super-admin can add a provider, toggle
 // enabled, view per-org key counts, and drill into a provider's detail/keys.
