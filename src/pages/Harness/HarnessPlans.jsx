@@ -333,12 +333,24 @@ PlanListItem.propTypes = {
   onSelect: PropTypes.func,
 };
 
-// ---- Create-plan dialog (unchanged flow) ----------------------------------
-function CreatePlanDialog({ providers, onClose, onCreated }) {
-  const [name, setName] = useState('');
-  const [budget, setBudget] = useState('');
-  const [rateRpm, setRateRpm] = useState('');
-  const [steps, setSteps] = useState([{ ...EMPTY_STEP }]);
+// ---- Create/edit plan dialog ----------------------------------------------
+// Without `plan` it creates; with `plan` it prefills and PATCHes (steps are
+// fully replaced server-side with the submitted ladder).
+function PlanDialog({ providers, plan, onClose, onSaved }) {
+  const editing = Boolean(plan);
+  const [name, setName] = useState(plan?.name ?? '');
+  const [budget, setBudget] = useState(
+    plan?.budget_usd_month != null ? String(plan.budget_usd_month) : ''
+  );
+  const [rateRpm, setRateRpm] = useState(plan?.rate_rpm != null ? String(plan.rate_rpm) : '');
+  const [tokenLimit, setTokenLimit] = useState(
+    plan?.token_limit != null ? String(plan.token_limit) : ''
+  );
+  const [steps, setSteps] = useState(
+    plan?.steps?.length
+      ? plan.steps.map((step) => ({ provider_id: step.provider_id, model: step.model }))
+      : [{ ...EMPTY_STEP }]
+  );
   const [loading, setLoading] = useState(false);
 
   const setStep = (index, field, value) =>
@@ -371,20 +383,29 @@ function CreatePlanDialog({ providers, onClose, onCreated }) {
     }
     setLoading(true);
     try {
-      await harnessApi.createPlan({
+      const body = {
         name: name.trim(),
         budget_usd_month: budget ? Number(budget) : undefined,
         rate_rpm: rateRpm ? Number(rateRpm) : undefined,
+        token_limit: tokenLimit ? Number(tokenLimit) : undefined,
         steps: filledSteps.map((step, index) => ({
           order: index + 1,
           provider_id: step.provider_id,
           model: step.model.trim(),
         })),
-      });
-      toast.success(`Plan "${name}" created`);
-      onCreated();
+      };
+      if (editing) {
+        await harnessApi.updatePlan(plan.id, body);
+        toast.success(`Plan "${name}" updated`);
+      } else {
+        await harnessApi.createPlan(body);
+        toast.success(`Plan "${name}" created`);
+      }
+      onSaved();
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Failed to create the plan'));
+      toast.error(
+        getApiErrorMessage(err, editing ? 'Failed to update the plan' : 'Failed to create the plan')
+      );
     } finally {
       setLoading(false);
     }
@@ -394,7 +415,7 @@ function CreatePlanDialog({ providers, onClose, onCreated }) {
     <Dialog open onOpenChange={onClose}>
       <DialogContent className="max-w-xl">
         <DialogHeader>
-          <DialogTitle>Create plan</DialogTitle>
+          <DialogTitle>{editing ? `Edit plan — ${plan.name}` : 'Create plan'}</DialogTitle>
         </DialogHeader>
         <div className="space-y-4 py-2">
           <div>
@@ -428,6 +449,18 @@ function CreatePlanDialog({ providers, onClose, onCreated }) {
                 min="0"
                 value={rateRpm}
                 onChange={(e) => setRateRpm(e.target.value)}
+                placeholder="optional"
+                className="mt-1"
+              />
+            </div>
+            <div className="flex-1">
+              <Label htmlFor="plan-tpm">Token limit (tpm)</Label>
+              <Input
+                id="plan-tpm"
+                type="number"
+                min="0"
+                value={tokenLimit}
+                onChange={(e) => setTokenLimit(e.target.value)}
                 placeholder="optional"
                 className="mt-1"
               />
@@ -507,7 +540,7 @@ function CreatePlanDialog({ providers, onClose, onCreated }) {
             Cancel
           </Button>
           <Button onClick={handleSubmit} disabled={loading}>
-            {loading ? 'Creating…' : 'Create plan'}
+            {loading ? 'Saving…' : editing ? 'Save changes' : 'Create plan'}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -515,10 +548,11 @@ function CreatePlanDialog({ providers, onClose, onCreated }) {
   );
 }
 
-CreatePlanDialog.propTypes = {
+PlanDialog.propTypes = {
   providers: PropTypes.arrayOf(PropTypes.object),
+  plan: PropTypes.object,
   onClose: PropTypes.func,
-  onCreated: PropTypes.func,
+  onSaved: PropTypes.func,
 };
 
 export default function HarnessPlans() {
@@ -529,6 +563,7 @@ export default function HarnessPlans() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showCreate, setShowCreate] = useState(false);
+  const [editPlan, setEditPlan] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
 
   // Keep a ref to the loader so the polling effect need not re-subscribe.
@@ -613,9 +648,19 @@ export default function HarnessPlans() {
           <ListOrdered className="h-5 w-5 text-muted-foreground" />
           <h1 className="text-xl font-semibold">Plans &amp; ladders</h1>
         </div>
-        <Button size="sm" onClick={() => setShowCreate(true)}>
-          + New plan
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!selectedPlan}
+            onClick={() => setEditPlan(selectedPlan)}
+          >
+            Edit plan
+          </Button>
+          <Button size="sm" onClick={() => setShowCreate(true)}>
+            + New plan
+          </Button>
+        </div>
       </div>
       <p className="text-xs text-muted-foreground">
         A plan defines the fallback ladder, budget, and rate limits shared by the virtual keys
@@ -667,12 +712,17 @@ export default function HarnessPlans() {
         />
       )}
 
-      {showCreate && (
-        <CreatePlanDialog
+      {(showCreate || editPlan) && (
+        <PlanDialog
           providers={providers}
-          onClose={() => setShowCreate(false)}
-          onCreated={() => {
+          plan={editPlan}
+          onClose={() => {
             setShowCreate(false);
+            setEditPlan(null);
+          }}
+          onSaved={() => {
+            setShowCreate(false);
+            setEditPlan(null);
             load();
           }}
         />

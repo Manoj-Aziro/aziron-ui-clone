@@ -26,9 +26,11 @@ export const harnessApi = {
   createKey: async (body) => (await apiClient.post(HARNESS.KEYS, body)).data,
   revokeKey: async (id) => (await apiClient.delete(HARNESS.KEY(id))).data,
 
-  // Plans with their ordered ladder steps
+  // Plans with their ordered ladder steps. updatePlan PATCHes header fields
+  // and fully replaces the steps ladder with the submitted array.
   plans: async () => (await apiClient.get(HARNESS.PLANS)).data,
   createPlan: async (body) => (await apiClient.post(HARNESS.PLANS, body)).data,
+  updatePlan: async (id, body) => (await apiClient.patch(HARNESS.PLAN(id), body)).data,
 
   // Model aliases — the public model names callers request, each mapped to a
   // provider/model with per-1M token pricing and a 24h call rollup. Read-only.

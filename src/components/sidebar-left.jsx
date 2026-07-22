@@ -361,6 +361,9 @@ export function SidebarLeft({ data, ...props }) {
             url: '/harness',
             icon: Waypoints,
             description: 'LLM gateway — virtual keys, fallback ladders, and a usage ledger.',
+            // Backend parity: /api/v1/harness/* is org-admin only (it manages
+            // provider credentials, caller keys and the spend ledger).
+            adminOnly: true,
             items: [
               { title: 'Overview', url: '/harness', icon: LayoutDashboard, exact: true },
               { title: 'Requests', url: '/harness/requests', icon: History },

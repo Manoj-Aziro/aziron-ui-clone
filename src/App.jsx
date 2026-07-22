@@ -546,14 +546,16 @@ function App() {
                   <Route path="sessions/:sessionId" element={<PulseSessionDetailPage />} />
                   <Route path="code-search" element={<Navigate to="/pulse" replace />} />
                 </Route>
-                <Route path="harness" element={<HarnessLayout />}>
-                  <Route index element={<HarnessOverviewPage />} />
-                  <Route path="requests" element={<HarnessRequestsPage />} />
-                  <Route path="keys" element={<HarnessKeysPage />} />
-                  <Route path="plans" element={<HarnessPlansPage />} />
-                  <Route path="providers" element={<HarnessProvidersPage />} />
-                  <Route path="mcp-tools" element={<HarnessMcpToolsPage />} />
-                  <Route path="savings" element={<HarnessSavingsPage />} />
+                <Route element={<RequireAdmin />}>
+                  <Route path="harness" element={<HarnessLayout />}>
+                    <Route index element={<HarnessOverviewPage />} />
+                    <Route path="requests" element={<HarnessRequestsPage />} />
+                    <Route path="keys" element={<HarnessKeysPage />} />
+                    <Route path="plans" element={<HarnessPlansPage />} />
+                    <Route path="providers" element={<HarnessProvidersPage />} />
+                    <Route path="mcp-tools" element={<HarnessMcpToolsPage />} />
+                    <Route path="savings" element={<HarnessSavingsPage />} />
+                  </Route>
                 </Route>
                 <Route path="canvas" element={<CanvasProjectsPage />} />
                 <Route path="canvas/new" element={<Navigate to="/canvas" replace />} />

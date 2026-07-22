@@ -199,41 +199,6 @@ export const getSignalBackendBaseUrl = () =>
     genericBackendBaseUrl: getBackendBaseUrl(),
   });
 
-// Harness (LLM gateway) admin plane. In production the /api/v1/harness routes
-// are mounted inside the core Aziron server, so route to the core gateway. In
-// local development the standalone gateway (`cmd/harness-dev`, :8090) sits
-// behind the Vite dev-server proxy (`/api/v1/harness` → http://localhost:8090,
-// see vite.config.js), so a local frontend origin routes to itself instead of
-// the core API. An explicit VITE_HARNESS_BACKEND_BASE_URL always wins.
-export const resolveHarnessBackendBaseUrl = ({
-  harnessEnvBaseUrl,
-  genericBackendBaseUrl = DEFAULT_BACKEND_BASE_URL,
-  browserOrigin,
-  fallback = DEFAULT_BACKEND_BASE_URL,
-} = {}) => {
-  const normalizedHarnessBaseUrl = normalizeUrl(harnessEnvBaseUrl);
-  if (normalizedHarnessBaseUrl) return normalizedHarnessBaseUrl;
-
-  const normalizedBrowserOrigin = normalizeUrl(browserOrigin);
-  if (normalizedBrowserOrigin && isLocalFrontendOrigin(normalizedBrowserOrigin)) {
-    return normalizedBrowserOrigin;
-  }
-
-  return resolveCoreBackendBaseUrl({ genericBackendBaseUrl, fallback });
-};
-
-export const getHarnessBackendBaseUrl = () => {
-  const browserWindow = getBrowserWindow();
-  const browserOrigin =
-    typeof browserWindow?.location?.origin === 'string' ? browserWindow.location.origin : '';
-
-  return resolveHarnessBackendBaseUrl({
-    harnessEnvBaseUrl: import.meta.env?.VITE_HARNESS_BACKEND_BASE_URL,
-    genericBackendBaseUrl: getBackendBaseUrl(),
-    browserOrigin,
-  });
-};
-
 export const joinBackendUrl = (path = '', baseUrl = getBackendBaseUrl()) => {
   const normalizedBaseUrl = normalizeUrl(baseUrl) || DEFAULT_BACKEND_BASE_URL;
 
