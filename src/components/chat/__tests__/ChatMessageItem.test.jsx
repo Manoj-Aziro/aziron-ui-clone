@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { ChatMessageItem } from '../ChatMessageItem';
+import { SourcesPanelContext } from '../source-citations/SourcesPanelContext';
 import { openDocumentPreview } from '@/redux/slices/documentPreviewSlice';
 import { downloadPdf } from '@/utils/download-util';
 
@@ -297,6 +298,32 @@ describe('ChatMessageItem', () => {
       expect(screen.queryByTestId('source-citations')).not.toBeInTheDocument();
       // The citation run is still stripped from the rendered body.
       expect(screen.getByTestId('streamdown').textContent).not.toContain('Sources:');
+    });
+
+    it('renders the pill via SourcesPanelContext with NO prop (the agents path)', () => {
+      // Agents provides the opener through context, not a prop — this is the path
+      // the CV-agent chat uses and the one that was never covered before.
+      const openSpy = vi.fn();
+      const message = {
+        id: 'msg-ctx',
+        sender: 'agent',
+        content:
+          '`Indeed` Indeed emphasizes an ATS-friendly resume.\n' +
+          'Source: https://www.indeed.com/x\n\n' +
+          '### Sources\n- [ESPN](https://www.espn.com/y)\n- [Sofascore](https://www.sofascore.com/z)',
+      };
+
+      render(
+        <SourcesPanelContext.Provider value={openSpy}>
+          <ChatMessageItem message={message} isStreaming={false} />
+        </SourcesPanelContext.Provider>
+      );
+
+      // Context alone (no onOpenSources prop) must be enough to show the pill.
+      expect(screen.getByTestId('source-citations')).toHaveTextContent('3 sources');
+      fireEvent.click(screen.getByTestId('source-citations'));
+      expect(openSpy).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId('streamdown').textContent).not.toContain('Source:');
     });
 
     it('enables Streamdown animation while an agent message is streaming', () => {

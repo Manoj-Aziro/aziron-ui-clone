@@ -405,3 +405,91 @@ describe('extractInlineSources — inline mid-paragraph run (conversation histor
     expect(result.content).toBe(content);
   });
 });
+
+describe('extractInlineSources — real backend sample formats', () => {
+  it('detects an emoji-decorated markdown heading (### 📚 Sources)', () => {
+    const { sources, content } = extractInlineSources(
+      'Answer.\n\n### 📚 Sources\n\n- Worldometer: https://www.worldometers.info/x\n\nMore.'
+    );
+    expect(sources).toHaveLength(1);
+    expect(sources[0].url).toBe('https://www.worldometers.info/x');
+    expect(content).toBe('Answer.\n\nMore.');
+  });
+
+  it('parses two-line items: "- **Label:**" then the URL on the next line (search2)', () => {
+    const content = [
+      '### 📚 Sources',
+      '',
+      '- **India Meteorological Department (IMD) — Official Forecasts:**',
+      '  https://mausam.imd.gov.in',
+      '',
+      '- **Skymet Weather India:**',
+      '  https://www.skymetweather.com/',
+      '',
+      '> **Note:** verify with the IMD official website.',
+    ].join('\n');
+    const { sources, content: body } = extractInlineSources(content);
+    const norm = normalizeSources(sources);
+    expect(norm).toHaveLength(2);
+    expect(norm[0]).toMatchObject({
+      title: 'India Meteorological Department (IMD) — Official Forecasts',
+      domain: 'mausam.imd.gov.in',
+    });
+    expect(norm[1].domain).toBe('skymetweather.com');
+    expect(body).toContain('Note:');
+    expect(body).not.toMatch(/https?:\/\//);
+  });
+
+  it('parses a plain "### Sources" heading with markdown-link items (search4)', () => {
+    const content = [
+      'Round of 16 done.',
+      '',
+      '### Sources',
+      '- [Yahoo Sports – 2026 World Cup Results](https://sports.yahoo.com/soccer/article/x)',
+      '- [ESPN – 2026 FIFA World Cup Fixtures](https://www.espn.com/soccer/story/_/id/1)',
+      '- [Sofascore – FIFA World Cup 2026](https://www.sofascore.com/football/tournament/16)',
+    ].join('\n');
+    const { sources, content: body } = extractInlineSources(content);
+    const norm = normalizeSources(sources);
+    expect(norm.map((s) => s.domain)).toEqual(['sports.yahoo.com', 'espn.com', 'sofascore.com']);
+    expect(norm[0].title).toContain('Yahoo Sports');
+    expect(body).toBe('Round of 16 done.');
+  });
+
+  it('collects interleaved singular "Source:" citations between sections (so6)', () => {
+    const content = [
+      '`Indeed` Indeed emphasizes an ATS-friendly resume.',
+      'Source: https://www.indeed.com/career-advice/resumes-cover-letters/ats-resume-template',
+      'Source: https://www.indeed.com/career-advice/resumes-cover-letters/automated-screening-resume',
+      '',
+      "`LinkedIn` LinkedIn's guidance focuses on clean formatting.",
+      'Source: https://www.linkedin.com/top-content/career/resume-tips/ats-friendly-resume-formatting-tips/',
+      '',
+      '`Jobscan` Jobscan is heavily ATS-focused.',
+    ].join('\n');
+    const { sources, content: body } = extractInlineSources(content);
+    const norm = normalizeSources(sources);
+    expect(norm.map((s) => s.domain)).toEqual(['indeed.com', 'indeed.com', 'linkedin.com']);
+    expect(body).toContain('`Indeed` Indeed emphasizes');
+    expect(body).toContain('`Jobscan` Jobscan is heavily ATS-focused');
+    expect(body).not.toMatch(/https?:\/\//);
+    expect(body).not.toMatch(/(^|\n)\s*Source\b/i);
+  });
+
+  it('parses single-line block items whose title contains a comma (conversation history)', () => {
+    const content = [
+      'Most employers want an ATS-friendly resume.',
+      '',
+      'Sources:',
+      '- Indeed, resume writing tips: https://www.indeed.com/career-advice/resumes-cover-letters/10-resume-writing-tips',
+      '- Harvard FAS career services, strong resume guide: https://careerservices.fas.harvard.edu/resources/create-a-strong-resume/',
+    ].join('\n');
+    const { sources, content: body } = extractInlineSources(content);
+    const norm = normalizeSources(sources);
+    expect(norm.map((s) => s.title)).toEqual([
+      'Indeed, resume writing tips',
+      'Harvard FAS career services, strong resume guide',
+    ]);
+    expect(body).toBe('Most employers want an ATS-friendly resume.');
+  });
+});

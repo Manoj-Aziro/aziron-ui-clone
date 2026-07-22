@@ -325,10 +325,13 @@ const MARKDOWN_LINK = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/i;
 const LIST_ITEM_PREFIX = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+/;
 
 // A single line that introduces an inline sources block, e.g. `Sources:`,
-// `**References:**`, `## Citations`, or the inline form `Sources: https://a https://b`.
-// Group 1 captures any trailing text on the same line (used for the inline form).
+// `**References:**`, `## Citations`, `### 📚 Sources`, or the inline form
+// `Sources: https://a https://b`. The `[^\w\s*+-]+` allows a leading emoji /
+// decorator (📚, 🔗, …) between the markdown markers and the label — but not
+// list markers (- * +), so real list items aren't mistaken for headings. Group 1
+// captures any trailing text on the same line (used for the inline form).
 const SOURCES_HEADING_LINE =
-  /^[ \t]*(?:#{1,6}[ \t]*)?(?:\*\*|__)?[ \t]*(?:sources?|references?|citations?)[ \t]*:?[ \t]*(?:\*\*|__)?[ \t]*(.*)$/i;
+  /^[ \t]*(?:#{1,6}[ \t]*)?(?:\*\*|__)?[ \t]*(?:[^\w\s*+-]+[ \t]*)?(?:sources?|references?|citations?)[ \t]*:?[ \t]*(?:\*\*|__)?[ \t]*(.*)$/i;
 
 // A line whose entire content is a single URL (optionally angle-bracketed).
 const BARE_URL_LINE = /^[ \t]*<?(https?:\/\/[^\s<>]+)>?[ \t]*$/i;
@@ -361,28 +364,21 @@ const parseSourceListItem = (text) => {
   return { title: title || null, url };
 };
 
-// A single non-heading line that is itself a citation: a list item containing a
-// URL, or a bare URL on its own line. Prose lines (even ones with an inline URL)
-// are intentionally NOT treated as sources, so a trailing "read more at …"
-// sentence after the list doesn't get captured.
-const parseSourceLine = (line) => {
-  if (LIST_ITEM_PREFIX.test(line)) {
-    const item = parseSourceListItem(line.replace(LIST_ITEM_PREFIX, '').trim());
-    return item && item.url ? item : null;
-  }
-  const bare = BARE_URL_LINE.exec(line);
-  return bare ? { title: null, url: stripTrailingUrlPunct(bare[1]) } : null;
-};
-
 // Non-source prose lines allowed between the heading and the first source (e.g.
 // "Here are the references:") before we give up on the block.
 const SOURCES_BLOCK_INTRO_BUDGET = 3;
 
 /**
- * Collect one sources block starting at `headingIndex`. Tolerates an intro line
- * or two, blank lines between items (loose lists), inline URLs on the heading
- * line, and bare-URL lines. Returns the parsed sources and the last line index
- * that belongs to the block (so the caller can strip it).
+ * Collect one sources block starting at `headingIndex`. Handles several shapes:
+ *  - single-line items: `- Title: url`, `- [Title](url)`, `1. url`
+ *  - bare-URL lines
+ *  - two-line items: a `- **Title:**` label line followed by the URL on the next
+ *    (indented) line — common when the model bolds the label
+ *  - loose lists (blank lines between items) and an intro line or two
+ *  - inline URLs on the heading line itself
+ * A non-list prose line (even one containing a URL, e.g. "read more at …") ends
+ * the block once sources have started, so trailing prose isn't captured. Returns
+ * the parsed sources and the last line index that belongs to the block.
  */
 const collectSourcesBlock = (lines, headingIndex, trailing) => {
   const sources = [];
@@ -396,6 +392,8 @@ const collectSourcesBlock = (lines, headingIndex, trailing) => {
   let endIndex = headingIndex;
   let sawSource = sources.length > 0;
   let introBudget = SOURCES_BLOCK_INTRO_BUDGET;
+  // Title from a `- **Label:**` line whose URL sits on a following line.
+  let pendingLabel = null;
 
   for (let i = headingIndex + 1; i < lines.length; i += 1) {
     const line = lines[i];
@@ -405,16 +403,35 @@ const collectSourcesBlock = (lines, headingIndex, trailing) => {
       continue;
     }
 
-    const source = parseSourceLine(line);
-    if (source) {
-      sources.push(source);
+    if (LIST_ITEM_PREFIX.test(line)) {
+      const itemText = line.replace(LIST_ITEM_PREFIX, '').trim();
+      const parsed = parseSourceListItem(itemText);
+      if (parsed && parsed.url) {
+        sources.push({ title: parsed.title || pendingLabel || null, url: parsed.url });
+        pendingLabel = null;
+        sawSource = true;
+      } else {
+        // A list item with no URL is a label awaiting its URL on the next line
+        // (e.g. `- **Title:**`). Remember it and keep scanning.
+        pendingLabel = cleanInlineTitle(itemText) || null;
+      }
+      endIndex = i;
+      continue;
+    }
+
+    // A non-list line that is entirely a URL — a bare URL or the indented URL
+    // continuation of a `- **Label:**` line above.
+    const bare = BARE_URL_LINE.exec(line);
+    if (bare) {
+      sources.push({ title: pendingLabel || null, url: stripTrailingUrlPunct(bare[1]) });
+      pendingLabel = null;
       sawSource = true;
       endIndex = i;
       continue;
     }
 
-    // Prose before the first source is an intro (folded into the block); once
-    // sources have started, prose ends the block.
+    // Non-list, non-URL prose: an intro before the first source, otherwise it
+    // ends the block.
     if (!sawSource && introBudget > 0) {
       introBudget -= 1;
       endIndex = i;
