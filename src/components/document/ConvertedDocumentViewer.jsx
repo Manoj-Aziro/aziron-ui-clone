@@ -9,7 +9,6 @@ import { getTemplateComponent } from '@/utils/template-util';
 import { downloadDocx, downloadPdf } from '@/utils/download-util';
 import { Spinner } from '@/components/ui/spinner';
 import { usePanZoom } from '@/hooks/usePanZoom';
-import { useIsMobile } from '@/hooks/use-mobile';
 
 const DOM_RENDER_DELAY = 1000;
 
@@ -45,9 +44,6 @@ export default function ConvertedDocumentViewer({
   // Loading state
   const [isLoading, setIsLoading] = useState(true);
   const scrollTimeoutRef = useRef(null);
-
-  // Responsive breakpoint for mobile/desktop zoom behavior
-  const isMobile = useIsMobile();
 
   // Pan and zoom functionality
   const { containerRef, contentRef, isPanning, panModeActive, handlers } = usePanZoom({
@@ -302,7 +298,11 @@ export default function ConvertedDocumentViewer({
           className="inline-block"
           style={{
             transform: `scale(${(displayScale * zoom) / 100})`,
-            transformOrigin: isMobile ? 'top left' : 'top center',
+            // Scale from the top-left so a page wider than the (possibly shrunken)
+            // container stays fully visible and left-aligned instead of being
+            // centered and clipped on the right. When the page fits, margin:auto
+            // still centers it and the origin is a no-op (scale is 1).
+            transformOrigin: 'top left',
             opacity: isLoading ? 0 : 1,
             transition: 'opacity 0.2s ease-in-out',
             pointerEvents: isPanning ? 'none' : 'auto',

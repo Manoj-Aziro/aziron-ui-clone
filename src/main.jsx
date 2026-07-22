@@ -45,6 +45,26 @@ if (import.meta.env.PROD) {
     buildNumber: releaseInfo.buildNumber,
     browserWindow,
   });
+} else if (typeof navigator !== 'undefined' && navigator.serviceWorker) {
+  // Dev only: a service worker registered by a previous production/preview build
+  // on this origin persists across sessions and keeps serving its STALE cached
+  // bundle, so `npm run dev` code changes never reach the browser. Unregister any
+  // such worker, drop its caches, and reload once so dev always runs fresh code.
+  void navigator.serviceWorker
+    .getRegistrations()
+    .then(async (registrations) => {
+      if (registrations.length === 0) {
+        return;
+      }
+      await Promise.all(registrations.map((registration) => registration.unregister()));
+      const cacheStorage = globalThis.caches;
+      if (cacheStorage) {
+        const keys = await cacheStorage.keys();
+        await Promise.all(keys.map((key) => cacheStorage.delete(key)));
+      }
+      browserWindow?.location.reload();
+    })
+    .catch(() => {});
 }
 
 async function initializeTelemetry() {

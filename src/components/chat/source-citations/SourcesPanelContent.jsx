@@ -58,9 +58,9 @@ function SourcePanelRow({ source, index }) {
       <div
         data-testid="sources-panel-row"
         className={cn(
-          'flex gap-3 rounded-xl border border-border/60 p-3',
+          'rounded-lg p-2.5',
           hasUrl &&
-            'cursor-pointer transition-colors hover:border-primary/40 hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+            'cursor-pointer transition-colors hover:bg-muted-foreground/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring'
         )}
         {...(hasUrl && {
           role: 'button',
@@ -70,10 +70,6 @@ function SourcePanelRow({ source, index }) {
           'aria-label': `Open source ${index + 1}: ${source.title}`,
         })}
       >
-        <span className="mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-semibold text-muted-foreground">
-          {index + 1}
-        </span>
-
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             {isWeb ? (

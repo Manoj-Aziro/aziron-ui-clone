@@ -20,7 +20,7 @@ import { SourcesPanelContent } from './SourcesPanelContent';
  * `sources` is the desired open state — a non-empty array opens the drawer,
  * null/[] closes it. `onClose` is invoked from the panel's close button.
  */
-export function SourcesDrawer({ sources, onClose, className }) {
+export function SourcesDrawer({ sources, onClose, className, desktopWidthClass = 'md:w-[25rem]' }) {
   const isOpen = Array.isArray(sources) && sources.length > 0;
 
   // Keep the last opened sources mounted while the drawer animates closed, then
@@ -42,11 +42,16 @@ export function SourcesDrawer({ sources, onClose, className }) {
       }}
       className={cn(
         'absolute inset-y-0 right-0 z-30 h-full flex-none overflow-hidden transition-[width] duration-300 ease-out md:relative md:inset-auto',
-        isOpen ? 'w-screen md:w-[25rem]' : 'w-0',
+        isOpen ? cn('w-screen', desktopWidthClass) : 'w-0',
         className
       )}
     >
-      <div className="absolute right-0 top-0 h-full w-screen border-l border-border bg-background shadow-xl md:w-[25rem] md:shadow-none">
+      <div
+        className={cn(
+          'absolute right-0 top-0 h-full w-screen border-l border-border bg-background shadow-xl md:shadow-none',
+          desktopWidthClass
+        )}
+      >
         {displayed && <SourcesPanelContent sources={displayed} onClose={onClose} />}
       </div>
     </div>
@@ -57,6 +62,7 @@ SourcesDrawer.propTypes = {
   sources: PropTypes.arrayOf(PropTypes.object),
   onClose: PropTypes.func,
   className: PropTypes.string,
+  desktopWidthClass: PropTypes.string,
 };
 
 export default SourcesDrawer;

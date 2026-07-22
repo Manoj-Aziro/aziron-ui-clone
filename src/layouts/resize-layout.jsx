@@ -196,7 +196,7 @@ function LeftPnl({ children, className, ...props }) {
   );
 }
 
-function RightPnl({ children, isSelectedAgent, className, ...props }) {
+function RightPnl({ children, isSelectedAgent, className, keepPixelWidth = false, ...props }) {
   const { rightRef, setRightRef, isFullWidth, panelDock } = useContext(ResizableLayoutContext);
   useEffect(() => {
     if (!rightRef) return;
@@ -210,6 +210,20 @@ function RightPnl({ children, isSelectedAgent, className, ...props }) {
   }, [rightRef, isSelectedAgent]);
 
   const isVertical = panelDock === 'top' || panelDock === 'bottom';
+  // When opted in (agents chat), hold this panel's pixel width as the group
+  // shrinks — e.g. when a right-docked sources drawer opens beside it — so the
+  // left panel absorbs the change and the chat keeps its width. Skipped while
+  // expanded to full width, where the panel must stay relative (100%) so it keeps
+  // filling the group on window resize.
+  const keepsPixelWidth = keepPixelWidth && !isFullWidth;
+  const groupResizeBehavior = keepsPixelWidth ? 'preserve-pixel-size' : 'preserve-relative-size';
+  // Give the pixel-locked chat room to hold its width when a right-docked drawer
+  // squeezes the group: allow it up to the left panel's floor (70%, since the left
+  // min is 30%) instead of the usual 50% cap, so it keeps its default width rather
+  // than shrinking on narrower screens.
+  const maxSize = keepsPixelWidth
+    ? '70%'
+    : getRightPanelSizeLimit({ isFullWidth, isVertical, type: 'max' });
   return (
     <Panel
       panelRef={setRightRef}
@@ -219,7 +233,8 @@ function RightPnl({ children, isSelectedAgent, className, ...props }) {
         className
       )}
       minSize={getRightPanelSizeLimit({ isFullWidth, isVertical, type: 'min' })}
-      maxSize={getRightPanelSizeLimit({ isFullWidth, isVertical, type: 'max' })}
+      maxSize={maxSize}
+      groupResizeBehavior={groupResizeBehavior}
       {...props}
     >
       {children}
@@ -248,4 +263,5 @@ RightPnl.propTypes = {
   children: PropTypes.node,
   isSelectedAgent: PropTypes.bool,
   className: PropTypes.string,
+  keepPixelWidth: PropTypes.bool,
 };

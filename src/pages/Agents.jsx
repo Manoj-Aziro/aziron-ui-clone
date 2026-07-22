@@ -210,45 +210,52 @@ export default function Agents() {
 
   return (
     <SourcesPanelContext.Provider value={setSourcesPanelData}>
-      {/* The sources drawer docks to the right of the whole layout (beside the
-          chat) and animates its width, so opening it reflows the layout in
-          lockstep — matching the dashboard. Wrapping the ResizableLayout keeps
-          the resizable panels' own sizing untouched. */}
+      {/* Flat flex row: the resizable [list | chat] layout, then a sources drawer
+          docked to the RIGHT of the chat. The chat panel holds its pixel width
+          (keepPixelWidth), so opening the drawer shrinks the LEFT column (agents
+          list / document preview) while the chat keeps its width, and an open
+          document preview reflows to fit its narrower column. */}
       <div className="relative flex h-full w-full overflow-hidden">
-        <div className="min-w-0 flex-1">
-          <ResizableLayout>
-            <ResizableLayout.LeftPanel>
-              {previewData ? (
-                <DocumentPreviewPanel
-                  previewData={previewData}
-                  onClose={() => dispatch(closeDocumentPreview())}
-                />
-              ) : (
-                <SuspenseWithErrBry
-                  fallback={<AgentsLoadingSkeleton />}
-                  errorFallback={({ error }) => <ErrorFallback error={error} />}
-                >
-                  <AgentsContent />
-                </SuspenseWithErrBry>
-              )}
-            </ResizableLayout.LeftPanel>
-
-            {isSidebarOpen && (
-              <ResizableLayout.RightPanel isSelectedAgent={isSidebarOpen} className="flex">
-                <StickToBottom className="w-full">
-                  <AgentChatSidebar
-                    key={selectedAgent.id}
-                    agent={selectedAgent}
-                    onClose={clearAgentSelection}
-                    className="flex"
-                  />
-                </StickToBottom>
-              </ResizableLayout.RightPanel>
+        <ResizableLayout className="min-w-0 flex-1">
+          <ResizableLayout.LeftPanel>
+            {previewData ? (
+              <DocumentPreviewPanel
+                previewData={previewData}
+                onClose={() => dispatch(closeDocumentPreview())}
+              />
+            ) : (
+              <SuspenseWithErrBry
+                fallback={<AgentsLoadingSkeleton />}
+                errorFallback={({ error }) => <ErrorFallback error={error} />}
+              >
+                <AgentsContent />
+              </SuspenseWithErrBry>
             )}
-          </ResizableLayout>
-        </div>
+          </ResizableLayout.LeftPanel>
 
-        <SourcesDrawer sources={sourcesPanelData} onClose={() => setSourcesPanelData(null)} />
+          {isSidebarOpen && (
+            <ResizableLayout.RightPanel
+              isSelectedAgent={isSidebarOpen}
+              className="flex"
+              keepPixelWidth
+            >
+              <StickToBottom className="w-full">
+                <AgentChatSidebar
+                  key={selectedAgent.id}
+                  agent={selectedAgent}
+                  onClose={clearAgentSelection}
+                  className="flex"
+                />
+              </StickToBottom>
+            </ResizableLayout.RightPanel>
+          )}
+        </ResizableLayout>
+
+        <SourcesDrawer
+          sources={sourcesPanelData}
+          onClose={() => setSourcesPanelData(null)}
+          desktopWidthClass="md:w-[22rem]"
+        />
       </div>
     </SourcesPanelContext.Provider>
   );
