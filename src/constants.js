@@ -370,6 +370,8 @@ export const API_ENDPOINTS = {
       `/api/v1/signal/incidents/${id}/response-plan/decisions/${encodeURIComponent(decisionId)}/review`,
     POSTMORTEM: (id) => `/api/v1/signal/incidents/${id}/postmortem`,
     RUN_ACTION: (id, name) => `/api/v1/signal/incidents/${id}/actions/${name}`,
+    // Read-only pre-flight probe for one action — dispatch mode + runtime checks
+    PREFLIGHT: (id, action) => `/api/v1/signal/incidents/${id}/actions/${action}/preflight`,
     RUN_LOG: (id, runId) => `/api/v1/signal/incidents/${id}/runs/${encodeURIComponent(runId)}/log`,
     OP_APPROVE: (id, runId, opId) =>
       `/api/v1/signal/incidents/${id}/runs/${encodeURIComponent(runId)}/ops/${encodeURIComponent(opId)}/approve`,

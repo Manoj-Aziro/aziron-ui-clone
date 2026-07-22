@@ -199,6 +199,39 @@ export const getSignalBackendBaseUrl = () =>
     genericBackendBaseUrl: getBackendBaseUrl(),
   });
 
+// Harness is mounted by the core API in deployed environments. During local
+// Vite development, keep Harness requests on the frontend origin so Vite can
+// proxy them to the standalone gateway on :8090. An explicit Harness backend
+// URL remains available for developers who do not use the proxy.
+export const resolveHarnessBackendBaseUrl = ({
+  harnessEnvBaseUrl,
+  genericBackendBaseUrl = DEFAULT_BACKEND_BASE_URL,
+  browserOrigin,
+  fallback = DEFAULT_BACKEND_BASE_URL,
+} = {}) => {
+  const normalizedHarnessBaseUrl = normalizeUrl(harnessEnvBaseUrl);
+  if (normalizedHarnessBaseUrl) return normalizedHarnessBaseUrl;
+
+  const normalizedBrowserOrigin = normalizeUrl(browserOrigin);
+  if (normalizedBrowserOrigin && isLocalFrontendOrigin(normalizedBrowserOrigin)) {
+    return normalizedBrowserOrigin;
+  }
+
+  return resolveCoreBackendBaseUrl({ genericBackendBaseUrl, fallback });
+};
+
+export const getHarnessBackendBaseUrl = () => {
+  const browserWindow = getBrowserWindow();
+  const browserOrigin =
+    typeof browserWindow?.location?.origin === 'string' ? browserWindow.location.origin : '';
+
+  return resolveHarnessBackendBaseUrl({
+    harnessEnvBaseUrl: import.meta.env?.VITE_HARNESS_BACKEND_BASE_URL,
+    genericBackendBaseUrl: getBackendBaseUrl(),
+    browserOrigin,
+  });
+};
+
 export const joinBackendUrl = (path = '', baseUrl = getBackendBaseUrl()) => {
   const normalizedBaseUrl = normalizeUrl(baseUrl) || DEFAULT_BACKEND_BASE_URL;
 

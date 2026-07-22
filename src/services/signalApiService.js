@@ -135,6 +135,11 @@ export const signalApi = {
         responseType: 'text',
       })
     ).data,
+  // Read-only pre-flight for one action: which mode the dispatch would take
+  // (pulse | webhook | simulation) plus the live runtime probe results the
+  // State-X pane renders before the operator approves. Same auth as the other
+  // incident reads; unknown action names answer 404.
+  preflight: async (id, action) => (await apiClient.get(SIGNAL.PREFLIGHT(id, action))).data,
   runAction: async (id, name, body) =>
     (await apiClient.post(SIGNAL.RUN_ACTION(id, name), body)).data,
   // The per-run execution transcript, proxied from the allowlisted runner so

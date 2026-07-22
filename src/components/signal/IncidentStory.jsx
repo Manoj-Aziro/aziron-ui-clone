@@ -28,6 +28,7 @@ import {
   baseName,
   parseResultJSON,
 } from '@/components/signal/codeReceipts';
+import RoutedVerdictCard from '@/components/signal/RoutedVerdictCard';
 
 const mono = 'font-mono tabular-nums';
 const micro = 'text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground';
@@ -818,13 +819,25 @@ export default function IncidentStory({
             </>
           }
         >
-          <RemediationActions
-            incident={incident}
-            impact={impact}
-            canRespond={canRespond}
-            pendingAction={pendingAction}
-            onRunAction={onRunAction}
-          />
+          {incident.classification ? (
+            <RoutedVerdictCard
+              incident={incident}
+              classification={incident.classification}
+              codeVerdict={impact?.finding}
+              impact={impact}
+              canRespond={canRespond}
+              pendingAction={pendingAction}
+              onRunAction={onRunAction}
+            />
+          ) : (
+            <RemediationActions
+              incident={incident}
+              impact={impact}
+              canRespond={canRespond}
+              pendingAction={pendingAction}
+              onRunAction={onRunAction}
+            />
+          )}
         </Chapter>
       </div>
     </div>

@@ -6,6 +6,7 @@ import { logout, normalizeAuthSessionPayload, setAuthSession } from '@/redux/sli
 import {
   getBackendBaseUrl,
   getCoreBackendBaseUrl,
+  getHarnessBackendBaseUrl,
   getSignalBackendBaseUrl,
   joinBackendUrl,
 } from '@/lib/backendUrl';
@@ -308,6 +309,8 @@ apiClient.interceptors.request.use(
     const isHarnessRequest = requestPath.startsWith('/api/v1/harness');
     if (requestPath.startsWith('/api/v1/signal')) {
       config.baseURL = getSignalBackendBaseUrl();
+    } else if (isHarnessRequest) {
+      config.baseURL = getHarnessBackendBaseUrl();
     } else if (!config.preserveBaseURL && CORE_AUTH_PATHS.has(requestPath)) {
       config.baseURL = getCoreBackendBaseUrl();
     } else if (!config.preserveBaseURL) {

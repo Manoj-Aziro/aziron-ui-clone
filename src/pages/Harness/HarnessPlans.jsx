@@ -1,14 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { toast } from 'sonner';
-import {
-  ArrowDown,
-  ArrowUp,
-  ListOrdered,
-  PlayCircle,
-  SlidersHorizontal,
-  Trash2,
-} from 'lucide-react';
+import { ArrowDown, ArrowUp, ListOrdered, PlayCircle, Trash2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -221,16 +214,6 @@ function PlanDetail({ plan, providersById, stepStats, assignedKeys, planSpend })
             <PlayCircle className="h-4 w-4" />
             {sim.outcome ? 'Replay' : 'Simulate failover'}
           </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() =>
-              toast.info('Editing an existing ladder is not yet supported by the gateway.')
-            }
-          >
-            <SlidersHorizontal className="h-4 w-4" />
-            Edit ladder
-          </Button>
         </div>
       </div>
 
@@ -377,7 +360,8 @@ function PlanDialog({ providers, plan, onClose, onSaved }) {
       return;
     }
     const filledSteps = steps.filter((step) => step.provider_id && step.model.trim());
-    if (filledSteps.length === 0) {
+    const editingDirectPlan = editing && (plan?.steps?.length ?? 0) === 0;
+    if (filledSteps.length === 0 && !editingDirectPlan) {
       toast.error('Add at least one ladder step (provider + model)');
       return;
     }
@@ -468,7 +452,9 @@ function PlanDialog({ providers, plan, onClose, onSaved }) {
           </div>
 
           <div>
-            <Label className="mb-1 block">Ladder steps — tried in order *</Label>
+            <Label className="mb-1 block">
+              Ladder steps — tried in order {editing && (plan?.steps?.length ?? 0) === 0 ? '' : '*'}
+            </Label>
             <p className="mb-2 text-xs text-muted-foreground">
               Step 1 is the primary route; each later step is tried when the previous one fails with
               429, 5xx, a timeout, or a bad provider key.

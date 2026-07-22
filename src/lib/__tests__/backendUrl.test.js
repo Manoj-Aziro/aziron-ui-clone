@@ -6,6 +6,7 @@ import {
   PULSE_BACKEND_URL_STORAGE_KEY,
   resolveBackendBaseUrl,
   resolveCoreBackendBaseUrl,
+  resolveHarnessBackendBaseUrl,
   resolvePulseBackendBaseUrl,
   resolveSignalBackendBaseUrl,
   getBackendBaseUrl,
@@ -161,6 +162,45 @@ describe('backendUrl', () => {
       expect(
         resolveCoreBackendBaseUrl({ genericBackendBaseUrl: 'https://api.stg.aziron.test/' })
       ).toBe('https://api.stg.aziron.test');
+    });
+  });
+
+  describe('resolveHarnessBackendBaseUrl', () => {
+    it('routes local Vite development through the frontend proxy', () => {
+      expect(
+        resolveHarnessBackendBaseUrl({
+          genericBackendBaseUrl: DEFAULT_BACKEND_BASE_URL,
+          browserOrigin: 'http://localhost:3000/',
+        })
+      ).toBe('http://localhost:3000');
+      expect(
+        resolveHarnessBackendBaseUrl({
+          genericBackendBaseUrl: DEFAULT_BACKEND_BASE_URL,
+          browserOrigin: 'http://127.0.0.1:5173',
+        })
+      ).toBe('http://127.0.0.1:5173');
+    });
+
+    it('routes deployed and custom backends through the core API', () => {
+      expect(
+        resolveHarnessBackendBaseUrl({
+          genericBackendBaseUrl: 'https://api.stg.aziron.test/',
+          browserOrigin: 'https://app.stg.aziron.test',
+        })
+      ).toBe('https://api.stg.aziron.test');
+      expect(resolveHarnessBackendBaseUrl({ genericBackendBaseUrl: 'http://localhost:8081' })).toBe(
+        DEFAULT_BACKEND_BASE_URL
+      );
+    });
+
+    it('prefers an explicit Harness backend override', () => {
+      expect(
+        resolveHarnessBackendBaseUrl({
+          harnessEnvBaseUrl: 'http://localhost:8099/',
+          genericBackendBaseUrl: 'https://api.stg.aziron.test',
+          browserOrigin: 'http://localhost:3000',
+        })
+      ).toBe('http://localhost:8099');
     });
   });
 

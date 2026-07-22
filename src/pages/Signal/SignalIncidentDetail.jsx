@@ -1,7 +1,7 @@
 // SignalIncidentDetail — the incident console, ported from the approved
 // proto-final design (mesh-e2e/artifacts/ux-prototypes/proto-final.html).
 // Layout: command bar → "What happened" strip → 3-column cockpit
-// (correlation fingerprint rail · numbered verdict stack 01–04 · evidence
+// (correlation fingerprint rail · numbered verdict stack 01–06 · evidence
 // ledger tabs) → stat ticker. Deep engineering internals stay out of the
 // page (Engineering Wiki link in the ticker).
 // Atlas code intelligence renders as a first-class layer (violet accent):
@@ -53,15 +53,12 @@ import ResolutionLearningCard from '@/components/signal/ResolutionLearningCard';
 import RecommendedActionCard from '@/components/signal/RecommendedActionCard';
 import { atlasChipClass } from '@/components/signal/atoms';
 import {
-  CodeVerdictBadge,
-  ConfidenceArithmetic,
-  CallPath,
   SimilarIncidentsPanel,
-  UntestedChangedWarning,
   baseName,
   latestImpactFinding,
   parseResultJSON,
 } from '@/components/signal/codeReceipts';
+import { RootCauseSection } from '@/components/signal/RootCauseVerdict';
 
 // Correlation dimension weights (engine defaults; presentation only).
 const DIM_WEIGHTS = [
@@ -375,7 +372,7 @@ function VerdictHeading({ k, children }) {
   );
 }
 
-// TriageStrip — zone B of block 04. The triage actions (Ack / Assign / Note)
+// TriageStrip — zone B of block 05. The triage actions (Ack / Assign / Note)
 // that are never gated by remediation: an operator can always take ownership of
 // an incident and record a note, independent of whether any action can run.
 // Assign prefills from the engine's suggested_owner.
@@ -698,169 +695,6 @@ function Blocker({ icon: Icon, title, detail, actionLabel, onAction, pending }) 
   );
 }
 
-// Atlas corroboration strip — the code-graph verdict on the change dimension.
-// PRIMARY state: the composite impact verdict for an anchored commit
-// (code_incident_impact) — causality confirmed with commit + symbol citations,
-// or "argues against rollback". FALLBACK: the change-scan story (clean window
-// corroborates a non-change cause; in-window commits to inspect).
-function AtlasCorroboration({ impact, changeScan, logSites, service }) {
-  const impactFinding = parseResultJSON(impact)?.results?.[0];
-  if (impact && impact.status === 'ok' && impactFinding) {
-    const intersects = impactFinding.finding === 'change_intersects';
-    const against = impactFinding.finding === 'change_no_intersection';
-    if (intersects || against) {
-      const symbols = impactFinding.changed_symbols || [];
-      // Owner → owned changed symbols. The chip states its provenance
-      // ("CODEOWNERS of changed <file>") so operators can calibrate trust in
-      // the routing suggestion per source, not just see a bare handle.
-      const ownerGroups = new Map();
-      for (const symbol of symbols) {
-        if (!symbol.owner) continue;
-        const group = ownerGroups.get(symbol.owner) || [];
-        group.push(symbol);
-        ownerGroups.set(symbol.owner, group);
-      }
-      const owners = [...ownerGroups.entries()];
-      const callPaths = Array.isArray(impactFinding.intersecting_paths)
-        ? impactFinding.intersecting_paths.filter((path) => Array.isArray(path) && path.length)
-        : [];
-      const snapshot = String(impactFinding.snapshot_id || '').slice(0, 8);
-      return (
-        <div className="mt-2.5 grid grid-cols-[18px_1fr] items-start gap-2.5 rounded-lg border border-violet-400/50 bg-violet-500/[0.07] px-3 py-2.5">
-          {intersects ? (
-            <AlertTriangle className="mt-0.5 h-4 w-4 text-violet-500" />
-          ) : (
-            <Check className="mt-0.5 h-4 w-4 text-violet-500" />
-          )}
-          <div>
-            <div className="flex flex-wrap items-center gap-2 text-[12.5px] font-semibold text-foreground">
-              {intersects
-                ? 'Code causality confirmed — the anchored commit reaches the failing path'
-                : 'Anchored commit does not touch the failing path — argues against rollback'}
-              <CodeVerdictBadge verdict={impactFinding.finding} />
-              <span className={atlasChip}>
-                {String(impactFinding.commit || '').slice(0, 9) || 'commit'}
-              </span>
-              {snapshot ? <span className={atlasChip}>snapshot {snapshot}</span> : null}
-              {owners.slice(0, 2).map(([owner, ownedSymbols]) => (
-                <span
-                  key={owner}
-                  className={atlasChip}
-                  title={ownedSymbols.map((symbol) => `${symbol.file}:${symbol.line}`).join(', ')}
-                >
-                  {owner} — CODEOWNERS of changed {baseName(ownedSymbols[0].file)}
-                  {ownedSymbols.length > 1 ? ` +${ownedSymbols.length - 1}` : ''}
-                </span>
-              ))}
-              <span className={atlasChip}>ATLAS · advisory</span>
-            </div>
-            <div className="mt-0.5 text-xs text-muted-foreground">
-              {intersects ? (
-                <>
-                  Changed symbol(s) reaching the service:{' '}
-                  {symbols.slice(0, 4).map((symbol) => (
-                    <span
-                      key={`${symbol.file}:${symbol.line}`}
-                      className={cn(atlasChip, 'mr-1.5')}
-                      title={symbol.symbol}
-                    >
-                      {symbol.symbol} · {baseName(symbol.file)}:{symbol.line}
-                    </span>
-                  ))}
-                  {symbols.length > 4 ? <>+{symbols.length - 4} more</> : null} in{' '}
-                  <b className="text-foreground">{impactFinding.repo}</b>.
-                </>
-              ) : (
-                <>
-                  The blast radius of{' '}
-                  <span className={mono}>{String(impactFinding.commit || '').slice(0, 9)}</span> in{' '}
-                  <b className="text-foreground">{impactFinding.repo}</b> does not intersect this
-                  service&apos;s code path — the deploy is likely coincidental.
-                </>
-              )}
-            </div>
-            {callPaths.length ? (
-              <div className="mt-2">
-                <div className={micro}>
-                  call path — how the change reaches {service || 'the service'}
-                </div>
-                <div className="mt-1 grid gap-1">
-                  {callPaths.slice(0, 3).map((path, index) => (
-                    <CallPath key={path.join('→') || index} path={path} changedSymbols={symbols} />
-                  ))}
-                </div>
-                {callPaths.length > 3 ? (
-                  <p className="mt-1 text-[10.5px] text-muted-foreground">
-                    +{callPaths.length - 3} more paths
-                  </p>
-                ) : null}
-              </div>
-            ) : null}
-            <UntestedChangedWarning
-              className="mt-2"
-              symbols={impactFinding.untested_changed}
-              commit={impactFinding.commit}
-              snapshotId={impactFinding.snapshot_id}
-            />
-          </div>
-        </div>
-      );
-    }
-  }
-  if (!changeScan) return null;
-  const parsed = parseResultJSON(changeScan);
-  const finding = parsed?.results?.[0];
-  if (changeScan.status === 'unavailable') {
-    return (
-      <div className="mt-2.5 flex items-center gap-2 text-[11px] text-muted-foreground">
-        <span className={atlasChip}>ATLAS</span>
-        {changeScan.summary} — {changeScan.error}
-      </div>
-    );
-  }
-  if (!finding) return null;
-  const clean = finding.finding === 'no_code_changes_in_window';
-  const changes = finding.indexed_changes || [];
-  return (
-    <div className="mt-2.5 grid grid-cols-[18px_1fr] items-start gap-2.5 rounded-lg border border-violet-400/50 bg-violet-500/[0.07] px-3 py-2.5">
-      {clean ? (
-        <Check className="mt-0.5 h-4 w-4 text-violet-500" />
-      ) : (
-        <AlertTriangle className="mt-0.5 h-4 w-4 text-violet-500" />
-      )}
-      <div>
-        <div className="flex flex-wrap items-center gap-2 text-[12.5px] font-semibold text-foreground">
-          {clean
-            ? 'Code graph corroborates a non-change cause'
-            : `Code graph: ${changes.length} change(s) indexed inside the window`}
-          <span className={atlasChip}>ATLAS · advisory</span>
-        </div>
-        <div className="mt-0.5 text-xs text-muted-foreground">
-          {clean ? (
-            <>
-              No commit indexed for <b className="text-foreground">{finding.repo}</b> in the scan
-              window{logSites?.length ? <> and the known emitting sites are unchanged</> : null}.{' '}
-              <b className="text-foreground">Nothing to roll back</b>: this does not read as a
-              change-caused incident.
-            </>
-          ) : (
-            <>
-              Inspect before rollback:{' '}
-              {changes.slice(0, 3).map((change) => (
-                <span key={change.snapshot_id} className={cn('mr-2', mono)}>
-                  {String(change.commit_sha || change.snapshot_id).slice(0, 9)}
-                </span>
-              ))}
-              indexed for <b className="text-foreground">{finding.repo}</b> within the diagnostic
-              window.
-            </>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function GateItem({ check }) {
   const passed = ['supporting', 'passed', 'verified', 'ok'].includes(
     String(check.status || '').toLowerCase()
@@ -1135,8 +969,10 @@ export default function SignalIncidentDetail() {
     const atlasRecords = evidence.filter((record) => record.provider === 'atlas');
     const providerRecords = evidence.filter((record) => record.provider !== 'atlas');
     const changeScan = atlasRecords.find((record) => record.query_type === 'code_change_scan');
+    // Only an executed (status ok) impact record carries a usable verdict —
+    // an unavailable/error record must not feed codeVerdict downstream.
     const incidentImpact = atlasRecords.find(
-      (record) => record.query_type === 'code_incident_impact'
+      (record) => record.query_type === 'code_incident_impact' && record.status === 'ok'
     );
     const logSiteRecord = atlasRecords.find((record) => record.query_type === 'code_log_sites');
     const freshness = atlasRecords.find((record) => record.query_type === 'code_freshness');
@@ -1166,7 +1002,7 @@ export default function SignalIncidentDetail() {
     const suppressed = incident.suppressed_count || 0;
     const confidence = incident.rca?.confidence ?? null;
 
-    // Block 04 lanes: the deterministic response-plan decisions bucketed by
+    // Block 05 lanes: the deterministic response-plan decisions bucketed by
     // operator level (L1→observe, L2→verify, L3→escalate). The selected
     // decision at each level wins; absent → the lane renders its empty state.
     const decisions = responsePlan?.decisions || [];
@@ -1290,19 +1126,14 @@ export default function SignalIncidentDetail() {
   const pendingRCA = inc.rca?.pending !== false;
   const learningHasContent = Boolean(
     resolutionLearning &&
-      (resolutionLearning.outcome ||
-        resolutionLearning.priorCases?.length ||
-        resolutionLearning.knowledgeGap)
+    (resolutionLearning.outcome ||
+      resolutionLearning.priorCases?.length ||
+      resolutionLearning.knowledgeGap)
   );
-  // The verdict the RCA consumed vs the newest verdict on the current anchor.
-  // A divergence means the headline confidence was computed against evidence
-  // that has since flipped — say so instead of letting it stand silently.
+  // The newest ok code verdict on the current anchor — passed to the response
+  // card so a rollback cites what it would revert. The stale-verdict guard that
+  // also reads it now lives beside the verdict in section 04 (RootCauseVerdict).
   const currentImpact = latestImpactFinding(inc);
-  const staleVerdict = Boolean(
-    inc.rca?.code_verdict &&
-      currentImpact?.finding &&
-      currentImpact.finding !== inc.rca.code_verdict
-  );
 
   return (
     <div className="flex min-h-full flex-col text-[13px]">
@@ -1763,100 +1594,43 @@ export default function SignalIncidentDetail() {
                 deterministic verdict only.
               </p>
             ) : null}
-            <AtlasCorroboration
-              impact={d.incidentImpact}
-              changeScan={d.changeScan}
-              logSites={d.logSites}
-              service={inc.service}
-            />
             {d.confidence !== null ? (
-              <div className="mt-3 flex items-center gap-3">
-                <div className="leading-none">
-                  <span className={cn('text-2xl font-bold text-foreground', mono)}>
-                    {d.confidence}%
-                  </span>
-                  <small className="block text-[11px] font-medium text-muted-foreground">
-                    RCA confidence
-                  </small>
+              <>
+                <div className="mt-3 flex items-center gap-3">
+                  <div className="leading-none">
+                    <span className={cn('text-2xl font-bold text-foreground', mono)}>
+                      {d.confidence}%
+                    </span>
+                    <small className="block text-[11px] font-medium text-muted-foreground">
+                      RCA confidence
+                    </small>
+                  </div>
+                  <div className="relative h-2.5 flex-1 rounded bg-muted">
+                    <span
+                      className="absolute inset-y-0 left-0 rounded-r bg-blue-500"
+                      style={{ width: `${Math.min(100, d.confidence)}%` }}
+                    />
+                    <span
+                      className="absolute -top-1 bottom-[-4px] w-0.5 bg-foreground/80"
+                      style={{ left: `${CONFIDENCE_GATE}%` }}
+                      title={`verify gate ${CONFIDENCE_GATE}`}
+                    />
+                  </div>
+                  {d.confidence < CONFIDENCE_GATE ? (
+                    <Chip tone="warn">
+                      <AlertTriangle className="h-2.5 w-2.5" />
+                      {CONFIDENCE_GATE - d.confidence} pts below gate
+                    </Chip>
+                  ) : null}
                 </div>
-                <div className="relative h-2.5 flex-1 rounded bg-muted">
-                  <span
-                    className="absolute inset-y-0 left-0 rounded-r bg-blue-500"
-                    style={{ width: `${Math.min(100, d.confidence)}%` }}
-                  />
-                  <span
-                    className="absolute -top-1 bottom-[-4px] w-0.5 bg-foreground/80"
-                    style={{ left: `${CONFIDENCE_GATE}%` }}
-                    title={`verify gate ${CONFIDENCE_GATE}`}
-                  />
-                </div>
-                {d.confidence < CONFIDENCE_GATE ? (
-                  <Chip tone="warn">
-                    <AlertTriangle className="h-2.5 w-2.5" />
-                    {CONFIDENCE_GATE - d.confidence} pts below gate
-                  </Chip>
-                ) : null}
-              </div>
-            ) : null}
-            {inc.rca?.code_verdict ? (
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <CodeVerdictBadge verdict={inc.rca.code_verdict} />
-                <span className={micro}>
-                  consumed at synthesis
-                  {inc.rca.synthesized_at ? ` · ${hhmmss(inc.rca.synthesized_at)}` : ''}
-                </span>
-                {staleVerdict ? (
-                  <Chip tone="warn">
-                    <AlertTriangle className="h-2.5 w-2.5" />
-                    verdict changed since synthesis — re-analysis pending
-                  </Chip>
-                ) : null}
-              </div>
-            ) : null}
-            <ConfidenceArithmetic
-              className="mt-2"
-              factors={inc.rca?.confidence_factors}
-              confidence={inc.rca?.confidence}
-            />
-            {/* RCA summary: the recorded advisory steps + blast radius. These
-                come from the matched chain's runbook (or the generic OBSERVE/
-                VERIFY/ESCALATE fallback) — rendered verbatim, never executed. */}
-            {Array.isArray(inc.rca?.remediation) && inc.rca.remediation.length ? (
-              <div className="mt-3 border-t border-border pt-2.5">
-                <div className={micro}>
-                  advisory next steps — recorded runbook, never auto-executed
-                </div>
-                <ol className="mt-1.5 grid gap-1">
-                  {inc.rca.remediation.map((step, index) => (
-                    <li key={step} className="flex gap-2 text-xs text-foreground/85">
-                      <span className={cn(mono, 'text-[10px] text-muted-foreground')}>
-                        {String(index + 1).padStart(2, '0')}
-                      </span>
-                      {step}
-                    </li>
-                  ))}
-                </ol>
-                {inc.rca.code_verdict === 'change_no_intersection' &&
-                inc.rca.remediation.some((step) => /rollback/i.test(step)) ? (
-                  <p className="mt-1.5 text-[10.5px] text-amber-700 dark:text-amber-400">
-                    Weigh the rollback step against the CODE ✗ receipt above — Atlas found no code
-                    path from the anchored change to this service.
-                  </p>
-                ) : null}
-                {inc.rca.impacted_services?.length ? (
-                  <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-                    blast radius:
-                    {inc.rca.impacted_services.map((service) => (
-                      <span
-                        key={service}
-                        className="rounded border border-border px-1.5 py-0.5 font-mono text-[10px] text-foreground/80"
-                      >
-                        {service}
-                      </span>
-                    ))}
-                  </p>
-                ) : null}
-              </div>
+                {/* The verdict itself, its Atlas receipts, and the confidence
+                    arithmetic moved to section 04 — 01 keeps the hypothesis and
+                    the gate read, and points there for the full audit trail. */}
+                <p className={cn(micro, 'mt-1.5 font-medium normal-case tracking-normal')}>
+                  full arithmetic &amp; receipts live in{' '}
+                  <b className="font-semibold text-foreground/80">04 · Root cause</b> below
+                </p>
+              </>
             ) : null}
           </section>
 
@@ -1907,8 +1681,21 @@ export default function SignalIncidentDetail() {
             </div>
           </section>
 
+          {/* ═══ 04 · ROOT CAUSE — the dedicated verdict panel, split out of 01
+              so the hypothesis stays there and the verdict + its file:line
+              receipts live here. UNDETERMINED / CORROBORATED / VERIFIED are
+              derived from real payload fields inside the section. ═══ */}
           <section className="rounded-xl border border-border bg-card px-4 py-3">
-            <VerdictHeading k="04">Your move</VerdictHeading>
+            <RootCauseSection
+              incident={inc}
+              derived={d}
+              codeSites={codeSites}
+              confidenceGate={CONFIDENCE_GATE}
+            />
+          </section>
+
+          <section className="rounded-xl border border-border bg-card px-4 py-3">
+            <VerdictHeading k="05">Your move</VerdictHeading>
             {/* AUTO MODE State A — the armed countdown + abort (P6). */}
             <AutoArmBanner incident={inc} pendingAction={pendingAction} onAbort={abortAutoMode} />
             {/* Zone B — triage, never gated by remediation. */}
@@ -1963,7 +1750,7 @@ export default function SignalIncidentDetail() {
           </section>
 
           <section className="rounded-xl border border-border bg-card px-4 py-3">
-            <VerdictHeading k="05">Seen before — institutional memory</VerdictHeading>
+            <VerdictHeading k="06">Seen before — institutional memory</VerdictHeading>
             {inc.similar?.length ? (
               <SimilarIncidentsPanel className="mb-3" similar={inc.similar} />
             ) : null}

@@ -573,6 +573,7 @@ function RecentRunsTable({ runs }) {
           <tr className="border-b text-left text-muted-foreground">
             <th className="px-4 py-3">Recall</th>
             <th className="px-4 py-3">Device</th>
+            <th className="px-4 py-3">Seat</th>
             <th className="px-4 py-3">Mode</th>
             <th className="px-4 py-3 text-right">Tokens saved</th>
             <th className="px-4 py-3">Source</th>
@@ -586,6 +587,9 @@ function RecentRunsTable({ runs }) {
               <td className="px-4 py-3 font-mono text-xs text-foreground">{run?.slug || '—'}</td>
               <td className="px-4 py-3 text-xs text-muted-foreground">
                 {run?.hostname || run?.device_id || '—'}
+              </td>
+              <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
+                {run?.seat_id || '—'}
               </td>
               <td className="px-4 py-3 text-xs capitalize text-muted-foreground">
                 {run?.mode || '—'}
