@@ -40,6 +40,9 @@ export const API_ENDPOINTS = {
     KEY: (id, keyId) => `/api/admin/llm-providers/${id}/keys/${keyId}`, // PUT / DELETE
     KEY_ORDER: (id) => `/api/admin/llm-providers/${id}/keys/order`, // PUT [{id, priority}]
     MODELS: (id) => `/api/admin/llm-providers/${id}/models`, // GET / POST (P2)
+    // Models actually present on the provider's host — used to seed/refresh the
+    // registry for self-hosted providers (e.g. Ollama) instead of hand-typing names.
+    LIVE_MODELS: (id) => `/api/admin/llm-providers/${id}/live-models`, // GET
     MODEL: (id, modelId) => `/api/admin/llm-providers/${id}/models/${modelId}`, // PUT / DELETE (P2)
     FALLBACK: (id) => `/api/admin/llm-providers/${id}/fallback`, // PUT {chain, advance_on} (P2)
     COOLDOWN_STATUS: '/api/admin/llm-providers/cooldown-status', // GET

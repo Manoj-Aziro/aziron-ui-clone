@@ -46,6 +46,9 @@ export const updateLlmKeyOrder = (id, orders) => apiClient.put(E.KEY_ORDER(id), 
 // --- Model registry (Phase 2) ---
 export const listLlmModels = (id) => apiClient.get(E.MODELS(id));
 
+// Models present on the provider's host right now (not the registry).
+export const listLlmLiveModels = (id) => apiClient.get(E.LIVE_MODELS(id));
+
 export const createLlmModel = (id, data) => apiClient.post(E.MODELS(id), data);
 
 export const updateLlmModel = (id, modelId, data) => apiClient.put(E.MODEL(id, modelId), data);

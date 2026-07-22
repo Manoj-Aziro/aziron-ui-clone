@@ -38,7 +38,6 @@ const emptyForm = {
   display_name: '',
   base_url: '',
   has_cli: false,
-  requires_api_key: true,
   enabled: true,
 };
 
@@ -64,7 +63,6 @@ export default function ProvidersList({ providers, loading, selectedId, onSelect
         display_name: form.display_name.trim() || form.name.trim(),
         base_url: form.base_url.trim(),
         has_cli: form.has_cli,
-        requires_api_key: form.requires_api_key,
         enabled: form.enabled,
       });
       toast.success('Provider created');
@@ -147,9 +145,7 @@ export default function ProvidersList({ providers, loading, selectedId, onSelect
                     {p.base_url || <span className="italic">default</span>}
                   </TableCell>
                   <TableCell className="text-center">
-                    {p.requires_api_key === false ? (
-                      <Badge variant="outline">Keyless</Badge>
-                    ) : p.has_cli ? (
+                    {p.has_cli ? (
                       <Badge variant="secondary">CLI</Badge>
                     ) : (
                       <span className="text-muted-foreground">—</span>
@@ -227,36 +223,12 @@ export default function ProvidersList({ providers, loading, selectedId, onSelect
             </div>
             <div className="flex items-center justify-between rounded-md border border-border/60 px-3 py-2">
               <div>
-                <Label>Requires API key</Label>
-                <p className="text-xs text-muted-foreground">
-                  Turn off for keyless local providers (Ollama, LM Studio, vLLM). Keyless providers
-                  are available to every org with no credentials.
-                </p>
-              </div>
-              <Switch
-                checked={form.requires_api_key}
-                onCheckedChange={(v) =>
-                  setForm((f) => ({
-                    ...f,
-                    requires_api_key: v,
-                    // A keyless provider has no credential tiers, CLI included.
-                    has_cli: v ? f.has_cli : false,
-                  }))
-                }
-              />
-            </div>
-            <div className="flex items-center justify-between rounded-md border border-border/60 px-3 py-2">
-              <div>
                 <Label>Has CLI tier</Label>
                 <p className="text-xs text-muted-foreground">
                   Provider supports a CLI credential tier.
                 </p>
               </div>
-              <Switch
-                checked={form.has_cli}
-                disabled={!form.requires_api_key}
-                onCheckedChange={(v) => setField('has_cli', v)}
-              />
+              <Switch checked={form.has_cli} onCheckedChange={(v) => setField('has_cli', v)} />
             </div>
             <div className="flex items-center justify-between rounded-md border border-border/60 px-3 py-2">
               <div>

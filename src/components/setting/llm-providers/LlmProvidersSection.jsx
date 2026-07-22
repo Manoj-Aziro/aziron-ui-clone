@@ -210,17 +210,10 @@ export default function LlmProvidersSection() {
               <Badge variant={selected.enabled ? 'success' : 'inactive'}>
                 {selected.enabled ? 'enabled' : 'disabled'}
               </Badge>
-              {selected.requires_api_key === false ? (
-                <Badge variant="outline">Keyless</Badge>
-              ) : (
-                selected.has_cli && <Badge variant="secondary">CLI</Badge>
-              )}
+              {selected.has_cli && <Badge variant="secondary">CLI</Badge>}
             </div>
 
-            <Tabs
-              defaultValue={selected.requires_api_key === false ? 'detail' : 'keys'}
-              className="w-full"
-            >
+            <Tabs defaultValue="keys" className="w-full">
               <TabsList>
                 <TabsTrigger value="keys">Keys</TabsTrigger>
                 <TabsTrigger value="models">Models</TabsTrigger>
@@ -229,15 +222,7 @@ export default function LlmProvidersSection() {
                 <TabsTrigger value="network">Network config</TabsTrigger>
               </TabsList>
               <TabsContent value="keys" className="mt-4">
-                {selected.requires_api_key === false ? (
-                  <div className="rounded-md border border-border/60 px-4 py-6 text-center text-sm text-muted-foreground">
-                    No credentials required — this is a keyless provider. It is available to every
-                    user in every organization with no API key. Set its shared endpoint under
-                    “Detail”, or a per-org endpoint under “Network config”.
-                  </div>
-                ) : (
-                  <KeysManager provider={selected} orgId={orgId} onChanged={loadProviders} />
-                )}
+                <KeysManager provider={selected} orgId={orgId} onChanged={loadProviders} />
               </TabsContent>
               <TabsContent value="models" className="mt-4">
                 <ModelsRegistry provider={selected} />
