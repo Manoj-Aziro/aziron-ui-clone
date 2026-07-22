@@ -408,6 +408,8 @@ export const API_ENDPOINTS = {
     // Workstations (multi-workstation, PR4/PR5)
     WORKSTATIONS: '/api/v1/signal/workstations',
     WORKSTATION: (id) => `/api/v1/signal/workstations/${id}`,
+    RUNBOOK_COMPILE: '/api/v1/signal/runbooks/compile',
+    WORKSTATION_RUNBOOKS: (id) => `/api/v1/signal/workstations/${id}/runbooks`,
     // Delivery routing
     DELIVERY: '/api/v1/signal/delivery',
     // AWS onboarding stack

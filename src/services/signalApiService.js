@@ -151,6 +151,13 @@ export const signalApi = {
   // the ledger is the audit trail of every arm/fire/abort/shadow decision.
   abortAutoMode: async (id) => (await apiClient.post(SIGNAL.AUTO_MODE_ABORT(id))).data,
   autoModeLedger: async () => (await apiClient.get(SIGNAL.AUTO_MODE_LEDGER)).data,
+  // Runbook supply chain (P5.5): compile is the deterministic preview (which
+  // sections become executable steps vs reference prose); publish attaches an
+  // immutable version to a workstation.
+  compileRunbook: async (markdown, source = 'workstation', ref = '') =>
+    (await apiClient.post(SIGNAL.RUNBOOK_COMPILE, { markdown, source, ref })).data,
+  publishWorkstationRunbook: async (workstationId, markdown) =>
+    (await apiClient.post(SIGNAL.WORKSTATION_RUNBOOKS(workstationId), { markdown })).data,
 
   // Canonical service ownership / runbook catalog
   services: async (params = {}) => (await apiClient.get(SIGNAL.SERVICES, { params })).data,

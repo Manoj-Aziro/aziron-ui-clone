@@ -1,7 +1,9 @@
-import { ArrowLeft, ArrowRight, Archive, Layers, Pencil, Plus } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowLeft, ArrowRight, Archive, BookOpen, Layers, Pencil, Plus } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import RunbookAuthoring from '@/components/signal/RunbookAuthoring';
 import {
   Table,
   TableBody,
@@ -48,7 +50,9 @@ export default function ManageWorkstations({
   onBack,
   onRename,
   onArchive,
+  onRunbookPublished,
 }) {
+  const [runbooksFor, setRunbooksFor] = useState(null);
   return (
     <div className="rounded-xl border border-border bg-card">
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2.5">
@@ -150,11 +154,44 @@ export default function ManageWorkstations({
                       >
                         <Archive className="h-3.5 w-3.5" /> Archive
                       </Button>
+                      {!w.local ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 gap-1 px-2 text-[11.5px]"
+                          onClick={() => setRunbooksFor(runbooksFor === w.id ? null : w.id)}
+                        >
+                          <BookOpen className="h-3.5 w-3.5" /> Runbooks
+                          {w.runbooks?.length ? ` (${w.runbooks.length})` : ''}
+                        </Button>
+                      ) : null}
                     </div>
                   </TableCell>
                 </TableRow>
               );
             })}
+            {runbooksFor
+              ? (() => {
+                  const w = workstations.find((x) => x.id === runbooksFor);
+                  if (!w) return null;
+                  return (
+                    <TableRow key={`${w.id}-runbooks`}>
+                      <TableCell colSpan={7} className="bg-muted/20">
+                        <div className="px-1 py-2">
+                          <div className="mb-2 text-[12px] font-semibold text-foreground">
+                            Runbooks · {workstationDisplayName(w)}
+                          </div>
+                          <RunbookAuthoring
+                            workstationId={w.id}
+                            runbooks={w.runbooks || []}
+                            onPublished={onRunbookPublished}
+                          />
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })()
+              : null}
           </TableBody>
         </Table>
       </div>
