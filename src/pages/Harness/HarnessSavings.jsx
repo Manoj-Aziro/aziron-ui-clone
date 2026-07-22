@@ -213,9 +213,9 @@ function TierBreakdown({ breakdown }) {
           </div>
           <p className="text-[11px] leading-relaxed text-muted-foreground">
             <b className="font-semibold text-foreground">Deterministic replay</b> is the dominant
-            source: a trusted skill template re-runs its recorded steps deterministically, so the
+            source: a trusted recall template re-runs its recorded steps deterministically, so the
             gateway serves the request without ever paying for the model call. Each replay is valued
-            at the real Opus baseline that first established the skill — expand a skill below for
+            at the real Opus baseline that first established the recall — expand a recall below for
             the exact run.
           </p>
         </div>
@@ -442,14 +442,14 @@ SkillRow.propTypes = {
 
 function SkillTable({ skills, usdPerMtok }) {
   if (!Array.isArray(skills) || skills.length === 0) {
-    return <p className="p-4 text-sm text-muted-foreground">No attributed skills yet.</p>;
+    return <p className="p-4 text-sm text-muted-foreground">No attributed recalls yet.</p>;
   }
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead className="bg-muted/50">
           <tr className="border-b text-left text-muted-foreground">
-            <th className="px-4 py-3">Skill</th>
+            <th className="px-4 py-3">Recall</th>
             <th className="px-4 py-3 text-right">Runs</th>
             <th className="px-4 py-3 text-right">Tokens saved</th>
             <th className="px-4 py-3 text-right">Measured / est</th>
@@ -571,7 +571,7 @@ function RecentRunsTable({ runs }) {
       <table className="w-full text-sm">
         <thead className="bg-muted/50">
           <tr className="border-b text-left text-muted-foreground">
-            <th className="px-4 py-3">Skill</th>
+            <th className="px-4 py-3">Recall</th>
             <th className="px-4 py-3">Device</th>
             <th className="px-4 py-3">Mode</th>
             <th className="px-4 py-3 text-right">Tokens saved</th>
@@ -823,8 +823,8 @@ export default function HarnessSavings() {
 
           {/* 4 · Savings by skill — the core evidence (expandable per row). */}
           <SectionCard
-            title="Savings by skill"
-            subtitle="every replayed skill · expand a row for its measured baseline, provenance and template"
+            title="Savings by recall"
+            subtitle="every replayed recall · expand a row for its measured baseline, provenance and template"
           >
             <SkillTable skills={bySkill} usdPerMtok={usdPerMtok} />
           </SectionCard>
