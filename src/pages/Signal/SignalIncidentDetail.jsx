@@ -460,6 +460,55 @@ TriageStrip.propTypes = {
   onNote: PropTypes.func,
 };
 
+// AutoArmBanner — AUTO MODE State A (P6). When the gate stack armed an
+// unattended remediation, this shows the live abort countdown and an oversized
+// ABORT. The server timer is the authority; when the page can't confirm live
+// state the countdown falls back to honest text. Aborted/fired arms don't render.
+function AutoArmBanner({ incident, pendingAction, onAbort }) {
+  const arm = incident?.auto_arm;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!arm || arm.aborted) return undefined;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [arm]);
+  if (!arm || arm.aborted) return null;
+  const fireMs = new Date(arm.fire_at).getTime();
+  const remaining = Math.max(0, Math.round((fireMs - now) / 1000));
+  const mm = String(Math.floor(remaining / 60)).padStart(2, '0');
+  const ss = String(remaining % 60).padStart(2, '0');
+  return (
+    <div className="mb-3 rounded-lg border border-red-400/60 bg-red-500/[0.07] px-3 py-2.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <b className="text-[13px] text-red-700 dark:text-red-300">
+          AUTO MODE — remediation fires in{' '}
+          <span className={cn(mono, 'tabular-nums')}>{remaining > 0 ? `${mm}:${ss}` : 'now'}</span>
+        </b>
+        <span className={cn(micro, 'normal-case tracking-normal')}>
+          actor {arm.actor} · policy {arm.policy_id}
+        </span>
+        <Button
+          size="sm"
+          disabled={pendingAction === 'auto-abort'}
+          onClick={onAbort}
+          className="ml-auto bg-red-600 px-4 text-white hover:bg-red-700"
+        >
+          {pendingAction === 'auto-abort' ? 'Aborting…' : 'ABORT'}
+        </Button>
+      </div>
+      <p className="mt-1 text-[11px] text-muted-foreground">
+        Signal armed this from a machine-verified precedent. The server timer is the authority —
+        abort any time before it fires; every arm, abort, and fire is ledgered.
+      </p>
+    </div>
+  );
+}
+AutoArmBanner.propTypes = {
+  incident: PropTypes.object,
+  pendingAction: PropTypes.string,
+  onAbort: PropTypes.func,
+};
+
 // The three operator lanes (proto block 04). Deterministic response-plan
 // decisions, bucketed by operator level; the LLM does NOT author these. A lane
 // with no catalog runbook (source: generated_hypothesis) or unmet preconditions
@@ -943,6 +992,7 @@ export default function SignalIncidentDetail() {
     refreshEvidence,
     runAction,
     resolveOp,
+    abortAutoMode,
     reviewResponseDecision,
   } = useSignalIncidentDetail(id);
 
@@ -1859,6 +1909,8 @@ export default function SignalIncidentDetail() {
 
           <section className="rounded-xl border border-border bg-card px-4 py-3">
             <VerdictHeading k="04">Your move</VerdictHeading>
+            {/* AUTO MODE State A — the armed countdown + abort (P6). */}
+            <AutoArmBanner incident={inc} pendingAction={pendingAction} onAbort={abortAutoMode} />
             {/* Zone B — triage, never gated by remediation. */}
             <TriageStrip
               incident={inc}

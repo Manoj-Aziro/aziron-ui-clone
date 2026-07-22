@@ -147,6 +147,10 @@ export const signalApi = {
   approveOp: async (id, runId, opId) =>
     (await apiClient.post(SIGNAL.OP_APPROVE(id, runId, opId))).data,
   denyOp: async (id, runId, opId) => (await apiClient.post(SIGNAL.OP_DENY(id, runId, opId))).data,
+  // AUTO MODE (P6): abort an armed auto-remediation before its countdown fires;
+  // the ledger is the audit trail of every arm/fire/abort/shadow decision.
+  abortAutoMode: async (id) => (await apiClient.post(SIGNAL.AUTO_MODE_ABORT(id))).data,
+  autoModeLedger: async () => (await apiClient.get(SIGNAL.AUTO_MODE_LEDGER)).data,
 
   // Canonical service ownership / runbook catalog
   services: async (params = {}) => (await apiClient.get(SIGNAL.SERVICES, { params })).data,

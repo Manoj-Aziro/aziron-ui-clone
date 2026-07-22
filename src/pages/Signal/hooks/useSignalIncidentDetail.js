@@ -645,6 +645,26 @@ export function useSignalIncidentDetail(id) {
     [flashActionError, id, load]
   );
 
+  // AUTO MODE (P6): abort an armed auto-remediation before it fires.
+  const abortAutoMode = useCallback(async () => {
+    if (!id) return { ok: false };
+    setPendingAction('auto-abort');
+    try {
+      await signalApi.abortAutoMode(id);
+      toast.success('Auto-remediation aborted');
+      setActionError('');
+      return { ok: true };
+    } catch (err) {
+      const message = err.response?.data?.error || err.message || 'Failed to abort';
+      flashActionError(message);
+      toast.error(message);
+      return { ok: false, message };
+    } finally {
+      setPendingAction(null);
+      load({ quiet: true });
+    }
+  }, [flashActionError, id, load]);
+
   const refreshResponsePlan = useCallback(async () => {
     if (!id) return false;
     setPendingAction('response-plan');
@@ -847,6 +867,7 @@ export function useSignalIncidentDetail(id) {
     refreshEvidence,
     runAction,
     resolveOp,
+    abortAutoMode,
     refreshResponsePlan,
     refreshDecisionPack,
     reviewResponseDecision,
