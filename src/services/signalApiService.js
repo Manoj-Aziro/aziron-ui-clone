@@ -137,6 +137,27 @@ export const signalApi = {
     ).data,
   runAction: async (id, name, body) =>
     (await apiClient.post(SIGNAL.RUN_ACTION(id, name), body)).data,
+  // The per-run execution transcript, proxied from the allowlisted runner so
+  // the State X terminal pane can tail a live execution (rung 2).
+  runLog: async (id, runId, offset = 0) =>
+    (await apiClient.get(SIGNAL.RUN_LOG(id, runId), { params: { offset } })).data,
+  // app_remediate per-operation approval — approve mints a single-use grant and
+  // executes exactly that op; deny records the refusal. Both return the updated
+  // incident.
+  approveOp: async (id, runId, opId) =>
+    (await apiClient.post(SIGNAL.OP_APPROVE(id, runId, opId))).data,
+  denyOp: async (id, runId, opId) => (await apiClient.post(SIGNAL.OP_DENY(id, runId, opId))).data,
+  // AUTO MODE (P6): abort an armed auto-remediation before its countdown fires;
+  // the ledger is the audit trail of every arm/fire/abort/shadow decision.
+  abortAutoMode: async (id) => (await apiClient.post(SIGNAL.AUTO_MODE_ABORT(id))).data,
+  autoModeLedger: async () => (await apiClient.get(SIGNAL.AUTO_MODE_LEDGER)).data,
+  // Runbook supply chain (P5.5): compile is the deterministic preview (which
+  // sections become executable steps vs reference prose); publish attaches an
+  // immutable version to a workstation.
+  compileRunbook: async (markdown, source = 'workstation', ref = '') =>
+    (await apiClient.post(SIGNAL.RUNBOOK_COMPILE, { markdown, source, ref })).data,
+  publishWorkstationRunbook: async (workstationId, markdown) =>
+    (await apiClient.post(SIGNAL.WORKSTATION_RUNBOOKS(workstationId), { markdown })).data,
 
   // Canonical service ownership / runbook catalog
   services: async (params = {}) => (await apiClient.get(SIGNAL.SERVICES, { params })).data,

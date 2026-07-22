@@ -362,6 +362,13 @@ export const API_ENDPOINTS = {
       `/api/v1/signal/incidents/${id}/response-plan/decisions/${encodeURIComponent(decisionId)}/review`,
     POSTMORTEM: (id) => `/api/v1/signal/incidents/${id}/postmortem`,
     RUN_ACTION: (id, name) => `/api/v1/signal/incidents/${id}/actions/${name}`,
+    RUN_LOG: (id, runId) => `/api/v1/signal/incidents/${id}/runs/${encodeURIComponent(runId)}/log`,
+    OP_APPROVE: (id, runId, opId) =>
+      `/api/v1/signal/incidents/${id}/runs/${encodeURIComponent(runId)}/ops/${encodeURIComponent(opId)}/approve`,
+    OP_DENY: (id, runId, opId) =>
+      `/api/v1/signal/incidents/${id}/runs/${encodeURIComponent(runId)}/ops/${encodeURIComponent(opId)}/deny`,
+    AUTO_MODE_ABORT: (id) => `/api/v1/signal/incidents/${id}/auto-mode/abort`,
+    AUTO_MODE_LEDGER: '/api/v1/signal/auto-mode/ledger',
     // Canonical service ownership / runbook catalog
     SERVICES: '/api/v1/signal/services',
     // Code intelligence — emitting log sites from the Atlas-generated catalog
@@ -401,6 +408,8 @@ export const API_ENDPOINTS = {
     // Workstations (multi-workstation, PR4/PR5)
     WORKSTATIONS: '/api/v1/signal/workstations',
     WORKSTATION: (id) => `/api/v1/signal/workstations/${id}`,
+    RUNBOOK_COMPILE: '/api/v1/signal/runbooks/compile',
+    WORKSTATION_RUNBOOKS: (id) => `/api/v1/signal/workstations/${id}/runbooks`,
     // Delivery routing
     DELIVERY: '/api/v1/signal/delivery',
     // AWS onboarding stack
@@ -418,6 +427,7 @@ export const API_ENDPOINTS = {
     KEYS: '/api/v1/harness/keys',
     KEY: (id) => `/api/v1/harness/keys/${encodeURIComponent(id)}`,
     PLANS: '/api/v1/harness/plans',
+    PLAN: (id) => `/api/v1/harness/plans/${encodeURIComponent(id)}`,
     ALIASES: '/api/v1/harness/aliases',
     // MCP + first-party tool registry (org-scoped catalog)
     MCP_TOOLS: '/api/v1/harness/mcp/tools',

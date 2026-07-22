@@ -86,6 +86,161 @@ describe('RecommendedActionCard', () => {
     expect(screen.queryByRole('button', { name: /Approve & execute/ })).not.toBeInTheDocument();
   });
 
+  it('M1: a warned action stays runnable and routes through the acknowledge sheet', async () => {
+    const onRunAction = vi.fn().mockResolvedValue({ ok: true });
+    renderCard({
+      recommendation: null,
+      onRunAction,
+      actions: [
+        action({
+          available: true,
+          executable: false,
+          warnings: ['incident is RESOLVED — this action runs post-closure'],
+        }),
+      ],
+    });
+    // The warning is visible up front, and the button is enabled (not locked).
+    expect(screen.getByText(/incident is RESOLVED/)).toBeInTheDocument();
+    const reviewBtn = screen.getByRole('button', { name: /Review & simulate/ });
+    expect(reviewBtn).toBeEnabled();
+
+    // Clicking does NOT dispatch — it opens the confirm sheet.
+    fireEvent.click(reviewBtn);
+    expect(onRunAction).not.toHaveBeenCalled();
+    expect(screen.getByText(/Run rollback anyway\?/)).toBeInTheDocument();
+
+    // Acknowledging dispatches with the override flag.
+    fireEvent.click(screen.getByRole('button', { name: /Run anyway — I acknowledge/ }));
+    expect(onRunAction).toHaveBeenCalledWith('rollback', { acknowledgeWarnings: true });
+  });
+
+  it('M1: a HARD-blocked action is locked with its reason', () => {
+    const onRunAction = vi.fn();
+    renderCard({
+      recommendation: null,
+      onRunAction,
+      actions: [
+        action({ available: false, reason: 'rollback is already executing and verifying' }),
+      ],
+    });
+    const btn = screen.getByRole('button', { name: /Approve & execute/ });
+    expect(btn).toBeDisabled();
+    expect(screen.getByText(/already executing and verifying/)).toBeInTheDocument();
+  });
+
+  it('M1: acknowledged warnings render struck-through on the executed run', () => {
+    renderCard({
+      recommendation: null,
+      actions: [],
+      runs: [
+        {
+          id: 'r1',
+          name: 'restart',
+          initiator_kind: 'human',
+          by: 'dominic@aziro.com',
+          status: 'verifying',
+          acknowledged_warnings: ['incident is RESOLVED — this action runs post-closure'],
+        },
+      ],
+    });
+    expect(screen.getByText('overrode:')).toBeInTheDocument();
+    expect(screen.getByText(/incident is RESOLVED/)).toBeInTheDocument();
+  });
+
+  it('M2: renders the router banner and highlights the preferred, validated action', () => {
+    renderCard({
+      recommendation: null,
+      reasonerModel: 'claude-opus-4-8',
+      routing: {
+        class: 'infra',
+        rationale: 'capacity/topology problem — restart/scale/rollback the deployment',
+        preferred_option: 'restart',
+        preferred_rationale: 'clears leaked runtime state at the lowest blast radius',
+        option_validated: true,
+        model_briefing: 'restart the deployment, then watch 5xx fall below 1% within the settle window',
+        source: 'reasoner',
+      },
+      actions: [
+        action({ name: 'restart', executable: false, available: true }),
+        action({ name: 'scale', executable: false, available: true }),
+      ],
+    });
+    // Banner shows class + source.
+    expect(screen.getByText(/AI suggests — infrastructure/)).toBeInTheDocument();
+    expect(screen.getByText('claude-opus-4-8')).toBeInTheDocument();
+    // Preferred action carries the "AI suggests" chip.
+    expect(screen.getByText('AI suggests')).toBeInTheDocument();
+    // The briefing appears in the dossier only when expanded, under the model chip.
+    expect(screen.queryByText(/watch 5xx fall below/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('button', { name: /what happens/ })[0]);
+    expect(screen.getByText(/watch 5xx fall below/)).toBeInTheDocument();
+    expect(screen.getByText(/claude-opus-4-8 · advisory/)).toBeInTheDocument();
+  });
+
+  it('M2: an unvalidated preferred option is shown but never highlights a button', () => {
+    renderCard({
+      recommendation: null,
+      routing: {
+        class: 'application',
+        rationale: 'the fault is in the shipped code',
+        preferred_option: 'fix_pr',
+        preferred_rationale: 'raise a fix-forward PR',
+        option_validated: false,
+        source: 'deterministic',
+      },
+      actions: [action({ name: 'restart', available: true })],
+    });
+    expect(screen.getByText(/Signal routing — application/)).toBeInTheDocument();
+    expect(screen.getByText(/not currently offered/)).toBeInTheDocument();
+    // No action button gets the AI-suggests chip because fix_pr is not offered.
+    expect(screen.queryByText('AI suggests')).not.toBeInTheDocument();
+  });
+
+  it('M6: renders the app_remediate op queue with per-op approve/deny', () => {
+    const onOpAction = vi.fn();
+    renderCard({
+      recommendation: null,
+      actions: [],
+      onOpAction,
+      runs: [
+        {
+          id: 'INC-1-RUN-5',
+          name: 'app_remediate',
+          initiator_kind: 'human',
+          by: 'dominic@aziro.com',
+          status: 'awaiting_approval',
+          ops: [
+            {
+              id: 'OP-01',
+              kind: 'db',
+              description: 'clear stale sessions',
+              command: 'SELECT pg_terminate_backend(1)',
+              target: 'primary',
+              status: 'proposed',
+            },
+            {
+              id: 'OP-02',
+              kind: 'mcp',
+              description: 'bump pool',
+              command: 'ops.set(x)',
+              status: 'executed',
+              result: 'ok — pool now 150',
+              approved_by: 'dominic@aziro.com',
+              grant_hash: 'abc123',
+            },
+          ],
+        },
+      ],
+    });
+    // The proposed op shows its command verbatim + Approve/Deny.
+    expect(screen.getByText('SELECT pg_terminate_backend(1)')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Approve & run/ }));
+    expect(onOpAction).toHaveBeenCalledWith('INC-1-RUN-5', 'OP-01', 'approve');
+    // The executed op shows its result + grant fingerprint, no buttons.
+    expect(screen.getByText(/ok — pool now 150/)).toBeInTheDocument();
+    expect(screen.getByText('abc123')).toBeInTheDocument();
+  });
+
   it('renders auto-initiated runs distinctly in the transcript', () => {
     renderCard({
       recommendation: null,

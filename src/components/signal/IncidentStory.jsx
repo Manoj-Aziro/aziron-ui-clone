@@ -11,6 +11,7 @@
 // answer cost) → Remediated (only if an action ran) → Your move (the human
 // approval gate for remediation).
 import PropTypes from 'prop-types';
+import { useState } from 'react';
 import { AlertTriangle, Check, Lock, Play, ShieldCheck } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -858,6 +859,25 @@ export function RemediationActions({
   // renders that answer and never restates a threshold or invents an option —
   // an older engine that does not send one simply offers nothing here.
   const catalog = incident.available_actions || [];
+  // The action mid-acknowledge: { name, warnings }. Advisory warnings pause
+  // here; the operator overrides with eyes on exactly what they are.
+  const [confirming, setConfirming] = useState(null);
+
+  const attemptRun = (action) => {
+    if (action.warnings?.length) {
+      setConfirming({ name: action.name, warnings: action.warnings });
+      return;
+    }
+    onRunAction?.(action.name);
+  };
+  const confirmRun = async (name) => {
+    const result = await onRunAction?.(name, { acknowledgeWarnings: true });
+    if (result?.needsAck && result.warnings?.length) {
+      setConfirming({ name, warnings: result.warnings });
+    } else {
+      setConfirming(null);
+    }
+  };
 
   if (!canRespond) {
     return (
@@ -906,11 +926,14 @@ export function RemediationActions({
         {catalog.map((action) => {
           const pending = pendingAction === `action:${action.name}`;
           const disabled = !action.available || pending;
+          const warned = action.available && action.warnings?.length > 0;
+          const isConfirming = confirming?.name === action.name;
           return (
             <div
               key={action.name}
               className={cn(
-                'flex flex-col gap-2 rounded-lg border border-border bg-card p-3.5',
+                'flex flex-col gap-2 rounded-lg border bg-card p-3.5',
+                warned ? 'border-amber-400/50' : 'border-border',
                 disabled && 'opacity-75'
               )}
             >
@@ -928,23 +951,83 @@ export function RemediationActions({
                 </span>
               </div>
               <p className="flex-1 text-[12px] text-muted-foreground">{action.summary}</p>
-              <Button
-                size="sm"
-                variant={action.executable ? 'default' : 'outline'}
-                disabled={disabled}
-                onClick={() => onRunAction?.(action.name)}
-                title={action.reason || undefined}
-                className="w-full justify-start overflow-hidden"
-              >
-                {action.executable ? (
-                  <ShieldCheck className="mr-1.5 h-3.5 w-3.5 shrink-0" />
-                ) : (
-                  <Play className="mr-1.5 h-3.5 w-3.5 shrink-0" />
-                )}
-                <span className="truncate">
-                  {pending ? 'Dispatching…' : action.executable ? 'Execute' : 'Simulate'}
-                </span>
-              </Button>
+              {/* Advisory warnings — amber, action stays runnable through the
+                  confirm step below. The red hard-lock (reason) is separate. */}
+              {warned ? (
+                <ul className="grid gap-1">
+                  {action.warnings.map((warning) => (
+                    <li
+                      key={warning}
+                      className="flex items-start gap-1.5 text-[10.5px] text-amber-700 dark:text-amber-400"
+                    >
+                      <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+                      <span>{warning}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {isConfirming ? (
+                <div className="rounded-lg border border-amber-400/60 bg-amber-500/[0.08] px-2.5 py-2">
+                  <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-amber-800 dark:text-amber-300">
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                    Run {action.name} anyway?
+                  </div>
+                  <p className="mt-1 text-[10px] text-muted-foreground">
+                    Your override of {confirming.warnings.length} warning
+                    {confirming.warnings.length === 1 ? '' : 's'} is recorded on the run and ticket.
+                  </p>
+                  <div className="mt-2 flex items-center gap-1.5">
+                    <Button
+                      size="sm"
+                      disabled={pending}
+                      onClick={() => confirmRun(action.name)}
+                      className="bg-amber-600 text-white hover:bg-amber-700"
+                    >
+                      <ShieldCheck className="mr-1 h-3.5 w-3.5" />
+                      {pending ? 'Dispatching…' : 'Run anyway'}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={pending}
+                      onClick={() => setConfirming(null)}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <Button
+                  size="sm"
+                  variant={warned ? 'default' : action.executable ? 'default' : 'outline'}
+                  disabled={disabled}
+                  onClick={() => attemptRun(action)}
+                  title={action.reason || undefined}
+                  className={cn(
+                    'w-full justify-start overflow-hidden',
+                    warned && 'bg-amber-600 text-white hover:bg-amber-700'
+                  )}
+                >
+                  {warned ? (
+                    <AlertTriangle className="mr-1.5 h-3.5 w-3.5 shrink-0" />
+                  ) : action.executable ? (
+                    <ShieldCheck className="mr-1.5 h-3.5 w-3.5 shrink-0" />
+                  ) : (
+                    <Play className="mr-1.5 h-3.5 w-3.5 shrink-0" />
+                  )}
+                  <span className="truncate">
+                    {pending
+                      ? 'Dispatching…'
+                      : warned
+                        ? action.executable
+                          ? 'Review & execute'
+                          : 'Review & simulate'
+                        : action.executable
+                          ? 'Execute'
+                          : 'Simulate'}
+                  </span>
+                </Button>
+              )}
               {action.target ? (
                 <span
                   className={cn(mono, 'truncate text-[10px] text-muted-foreground')}
@@ -966,7 +1049,7 @@ export function RemediationActions({
                 </span>
               ) : null}
               {action.reason ? (
-                <span className="flex items-center gap-1 text-[10.5px] text-amber-700 dark:text-amber-400">
+                <span className="flex items-center gap-1 text-[10.5px] text-red-600 dark:text-red-400">
                   <Lock className="h-3 w-3" />
                   {action.reason}
                 </span>
