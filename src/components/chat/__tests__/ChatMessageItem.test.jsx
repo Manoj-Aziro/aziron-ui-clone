@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { ChatMessageItem } from '../ChatMessageItem';
 import { SourcesPanelContext } from '../source-citations/SourcesPanelContext';
 import { openDocumentPreview } from '@/redux/slices/documentPreviewSlice';
@@ -7,6 +7,8 @@ import { downloadPdf } from '@/utils/download-util';
 
 const hoistedMocks = vi.hoisted(() => ({
   fileRegistryGetMock: vi.fn(() => null),
+  closePanMock: vi.fn(),
+  isFullWidthMock: false,
 }));
 
 // Mock dependencies
@@ -15,6 +17,13 @@ const dispatchSpy = vi.fn();
 vi.mock('@/hooks/useRedux', () => ({
   useAppDispatch: () => dispatchSpy,
   useAppSelector: (selector) => (typeof selector === 'function' ? selector({}) : undefined),
+}));
+
+vi.mock('@/hooks/use-resizable-layout', () => ({
+  useResizableLayout: () => ({
+    closePan: hoistedMocks.closePanMock,
+    isFullWidth: hoistedMocks.isFullWidthMock,
+  }),
 }));
 
 vi.mock('@/redux/slices/documentPreviewSlice', () => ({
@@ -34,6 +43,8 @@ vi.mock('next-themes', () => ({
 
 beforeEach(() => {
   dispatchSpy.mockClear();
+  hoistedMocks.closePanMock.mockClear();
+  hoistedMocks.isFullWidthMock = false;
   downloadPdf?.mockClear?.();
   openDocumentPreview?.mockClear?.();
 });
@@ -140,7 +151,9 @@ vi.mock('lucide-react', () => ({
   AlertCircle: () => <div data-testid="alert-icon" />,
   Brain: () => <div data-testid="brain-icon" />,
   CheckCircle2: () => <div data-testid="check-circle-icon" />,
+  ChevronLeft: () => <div data-testid="chevron-left-icon" />,
   ChevronDown: () => <div data-testid="chevron-down-icon" />,
+  ChevronRight: () => <div data-testid="chevron-right-icon" />,
   ChevronUp: () => <div data-testid="chevron-up-icon" />,
   CornerDownRight: () => <div data-testid="corner-down-right-icon" />,
   Loader2: () => <div data-testid="loader-icon" />,
@@ -248,20 +261,37 @@ describe('ChatMessageItem', () => {
         ].join('\n'),
       };
 
-      render(<ChatMessageItem message={message} isStreaming={false} onOpenSources={vi.fn()} />);
+      const { container } = render(
+        <ChatMessageItem message={message} isStreaming={false} onOpenSources={vi.fn()} />
+      );
 
-      // Sources render as a compact "N sources" pill beneath the answer.
-      const pill = screen.getByTestId('source-citations');
-      expect(pill).toBeInTheDocument();
-      expect(pill).toHaveTextContent('2 sources');
+      const pills = screen.getAllByTestId('source-citations');
+      expect(pills).toHaveLength(2);
+      expect(pills[0]).toHaveTextContent('Worldometer');
+      expect(pills[0]).toHaveTextContent('+1');
+      expect(pills[1]).toHaveTextContent('Sources');
 
       // The `Sources:` list is stripped from the rendered answer body, but the
       // surrounding prose is preserved.
-      const body = screen.getByTestId('streamdown').textContent;
+      const body = screen
+        .getAllByTestId('streamdown')
+        .map((node) => node.textContent)
+        .join('\n');
       expect(body).toContain('143.4 million');
       expect(body).toContain('year-by-year table');
       expect(body).not.toContain('worldometers.info');
       expect(body).not.toContain('Sources:');
+
+      const renderedText = container.textContent;
+      expect(renderedText.indexOf('143.4 million')).toBeLessThan(
+        renderedText.indexOf('Worldometer')
+      );
+      expect(renderedText.indexOf('Worldometer')).toBeLessThan(
+        renderedText.indexOf('year-by-year table')
+      );
+      expect(renderedText.indexOf('year-by-year table')).toBeLessThan(
+        renderedText.lastIndexOf('Sources')
+      );
     });
 
     it('renders inline mid-paragraph citations (conversation history shape) as a pill', () => {
@@ -276,15 +306,89 @@ describe('ChatMessageItem', () => {
           '[Jobscan](https://www.jobscan.co/).\n\nA competitive resume should include a clear headline.',
       };
 
-      render(<ChatMessageItem message={message} isStreaming={false} onOpenSources={vi.fn()} />);
+      const { container } = render(
+        <ChatMessageItem message={message} isStreaming={false} onOpenSources={vi.fn()} />
+      );
 
-      expect(screen.getByTestId('source-citations')).toHaveTextContent('3 sources');
+      const pills = screen.getAllByTestId('source-citations');
+      expect(pills).toHaveLength(2);
+      expect(pills[0]).toHaveTextContent('Indeed');
+      expect(pills[0]).toHaveTextContent('+2');
+      expect(pills[1]).toHaveTextContent('Sources');
 
-      const body = screen.getByTestId('streamdown').textContent;
+      const body = screen
+        .getAllByTestId('streamdown')
+        .map((node) => node.textContent)
+        .join('\n');
       expect(body).toContain('consistent on those points.');
       expect(body).toContain('A competitive resume should include a clear headline.');
       expect(body).not.toContain('Sources:');
       expect(body).not.toContain('indeed.com');
+
+      const renderedText = container.textContent;
+      expect(renderedText.indexOf('consistent on those points.')).toBeLessThan(
+        renderedText.indexOf('Indeed')
+      );
+      expect(renderedText.indexOf('Indeed')).toBeLessThan(
+        renderedText.indexOf('A competitive resume')
+      );
+      expect(renderedText.indexOf('A competitive resume')).toBeLessThan(
+        renderedText.lastIndexOf('Sources')
+      );
+    });
+
+    it('renders separate source pills immediately after cited sections', () => {
+      const openSpy = vi.fn();
+      const message = {
+        id: 'msg-section-sources',
+        sender: 'agent',
+        content: [
+          'Eligibility depends on income and household size.',
+          '',
+          'Sources:',
+          '- IRS guide: https://irs.gov/credits',
+          '',
+          'Application timing depends on your state portal.',
+          '',
+          'Sources:',
+          '- State portal: https://state.example/apply',
+          '',
+          'I can turn this into a checklist.',
+        ].join('\n'),
+      };
+
+      const { container } = render(
+        <ChatMessageItem message={message} isStreaming={false} onOpenSources={openSpy} />
+      );
+
+      const pills = screen.getAllByTestId('source-citations');
+      expect(pills).toHaveLength(3);
+      expect(pills[0]).toHaveTextContent('IRS guide');
+      expect(pills[1]).toHaveTextContent('State portal');
+      expect(pills[2]).toHaveTextContent('Sources');
+
+      const renderedText = container.textContent;
+      const firstPillIndex = renderedText.indexOf('IRS guide');
+      const secondPillIndex = renderedText.indexOf('State portal');
+      const aggregatePillIndex = renderedText.lastIndexOf('Sources');
+      expect(renderedText.indexOf('Eligibility depends')).toBeLessThan(firstPillIndex);
+      expect(firstPillIndex).toBeLessThan(renderedText.indexOf('Application timing'));
+      expect(renderedText.indexOf('Application timing')).toBeLessThan(secondPillIndex);
+      expect(secondPillIndex).toBeLessThan(renderedText.indexOf('checklist'));
+      expect(renderedText.indexOf('checklist')).toBeLessThan(aggregatePillIndex);
+
+      fireEvent.click(pills[0]);
+      fireEvent.click(pills[1]);
+      expect(openSpy).not.toHaveBeenCalled();
+
+      fireEvent.click(pills[2]);
+
+      expect(openSpy).toHaveBeenCalledTimes(1);
+      expect(openSpy.mock.calls[0][0]).toHaveLength(2);
+      expect(openSpy.mock.calls[0][0].map((source) => source.url)).toEqual([
+        'https://irs.gov/credits',
+        'https://state.example/apply',
+      ]);
     });
 
     it('does not render the sources pill when no opener is available', () => {
@@ -319,11 +423,47 @@ describe('ChatMessageItem', () => {
         </SourcesPanelContext.Provider>
       );
 
-      // Context alone (no onOpenSources prop) must be enough to show the pill.
-      expect(screen.getByTestId('source-citations')).toHaveTextContent('3 sources');
-      fireEvent.click(screen.getByTestId('source-citations'));
+      // Context alone (no onOpenSources prop) must be enough to show both the
+      // section pill and the final aggregate pill.
+      const pills = screen.getAllByTestId('source-citations');
+      expect(pills).toHaveLength(2);
+      expect(pills[0]).toHaveTextContent('indeed.com');
+      expect(pills[0]).toHaveTextContent('+2');
+      expect(pills[1]).toHaveTextContent('Sources');
+      fireEvent.click(pills[1]);
       expect(openSpy).toHaveBeenCalledTimes(1);
-      expect(screen.getByTestId('streamdown').textContent).not.toContain('Source:');
+      expect(openSpy.mock.calls[0][0]).toHaveLength(3);
+      const body = screen
+        .getAllByTestId('streamdown')
+        .map((node) => node.textContent)
+        .join('\n');
+      expect(body).not.toContain('Source:');
+    });
+
+    it('opens final sources without collapsing an expanded chat panel', () => {
+      hoistedMocks.isFullWidthMock = true;
+      const openSpy = vi.fn();
+      const message = {
+        id: 'msg-expanded-sources',
+        sender: 'agent',
+        content: 'Answer. Sources: [A](https://a.com), [B](https://b.com).',
+      };
+
+      render(
+        <SourcesPanelContext.Provider value={openSpy}>
+          <ChatMessageItem message={message} isStreaming={false} />
+        </SourcesPanelContext.Provider>
+      );
+
+      const aggregatePill = screen.getAllByTestId('source-citations').at(-1);
+      fireEvent.click(aggregatePill);
+
+      expect(openSpy).toHaveBeenCalledTimes(1);
+      expect(openSpy.mock.calls[0][0].map((source) => source.url)).toEqual([
+        'https://a.com',
+        'https://b.com',
+      ]);
+      expect(hoistedMocks.closePanMock).not.toHaveBeenCalled();
     });
 
     it('enables Streamdown animation while an agent message is streaming', () => {
@@ -655,6 +795,26 @@ describe('ChatMessageItem', () => {
       expect(openDocumentPreview).toHaveBeenCalled();
     });
 
+    it('collapses expanded agent chat when opening a generated document preview', () => {
+      hoistedMocks.isFullWidthMock = true;
+      const msg = {
+        id: '1',
+        sender: 'agent',
+        content: 'text ---DOCUMENT_WITH_DATA--- more text',
+      };
+
+      render(
+        <SourcesPanelContext.Provider value={vi.fn()}>
+          <ChatMessageItem message={msg} />
+        </SourcesPanelContext.Provider>
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /preview/i }));
+
+      expect(openDocumentPreview).toHaveBeenCalled();
+      expect(hoistedMocks.closePanMock).toHaveBeenCalledTimes(1);
+    });
+
     it('should show document unavailable warning with markers but no data', () => {
       const msg = {
         id: '1',
@@ -735,6 +895,37 @@ describe('ChatMessageItem', () => {
 
       expect(onFileAttachmentClick).toHaveBeenCalledWith(fileAttachment);
       expect(openDocumentPreview).not.toHaveBeenCalled();
+    });
+
+    it('collapses expanded agent chat when opening a user attachment preview', async () => {
+      hoistedMocks.isFullWidthMock = true;
+      const msg = {
+        id: '1',
+        sender: 'user',
+        content: 'Check this file',
+        fileAttachments: [
+          {
+            id: 'f1',
+            name: 'document.pdf',
+            size: 1024,
+            type: 'application/pdf',
+            data: 'data:application/pdf;base64,JVBERi0x',
+          },
+        ],
+      };
+
+      render(
+        <SourcesPanelContext.Provider value={vi.fn()}>
+          <ChatMessageItem message={msg} />
+        </SourcesPanelContext.Provider>
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /open attachment document\.pdf/i }));
+
+      await waitFor(() => {
+        expect(openDocumentPreview).toHaveBeenCalled();
+      });
+      expect(hoistedMocks.closePanMock).toHaveBeenCalledTimes(1);
     });
 
     it('should preserve agent and skill badges on sent messages with attachments', () => {

@@ -3,6 +3,7 @@ import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 import { useAppDispatch } from '@/hooks/useRedux';
+import { useResizableLayout } from '@/hooks/use-resizable-layout';
 import { cn } from '@/lib/utils';
 import { openDocumentPreview } from '@/redux/slices/documentPreviewSlice';
 import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
@@ -96,8 +97,9 @@ export const UserMessageItem = memo(function UserMessageItem({
 }) {
   const dispatch = useAppDispatch();
   const flowBuilderCtx = useFlowBuilderContext();
-  const closePan = flowBuilderCtx?.closePan;
-  const isFullWidth = flowBuilderCtx?.isFullWidth ?? false;
+  const resizableLayout = useResizableLayout();
+  const closePan = resizableLayout?.closePan ?? flowBuilderCtx?.closePan;
+  const isFullWidth = resizableLayout?.isFullWidth ?? flowBuilderCtx?.isFullWidth ?? false;
 
   const content = resolveContent(message);
   const badgeMentions = useMemo(() => buildUserMessageBadgeMentions(message), [message]);

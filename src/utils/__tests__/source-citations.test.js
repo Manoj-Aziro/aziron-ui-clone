@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  extractInlineSourceSections,
   extractInlineSources,
   faviconUrl,
   findRawSources,
@@ -65,12 +66,13 @@ describe('normalizeSources', () => {
     expect(normalizeSources({})).toEqual([]);
   });
 
-  it('normalizes title, file type, page, url and snippet from common aliases', () => {
+  it('normalizes title, file type, page, date, url and snippet from common aliases', () => {
     const [source] = normalizeSources([
       {
         document_id: 'doc-1',
         file_name: 'Q3 Report.pdf',
         page_number: '4',
+        published_date: '2026-06-08',
         source_url: 'https://files.example.com/q3.pdf',
         excerpt: 'Revenue grew 12%.',
       },
@@ -81,6 +83,7 @@ describe('normalizeSources', () => {
       title: 'Q3 Report.pdf',
       fileType: 'pdf',
       page: 4,
+      date: '2026-06-08',
       url: 'https://files.example.com/q3.pdf',
       snippet: 'Revenue grew 12%.',
     });
@@ -342,7 +345,7 @@ describe('extractInlineSources — inline mid-paragraph run (conversation histor
     'A competitive modern resume should usually include:\n- A clear headline aligned to the role.';
 
   it('parses inline comma-separated markdown links after a mid-paragraph label', () => {
-    const { sources, content } = extractInlineSources(HISTORY_CONTENT);
+    const { sources } = extractInlineSources(HISTORY_CONTENT);
 
     expect(sources).toHaveLength(4);
     expect(sources.map((s) => s.title)).toEqual([
@@ -456,6 +459,28 @@ describe('extractInlineSources — real backend sample formats', () => {
     expect(body).toBe('Round of 16 done.');
   });
 
+  it('parses a "Current reference points" heading with source items (search3)', () => {
+    const content = [
+      'The practical standard is an ATS-friendly resume.',
+      '',
+      'Current reference points:',
+      '- Indeed ATS resume guide: https://www.indeed.com/career-advice/resumes-cover-letters/ats-resume-template',
+      '- LinkedIn ATS layout tips: https://www.linkedin.com/top-content/career/resume-tips/tips-for-optimizing-cv-layout-for-ats/',
+      '',
+      'I can also turn this into a checklist.',
+    ].join('\n');
+    const { sources, content: body } = extractInlineSources(content);
+    const norm = normalizeSources(sources);
+    expect(norm.map((s) => s.title)).toEqual([
+      'Indeed ATS resume guide',
+      'LinkedIn ATS layout tips',
+    ]);
+    expect(norm.map((s) => s.domain)).toEqual(['indeed.com', 'linkedin.com']);
+    expect(body).toBe(
+      'The practical standard is an ATS-friendly resume.\n\nI can also turn this into a checklist.'
+    );
+  });
+
   it('collects interleaved singular "Source:" citations between sections (so6)', () => {
     const content = [
       '`Indeed` Indeed emphasizes an ATS-friendly resume.',
@@ -491,5 +516,115 @@ describe('extractInlineSources — real backend sample formats', () => {
       'Harvard FAS career services, strong resume guide',
     ]);
     expect(body).toBe('Most employers want an ATS-friendly resume.');
+  });
+});
+
+describe('extractInlineSourceSections', () => {
+  it('keeps end-of-response sources attached to the final section', () => {
+    const { sources, content, sections } = extractInlineSourceSections(
+      'Answer with support.\n\nSources:\n- A: https://a.com\n- B: https://b.com'
+    );
+
+    expect(sources.map((source) => source.url)).toEqual(['https://a.com', 'https://b.com']);
+    expect(content).toBe('Answer with support.');
+    expect(sections).toEqual([
+      {
+        content: 'Answer with support.',
+        sources: [
+          { title: 'A', url: 'https://a.com' },
+          { title: 'B', url: 'https://b.com' },
+        ],
+      },
+    ]);
+  });
+
+  it('attaches sources to the section immediately before each source block', () => {
+    const { content, sections } = extractInlineSourceSections(
+      [
+        'Eligibility depends on income and household size.',
+        '',
+        'Sources:',
+        '- IRS guide: https://irs.gov/credits',
+        '',
+        'Application timing depends on your state portal.',
+        '',
+        'References:',
+        '- State portal: https://state.example/apply',
+        '',
+        'I can also turn this into a checklist.',
+      ].join('\n')
+    );
+
+    expect(content).toBe(
+      [
+        'Eligibility depends on income and household size.',
+        '',
+        'Application timing depends on your state portal.',
+        '',
+        'I can also turn this into a checklist.',
+      ].join('\n')
+    );
+    expect(sections).toEqual([
+      {
+        content: 'Eligibility depends on income and household size.',
+        sources: [{ title: 'IRS guide', url: 'https://irs.gov/credits' }],
+      },
+      {
+        content: 'Application timing depends on your state portal.',
+        sources: [{ title: 'State portal', url: 'https://state.example/apply' }],
+      },
+      {
+        content: 'I can also turn this into a checklist.',
+        sources: [],
+      },
+    ]);
+  });
+
+  it('places inline mid-paragraph citations between the surrounding prose sections', () => {
+    const { content, sections } = extractInlineSourceSections(
+      'First conclusion. Sources: [A](https://a.com), [B](https://b.com). Second conclusion.'
+    );
+
+    expect(content).toBe('First conclusion. Second conclusion.');
+    expect(sections).toEqual([
+      {
+        content: 'First conclusion.',
+        sources: [
+          { title: 'A', url: 'https://a.com' },
+          { title: 'B', url: 'https://b.com' },
+        ],
+      },
+      {
+        content: 'Second conclusion.',
+        sources: [],
+      },
+    ]);
+  });
+
+  it('merges consecutive singular Source lines into one section pill', () => {
+    const { sections } = extractInlineSourceSections(
+      [
+        '`Indeed` emphasizes ATS-friendly formatting.',
+        'Source: https://www.indeed.com/a',
+        'Source: https://www.indeed.com/b',
+        '',
+        '`LinkedIn` focuses on clean structure.',
+        'Source: https://www.linkedin.com/c',
+      ].join('\n')
+    );
+
+    expect(sections).toEqual([
+      {
+        content: '`Indeed` emphasizes ATS-friendly formatting.',
+        sources: [
+          { title: null, url: 'https://www.indeed.com/a' },
+          { title: null, url: 'https://www.indeed.com/b' },
+        ],
+      },
+      {
+        content: '`LinkedIn` focuses on clean structure.',
+        sources: [{ title: null, url: 'https://www.linkedin.com/c' }],
+      },
+    ]);
   });
 });

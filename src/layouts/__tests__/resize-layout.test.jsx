@@ -243,14 +243,17 @@ describe('ResizableLayout', () => {
     expect(mocks.leftRef.resize).toHaveBeenCalledWith(DEF_LEFT);
   });
 
-  it('closePan resets both panels to default sizes', () => {
+  it('closePan resets both panels to default sizes after leaving full-width constraints', async () => {
     render(
       <ResizableLayout>
         <ContextProbe />
       </ResizableLayout>
     );
 
-    screen.getByTestId('close').click();
+    await act(async () => {
+      screen.getByTestId('close').click();
+      vi.runAllTimers();
+    });
 
     expect(mocks.rightRef.resize).toHaveBeenCalledWith(DEF_RIGHT);
     expect(mocks.leftRef.resize).toHaveBeenCalledWith(DEF_LEFT);

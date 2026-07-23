@@ -54,6 +54,20 @@ const PAGE_KEYS = [
   'pageLabel',
 ];
 
+const DATE_KEYS = [
+  'date',
+  'published_at',
+  'publishedAt',
+  'published_date',
+  'publishedDate',
+  'publication_date',
+  'publicationDate',
+  'created_at',
+  'createdAt',
+  'updated_at',
+  'updatedAt',
+];
+
 const TYPE_KEYS = [
   'file_type',
   'fileType',
@@ -220,6 +234,17 @@ const resolvePage = (source) => {
   return null;
 };
 
+const resolveDate = (source) => {
+  const containers = [source, source?.metadata, source?.published, source?.publication];
+  for (const container of containers) {
+    const value = firstString(container, DATE_KEYS);
+    if (value) {
+      return value;
+    }
+  }
+  return null;
+};
+
 /**
  * Resolve a source's file-type bucket (one of SOURCE_FILE_TYPES) from an explicit
  * type/mime field, otherwise inferred from the title/url extension, otherwise
@@ -282,6 +307,7 @@ const normalizeSource = (rawSource) => {
   }
 
   const page = resolvePage(source);
+  const date = resolveDate(source);
   const fileType = resolveSourceFileType(source, title, url);
   const id = firstString(source, ID_KEYS);
   const snippet = firstString(source, SNIPPET_KEYS);
@@ -292,6 +318,7 @@ const normalizeSource = (rawSource) => {
     title,
     fileType,
     page,
+    date,
     url,
     domain,
     snippet: snippet && snippet !== title ? snippet : null,
@@ -331,7 +358,7 @@ const LIST_ITEM_PREFIX = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+/;
 // list markers (- * +), so real list items aren't mistaken for headings. Group 1
 // captures any trailing text on the same line (used for the inline form).
 const SOURCES_HEADING_LINE =
-  /^[ \t]*(?:#{1,6}[ \t]*)?(?:\*\*|__)?[ \t]*(?:[^\w\s*+-]+[ \t]*)?(?:sources?|references?|citations?)[ \t]*:?[ \t]*(?:\*\*|__)?[ \t]*(.*)$/i;
+  /^[ \t]*(?:#{1,6}[ \t]*)?(?:\*\*|__)?[ \t]*(?:[^\w\s*+-]+[ \t]*)?(?:sources?|references?|citations?|current[ \t]+reference[ \t]+points|reference[ \t]+points)[ \t]*:?[ \t]*(?:\*\*|__)?[ \t]*(.*)$/i;
 
 // A line whose entire content is a single URL (optionally angle-bracketed).
 const BARE_URL_LINE = /^[ \t]*<?(https?:\/\/[^\s<>]+)>?[ \t]*$/i;
@@ -497,7 +524,7 @@ const extractSourceBlocks = (content) => {
 // URLs on the same line — e.g. `…on those points. Sources: [Indeed](https://…),
 // [LinkedIn](https://…).` This is the shape returned in conversation history.
 const INLINE_CITATION_LABEL =
-  /(^|\n|[.!?)]\s+)(?:\*\*|__)?[ \t]*(?:sources?|references?|citations?)[ \t]*(?:\*\*|__)?[ \t]*:[ \t]*(?:\*\*|__)?[ \t]*/gi;
+  /(^|\n|[.!?)]\s+)(?:\*\*|__)?[ \t]*(?:sources?|references?|citations?|current[ \t]+reference[ \t]+points|reference[ \t]+points)[ \t]*(?:\*\*|__)?[ \t]*:[ \t]*(?:\*\*|__)?[ \t]*/gi;
 
 // A single citation token at the start of the remaining run: a markdown link
 // (groups 1=title, 2=url) or a bare/angle-bracketed URL (group 3).
@@ -579,6 +606,173 @@ const extractInlineCitations = (content) => {
   return { sources, content: stripped };
 };
 
+const buildLineStartOffsets = (lines) => {
+  const offsets = [];
+  let offset = 0;
+
+  for (const line of lines) {
+    offsets.push(offset);
+    offset += line.length + 1;
+  }
+
+  return offsets;
+};
+
+const getLineEndOffset = (content, lineStarts, lines, index) => {
+  let end = lineStarts[index] + lines[index].length;
+  if (end < content.length && content[end] === '\n') {
+    end += 1;
+  }
+  return end;
+};
+
+const rangesOverlap = (start, end, ranges) =>
+  ranges.some((range) => start < range.end && end > range.start);
+
+const collectSourceBlockRanges = (content) => {
+  const lines = content.split('\n');
+  const lineStarts = buildLineStartOffsets(lines);
+  const ranges = [];
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const headingMatch = SOURCES_HEADING_LINE.exec(lines[i]);
+    if (!headingMatch) continue;
+
+    const trailing = (headingMatch[1] || '').trim();
+    if (trailing && !/^https?:\/\//i.test(trailing)) continue;
+
+    const block = collectSourcesBlock(lines, i, trailing);
+    if (block.sources.length === 0) continue;
+
+    ranges.push({
+      start: lineStarts[i],
+      end: getLineEndOffset(content, lineStarts, lines, block.endIndex),
+      sources: block.sources,
+    });
+    i = block.endIndex;
+  }
+
+  return ranges;
+};
+
+const collectInlineCitationRanges = (content, blockedRanges) => {
+  const ranges = [];
+
+  INLINE_CITATION_LABEL.lastIndex = 0;
+  let match;
+  while ((match = INLINE_CITATION_LABEL.exec(content)) !== null) {
+    const labelStart = match.index + match[1].length;
+    let pos = INLINE_CITATION_LABEL.lastIndex;
+    const runSources = [];
+    let runEnd = pos;
+
+    while (pos < content.length) {
+      const token = CITATION_TOKEN.exec(content.slice(pos));
+      if (!token) break;
+
+      if (token[2]) {
+        runSources.push({
+          title: cleanInlineTitle(token[1]) || null,
+          url: stripTrailingUrlPunct(token[2]),
+        });
+      } else if (token[3]) {
+        runSources.push({ title: null, url: stripTrailingUrlPunct(token[3]) });
+      }
+
+      pos += token[0].length;
+      runEnd = pos;
+
+      const sep = CITATION_SEPARATOR.exec(content.slice(pos));
+      if (!sep || sep[0].length === 0) break;
+      pos += sep[0].length;
+    }
+
+    if (runSources.length === 0) continue;
+
+    let end = runEnd;
+    if (content[end] === '.') end += 1;
+    while (end < content.length && (content[end] === ' ' || content[end] === '\t')) {
+      end += 1;
+    }
+
+    if (!rangesOverlap(labelStart, end, blockedRanges)) {
+      ranges.push({ start: labelStart, end, sources: runSources });
+    }
+    INLINE_CITATION_LABEL.lastIndex = end;
+  }
+
+  return ranges;
+};
+
+const collectCitationRanges = (content) => {
+  const blockRanges = collectSourceBlockRanges(content);
+  const inlineRanges = collectInlineCitationRanges(content, blockRanges);
+  const ranges = [...blockRanges, ...inlineRanges].sort((a, b) => a.start - b.start);
+  const result = [];
+
+  for (const range of ranges) {
+    if (result.length > 0 && range.start < result[result.length - 1].end) {
+      continue;
+    }
+    result.push(range);
+  }
+
+  return result;
+};
+
+const cleanExtractedContent = (value) =>
+  value
+    .replace(/[ \t]+$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+const stripCitationRanges = (content, ranges) => {
+  let stripped = '';
+  let cursor = 0;
+
+  for (const range of ranges) {
+    stripped += content.slice(cursor, range.start);
+    cursor = range.end;
+  }
+  stripped += content.slice(cursor);
+
+  return cleanExtractedContent(stripped);
+};
+
+const buildSourceSections = (content, ranges) => {
+  if (ranges.length === 0) {
+    return [{ content, sources: [] }];
+  }
+
+  const sections = [];
+  let pendingContent = '';
+  let cursor = 0;
+
+  for (const range of ranges) {
+    pendingContent += content.slice(cursor, range.start);
+    const sectionContent = cleanExtractedContent(pendingContent);
+
+    if (sectionContent) {
+      sections.push({ content: sectionContent, sources: [...range.sources] });
+    } else if (sections.length > 0) {
+      sections[sections.length - 1].sources.push(...range.sources);
+    } else {
+      sections.push({ content: '', sources: [...range.sources] });
+    }
+
+    pendingContent = '';
+    cursor = range.end;
+  }
+
+  pendingContent += content.slice(cursor);
+  const tailContent = cleanExtractedContent(pendingContent);
+  if (tailContent || sections.length === 0) {
+    sections.push({ content: tailContent, sources: [] });
+  }
+
+  return sections.filter((section) => section.content || section.sources.length > 0);
+};
+
 /**
  * Extract web source citations the model emitted inline in the markdown body and
  * return the parsed sources plus the content with those citations removed (so they
@@ -598,6 +792,37 @@ export const extractInlineSources = (content) => {
   return {
     sources: [...inline.sources, ...block.sources],
     content: block.content,
+  };
+};
+
+/**
+ * Section-aware variant of `extractInlineSources`. In addition to the stripped
+ * full content, it keeps each citation run attached to the prose that immediately
+ * precedes it, so the UI can render source pills where the model placed them.
+ */
+export const extractInlineSourceSections = (content) => {
+  if (typeof content !== 'string' || !content) {
+    return {
+      sources: [],
+      content: typeof content === 'string' ? content : '',
+      sections: [],
+    };
+  }
+
+  const ranges = collectCitationRanges(content);
+  if (ranges.length === 0) {
+    return {
+      sources: [],
+      content,
+      sections: [{ content, sources: [] }],
+    };
+  }
+
+  const sections = buildSourceSections(content, ranges);
+  return {
+    sources: sections.flatMap((section) => section.sources),
+    content: stripCitationRanges(content, ranges),
+    sections,
   };
 };
 

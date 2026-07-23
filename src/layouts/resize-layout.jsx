@@ -121,8 +121,11 @@ function ResizableLayout({ children, className, panelDock = 'right', ...props })
   const closePan = useCallback(() => {
     setIsFullWidth(false);
 
-    rightRef.resize(DEF_RIGHT);
-    leftRef.resize(DEF_LEFT);
+    // Let full-width size constraints clear before resizing back to defaults.
+    setTimeout(() => {
+      rightRef.resize(DEF_RIGHT);
+      leftRef.resize(DEF_LEFT);
+    }, 0);
   }, [leftRef, rightRef]);
 
   const setPreview = useCallback(() => {

@@ -1,6 +1,6 @@
 import { AlertCircle } from 'lucide-react';
 import PropTypes from 'prop-types';
-import { memo, useCallback, useMemo } from 'react';
+import { Fragment, memo, useCallback, useMemo } from 'react';
 import { Streamdown } from 'streamdown';
 
 import { useAppDispatch } from '@/hooks/useRedux';
@@ -25,7 +25,11 @@ import { GeneratedImagePreview } from './generated-image/GeneratedImagePreview';
 import { ImagePreviewProvider } from './generated-image/ImagePreviewContext';
 import { SourceCitations } from './source-citations/SourceCitations';
 import { useOpenSources } from './source-citations/SourcesPanelContext';
-import { extractInlineSources, findRawSources, normalizeSources } from '@/utils/source-citations';
+import {
+  extractInlineSourceSections,
+  findRawSources,
+  normalizeSources,
+} from '@/utils/source-citations';
 import { useSmoothReveal } from '@/hooks/useSmoothReveal';
 
 const resolveContent = (message) => {
@@ -122,9 +126,13 @@ export const AgentMessageItem = memo(function AgentMessageItem({
   // Web sources are frequently emitted inline as a trailing `Sources:` list in the
   // answer (dashboard search). Pull them out and render the stripped body so the
   // list isn't shown twice; structured metadata sources (agent RAG) are merged in.
-  const { sources: inlineSources, content: displayContent } = useMemo(
-    () => extractInlineSources(content),
-    [content]
+  const {
+    sources: inlineSources,
+    content: displayContent,
+    sections: inlineSourceSections,
+  } = useMemo(() => extractInlineSourceSections(content), [content]);
+  const hasInlineSourcePlacements = inlineSourceSections.some(
+    (section) => section.sources.length > 0
   );
   const formattedContent = formatJsonMarkdown(displayContent);
   const flowStatusMessage = parseFlowStatusMessage(message, content);
@@ -132,31 +140,47 @@ export const AgentMessageItem = memo(function AgentMessageItem({
 
   // Only smooth-reveal active streaming text. Completed responses should render immediately.
   const shouldAnimate = isStreaming && !isFlowStatusMessage;
-  const revealedContent = useSmoothReveal(formattedContent, shouldAnimate, {
+  const shouldAnimateMarkdown = shouldAnimate && !hasInlineSourcePlacements;
+  const revealedContent = useSmoothReveal(formattedContent, shouldAnimateMarkdown, {
     initialDelayMs: 140,
   });
 
   const isError = Boolean(message?.error);
   const generatedImage = message?.metadata?.generated_image;
-  const sources = useMemo(() => {
-    const structured =
-      findRawSources(message?.metadata) || findRawSources(message?.metadata?.streamMetadata) || [];
-    return normalizeSources([...structured, ...inlineSources]);
-  }, [message?.metadata, inlineSources]);
+  const structuredRawSources = useMemo(
+    () =>
+      findRawSources(message?.metadata) || findRawSources(message?.metadata?.streamMetadata) || [],
+    [message?.metadata]
+  );
+  const { allSources, sourceSections } = useMemo(() => {
+    const allSources = normalizeSources([...structuredRawSources, ...inlineSources]);
+    const sourcesByKey = new Map(allSources.map((source) => [source.dedupeKey, source]));
+    const sections = inlineSourceSections
+      .map((section) => {
+        const sectionSources = normalizeSources(section.sources).map((source) => {
+          return sourcesByKey.get(source.dedupeKey) || source;
+        });
 
-  const handleOpenSources = useCallback(() => {
-    openSources?.(sources);
-    // On the agents layout the chat can be full-width, collapsing the left
-    // preview panel to zero; exit full-width so the sources panel is visible.
-    // On the dashboard there is no resizable layout, so this is a no-op.
-    if (isFullWidth) {
-      closePan?.();
-    }
-  }, [openSources, sources, isFullWidth, closePan]);
+        return {
+          content: formatJsonMarkdown(section.content),
+          sources: sectionSources,
+        };
+      })
+      .filter((section) => section.content || section.sources.length > 0);
 
-  if (isError && typeof content !== 'string') {
-    return null;
-  }
+    return {
+      allSources,
+      sourceSections: sections,
+    };
+  }, [structuredRawSources, inlineSources, inlineSourceSections]);
+
+  const handleOpenSources = useCallback(
+    (sourceList) => {
+      if (!sourceList?.length) return;
+      openSources?.(sourceList);
+    },
+    [openSources]
+  );
 
   let documentData = !isError ? extractDocumentData(content) : null;
 
@@ -177,6 +201,30 @@ export const AgentMessageItem = memo(function AgentMessageItem({
 
   const isDocumentLike = Boolean(documentData) || hasDocumentDataMarkers(content);
   const containerMaxWidth = isDocumentLike ? 'max-w-md' : 'w-full';
+  const renderMarkdownSection = (markdown, isAnimating = false) => {
+    if (!markdown) {
+      return null;
+    }
+
+    return (
+      <Streamdown
+        className="prose prose-sm max-w-none dark:prose-invert text-foreground/90 dark:text-foreground/85
+        prose-p:text-foreground/90 dark:prose-p:text-foreground/85
+        prose-li:text-foreground/85 dark:prose-li:text-foreground/80
+        prose-strong:text-foreground"
+        animated={{ animation: 'fadeIn' }}
+        isAnimating={isAnimating}
+        plugins={{
+          code,
+        }}
+        rehypePlugins={STREAMDOWN_REHYPE_PLUGINS}
+        components={STREAMDOWN_COMPONENTS}
+        shikiTheme={shikiTheme}
+      >
+        {markdown}
+      </Streamdown>
+    );
+  };
 
   const handleDocumentPreview = useCallback(() => {
     if (!documentData) return;
@@ -256,22 +304,20 @@ export const AgentMessageItem = memo(function AgentMessageItem({
           ) : (
             <ImagePreviewProvider onImagePreview={onImagePreview}>
               <div className="min-w-0">
-                <Streamdown
-                  className="prose prose-sm max-w-none dark:prose-invert text-foreground/90 dark:text-foreground/85
-                  prose-p:text-foreground/90 dark:prose-p:text-foreground/85
-                  prose-li:text-foreground/85 dark:prose-li:text-foreground/80
-                  prose-strong:text-foreground"
-                  animated={{ animation: 'fadeIn' }}
-                  isAnimating={shouldAnimate}
-                  plugins={{
-                    code,
-                  }}
-                  rehypePlugins={STREAMDOWN_REHYPE_PLUGINS}
-                  components={STREAMDOWN_COMPONENTS}
-                  shikiTheme={shikiTheme}
-                >
-                  {revealedContent}
-                </Streamdown>
+                {hasInlineSourcePlacements
+                  ? sourceSections.map((section, index) => (
+                      <Fragment key={`source-section-${index}`}>
+                        {renderMarkdownSection(section.content)}
+                        {section.sources.length > 0 && openSources && (
+                          <SourceCitations
+                            sources={section.sources}
+                            labelVariant="first-source"
+                            className="mb-3"
+                          />
+                        )}
+                      </Fragment>
+                    ))
+                  : renderMarkdownSection(revealedContent, shouldAnimateMarkdown)}
                 {generatedImage && (
                   <GeneratedImagePreview
                     image={generatedImage}
@@ -283,8 +329,12 @@ export const AgentMessageItem = memo(function AgentMessageItem({
           )}
         </div>
 
-        {!isError && sources.length > 0 && openSources && (
-          <SourceCitations sources={sources} onOpen={handleOpenSources} />
+        {!isError && allSources.length > 0 && openSources && (
+          <SourceCitations
+            sources={allSources}
+            onOpen={() => handleOpenSources(allSources)}
+            labelVariant="aggregate"
+          />
         )}
 
         {showActions && !isStreaming && (
