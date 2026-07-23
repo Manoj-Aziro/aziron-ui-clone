@@ -185,7 +185,7 @@ function LeftPnl({ children, className, ...props }) {
       panelRef={setLeftRef}
       defaultSize="100"
       className={cn(
-        'h-[100cqh] overflow-auto transition-[flex-basis] duration-200 ease-out motion-reduce:transition-none',
+        'h-[100cqh] min-w-0 overflow-auto transition-[flex-basis] duration-200 ease-out motion-reduce:transition-none',
         className
       )}
       minSize={getLeftPanelMinSize({ isFullWidth, isVertical })}
@@ -217,10 +217,13 @@ function RightPnl({ children, isSelectedAgent, className, keepPixelWidth = false
   // filling the group on window resize.
   const keepsPixelWidth = keepPixelWidth && !isFullWidth;
   const groupResizeBehavior = keepsPixelWidth ? 'preserve-pixel-size' : 'preserve-relative-size';
-  // Give the pixel-locked chat room to hold its width when a right-docked drawer
-  // squeezes the group: allow it up to the left panel's floor (70%, since the left
-  // min is 30%) instead of the usual 50% cap, so it keeps its default width rather
-  // than shrinking on narrower screens.
+  // Hold the chat at its default pixel width as the group shrinks (e.g. when a
+  // right-docked sources drawer opens beside it). The 70% cap matches the left
+  // panel's 30% floor, so the panels stay adjacent without squeezing the chat's
+  // composer controls below their default width.
+  const minSize = keepsPixelWidth
+    ? '400px'
+    : getRightPanelSizeLimit({ isFullWidth, isVertical, type: 'min' });
   const maxSize = keepsPixelWidth
     ? '70%'
     : getRightPanelSizeLimit({ isFullWidth, isVertical, type: 'max' });
@@ -229,10 +232,10 @@ function RightPnl({ children, isSelectedAgent, className, keepPixelWidth = false
       panelRef={setRightRef}
       defaultSize="0"
       className={cn(
-        'h-[100cqh] transition-[flex-basis] duration-200 ease-out motion-reduce:transition-none',
+        'h-[100cqh] min-w-0 transition-[flex-basis] duration-200 ease-out motion-reduce:transition-none',
         className
       )}
-      minSize={getRightPanelSizeLimit({ isFullWidth, isVertical, type: 'min' })}
+      minSize={minSize}
       maxSize={maxSize}
       groupResizeBehavior={groupResizeBehavior}
       {...props}

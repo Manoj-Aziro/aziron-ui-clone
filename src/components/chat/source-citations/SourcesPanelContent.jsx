@@ -60,7 +60,7 @@ function SourcePanelRow({ source, index }) {
         className={cn(
           'rounded-lg p-2.5',
           hasUrl &&
-            'cursor-pointer transition-colors hover:bg-muted-foreground/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+            'cursor-pointer transition-colors hover:bg-muted-foreground/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring'
         )}
         {...(hasUrl && {
           role: 'button',

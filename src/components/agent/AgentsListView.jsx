@@ -104,9 +104,9 @@ export function AgentsListView({
   );
 
   return (
-    <section className="@container space-y-4 px-4 py-6 lg:px-8">
-      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div className="space-y-2">
+    <section className="@container min-w-0 max-w-full space-y-4 overflow-x-hidden px-4 py-6 lg:px-8">
+      <header className="flex min-w-0 flex-col justify-between gap-4 @3xl:flex-row @3xl:items-center">
+        <div className="min-w-0 space-y-2">
           <h1
             className="text-3xl font-semibold tracking-tight text-foreground"
             data-testid="agents-heading"
@@ -116,10 +116,10 @@ export function AgentsListView({
           <p className="max-w-2xl text-sm text-muted-foreground">{t('listSubtitle')}</p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 @3xl:w-auto @3xl:flex-nowrap">
           {hasAgents && (
             <>
-              <div className="relative w-full sm:w-[220px]">
+              <div className="relative min-w-[12rem] flex-1 @3xl:w-[220px] @3xl:flex-none">
                 <Search
                   className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
                   aria-hidden

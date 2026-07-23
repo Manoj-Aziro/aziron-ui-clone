@@ -40,7 +40,16 @@ vi.mock('react-resizable-panels', () => ({
       {children}
     </div>
   ),
-  Panel: ({ children, panelRef, defaultSize, minSize, maxSize, className, ...props }) => {
+  Panel: ({
+    children,
+    panelRef,
+    defaultSize,
+    minSize,
+    maxSize,
+    groupResizeBehavior,
+    className,
+    ...props
+  }) => {
     if (panelRef) {
       panelRef('panel-instance');
     }
@@ -52,6 +61,7 @@ vi.mock('react-resizable-panels', () => ({
         data-default-size={String(defaultSize)}
         data-min-size={minSize ? String(minSize) : ''}
         data-max-size={maxSize ? String(maxSize) : ''}
+        data-group-resize-behavior={groupResizeBehavior ?? ''}
         {...props}
       >
         {children}
@@ -130,6 +140,22 @@ describe('ResizableLayout', () => {
     expect(panels[1]).toHaveAttribute('data-default-size', '0');
     expect(panels[1]).toHaveAttribute('data-min-size', '30%');
     expect(panels[1]).toHaveAttribute('data-max-size', '50%');
+  });
+
+  it('keeps the selected agent chat at its default pixel width without overlaying the left panel', () => {
+    render(
+      <ResizableLayout>
+        <ResizableLayout.LeftPanel>left</ResizableLayout.LeftPanel>
+        <ResizableLayout.RightPanel isSelectedAgent keepPixelWidth>
+          right
+        </ResizableLayout.RightPanel>
+      </ResizableLayout>
+    );
+
+    const panels = screen.getAllByTestId('panel');
+    expect(panels[1]).toHaveAttribute('data-min-size', '400px');
+    expect(panels[1]).toHaveAttribute('data-max-size', '70%');
+    expect(panels[1]).toHaveAttribute('data-group-resize-behavior', 'preserve-pixel-size');
   });
 
   it('handles URL-driven clear selection on popstate when chat panel is 0', () => {
