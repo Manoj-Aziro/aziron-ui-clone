@@ -75,7 +75,7 @@ import {
 } from '@/components/ui/empty';
 import { DataTablePagination } from '@/components/ui/pagination';
 import { getErrorMessage } from '@/lib/getErrorMessage';
-import { useAuthUser, isArAdmin } from '@/hooks/use-auth';
+import { useAuthUser, isFinanceUser } from '@/hooks/use-auth';
 import { BILLING_BOOK_OPTIONS, INVOICE_CURRENCY_OPTIONS, TEAM_CATEGORY_OPTIONS } from '@/constants';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -273,7 +273,7 @@ const renderCustomerActionsCell = (props, onEdit) => (
   </div>
 );
 
-const createCustomerColumns = ({ onEdit, userIsArAdmin }) => {
+const createCustomerColumns = ({ onEdit, userCanManageCustomers }) => {
   const columns = [
     columnHelper.accessor('name', {
       header: 'Name',
@@ -305,7 +305,7 @@ const createCustomerColumns = ({ onEdit, userIsArAdmin }) => {
     }),
   ];
 
-  if (userIsArAdmin) {
+  if (userCanManageCustomers) {
     columns.push(
       columnHelper.display({
         id: 'actions',
@@ -355,7 +355,7 @@ const renderEmptyCustomerAction = ({
   hasCustomerSearch,
   setCustomerSearch,
   t,
-  userIsArAdmin,
+  userCanManageCustomers,
 }) => {
   if (hasCustomerSearch) {
     return (
@@ -365,7 +365,7 @@ const renderEmptyCustomerAction = ({
     );
   }
 
-  if (!userIsArAdmin) return null;
+  if (!userCanManageCustomers) return null;
 
   return (
     <Button data-testid="customer-add-button" onClick={handleCreate}>
@@ -382,7 +382,7 @@ const renderCustomersBody = ({
   t,
   table,
   tableData,
-  userIsArAdmin,
+  userCanManageCustomers,
 }) => {
   if (isLoading) {
     return (
@@ -414,7 +414,7 @@ const renderCustomersBody = ({
             hasCustomerSearch,
             setCustomerSearch,
             t,
-            userIsArAdmin,
+            userCanManageCustomers,
           })}
         </EmptyContent>
       </Empty>
@@ -428,7 +428,7 @@ export default function Customers() {
   const { t } = useTranslation(['invoice-customers', 'invoice-common']);
   const dispatch = useDispatch();
   const authUser = useAuthUser();
-  const userIsArAdmin = isArAdmin(authUser);
+  const userCanManageCustomers = isFinanceUser(authUser);
   const {
     customers,
     allCustomers,
@@ -588,7 +588,7 @@ export default function Customers() {
   }, [hasCustomerSearch, debouncedCustomerSearch]);
 
   const handleCreate = () => {
-    if (!userIsArAdmin) {
+    if (!userCanManageCustomers) {
       toast.error(t('messages.unauthorized'));
       return;
     }
@@ -600,7 +600,7 @@ export default function Customers() {
 
   const handleEdit = useCallback(
     (customer) => {
-      if (!userIsArAdmin) {
+      if (!userCanManageCustomers) {
         toast.error(t('messages.unauthorized'));
         return;
       }
@@ -628,11 +628,11 @@ export default function Customers() {
       });
       setCurrencyPopoverOpen(false);
     },
-    [form, openEdit, t, userIsArAdmin]
+    [form, openEdit, t, userCanManageCustomers]
   );
 
   const onSubmit = async (data) => {
-    if (!userIsArAdmin) {
+    if (!userCanManageCustomers) {
       toast.error(t('messages.unauthorized'));
       return;
     }
@@ -657,7 +657,7 @@ export default function Customers() {
     }
   };
 
-  const columns = createCustomerColumns({ onEdit: handleEdit, userIsArAdmin });
+  const columns = createCustomerColumns({ onEdit: handleEdit, userCanManageCustomers });
 
   const tableData = filteredCustomers;
   const isClientPagination = hasCustomerSearch;
@@ -719,7 +719,7 @@ export default function Customers() {
         description={t('customers.subtitle')}
         actions={
           <>
-            {userIsArAdmin && (
+            {userCanManageCustomers && (
               <Button data-testid="customer-add-button" variant="outline" onClick={handleCreate}>
                 <Plus className="mr-2 h-4 w-4" />
                 {t('customers.addButton')}
@@ -795,13 +795,13 @@ export default function Customers() {
         t,
         table,
         tableData,
-        userIsArAdmin,
+        userCanManageCustomers,
       })}
 
       <Dialog
         open={isDialogOpen}
         onOpenChange={(nextOpen) => {
-          if (nextOpen && !userIsArAdmin) {
+          if (nextOpen && !userCanManageCustomers) {
             toast.error(t('messages.unauthorized'));
             return;
           }

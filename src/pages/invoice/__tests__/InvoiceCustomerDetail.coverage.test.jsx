@@ -41,6 +41,9 @@ vi.mock('sonner', () => ({
 vi.mock('@/hooks/use-auth', () => ({
   useAuthUser: () => mockAuthUser,
   isArAdmin: (user) => Array.isArray(user?.groups) && user.groups.includes('ar_admin'),
+  isFinanceUser: (user) =>
+    Array.isArray(user?.groups) &&
+    user.groups.some((group) => ['ar_admin', 'ar_user'].includes(group)),
 }));
 
 vi.mock('react-i18next', () => ({
@@ -59,7 +62,7 @@ import { toast } from 'sonner';
 // ---- Helpers --------------------------------------------------------------
 
 const ADMIN_USER = { groups: ['ar_admin'] };
-const NON_ADMIN_USER = { groups: ['ar_user'] };
+const NON_FINANCE_USER = { groups: ['viewer'] };
 
 const FULL_CUSTOMER = {
   id: 'cust-1',
@@ -163,7 +166,7 @@ describe('InvoiceCustomerDetail - detail view', () => {
     renderPage();
 
     expect(await screen.findByRole('heading', { name: 'Acme Corp' })).toBeInTheDocument();
-    expect(screen.getByText('Read-only customer details.')).toBeInTheDocument();
+    expect(screen.getByText('Customer details and billing profile.')).toBeInTheDocument();
     expect(screen.getByText('Jane Doe')).toBeInTheDocument();
     expect(screen.getByText('jane@acme.com')).toBeInTheDocument();
     expect(screen.getByText('USD, INR')).toBeInTheDocument();
@@ -195,8 +198,8 @@ describe('InvoiceCustomerDetail - detail view', () => {
     expect(await screen.findByRole('button', { name: /Edit Customer/i })).toBeInTheDocument();
   });
 
-  it('hides Edit Customer button for non-admin users', async () => {
-    mockAuthUser = NON_ADMIN_USER;
+  it('hides Edit Customer button for non-finance users', async () => {
+    mockAuthUser = NON_FINANCE_USER;
     renderPage();
     await screen.findByRole('heading', { name: 'Acme Corp' });
     expect(screen.queryByRole('button', { name: /Edit Customer/i })).not.toBeInTheDocument();
@@ -375,13 +378,13 @@ describe('InvoiceCustomerDetail - submit handler', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to save customer'));
   });
 
-  it('blocks submit and warns when user is not an ar_admin', async () => {
+  it('blocks submit and warns when user is not a finance user', async () => {
     // Open the dialog as an admin, then demote the user. Toggling the currency
     // popover triggers a re-render so the component re-reads the non-admin role,
     // exercising the unauthorized guard inside onSubmit.
     const dialog = await openDialog();
-    mockAuthUser = NON_ADMIN_USER;
-    // Trigger a state-driven re-render (popover open) so userIsArAdmin updates.
+    mockAuthUser = NON_FINANCE_USER;
+    // Trigger a state-driven re-render (popover open) so userCanManageCustomers updates.
     fireEvent.click(getCurrencyTrigger(dialog));
     await screen.findAllByRole('checkbox');
 

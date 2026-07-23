@@ -9,7 +9,7 @@ import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { isArAdmin, useAuthUser } from '@/hooks/use-auth';
+import { isFinanceUser, useAuthUser } from '@/hooks/use-auth';
 import { fetchCustomer, updateCustomer } from '@/redux/slices/customerSlice';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 import {
@@ -171,7 +171,7 @@ export default function InvoiceCustomerDetail() {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const authUser = useAuthUser();
-  const userIsArAdmin = isArAdmin(authUser);
+  const userCanManageCustomers = isFinanceUser(authUser);
   const { currentCustomer } = useSelector((state) => state.customer);
 
   const [isLoading, setIsLoading] = useState(true);
@@ -271,7 +271,7 @@ export default function InvoiceCustomerDetail() {
   };
 
   const onSubmit = async (data) => {
-    if (!userIsArAdmin) {
+    if (!userCanManageCustomers) {
       toast.error(t('messages.unauthorized'));
       return;
     }
@@ -306,9 +306,13 @@ export default function InvoiceCustomerDetail() {
           <h1 className="text-2xl font-semibold tracking-tight">
             {customer?.name || 'Customer Details'}
           </h1>
-          <p className="text-sm text-muted-foreground">Read-only customer details.</p>
+          <p className="text-sm text-muted-foreground">
+            {userCanManageCustomers
+              ? 'Customer details and billing profile.'
+              : 'Read-only customer details.'}
+          </p>
         </div>
-        {userIsArAdmin && customer?.id ? (
+        {userCanManageCustomers && customer?.id ? (
           <Button variant="outline" onClick={openEditDialog}>
             <Edit className="mr-2 h-4 w-4" />
             Edit Customer

@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   setSearchParams: vi.fn(),
   authUser: { username: 'admin', roles: ['ar_admin'] },
   isArAdmin: true,
+  isFinanceUser: true,
   state: {
     project: {
       currentProject: {
@@ -61,6 +62,7 @@ vi.mock('sonner', () => ({
 vi.mock('@/hooks/use-auth', () => ({
   useAuthUser: () => mocks.authUser,
   isArAdmin: () => mocks.isArAdmin,
+  isFinanceUser: () => mocks.isFinanceUser,
 }));
 
 vi.mock('@/redux/slices/projectSlice', () => ({
@@ -122,6 +124,7 @@ describe('InvoiceProjectDetail', () => {
     mocks.params = { projectId: 'p1' };
     mocks.searchParams = new URLSearchParams('');
     mocks.isArAdmin = true;
+    mocks.isFinanceUser = true;
     mocks.state.project.currentProject = {
       id: 'p1',
       name: 'Acme Project',
@@ -155,11 +158,13 @@ describe('InvoiceProjectDetail', () => {
     expect(await screen.findByText('Edit Project')).toBeTruthy();
   });
 
-  it('hides admin actions when not ar admin', async () => {
+  it('shows management actions for ar_user finance users', async () => {
     mocks.isArAdmin = false;
+    mocks.isFinanceUser = true;
     render(<InvoiceProjectDetail />);
     await screen.findByRole('heading', { name: 'Acme Project' });
-    expect(screen.queryByRole('button', { name: /Edit/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /Edit/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Upload document/ })).toBeTruthy();
   });
 
   it('renders documents tab empty state when tab is documents', async () => {

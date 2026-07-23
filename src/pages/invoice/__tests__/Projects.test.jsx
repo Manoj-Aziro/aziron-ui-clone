@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
     customer: { allCustomers: [{ id: 'c1', name: 'Acme' }] },
   },
   isArAdmin: true,
+  isFinanceUser: true,
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
   toastInfo: vi.fn(),
@@ -49,6 +50,7 @@ vi.mock('sonner', () => ({
 vi.mock('@/hooks/use-auth', () => ({
   useAuthUser: () => ({ id: 'u1' }),
   isArAdmin: () => mocks.isArAdmin,
+  isFinanceUser: () => mocks.isFinanceUser,
 }));
 
 vi.mock('@/redux/slices/projectSlice', () => ({
@@ -144,6 +146,7 @@ describe('Projects page', () => {
       customer: { allCustomers: [{ id: 'c1', name: 'Acme' }] },
     };
     mocks.isArAdmin = true;
+    mocks.isFinanceUser = true;
     mocks.toastError.mockClear();
     mocks.toastSuccess.mockClear();
     mocks.toastInfo.mockClear();
@@ -157,11 +160,12 @@ describe('Projects page', () => {
     expect(screen.getByText('projects.empty.title')).toBeInTheDocument();
   });
 
-  it('renders non-admin empty state without add button', () => {
+  it('renders ar_user finance empty state with add button', () => {
     mocks.isArAdmin = false;
+    mocks.isFinanceUser = true;
     render(<Projects />);
     expect(screen.getByText('projects.empty.title')).toBeInTheDocument();
-    expect(screen.queryByText('projects.addButton')).not.toBeInTheDocument();
+    expect(screen.getAllByText('projects.addButton').length).toBeGreaterThan(0);
   });
 
   it('renders loading spinner', () => {
@@ -191,12 +195,13 @@ describe('Projects page', () => {
     expect(screen.getByText('Create Project')).toBeInTheDocument();
   });
 
-  it('blocks create for non-admin with toast', () => {
+  it('renders populated table for non-finance users without management actions', () => {
     mocks.isArAdmin = false;
+    mocks.isFinanceUser = false;
     mocks.state.project.projects = sampleProjects;
-    render(<Projects />);
-    // No actions column for non-admin; just ensure rows render
+    const { container } = render(<Projects />);
     expect(screen.getByText('Alpha')).toBeInTheDocument();
+    expect(container.querySelectorAll('table button').length).toBe(0);
   });
 
   it('filters projects via search input', () => {
@@ -284,11 +289,12 @@ describe('Projects page', () => {
     });
   });
 
-  it('blocks create for non-admin via toast on handleCreate', () => {
+  it('hides create affordance for non-finance users', () => {
     mocks.isArAdmin = false;
+    mocks.isFinanceUser = false;
     render(<Projects />);
-    // non-admin has no add button; verify empty render path executed
     expect(screen.getByText('projects.empty.title')).toBeInTheDocument();
+    expect(screen.queryByText('projects.addButton')).not.toBeInTheDocument();
   });
 
   it('shows info toast when CSV export returns no projects', async () => {

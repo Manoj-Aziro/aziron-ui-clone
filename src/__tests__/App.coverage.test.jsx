@@ -4,8 +4,8 @@ import { Outlet } from 'react-router-dom';
 
 // Complementary coverage for src/App.jsx. The sibling App.test.jsx already
 // covers the common guards/routes; this file targets the still-uncovered
-// branches: RequireAdmin (insurance), RequireArAdmin (invoice create/edit/
-// upload), RequireFinance/RequireInvoiceReportsAccess/RequireInterviewAdmin
+// branches: RequireAdmin (insurance), RequireArAdmin (invoice create/edit),
+// RequireFinance/RequireInvoiceReportsAccess/RequireInterviewAdmin
 // unauthenticated redirects, the AuthCallbackRedirect app-connect handoff,
 // and the lazy page modules that the existing suite never navigates to.
 
@@ -123,6 +123,14 @@ vi.mock('@/pages/ProfileInsuranceOverview', () => pageStub('ProfileInsuranceOver
 vi.mock('@/pages/ProfileInsuranceEnrollment', () => pageStub('ProfileInsuranceEnrollmentPage'));
 vi.mock('@/pages/ProfileInsuranceSubmitted', () => pageStub('ProfileInsuranceSubmittedPage'));
 vi.mock('@/pages/Marketplace', () => pageStub('MarketplacePage'));
+vi.mock('@/pages/Pulse/PulseLayout', () => ({
+  default: () => (
+    <div>
+      PulseLayout
+      <Outlet />
+    </div>
+  ),
+}));
 vi.mock('@/pages/Pulse/PulseDashboard', () => pageStub('PulseDashboardPage'));
 vi.mock('@/pages/Pulse/PulsePrReviewOverview', () => pageStub('PulsePrReviewOverviewPage'));
 vi.mock('@/pages/Pulse/PulseSettings', () => pageStub('PulseSettingsPage'));
@@ -353,6 +361,14 @@ describe('App.jsx complementary coverage', () => {
     authState.isAuthenticated = true;
     authState.isFinance = true;
     authState.isArAdmin = true;
+    renderAt('/invoice-projects/proj-1/upload');
+    expect(await screen.findByText('InvoiceProjectUploadPage')).toBeInTheDocument();
+  });
+
+  it('allows non-AR-admin finance users to upload to a project', async () => {
+    authState.isAuthenticated = true;
+    authState.isFinance = true;
+    authState.isArAdmin = false;
     renderAt('/invoice-projects/proj-1/upload');
     expect(await screen.findByText('InvoiceProjectUploadPage')).toBeInTheDocument();
   });

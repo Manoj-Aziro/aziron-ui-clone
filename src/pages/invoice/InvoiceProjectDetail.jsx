@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { isArAdmin, useAuthUser } from '@/hooks/use-auth';
+import { isFinanceUser, useAuthUser } from '@/hooks/use-auth';
 import { fetchProject, updateProject } from '@/redux/slices/projectSlice';
 import { fetchAllCustomers } from '@/redux/slices/customerSlice';
 import { getErrorMessage } from '@/lib/getErrorMessage';
@@ -368,7 +368,7 @@ export default function InvoiceProjectDetail() {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const authUser = useAuthUser();
-  const userIsArAdmin = isArAdmin(authUser);
+  const userCanManageProjects = isFinanceUser(authUser);
   const { currentProject } = useSelector((state) => state.project);
   const { allCustomers } = useSelector((state) => state.customer);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -649,7 +649,7 @@ export default function InvoiceProjectDetail() {
             record.
           </p>
         </div>
-        {userIsArAdmin && project?.id ? (
+        {userCanManageProjects && project?.id ? (
           <div className="flex gap-2">
             <Button asChild>
               <Link to={`/invoice-projects/${project.id}/upload`}>

@@ -70,7 +70,7 @@ import { InvoicePageHeader } from '@/components/invoice/InvoicePageHeader';
 import { DataTablePagination } from '@/components/ui/pagination';
 import { parseDecimalInput } from '@/lib/decimalInput';
 import { getErrorMessage } from '@/lib/getErrorMessage';
-import { useAuthUser, isArAdmin } from '@/hooks/use-auth';
+import { useAuthUser, isFinanceUser } from '@/hooks/use-auth';
 import { useCrudDialogState } from '@/hooks/useCrudDialogState';
 import {
   toTrimmedString,
@@ -264,7 +264,7 @@ const renderProjectActionsCell = (props, onEdit) => (
   </div>
 );
 
-const createProjectColumns = ({ getCustomerNameById, onEdit, userIsArAdmin }) => {
+const createProjectColumns = ({ getCustomerNameById, onEdit, userCanManageProjects }) => {
   const columns = [
     columnHelper.accessor('name', {
       header: 'Project Name',
@@ -292,7 +292,7 @@ const createProjectColumns = ({ getCustomerNameById, onEdit, userIsArAdmin }) =>
     }),
   ];
 
-  if (userIsArAdmin) {
+  if (userCanManageProjects) {
     columns.push(
       columnHelper.display({
         id: 'actions',
@@ -342,7 +342,7 @@ const renderEmptyProjectAction = ({
   hasProjectSearch,
   setProjectSearch,
   t,
-  userIsArAdmin,
+  userCanManageProjects,
 }) => {
   if (hasProjectSearch) {
     return (
@@ -352,7 +352,7 @@ const renderEmptyProjectAction = ({
     );
   }
 
-  if (!userIsArAdmin) return null;
+  if (!userCanManageProjects) return null;
 
   return <Button onClick={handleCreate}>{t('projects.addButton')}</Button>;
 };
@@ -365,7 +365,7 @@ const renderProjectsBody = ({
   t,
   table,
   tableData,
-  userIsArAdmin,
+  userCanManageProjects,
 }) => {
   if (isLoading) {
     return (
@@ -398,7 +398,7 @@ const renderProjectsBody = ({
             hasProjectSearch,
             setProjectSearch,
             t,
-            userIsArAdmin,
+            userCanManageProjects,
           })}
         </EmptyContent>
       </Empty>
@@ -425,7 +425,7 @@ export default function Projects() {
   const { t } = useTranslation(['invoice-projects', 'invoice-common']);
   const dispatch = useDispatch();
   const authUser = useAuthUser();
-  const userIsArAdmin = isArAdmin(authUser);
+  const userCanManageProjects = isFinanceUser(authUser);
   const {
     projects,
     allProjects,
@@ -615,7 +615,7 @@ export default function Projects() {
   };
 
   const handleCreate = () => {
-    if (!userIsArAdmin) {
+    if (!userCanManageProjects) {
       toast.error(t('messages.unauthorized'));
       return;
     }
@@ -630,7 +630,7 @@ export default function Projects() {
 
   const handleEdit = useCallback(
     (project) => {
-      if (!userIsArAdmin) {
+      if (!userCanManageProjects) {
         toast.error(t('messages.unauthorized'));
         return;
       }
@@ -663,11 +663,11 @@ export default function Projects() {
       setIsProjectCodeManuallyEdited(Boolean(project.project_code));
       setProjectCodeSuffix(createRandomCodeToken(4));
     },
-    [form, openEdit, userIsArAdmin, t]
+    [form, openEdit, userCanManageProjects, t]
   );
 
   const onSubmit = async (data) => {
-    if (!userIsArAdmin) {
+    if (!userCanManageProjects) {
       toast.error(t('messages.unauthorized'));
       return;
     }
@@ -698,7 +698,7 @@ export default function Projects() {
   const columns = createProjectColumns({
     getCustomerNameById,
     onEdit: handleEdit,
-    userIsArAdmin,
+    userCanManageProjects,
   });
 
   const tableData = filteredProjects;
@@ -758,7 +758,7 @@ export default function Projects() {
         description={t('projects.subtitle')}
         actions={
           <>
-            {userIsArAdmin && (
+            {userCanManageProjects && (
               <Button variant="outline" onClick={handleCreate}>
                 <Plus className="mr-2 h-4 w-4" />
                 {t('projects.addButton')}
@@ -830,13 +830,13 @@ export default function Projects() {
         t,
         table,
         tableData,
-        userIsArAdmin,
+        userCanManageProjects,
       })}
 
       <Dialog
         open={isDialogOpen}
         onOpenChange={(nextOpen) => {
-          if (nextOpen && !userIsArAdmin) {
+          if (nextOpen && !userCanManageProjects) {
             toast.error(t('messages.unauthorized'));
             return;
           }

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   dispatch: vi.fn(() => ({ unwrap: () => Promise.resolve({}) })),
   isArAdmin: true,
+  isFinanceUser: true,
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
   toastInfo: vi.fn(),
@@ -48,6 +49,7 @@ vi.mock('sonner', () => ({
 vi.mock('@/hooks/use-auth', () => ({
   useAuthUser: () => ({ id: 'u1' }),
   isArAdmin: () => mocks.isArAdmin,
+  isFinanceUser: () => mocks.isFinanceUser,
 }));
 
 vi.mock('@/redux/slices/customerSlice', () => ({
@@ -119,6 +121,7 @@ describe('Customers page', () => {
     mocks.dispatch.mockClear();
     mocks.dispatch.mockImplementation(() => ({ unwrap: () => Promise.resolve({}) }));
     mocks.isArAdmin = true;
+    mocks.isFinanceUser = true;
     mocks.toastError.mockClear();
     mocks.toastSuccess.mockClear();
     mocks.toastInfo.mockClear();
@@ -162,10 +165,11 @@ describe('Customers page', () => {
     expect(screen.getByText('Beta Corp')).toBeInTheDocument();
   });
 
-  it('hides add button for non-admin', () => {
+  it('shows add button for ar_user finance access', () => {
     mocks.isArAdmin = false;
+    mocks.isFinanceUser = true;
     render(<Customers />);
-    expect(screen.queryByTestId('customer-add-button')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('customer-add-button').length).toBeGreaterThan(0);
   });
 
   it('opens create dialog for admin', () => {
@@ -381,8 +385,9 @@ describe('Customers page', () => {
     });
   });
 
-  it('renders a non-admin populated table without action buttons', () => {
+  it('renders a non-finance populated table without action buttons', () => {
     mocks.isArAdmin = false;
+    mocks.isFinanceUser = false;
     mocks.state.customer.customers = sampleCustomers;
     const { container } = render(<Customers />);
     expect(screen.getByText('Acme')).toBeInTheDocument();

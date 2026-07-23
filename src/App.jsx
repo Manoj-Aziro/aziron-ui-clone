@@ -653,9 +653,7 @@ function App() {
                 <Route path="invoice-projects">
                   <Route index element={<ProjectsPage />} />
                   <Route path=":projectId" element={<InvoiceProjectDetailPage />} />
-                  <Route element={<RequireArAdmin />}>
-                    <Route path=":projectId/upload" element={<InvoiceProjectUploadPage />} />
-                  </Route>
+                  <Route path=":projectId/upload" element={<InvoiceProjectUploadPage />} />
                 </Route>
                 <Route path="currency-rates" element={<CurrencyRatesPage />} />
                 <Route path="payments">
