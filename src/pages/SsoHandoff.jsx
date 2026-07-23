@@ -39,9 +39,7 @@ export default function SsoHandoff() {
       // authenticated, so the branch above releases the token. The stored target
       // is re-validated against the external allowlist on the way out, so this
       // can only ever resume a handoff that was already permitted.
-      storePendingPostAuthTarget(
-        `${globalThis.location.pathname}${globalThis.location.search}`
-      );
+      storePendingPostAuthTarget(`${globalThis.location.pathname}${globalThis.location.search}`);
       navigate('/login', { replace: true });
     }
   }, [allowed, isAuthenticated, token, redirect, navigate]);

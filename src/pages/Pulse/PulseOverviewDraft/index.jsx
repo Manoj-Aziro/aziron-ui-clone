@@ -110,16 +110,16 @@ export default function PulseOverviewDraft() {
         <TabsContent value="fixes">
           <FixesTab filter={filter} />
         </TabsContent>
-        <TabsContent value="test-health">
+        <TabsContent className="-mt-2" value="test-health">
           <TestHealthTab />
         </TabsContent>
-        <TabsContent value="cost">
+        <TabsContent className="-mt-2" value="cost">
           <CostTab />
         </TabsContent>
         <TabsContent value="governance">
           <GovernanceTab filter={filter} />
         </TabsContent>
-        <TabsContent value="repositories">
+        <TabsContent className="-mt-2" value="repositories">
           <RepositoriesTab />
         </TabsContent>
         <TabsContent value="operations">

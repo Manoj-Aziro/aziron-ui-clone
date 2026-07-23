@@ -529,6 +529,30 @@ function extractFlowRequest(memory) {
   return match ? match[1].trim() : '';
 }
 
+export function mergeFlowTranscriptTurns({
+  persistedFlowTurns = [],
+  flowTurns = [],
+  flowRunId = null,
+  latestPrompt = '',
+  flowPromptByRun = {},
+}) {
+  const merged = new Map();
+  for (const turn of persistedFlowTurns) merged.set(turn.flowRunId, turn);
+  for (const turn of flowTurns) {
+    merged.set(turn.flowRunId, { ...merged.get(turn.flowRunId), ...turn });
+  }
+  if (flowRunId && !merged.has(flowRunId)) {
+    const maxAt = [...merged.values()].reduce((max, turn) => Math.max(max, turn.at || 0), 0);
+    merged.set(flowRunId, {
+      id: `flow-${flowRunId}`,
+      text: latestPrompt || flowPromptByRun[flowRunId] || '',
+      flowRunId,
+      at: maxAt + 1,
+    });
+  }
+  return [...merged.values()].sort((a, b) => (a.at || 0) - (b.at || 0));
+}
+
 // Multi-agent flow turn card: the SAME "✦ Canvas" shell as TurnCard, but its body is the NESTED
 // multi-stage flow timeline (intent → datasource → data → design → coder → qa → reviewer, with
 // loopbacks) reused from Pulse. Owns the flow-run poll + per-stage event streams so the studio
@@ -1204,25 +1228,20 @@ export default function ChatSlice({
   // must NOT gate on a user "mark" (the auto-prompt path and a reopened project both have zero marks
   // yet a running flow; gating on marks left those stuck on "What should Canvas build?").
   const showEmpty = flowRunId ? false : !sessionId || segments.length === 0;
-  const flowCards = useMemo(() => {
-    const merged = new Map();
-    for (const turn of persistedFlowTurns) merged.set(turn.flowRunId, turn);
-    for (const turn of flowTurns)
-      merged.set(turn.flowRunId, { ...merged.get(turn.flowRunId), ...turn });
-    const latestPrompt =
-      persistedUserMessages[persistedUserMessages.length - 1]?.text ||
-      flowPromptByRun[flowRunId] ||
-      '';
-    if (flowRunId && !merged.has(flowRunId)) {
-      merged.set(flowRunId, {
-        id: `flow-${flowRunId}`,
-        text: latestPrompt,
+  const flowCards = useMemo(
+    () =>
+      mergeFlowTranscriptTurns({
+        persistedFlowTurns,
+        flowTurns,
         flowRunId,
-        at: Date.now(),
-      });
-    }
-    return [...merged.values()].sort((a, b) => (a.at || 0) - (b.at || 0));
-  }, [persistedFlowTurns, flowTurns, flowRunId, persistedUserMessages, flowPromptByRun]);
+        latestPrompt:
+          persistedUserMessages[persistedUserMessages.length - 1]?.text ||
+          flowPromptByRun[flowRunId] ||
+          '',
+        flowPromptByRun,
+      }),
+    [persistedFlowTurns, flowTurns, flowRunId, persistedUserMessages, flowPromptByRun]
+  );
   const handleFlowPromptResolved = useCallback((runId, prompt) => {
     if (!runId || !String(prompt || '').trim()) return;
     setFlowPromptByRun((prev) => {

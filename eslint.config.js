@@ -73,6 +73,7 @@ const browserGlobals = {
   self: 'readonly',
   localStorage: 'readonly',
   sessionStorage: 'readonly',
+  caches: 'readonly',
 };
 
 const nodeGlobals = {

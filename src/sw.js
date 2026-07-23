@@ -30,9 +30,7 @@ self.addEventListener('activate', (event) => {
       .keys()
       .then((keys) =>
         Promise.all(
-          keys
-            .filter((key) => key.startsWith('workbox-precache'))
-            .map((key) => caches.delete(key))
+          keys.filter((key) => key.startsWith('workbox-precache')).map((key) => caches.delete(key))
         )
       )
   );

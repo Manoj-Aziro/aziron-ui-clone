@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import ChatSlice from '../ChatSlice';
+import ChatSlice, { mergeFlowTranscriptTurns } from '../ChatSlice';
 
 const mocks = vi.hoisted(() => ({
   getFlowRun: vi.fn(),
@@ -337,5 +337,45 @@ describe('ChatSlice flow steering', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('mergeFlowTranscriptTurns', () => {
+  it('inserts a missing current flow turn after the max at value and keeps rerenders stable', () => {
+    const persistedFlowTurns = [
+      { id: 'flow-run-1', text: '', flowRunId: 'run-1', at: 100 },
+      { id: 'flow-run-2', text: '', flowRunId: 'run-2', at: 250 },
+    ];
+    const flowTurns = [];
+    const flowPromptByRun = { 'run-3': 'Prompt from memory' };
+    const latestPrompt = 'Newest user prompt';
+
+    const firstRender = mergeFlowTranscriptTurns({
+      persistedFlowTurns,
+      flowTurns,
+      flowRunId: 'run-3',
+      latestPrompt,
+      flowPromptByRun,
+    });
+    const secondRender = mergeFlowTranscriptTurns({
+      persistedFlowTurns,
+      flowTurns,
+      flowRunId: 'run-3',
+      latestPrompt,
+      flowPromptByRun,
+    });
+
+    expect(firstRender.map((turn) => ({ id: turn.id, at: turn.at }))).toEqual([
+      { id: 'flow-run-1', at: 100 },
+      { id: 'flow-run-2', at: 250 },
+      { id: 'flow-run-3', at: 251 },
+    ]);
+    expect(firstRender[2]).toMatchObject({
+      id: 'flow-run-3',
+      flowRunId: 'run-3',
+      text: latestPrompt,
+      at: 251,
+    });
+    expect(secondRender).toEqual(firstRender);
   });
 });
