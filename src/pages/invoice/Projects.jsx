@@ -79,6 +79,11 @@ import {
   toIsoDateStart,
   toInputDate,
 } from './shared/formValueTransforms';
+import {
+  createRandomCodeToken,
+  generateProjectCode,
+  normalizeProjectCode,
+} from './shared/projectCode';
 import * as invoiceApi from '@/services/invoiceApiService';
 import { generateCsv, downloadCsv, downloadExcel } from '@/utils/csvHelper';
 
@@ -104,38 +109,6 @@ const PROJECT_DEFAULT_VALUES = {
   project_manager: '',
   team_size: '',
   priority: 'medium',
-};
-
-const toCodeToken = (value) =>
-  toTrimmedString(value)
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, '');
-
-const createRandomCodeToken = (length = 4) => {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let token = '';
-
-  for (let i = 0; i < length; i += 1) {
-    token += chars[Math.floor(Math.random() * chars.length)];
-  }
-
-  return token;
-};
-
-const normalizeProjectCode = (value) =>
-  toTrimmedString(value)
-    .toUpperCase()
-    .replace(/[^A-Z0-9-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .replace(/-{2,}/g, '-')
-    .slice(0, 50);
-
-const generateProjectCode = ({ projectName, customerName, randomToken }) => {
-  const customerToken = toCodeToken(customerName).slice(0, 3) || 'CUS';
-  const projectToken = toCodeToken(projectName).slice(0, 5) || 'PROJ';
-  const suffixToken = toCodeToken(randomToken).slice(0, 4) || createRandomCodeToken(4);
-
-  return `${customerToken}-${projectToken}-${suffixToken}`;
 };
 
 const normalizeProjectStatus = (project) => {

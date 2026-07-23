@@ -90,7 +90,11 @@ vi.mock('@/lib/backendUrl', () => ({
 
 vi.mock('@/components/invoice/EntitySearchSelect', () => ({
   EntitySearchSelect: ({ value, onValueChange }) => (
-    <select data-testid="entity-select" value={value} onChange={(e) => onValueChange(e.target.value)}>
+    <select
+      data-testid="entity-select"
+      value={value}
+      onChange={(e) => onValueChange(e.target.value)}
+    >
       <option value="c1">Acme Inc</option>
     </select>
   ),
@@ -228,11 +232,23 @@ describe('InvoiceProjectDetail', () => {
     render(<InvoiceProjectDetail />);
     fireEvent.click(await screen.findByRole('button', { name: /Edit/ }));
     await screen.findByText('Edit Project');
-    const dialogCancel = screen
-      .getAllByRole('button', { name: 'Cancel' })
-      .slice(-1)[0];
+    const dialogCancel = screen.getAllByRole('button', { name: 'Cancel' }).slice(-1)[0];
     fireEvent.click(dialogCancel);
     await waitFor(() => expect(screen.queryByText('Edit Project')).toBeNull());
+  });
+
+  it('regenerates project_code from the shared helper after clearing it in edit mode', async () => {
+    render(<InvoiceProjectDetail />);
+    fireEvent.click(await screen.findByRole('button', { name: /Edit/ }));
+    await screen.findByText('Edit Project');
+
+    const codeInput = screen.getByPlaceholderText('PROJ-2026-001');
+    fireEvent.change(codeInput, { target: { value: '' } });
+
+    const nameInput = screen.getByPlaceholderText('Project name');
+    fireEvent.change(nameInput, { target: { value: 'New Project Name' } });
+
+    expect(codeInput.value).toMatch(/^ACM-NEWPR-[A-Z0-9]{4}$/);
   });
 
   it('drives dialog form-field handlers (name, project code, gst switch)', async () => {

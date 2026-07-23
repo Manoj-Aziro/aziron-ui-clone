@@ -356,6 +356,19 @@ describe('Projects page', () => {
     fireEvent.change(gstInput, { target: { value: 'abc' } });
   });
 
+  it('auto-populates project_code from the shared helper when customer and name are entered', () => {
+    render(<Projects />);
+    fireEvent.click(screen.getAllByText('projects.addButton')[0]);
+
+    fireEvent.change(screen.getByTestId('entity-select'), { target: { value: 'c1' } });
+    fireEvent.change(screen.getByPlaceholderText('Project name'), {
+      target: { value: 'My Project' },
+    });
+
+    const codeInput = screen.getByPlaceholderText('PROJ-2026-001');
+    expect(codeInput.value).toMatch(/^ACM-MYPRO-[A-Z0-9]{4}$/);
+  });
+
   it('creates a new project successfully through the dialog form', async () => {
     render(<Projects />);
     fireEvent.click(screen.getAllByText('projects.addButton')[0]);
