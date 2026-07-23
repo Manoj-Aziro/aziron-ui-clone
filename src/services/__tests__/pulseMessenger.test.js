@@ -144,27 +144,6 @@ describe('pulseMessenger', () => {
     expect(callback).toHaveBeenCalledTimes(2);
   });
 
-  it('posts review comment events without waiting for a response', () => {
-    const messenger = new PulseMessenger();
-    const iframeWindow = { postMessage: vi.fn() };
-    messenger.init({ contentWindow: iframeWindow }, 'http://localhost:8080');
-
-    const payload = { session_id: 's1', comments: [{ id: 'c1' }] };
-    messenger.setReviewComments(payload);
-    messenger.openReviewComment({ findingId: 'c1' });
-
-    expect(iframeWindow.postMessage).toHaveBeenNthCalledWith(
-      1,
-      { type: MESSAGE_TYPES.REVIEW_COMMENTS_SET, payload },
-      'http://localhost:8080'
-    );
-    expect(iframeWindow.postMessage).toHaveBeenNthCalledWith(
-      2,
-      { type: MESSAGE_TYPES.REVIEW_COMMENT_OPEN, payload: { findingId: 'c1' } },
-      'http://localhost:8080'
-    );
-  });
-
   it('ignores message from wrong source/origin and invalid message shape', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const messenger = new PulseMessenger();

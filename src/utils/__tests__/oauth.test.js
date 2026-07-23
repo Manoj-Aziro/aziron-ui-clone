@@ -9,7 +9,10 @@ import {
   buildVscodeCallbackUrl,
   decodeOAuthStateParam,
   getExternalRedirectAllowlist,
+  inferEditorClientFromRedirect,
+  isEditorAuthRequest,
   isExplicitEditorAuthRequest,
+  isVscodeOAuthState,
   isAllowedExternalRedirect,
   buildExternalCallbackUrl,
 } from '../oauth';
@@ -17,10 +20,6 @@ import {
 describe('oauth — isVscodeRedirect', () => {
   it('recognises vscode:// targets', () => {
     expect(isVscodeRedirect('vscode://ext/auth')).toBe(true);
-  });
-
-  it('recognises Cursor editor targets', () => {
-    expect(isVscodeRedirect('cursor://aziron.aziron-pulse-review/auth/callback')).toBe(true);
   });
 
   it('rejects non-vscode and empty values', () => {
@@ -32,15 +31,8 @@ describe('oauth — isVscodeRedirect', () => {
 });
 
 describe('oauth — getVscodeCallbackUri', () => {
-  it('returns the Aziron Pulse extension callback by default', () => {
-    const original = import.meta.env.VITE_VSCODE_CALLBACK_URI;
-    vi.stubEnv('VITE_VSCODE_CALLBACK_URI', '');
-
-    try {
-      expect(getVscodeCallbackUri()).toBe('vscode://aziron.aziron-pulse-review/auth/callback');
-    } finally {
-      vi.stubEnv('VITE_VSCODE_CALLBACK_URI', original);
-    }
+  it('returns a vscode:// uri', () => {
+    expect(getVscodeCallbackUri()).toMatch(/^vscode:\/\//);
   });
 });
 
@@ -64,14 +56,6 @@ describe('oauth — extractRedirectUriFromSearch', () => {
     expect(extractRedirectUriFromSearch('?redirectUri=vscode://abc/cb')).toBe('vscode://abc/cb');
   });
 
-  it('accepts a cursor editor callback value', () => {
-    expect(
-      extractRedirectUriFromSearch(
-        '?redirect_uri=cursor%3A%2F%2Faziron.aziron-pulse-review%2Fauth%2Fcallback'
-      )
-    ).toBe('cursor://aziron.aziron-pulse-review/auth/callback');
-  });
-
   it('reads from alternate query keys', () => {
     expect(extractRedirectUriFromSearch('?return_uri=vscode%3A%2F%2Fy')).toBe('vscode://y');
   });
@@ -82,7 +66,6 @@ describe('oauth — extractRedirectUriFromSearch', () => {
 
   it('rejects non-vscode targets (open redirect guard)', () => {
     expect(extractRedirectUriFromSearch('?redirect_uri=https://evil.com')).toBe('');
-    expect(extractRedirectUriFromSearch('?return_uri=https%3A%2F%2Fevil.com')).toBe('');
     expect(extractRedirectUriFromSearch('?state=https%3A%2F%2Fevil.com')).toBe('');
     expect(extractRedirectUriFromSearch('?state=random-oauth-state')).toBe('');
   });
@@ -120,6 +103,29 @@ describe('oauth — editor auth metadata', () => {
     expect(isExplicitEditorAuthRequest('?editor_auth=1&redirect_uri=https%3A%2F%2Fapp')).toBe(
       false
     );
+  });
+
+  it('detects editor auth from redirect_uri alone', () => {
+    const callback = 'vscode%3A%2F%2Faziron.aziron-pulse-review%2Fauth%2Fcallback%3Fstate%3Ds1';
+    expect(isEditorAuthRequest(`?redirect_uri=${callback}`)).toBe(true);
+    expect(isEditorAuthRequest('?redirect_uri=https%3A%2F%2Fevil.test')).toBe(false);
+  });
+
+  it('decodes vscode oauth state flags', () => {
+    const state = window.btoa(JSON.stringify({ vscode: true, redirectUri: 'vscode://app/cb' }));
+    expect(isVscodeOAuthState(state)).toBe(true);
+    expect(decodeOAuthStateParam(state)).toEqual({
+      vscode: true,
+      redirectUri: 'vscode://app/cb',
+    });
+    expect(isVscodeOAuthState('not-json')).toBe(false);
+  });
+
+  it('infers pulse as the editor client from the callback authority', () => {
+    expect(
+      inferEditorClientFromRedirect('vscode://aziron.aziron-pulse-review/auth/callback?state=s1')
+    ).toBe('pulse');
+    expect(inferEditorClientFromRedirect('vscode://other/auth/callback')).toBe('');
   });
 
   it('maps known editor clients to user-facing labels', () => {

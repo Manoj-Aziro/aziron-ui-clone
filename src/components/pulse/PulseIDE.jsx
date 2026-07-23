@@ -6,7 +6,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { useAuth } from '@/hooks/use-auth';
-import { getBackendBaseUrl } from '@/lib/backendUrl';
+import { getPulseBackendBaseUrl } from '@/lib/backendUrl';
 import { AlertCircle, RefreshCw, Info } from 'lucide-react';
 
 /**
@@ -25,7 +25,6 @@ export function PulseIDE({
   pulseId,
   workspacePath: workspacePathProp,
   label,
-  reviewCommentsPayload,
   onFileOpened,
   onError,
 }) {
@@ -34,7 +33,6 @@ export function PulseIDE({
   const [activeFile, setActiveFile] = useState(null);
   const [diagnosticCount, setDiagnosticCount] = useState({ errors: 0, warnings: 0 });
   const [showPasswordInfo, setShowPasswordInfo] = useState(true);
-  const [messengerReady, setMessengerReady] = useState(false);
 
   const iframeRef = useRef(null);
   const messengerRef = useRef(null);
@@ -45,7 +43,7 @@ export function PulseIDE({
   // target the warm-pool session IDE (/api/v1/pulse/sessions/{id}/ide/) which has no pulse_id.
   const idLabel = label || pulseId || 'session';
   const ready = Boolean(pulseId || workspacePathProp);
-  const pulseBaseUrl = getBackendBaseUrl().replace(/\/+$/, '');
+  const pulseBaseUrl = getPulseBackendBaseUrl().replace(/\/+$/, '');
   const workspacePath =
     workspacePathProp || `/api/v1/pulse/workspaces/${encodeURIComponent(pulseId)}/ide/`;
   const iframeUrl = token
@@ -149,7 +147,6 @@ export function PulseIDE({
         );
 
         unsubscribersRef.current = unsubscribers;
-        setMessengerReady(true);
         setLoading(false);
         setError(null);
       } catch (err) {
@@ -176,26 +173,11 @@ export function PulseIDE({
       // Unsubscribe from all events
       unsubscribersRef.current.forEach((unsubscribe) => unsubscribe());
       unsubscribersRef.current = [];
-      setMessengerReady(false);
 
       // Note: We don't destroy the messenger singleton here
       // as it may be reused by other instances
     };
   }, [ready, pulseId, workspacePathProp, pulseOrigin, onFileOpened, onError]);
-
-  useEffect(() => {
-    if (!messengerReady || !reviewCommentsPayload || !messengerRef.current) {
-      return;
-    }
-    try {
-      messengerRef.current.setReviewComments(reviewCommentsPayload);
-    } catch (err) {
-      console.error('[PulseIDE] Failed to sync review comments:', err);
-      if (onError) {
-        onError(err.message);
-      }
-    }
-  }, [messengerReady, reviewCommentsPayload, onError]);
 
   // Retry loading
   const handleRetry = () => {
@@ -312,7 +294,6 @@ PulseIDE.propTypes = {
   pulseId: PropTypes.string,
   workspacePath: PropTypes.string,
   label: PropTypes.string,
-  reviewCommentsPayload: PropTypes.object,
   onFileOpened: PropTypes.func,
   onError: PropTypes.func,
 };

@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 
 function LegendKey({ children }) {
   return (
-    <kbd className="rounded border border-border bg-muted px-1 font-mono text-[10px] leading-4 text-foreground">
+    <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-xs leading-5 text-foreground">
       {children}
     </kbd>
   );
@@ -21,7 +21,7 @@ export function ComposerTriggerLegend({ className }) {
   return (
     <div
       className={cn(
-        'mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground',
+        'mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground',
         className
       )}
     >

@@ -6,24 +6,26 @@ import { toast } from 'sonner';
 import { Spinner } from '@/components/ui/spinner';
 import { LoginForm } from '@/components/login-form';
 import { useAuth } from '@/hooks/use-auth';
-import { login, ssoLogin } from '@/redux/slices/authSlice';
+import { login, normalizeAuthSessionPayload, ssoLogin } from '@/redux/slices/authSlice';
 import { setUserBackendUrl } from '@/lib/backendUrl';
 import {
   buildVscodeCallbackUrl,
+  EDITOR_AUTH_REQUEST_STORAGE_KEY,
   extractRedirectUriFromSearch,
   getEditorClientFromSearch,
   getEditorClientLabel,
   getVscodeCallbackUri,
+  inferEditorClientFromRedirect,
   isExplicitEditorAuthRequest,
   isVscodeRedirect,
 } from '@/utils/oauth';
 import { consumePendingPostAuthTarget, storePendingPostAuthTarget } from '@/utils/postAuthRedirect';
+import { buildVisitorAppCallbackUrl } from '@/utils/visitorAppRedirect';
 import azironGroupedLogo from '@/assets/gif/aziron-logo.gif';
 import { MS_OAUTH_STATE_STORAGE_KEY, VS_CODE_REDIRECT_DELAY_MS } from '@/constants';
 
 const isElectron = /electron/i.test(navigator?.userAgent ?? '');
 const AUTH_STORAGE_KEY = 'aziron-auth';
-const EDITOR_AUTH_REQUEST_STORAGE_KEY = 'aziron_editor_auth_request';
 const EDITOR_AUTH_REQUEST_MAX_AGE_MS = 10 * 60 * 1000;
 
 const normalizeEditorClient = (client = '') =>
@@ -93,22 +95,61 @@ const readPersistedAuthToken = () => {
   }
 };
 
+const EDITOR_AUTH_HANDOFF_PREFIX = 'aziron_editor_handoff:';
+
+const getEditorHandoffState = (redirectUri = '') => {
+  try {
+    return new URL(redirectUri).searchParams.get('state') || '';
+  } catch {
+    return '';
+  }
+};
+
+const hasEditorHandoffCompleted = (redirectUri = '') => {
+  const state = getEditorHandoffState(redirectUri);
+  if (!state) {
+    return false;
+  }
+  return window.sessionStorage.getItem(`${EDITOR_AUTH_HANDOFF_PREFIX}${state}`) === 'done';
+};
+
+const markEditorHandoffCompleted = (redirectUri = '') => {
+  const state = getEditorHandoffState(redirectUri);
+  if (state) {
+    window.sessionStorage.setItem(`${EDITOR_AUTH_HANDOFF_PREFIX}${state}`, 'done');
+  }
+};
+
+const getLocationStateTarget = (fromLocation) => {
+  if (!fromLocation) return null;
+  if (typeof fromLocation === 'string') return fromLocation;
+  if (typeof fromLocation !== 'object') return null;
+
+  const pathname = typeof fromLocation.pathname === 'string' ? fromLocation.pathname : '';
+  const search = typeof fromLocation.search === 'string' ? fromLocation.search : '';
+  const hash = typeof fromLocation.hash === 'string' ? fromLocation.hash : '';
+
+  if (!pathname) return null;
+  return `${pathname}${search}${hash}`;
+};
+
 export default function Login() {
   const location = useLocation();
   const navigate = useNavigate();
   const dispatch = useDispatch();
-  const { isAuthenticated, token } = useAuth();
-  const locationKey = typeof location.key === 'string' ? location.key : '';
-  const locationPathname = location.pathname || '';
-  const locationHash = location.hash || '';
+  const { isAuthenticated, token, user: authUser } = useAuth();
 
   const locationSearch = location.search || '';
+  const locationStateFrom = location.state?.from;
+  const locationStateTarget = useMemo(
+    () => getLocationStateTarget(locationStateFrom),
+    [locationStateFrom]
+  );
   const params = new window.URLSearchParams(locationSearch);
   const authCode = params.get('code');
   const stateParam = params.get('state');
   const vscodeCandidate = extractRedirectUriFromSearch(locationSearch);
   const queryEditorClient = getEditorClientFromSearch(locationSearch);
-  const explicitEditorAuthRequest = isExplicitEditorAuthRequest(locationSearch);
   const storedEditorAuthRequest = useMemo(
     () => readStoredEditorAuthRequest(locationSearch),
     [locationSearch]
@@ -139,26 +180,51 @@ export default function Login() {
     }
   }, [stateParam]);
   const editorClient =
-    queryEditorClient || stateEditorClient || storedEditorAuthRequest?.editorClient || '';
+    queryEditorClient ||
+    stateEditorClient ||
+    storedEditorAuthRequest?.editorClient ||
+    inferEditorClientFromRedirect(effectiveEditorRedirectUri) ||
+    '';
   const editorProductName = getEditorClientLabel(editorClient);
   const hasProcessedRef = useRef(false);
   const vscodeTimerRef = useRef(null);
+  const [persistedEditorRedirectUri, setPersistedEditorRedirectUri] = useState('');
   const [editorReturn, setEditorReturn] = useState(null);
   const authenticatedToken = isAuthenticated && token ? token : '';
+
+  const resolvedEditorRedirectUri =
+    effectiveEditorRedirectUri ||
+    persistedEditorRedirectUri ||
+    readStoredEditorAuthRequest()?.redirectUri ||
+    '';
+  const isEditorConnectRequest =
+    Boolean(resolvedEditorRedirectUri) || isExplicitEditorAuthRequest(locationSearch);
   const persistedEditorAuthToken = useMemo(() => {
-    if (authCode || authenticatedToken || !effectiveEditorRedirectUri) return '';
+    if (authCode || authenticatedToken || !resolvedEditorRedirectUri) return '';
     return readPersistedAuthToken();
-  }, [authCode, authenticatedToken, effectiveEditorRedirectUri]);
+  }, [authCode, authenticatedToken, resolvedEditorRedirectUri]);
   const editorAuthToken = authenticatedToken || persistedEditorAuthToken;
 
+  useEffect(() => {
+    if (effectiveEditorRedirectUri) {
+      setPersistedEditorRedirectUri(effectiveEditorRedirectUri);
+    }
+  }, [effectiveEditorRedirectUri]);
+
+  useEffect(() => {
+    if (locationStateTarget) {
+      storePendingPostAuthTarget(locationStateTarget);
+    }
+  }, [locationStateTarget]);
+
   const authenticatedEditorReturn = useMemo(() => {
-    if (authCode || !editorAuthToken || !effectiveEditorRedirectUri) return null;
+    if (authCode || !editorAuthToken || !resolvedEditorRedirectUri) return null;
     return {
-      redirectUri: effectiveEditorRedirectUri,
+      redirectUri: resolvedEditorRedirectUri,
       token: editorAuthToken,
       productName: editorProductName,
     };
-  }, [authCode, editorAuthToken, editorProductName, effectiveEditorRedirectUri]);
+  }, [authCode, editorAuthToken, editorProductName, resolvedEditorRedirectUri]);
   const activeEditorReturn = editorReturn || authenticatedEditorReturn;
   const activeEditorReturnRedirectUri = activeEditorReturn?.redirectUri;
   const activeEditorReturnToken = activeEditorReturn?.token;
@@ -176,18 +242,67 @@ export default function Login() {
   );
 
   useEffect(() => {
-    if (!explicitEditorAuthRequest || !vscodeCandidate) return;
+    if (!vscodeCandidate || hasEditorHandoffCompleted(vscodeCandidate)) return;
 
     storeEditorAuthRequest({
       redirectUri: vscodeCandidate,
-      editorClient: queryEditorClient || 'fusionx',
+      editorClient:
+        queryEditorClient || inferEditorClientFromRedirect(vscodeCandidate) || 'fusionx',
     });
-  }, [explicitEditorAuthRequest, queryEditorClient, vscodeCandidate]);
+  }, [queryEditorClient, vscodeCandidate]);
+
+  useEffect(() => {
+    if (authCode || !editorAuthToken || !resolvedEditorRedirectUri || editorReturn) {
+      return;
+    }
+
+    startEditorReturn(resolvedEditorRedirectUri, editorAuthToken);
+  }, [authCode, editorAuthToken, editorReturn, resolvedEditorRedirectUri, startEditorReturn]);
+
+  useEffect(() => {
+    if (!editorReturn || authCode) return;
+    if (!locationSearch.includes('redirect_uri=')) return;
+
+    navigate('/login', { replace: true, state: { editorAuthHandoff: true } });
+  }, [editorReturn, authCode, locationSearch, navigate]);
+
+  const loginPathWithEditorRedirect = useCallback(() => {
+    const redirectUri =
+      effectiveEditorRedirectUri || readStoredEditorAuthRequest()?.redirectUri || '';
+    if (!redirectUri) {
+      return '/login';
+    }
+    return `/login?redirect_uri=${encodeURIComponent(redirectUri)}`;
+  }, [effectiveEditorRedirectUri]);
+
+  const navigateAfterAuthSuccess = useCallback(
+    (session = {}) => {
+      const pendingTarget = consumePendingPostAuthTarget();
+      if (pendingTarget) {
+        navigate(pendingTarget, { replace: true });
+        return;
+      }
+
+      const visitorAppUrl = buildVisitorAppCallbackUrl({
+        user: session.user ?? authUser,
+        token: session.token ?? token,
+      });
+      if (visitorAppUrl) {
+        window.location.replace(visitorAppUrl);
+        return;
+      }
+
+      navigate('/dashboard', { replace: true });
+    },
+    [authUser, navigate, token]
+  );
 
   useEffect(() => {
     if (!activeEditorReturnRedirectUri || !activeEditorReturnToken) return undefined;
+    if (hasEditorHandoffCompleted(activeEditorReturnRedirectUri)) return undefined;
 
     clearStoredEditorAuthRequest();
+    markEditorHandoffCompleted(activeEditorReturnRedirectUri);
 
     if (vscodeTimerRef.current) {
       clearTimeout(vscodeTimerRef.current);
@@ -231,12 +346,14 @@ export default function Login() {
       .unwrap()
       .then((res) => {
         if (cancelled) return;
-        const finalToken = res?.token;
+        const session = normalizeAuthSessionPayload(res);
+        const finalToken = session.token;
 
         if (isVscodeFlow && finalToken) {
           startEditorReturn(vscodeRedirectUri, finalToken);
+          navigate('/login', { replace: true, state: { editorAuthHandoff: true } });
         } else {
-          navigate(getPostAuthSuccessTarget(), { replace: true });
+          navigateAfterAuthSuccess(session);
         }
       })
       .catch((err) => {
@@ -259,8 +376,10 @@ export default function Login() {
     authCode,
     dispatch,
     isVscodeFlow,
+    loginPathWithEditorRedirect,
     stateParam,
     vscodeRedirectUri,
+    navigateAfterAuthSuccess,
     navigate,
     startEditorReturn,
   ]);
@@ -364,12 +483,14 @@ export default function Login() {
         login({ username: values.username.trim(), password: values.password })
       );
       if (login.fulfilled.match(result)) {
-        const finalToken = result.payload?.token;
+        const session = normalizeAuthSessionPayload(result.payload);
+        const finalToken = session.token;
         if (effectiveEditorRedirectUri && finalToken) {
           startEditorReturn(effectiveEditorRedirectUri, finalToken);
+          navigate('/login', { replace: true, state: { editorAuthHandoff: true } });
           return;
         }
-        navigate('/dashboard', { replace: true });
+        navigateAfterAuthSuccess(session);
       } else {
         setFormError(result.payload || 'unable to login');
       }
@@ -433,7 +554,7 @@ export default function Login() {
   // -----------------------------
   // Already logged in → redirect
   // -----------------------------
-  if (!authCode && isAuthenticated && effectiveEditorRedirectUri && !activeEditorReturn) {
+  if (!authCode && isAuthenticated && isEditorConnectRequest && !activeEditorReturn) {
     return (
       <div className="h-full p-2">
         <div className="h-full flex items-center justify-center gap-2 rounded-sm p-4">
@@ -446,7 +567,7 @@ export default function Login() {
     );
   }
 
-  if (!authCode && isAuthenticated && !activeEditorReturn)
+  if (!authCode && isAuthenticated && !activeEditorReturn && !isEditorConnectRequest)
     return <Navigate to="/dashboard" replace />;
 
   // -----------------------------
@@ -463,8 +584,8 @@ export default function Login() {
                   Signed in to {activeEditorReturn.productName}
                 </div>
                 <p className="text-sm text-white/70 text-center">
-                  You can return to your editor. If nothing happens automatically, click the button
-                  below.
+                  Return to Cursor. If it does not reopen automatically, click{' '}
+                  <strong>Open Editor</strong> below — the browser may block automatic redirects.
                 </p>
                 <button
                   type="button"

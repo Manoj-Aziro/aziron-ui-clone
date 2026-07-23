@@ -297,7 +297,11 @@ export default function AgingReport() {
                 fetchReportData(nextFilters, viewMode, agingPagination);
               }}
             />
-            <CsvExportButton data={csvData} filename="aging_report.csv" />
+            <CsvExportButton
+              data={csvData}
+              filename="aging_report.csv"
+              currency={reportData?.currency || selectedCurrency}
+            />
           </div>
         }
       />

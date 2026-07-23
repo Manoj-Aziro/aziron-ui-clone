@@ -12,6 +12,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { relativeTime } from '@/lib/pulse/format';
+import { isQueuedCommand, queuedCommandMessage } from '@/services/pulseCommandResult';
 import { pulseApi } from '@/services/pulseApiService';
 
 const STATUSES = ['todo', 'in_progress', 'in_review', 'done', 'blocked'];
@@ -61,12 +62,17 @@ export default function PulseTicketDetail() {
     setLaunching(true);
     try {
       const session = await pulseApi.launchTicketFix(ticketId, {});
-      if (session?.flow_run_id) {
+      // Command control queues the fix; the session/flow is created later by a worker.
+      if (isQueuedCommand(session)) {
+        toast.success(queuedCommandMessage(session, 'Fix'));
+      } else if (session?.flow_run_id) {
         toast.success('Multi-mode fix flow started');
         navigate(`/pulse/flows/${session.flow_definition_id}/runs/${session.flow_run_id}`);
-      } else {
+      } else if (session?.id) {
         toast.success('Agent session started');
         navigate(`/pulse/agent/${session.id}`);
+      } else {
+        toast.success('Fix started');
       }
     } catch (error) {
       toast.error(error.message || 'Failed to launch fix');

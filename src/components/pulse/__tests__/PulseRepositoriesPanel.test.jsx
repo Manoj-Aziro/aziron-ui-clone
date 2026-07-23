@@ -1,7 +1,9 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { renderWithQueryClient as render } from '../../../../tests/utils/renderWithQueryClient';
 import PulseRepositoriesPanel from '../PulseRepositoriesPanel';
+import { groupAvailableRepos } from '../usePulseRepos';
 
 const mocks = vi.hoisted(() => ({
   usePulseRepos: vi.fn(),
@@ -13,10 +15,12 @@ const mocks = vi.hoisted(() => ({
     refreshGitConnectionSkills: vi.fn(),
     autonomy: vi.fn(),
     updateAutonomy: vi.fn(),
+    bulkUnlinkGitConnections: vi.fn(),
   },
 }));
 
-vi.mock('@/components/pulse/usePulseRepos', () => ({
+vi.mock('@/components/pulse/usePulseRepos', async (importOriginal) => ({
+  ...(await importOriginal()),
   usePulseRepos: () => mocks.usePulseRepos(),
 }));
 
@@ -38,42 +42,53 @@ vi.mock('sonner', () => ({
 // The panel reads the auth user to gate admin-only affordances (the manual "Add repo" button; a
 // non-admin's accessible repos link automatically). These repo-management tests exercise that admin
 // Add flow, so render as an admin.
+let mockIsAdmin = true;
 vi.mock('@/hooks/use-auth', () => ({
-  isAdminUser: () => true,
+  isAdminUser: () => mockIsAdmin,
   useAuthUser: () => ({ id: 'admin-1', role: 'admin' }),
 }));
 
-const makeReposState = (overrides = {}) => ({
-  loading: false,
-  connections: [],
-  githubAccounts: [],
-  githubRepos: [],
-  repoIntelligence: [],
-  suggestions: [],
-  packageDependencies: [],
-  errors: { pulse: '', github: '' },
-  counts: { linked: 0, indexed: 0, available: 0, pending: 0 },
-  intelligenceByRepo: new Map(),
-  connectionByRepo: new Map(),
-  indexLog: {},
-  busy: {
-    importing: '',
-    unlinking: '',
-    indexing: '',
-    syncing: '',
-  },
-  actions: {
-    refresh: vi.fn(),
-    importRepository: vi.fn(),
-    unlinkRepository: vi.fn(),
-    triggerIndex: vi.fn(),
-    syncRepo: vi.fn(),
-    decideSuggestion: vi.fn(),
-    updateConnectionBranch: vi.fn(),
-    updateConnectionToggle: vi.fn(),
-  },
-  ...overrides,
-});
+const makeReposState = (overrides = {}) => {
+  const base = {
+    loading: false,
+    connections: [],
+    githubAccounts: [],
+    githubRepos: [],
+    repoIntelligence: [],
+    suggestions: [],
+    packageDependencies: [],
+    errors: { pulse: '', github: '' },
+    counts: { linked: 0, indexed: 0, available: 0, pending: 0 },
+    intelligenceByRepo: new Map(),
+    connectionByRepo: new Map(),
+    indexLog: {},
+    busy: {
+      importing: '',
+      unlinking: '',
+      bulkUnlinking: [],
+      indexing: '',
+      syncing: '',
+    },
+    actions: {
+      refresh: vi.fn(),
+      importRepository: vi.fn(),
+      unlinkRepository: vi.fn(),
+      bulkUnlinkRepositories: vi.fn(),
+      triggerIndex: vi.fn(),
+      syncRepo: vi.fn(),
+      decideSuggestion: vi.fn(),
+      updateConnectionBranch: vi.fn(),
+      updateConnectionToggle: vi.fn(),
+    },
+    ...overrides,
+  };
+  // Mirrors usePulseRepos: the panel now reads the deduped list straight off the hook rather than
+  // computing its own, so the mock has to produce it the same way (unless a test overrides it).
+  return {
+    ...base,
+    availableRepos: overrides.availableRepos ?? groupAvailableRepos(base.githubRepos),
+  };
+};
 
 describe('PulseRepositoriesPanel', () => {
   beforeEach(() => {
@@ -394,6 +409,54 @@ describe('PulseRepositoriesPanel', () => {
     });
   });
 
+  it('pins a custom per-repo flow model from the picker', async () => {
+    mocks.pulseApi.gitConnectionSkills.mockResolvedValue({ skills: [], roles: {}, total: 0 });
+    mocks.pulseApi.autonomy.mockResolvedValue({ llm_models: { review: 'claude-opus-4-8' } });
+    mocks.pulseApi.updateGitConnection.mockResolvedValue({
+      llm_models: { review: 'claude-opus-4-9', fix: 'claude-sonnet-4-6' },
+    });
+    const updateConnectionToggle = vi.fn();
+    mocks.usePulseRepos.mockReturnValue(
+      makeReposState({
+        connections: [
+          {
+            id: 'conn-1',
+            provider: 'github',
+            repo_full_name: 'org/app',
+            repo_url: 'https://github.com/org/app',
+            default_branch: 'develop',
+            review_enabled: true,
+            rca_enabled: true,
+            fix_enabled: false,
+            risk_autocalibrate_enabled: false,
+            llm_models: { fix: 'claude-sonnet-4-6' },
+          },
+        ],
+        counts: { linked: 1, indexed: 0, available: 0, pending: 0 },
+        actions: {
+          ...makeReposState().actions,
+          updateConnectionToggle,
+        },
+      })
+    );
+
+    render(<PulseRepositoriesPanel />);
+
+    fireEvent.click(screen.getByTestId('flow-model-review'));
+    const customInput = await screen.findByPlaceholderText('Custom model id');
+    fireEvent.change(customInput, { target: { value: 'claude-opus-4-9' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Set' }));
+
+    await waitFor(() =>
+      expect(mocks.pulseApi.updateGitConnection).toHaveBeenCalledWith('conn-1', {
+        llm_models: { review: 'claude-opus-4-9', fix: 'claude-sonnet-4-6' },
+      })
+    );
+    expect(updateConnectionToggle).toHaveBeenCalledWith('conn-1', {
+      llm_models: { review: 'claude-opus-4-9', fix: 'claude-sonnet-4-6' },
+    });
+  });
+
   it('saves a global flow-model default from the Flow models card', async () => {
     mocks.pulseApi.autonomy.mockResolvedValue({ llm_models: { fix: 'claude-sonnet-4-6' } });
     mocks.pulseApi.updateAutonomy.mockResolvedValue({
@@ -424,5 +487,198 @@ describe('PulseRepositoriesPanel', () => {
     await waitFor(() =>
       expect(screen.getByTestId('global-flow-model-review')).toHaveTextContent('gpt-5.4')
     );
+  });
+
+  it('saves a custom global flow-model default from the Flow models card', async () => {
+    mocks.pulseApi.autonomy.mockResolvedValue({ llm_models: { fix: 'claude-sonnet-4-6' } });
+    mocks.pulseApi.updateAutonomy.mockResolvedValue({
+      llm_models: { fix: 'claude-sonnet-4-6', review: 'claude-opus-4-9' },
+    });
+    mocks.usePulseRepos.mockReturnValue(makeReposState());
+
+    render(<PulseRepositoriesPanel />);
+
+    const reviewTrigger = await screen.findByTestId('global-flow-model-review');
+    fireEvent.click(reviewTrigger);
+    const customInput = await screen.findByPlaceholderText('Custom model id');
+    fireEvent.change(customInput, { target: { value: 'claude-opus-4-9' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Set' }));
+
+    await waitFor(() =>
+      expect(mocks.pulseApi.updateAutonomy).toHaveBeenCalledWith({
+        llm_models: { fix: 'claude-sonnet-4-6', review: 'claude-opus-4-9' },
+      })
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('global-flow-model-review')).toHaveTextContent('claude-opus-4-9')
+    );
+  });
+
+  it('shows Select button on linked tab for admins with connections', () => {
+    mocks.usePulseRepos.mockReturnValue(
+      makeReposState({
+        connections: [
+          {
+            id: 'conn-1',
+            provider: 'github',
+            repo_full_name: 'org/app',
+            default_branch: 'main',
+            review_enabled: true,
+          },
+        ],
+        counts: { linked: 1, indexed: 0, available: 0, pending: 0 },
+      })
+    );
+
+    render(<PulseRepositoriesPanel />);
+
+    expect(screen.getByRole('button', { name: /Select/i })).toBeInTheDocument();
+  });
+
+  it('enters bulk select mode showing checkboxes and Cancel button', () => {
+    mocks.usePulseRepos.mockReturnValue(
+      makeReposState({
+        connections: [
+          {
+            id: 'conn-1',
+            provider: 'github',
+            repo_full_name: 'org/app',
+            default_branch: 'main',
+            review_enabled: true,
+          },
+        ],
+        counts: { linked: 1, indexed: 0, available: 0, pending: 0 },
+      })
+    );
+
+    render(<PulseRepositoriesPanel />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Select/i }));
+
+    expect(screen.getByRole('button', { name: /Cancel/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Select$/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /Select org\/app/i })).toBeInTheDocument();
+  });
+
+  it('shows Unlink button with count when repos are selected', () => {
+    mocks.usePulseRepos.mockReturnValue(
+      makeReposState({
+        connections: [
+          {
+            id: 'conn-1',
+            provider: 'github',
+            repo_full_name: 'org/app',
+            default_branch: 'main',
+            review_enabled: true,
+          },
+          {
+            id: 'conn-2',
+            provider: 'github',
+            repo_full_name: 'org/web',
+            default_branch: 'main',
+            review_enabled: true,
+          },
+        ],
+        counts: { linked: 2, indexed: 0, available: 0, pending: 0 },
+      })
+    );
+
+    render(<PulseRepositoriesPanel />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Select/i }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Select org\/app/i }));
+
+    expect(screen.getByRole('button', { name: /Unlink \(1\)/i })).toBeInTheDocument();
+  });
+
+  it('selects all repos with the select all checkbox', () => {
+    mocks.usePulseRepos.mockReturnValue(
+      makeReposState({
+        connections: [
+          {
+            id: 'conn-1',
+            provider: 'github',
+            repo_full_name: 'org/app',
+            default_branch: 'main',
+            review_enabled: true,
+          },
+          {
+            id: 'conn-2',
+            provider: 'github',
+            repo_full_name: 'org/web',
+            default_branch: 'main',
+            review_enabled: true,
+          },
+        ],
+        counts: { linked: 2, indexed: 0, available: 0, pending: 0 },
+      })
+    );
+
+    render(<PulseRepositoriesPanel />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Select/i }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Select all repositories/i }));
+
+    expect(screen.getByRole('button', { name: /Unlink \(2\)/i })).toBeInTheDocument();
+    expect(screen.getByText('All selected')).toBeInTheDocument();
+  });
+
+  it('opens ConfirmDialog and calls bulkUnlinkRepositories on confirm', async () => {
+    const bulkUnlinkRepositories = vi.fn().mockResolvedValue(undefined);
+    mocks.usePulseRepos.mockReturnValue(
+      makeReposState({
+        connections: [
+          {
+            id: 'conn-1',
+            provider: 'github',
+            repo_full_name: 'org/app',
+            default_branch: 'main',
+            review_enabled: true,
+          },
+        ],
+        counts: { linked: 1, indexed: 0, available: 0, pending: 0 },
+        actions: {
+          ...makeReposState().actions,
+          bulkUnlinkRepositories,
+        },
+      })
+    );
+
+    render(<PulseRepositoriesPanel />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Select/i }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Select org\/app/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Unlink \(1\)/i }));
+
+    expect(screen.getByText('Unlink 1 repository?')).toBeInTheDocument();
+    expect(screen.getByText(/Remove/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Unlink$/i }));
+
+    await waitFor(() => expect(bulkUnlinkRepositories).toHaveBeenCalledWith(['conn-1']));
+  });
+
+  it('does not show Select button for non-admins', () => {
+    mockIsAdmin = false;
+    mocks.usePulseRepos.mockReturnValue(
+      makeReposState({
+        connections: [
+          {
+            id: 'conn-1',
+            provider: 'github',
+            repo_full_name: 'org/app',
+            default_branch: 'main',
+            review_enabled: true,
+          },
+        ],
+        counts: { linked: 1, indexed: 0, available: 0, pending: 0 },
+      })
+    );
+
+    render(<PulseRepositoriesPanel />);
+
+    expect(screen.queryByRole('button', { name: /Select/i })).not.toBeInTheDocument();
+
+    mockIsAdmin = true;
   });
 });

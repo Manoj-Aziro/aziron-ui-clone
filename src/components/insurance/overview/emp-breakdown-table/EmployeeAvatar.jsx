@@ -1,3 +1,5 @@
+import PropTypes from 'prop-types';
+
 import { cn } from '@/lib/utils';
 import { AVATAR_STYLES } from '../../common/data';
 
@@ -28,3 +30,9 @@ export function EmployeeAvatar({ id, name, className }) {
     </div>
   );
 }
+
+EmployeeAvatar.propTypes = {
+  id: PropTypes.number.isRequired,
+  name: PropTypes.string.isRequired,
+  className: PropTypes.string,
+};

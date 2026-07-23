@@ -87,9 +87,9 @@ export function LineChart({ title, sub, labels = [], series = [], unit = '', dp 
           {asTable ? 'View as chart' : 'View as table'}
         </button>
       </div>
-      {series.length > 1 && (
-        <div className="mb-1 flex flex-wrap gap-3.5">
-          {series.map((s) => (
+      <div className="mb-1 flex min-h-[20px] flex-wrap gap-3.5">
+        {series.length > 1 &&
+          series.map((s) => (
             <span
               key={s.name}
               className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
@@ -101,14 +101,13 @@ export function LineChart({ title, sub, labels = [], series = [], unit = '', dp 
               {s.name}
             </span>
           ))}
-        </div>
-      )}
+      </div>
       {!hasData ? (
         <div className="flex h-[160px] items-center justify-center rounded-lg border border-dashed text-xs text-muted-foreground">
           No data for this metric yet
         </div>
       ) : asTable ? (
-        <div className="overflow-x-auto">
+        <div className="overflow-auto" style={{ maxHeight: H }}>
           <table className="w-full border-collapse text-[12.5px]">
             <thead>
               <tr>
@@ -331,149 +330,151 @@ export function StackedBar({ buckets = [], seriesKeys, dataGraph = 'severity-ove
         </button>
       </div>
 
-      {asTable ? (
-        <div className="overflow-x-auto">
-          <table data-table="severity-over-time" className="w-full text-xs tabular-nums">
-            <thead>
-              <tr className="border-b text-muted-foreground">
-                <th className="py-1 pr-3 text-left font-medium">Day</th>
-                {keys.map((s) => (
-                  <th key={s.key} className="py-1 pr-3 text-right font-medium">
-                    {s.label}
-                  </th>
-                ))}
-                <th className="py-1 text-right font-medium">Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {buckets.map((b, i) => (
-                <tr key={b.bucket} className="border-b border-muted">
-                  <td className="py-1 pr-3">{b.bucket}</td>
+      <div className="relative aspect-[560/210] w-full">
+        {asTable ? (
+          <div className="absolute inset-0 overflow-auto">
+            <table data-table="severity-over-time" className="w-full text-xs tabular-nums">
+              <thead>
+                <tr className="border-b text-muted-foreground">
+                  <th className="py-1 pr-3 text-left font-medium">Day</th>
                   {keys.map((s) => (
-                    <td key={s.key} className="py-1 pr-3 text-right">
-                      {b[s.key] || 0}
-                    </td>
+                    <th key={s.key} className="py-1 pr-3 text-right font-medium">
+                      {s.label}
+                    </th>
                   ))}
-                  <td className="py-1 text-right font-medium">{totals[i]}</td>
+                  <th className="py-1 text-right font-medium">Total</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <div className="relative">
-          <svg
-            ref={svgRef}
-            viewBox={`0 0 ${W} ${H}`}
-            className="block h-auto w-full"
-            role="img"
-            aria-label="Findings by severity over time"
-          >
-            {[0, 1, 2, 3, 4].map((g) => {
-              const y = m.t + ((H - m.t - m.b) * g) / 4;
-              return (
-                <g key={g}>
-                  <line
-                    x1={m.l}
-                    x2={W - m.r}
-                    y1={y}
-                    y2={y}
-                    className="stroke-border"
-                    strokeWidth="1"
-                  />
-                  <text
-                    x={m.l - 6}
-                    y={y + 3.5}
-                    textAnchor="end"
-                    className="fill-muted-foreground text-[10px] tabular-nums"
-                  >
-                    {Math.round(max * (1 - g / 4))}
-                  </text>
-                </g>
-              );
-            })}
-            <line
-              x1={m.l}
-              x2={W - m.r}
-              y1={H - m.b}
-              y2={H - m.b}
-              className="stroke-muted-foreground/40"
-              strokeWidth="1"
-            />
-            {buckets.map((b, i) => {
-              const x = m.l + band * i + (band - bw) / 2;
-              let acc = 0;
-              const segs = keys.map((s, si) => {
-                const v = b[s.key] || 0;
-                if (!v) return null;
-                const y1 = Y(acc + v);
-                const h = Y(acc) - Y(acc + v);
-                const isTop = keys.slice(si + 1).every((t) => !(b[t.key] || 0));
-                const rTop = isTop ? 4 : 0;
-                acc += v;
+              </thead>
+              <tbody>
+                {buckets.map((b, i) => (
+                  <tr key={b.bucket} className="border-b border-muted">
+                    <td className="py-1 pr-3">{b.bucket}</td>
+                    {keys.map((s) => (
+                      <td key={s.key} className="py-1 pr-3 text-right">
+                        {b[s.key] || 0}
+                      </td>
+                    ))}
+                    <td className="py-1 text-right font-medium">{totals[i]}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <>
+            <svg
+              ref={svgRef}
+              viewBox={`0 0 ${W} ${H}`}
+              className="block h-full w-full"
+              role="img"
+              aria-label="Findings by severity over time"
+            >
+              {[0, 1, 2, 3, 4].map((g) => {
+                const y = m.t + ((H - m.t - m.b) * g) / 4;
                 return (
-                  <path
-                    key={s.key}
-                    className={`${s.className} stroke-card`}
-                    strokeWidth="2"
-                    d={`M${x},${y1 + h} L${x},${y1 + rTop} Q${x},${y1} ${x + rTop},${y1} L${x + bw - rTop},${y1} Q${x + bw},${y1} ${x + bw},${y1 + rTop} L${x + bw},${y1 + h} Z`}
-                  />
-                );
-              });
-              return (
-                <g key={b.bucket}>
-                  {segs}
-                  {(i % step === 0 || i === buckets.length - 1) && (
+                  <g key={g}>
+                    <line
+                      x1={m.l}
+                      x2={W - m.r}
+                      y1={y}
+                      y2={y}
+                      className="stroke-border"
+                      strokeWidth="1"
+                    />
                     <text
-                      x={x + bw / 2}
-                      y={H - m.b + 14}
-                      textAnchor="middle"
+                      x={m.l - 6}
+                      y={y + 3.5}
+                      textAnchor="end"
                       className="fill-muted-foreground text-[10px] tabular-nums"
                     >
-                      {b.bucket.slice(5)}
+                      {Math.round(max * (1 - g / 4))}
                     </text>
-                  )}
-                  <rect
-                    x={m.l + band * i}
-                    y={m.t}
-                    width={band}
-                    height={H - m.t - m.b}
-                    fill="transparent"
-                    onMouseMove={(e) => {
-                      const r = svgRef.current.getBoundingClientRect();
-                      setHover({ i, x: e.clientX - r.left, y: e.clientY - r.top });
-                    }}
-                    onMouseLeave={() => setHover(null)}
-                  />
-                </g>
-              );
-            })}
-          </svg>
-          {hover && (
-            <div
-              className="pointer-events-none absolute z-10 rounded-md border bg-popover px-2 py-1.5 text-xs shadow-md"
-              style={{ left: Math.min(hover.x + 12, W - 130), top: Math.max(0, hover.y - 60) }}
-            >
-              <div className="mb-1 font-medium">{buckets[hover.i].bucket}</div>
-              {keys.map((s) => (
-                <div key={s.key} className="flex items-center gap-2 text-muted-foreground">
-                  <svg width="8" height="8" aria-hidden="true">
-                    <rect width="8" height="8" rx="2" className={s.className} />
-                  </svg>
-                  <span>{s.label}</span>
-                  <b className="ml-auto tabular-nums text-foreground">
-                    {buckets[hover.i][s.key] || 0}
-                  </b>
+                  </g>
+                );
+              })}
+              <line
+                x1={m.l}
+                x2={W - m.r}
+                y1={H - m.b}
+                y2={H - m.b}
+                className="stroke-muted-foreground/40"
+                strokeWidth="1"
+              />
+              {buckets.map((b, i) => {
+                const x = m.l + band * i + (band - bw) / 2;
+                let acc = 0;
+                const segs = keys.map((s, si) => {
+                  const v = b[s.key] || 0;
+                  if (!v) return null;
+                  const y1 = Y(acc + v);
+                  const h = Y(acc) - Y(acc + v);
+                  const isTop = keys.slice(si + 1).every((t) => !(b[t.key] || 0));
+                  const rTop = isTop ? 4 : 0;
+                  acc += v;
+                  return (
+                    <path
+                      key={s.key}
+                      className={`${s.className} stroke-card`}
+                      strokeWidth="2"
+                      d={`M${x},${y1 + h} L${x},${y1 + rTop} Q${x},${y1} ${x + rTop},${y1} L${x + bw - rTop},${y1} Q${x + bw},${y1} ${x + bw},${y1 + rTop} L${x + bw},${y1 + h} Z`}
+                    />
+                  );
+                });
+                return (
+                  <g key={b.bucket}>
+                    {segs}
+                    {(i % step === 0 || i === buckets.length - 1) && (
+                      <text
+                        x={x + bw / 2}
+                        y={H - m.b + 14}
+                        textAnchor="middle"
+                        className="fill-muted-foreground text-[10px] tabular-nums"
+                      >
+                        {b.bucket.slice(5)}
+                      </text>
+                    )}
+                    <rect
+                      x={m.l + band * i}
+                      y={m.t}
+                      width={band}
+                      height={H - m.t - m.b}
+                      fill="transparent"
+                      onMouseMove={(e) => {
+                        const r = svgRef.current.getBoundingClientRect();
+                        setHover({ i, x: e.clientX - r.left, y: e.clientY - r.top });
+                      }}
+                      onMouseLeave={() => setHover(null)}
+                    />
+                  </g>
+                );
+              })}
+            </svg>
+            {hover && (
+              <div
+                className="pointer-events-none absolute z-10 rounded-md border bg-popover px-2 py-1.5 text-xs shadow-md"
+                style={{ left: Math.min(hover.x + 12, W - 130), top: Math.max(0, hover.y - 60) }}
+              >
+                <div className="mb-1 font-medium">{buckets[hover.i].bucket}</div>
+                {keys.map((s) => (
+                  <div key={s.key} className="flex items-center gap-2 text-muted-foreground">
+                    <svg width="8" height="8" aria-hidden="true">
+                      <rect width="8" height="8" rx="2" className={s.className} />
+                    </svg>
+                    <span>{s.label}</span>
+                    <b className="ml-auto tabular-nums text-foreground">
+                      {buckets[hover.i][s.key] || 0}
+                    </b>
+                  </div>
+                ))}
+                <div className="mt-1 flex justify-between border-t pt-1">
+                  <span>Total</span>
+                  <b className="tabular-nums">{totals[hover.i]}</b>
                 </div>
-              ))}
-              <div className="mt-1 flex justify-between border-t pt-1">
-                <span>Total</span>
-                <b className="tabular-nums">{totals[hover.i]}</b>
               </div>
-            </div>
-          )}
-        </div>
-      )}
+            )}
+          </>
+        )}
+      </div>
     </div>
   );
 }
@@ -639,7 +640,7 @@ export function ClusterGraph({ data, onExpand, W = 560, H = 360 }) {
       </div>
 
       {table ? (
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto max-h-[40rem] mb-10">
           <table className="w-full text-xs">
             <thead>
               <tr className="border-b text-left text-muted-foreground">

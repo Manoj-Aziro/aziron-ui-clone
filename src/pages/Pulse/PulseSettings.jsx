@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   Archive,
@@ -55,6 +56,7 @@ import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import { startGitHubConnection } from '@/lib/appConnections';
 import { pulseApi } from '@/services/pulseApiService';
+import { PULSE_QUERY_KEYS } from '@/components/pulse/dashboard/pulseDashboardData';
 import { usePulseRepos } from '@/components/pulse/usePulseRepos';
 import PulseRepositoriesPanel from '@/components/pulse/PulseRepositoriesPanel';
 import GitHubAppCard from '@/components/setting/GitHubAppCard';
@@ -64,7 +66,6 @@ import { isAdminUser, useAuthUser } from '@/hooks/use-auth';
 const TABS = [
   { id: 'connections', label: 'Connections', icon: Plug },
   { id: 'repositories', label: 'Repositories', icon: GitBranch },
-  { id: 'projects', label: 'Projects', icon: FolderGit2 },
   { id: 'risk', label: 'Risk budget', icon: SlidersHorizontal },
   { id: 'rollout', label: 'Rollout mode', icon: ToggleRight },
   { id: 'runtime', label: 'Runtime', icon: ServerCog },
@@ -301,10 +302,15 @@ function DisabledAction({ children, variant = 'outline', size = 'sm', title, cla
 
 function ConnectionsPanel() {
   const navigate = useNavigate();
-  const { githubAccounts, counts, loading } = usePulseRepos();
   const [connecting, setConnecting] = useState(false);
+
+  // usePulseRepos is the same GitHub App/OAuth/Gerrit merge-and-dedupe path the repo picker
+  // (PulseRepositoriesPanel) uses, so this summary's counts can never drift from what the picker
+  // actually shows.
+  const { loading, githubAccounts, counts } = usePulseRepos();
   const githubConnected = githubAccounts.length > 0;
   const githubAccount = githubAccounts[0];
+
   // GitHub App management is admin-only; non-admins never see the org-wide app panel.
   const isAdmin = isAdminUser(useAuthUser());
 
@@ -610,249 +616,17 @@ function ProjectRepoCard({ repo }) {
   );
 }
 
-function ProjectsPanel() {
-  const [query, setQuery] = useState('');
-  const [fleet, setFleet] = useState(null);
-  const [loadingFleet, setLoadingFleet] = useState(true);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      setLoadingFleet(true);
-      try {
-        const res = await pulseApi.fleet();
-        if (!cancelled) setFleet(res);
-      } catch {
-        if (!cancelled) setFleet(null);
-      } finally {
-        if (!cancelled) setLoadingFleet(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  // Live path: render the real per-repo index posture from the fleet API. Fall back to the labelled
-  // sample model only when the API is unavailable, so projects never read as fabricated live config.
-  const live = !!fleet;
-  const liveRepos = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return (fleet?.repos || []).filter(
-      (r) =>
-        !q || `${r.repo} ${r.branch || ''} ${r.cross_repo?.role || ''}`.toLowerCase().includes(q)
-    );
-  }, [fleet, query]);
-
-  return (
-    <div className="space-y-4">
-      <PanelCard
-        icon={FolderGit2}
-        title="Projects"
-        action={
-          <div className="flex w-full items-center gap-2 sm:w-auto">
-            <div className="relative hidden sm:block">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Filter projects"
-                className="h-9 w-56 pl-8"
-              />
-            </div>
-            <DisabledAction
-              variant="default"
-              className="h-8 w-full px-2.5 text-xs sm:w-auto"
-              title="Project onboarding is pending the Pulse project configuration API."
-            >
-              <Plus className="h-4 w-4" />
-              Add project
-            </DisabledAction>
-          </div>
-        }
-      >
-        {loadingFleet ? (
-          <>
-            <div className="space-y-3 border-b px-4 py-3">
-              <div className="flex items-start gap-2">
-                <Skeleton className="mt-0.5 h-4 w-4 rounded" />
-                <div className="min-w-0 flex-1 space-y-2">
-                  <Skeleton className="h-3 w-full" />
-                  <Skeleton className="h-3 w-2/3" />
-                </div>
-                <Skeleton className="h-5 w-28 rounded-md" />
-              </div>
-              <Skeleton className="h-9 w-full sm:hidden" />
-            </div>
-            <div className="divide-y">
-              {Array.from({ length: 4 }).map((_, index) => (
-                <ProjectRepoSkeleton key={index} />
-              ))}
-            </div>
-            <div className="border-t px-4 py-3">
-              <Skeleton className="h-3 w-48" />
-            </div>
-          </>
-        ) : live ? (
-          <>
-            <div className="space-y-3 border-b px-4 py-3">
-              <div className="flex flex-wrap items-start gap-2 text-xs text-muted-foreground">
-                <Layers className="mt-0.5 h-4 w-4 shrink-0" />
-                <span className="min-w-0 flex-1">
-                  Live index posture from the Pulse fleet. Files, symbols, and cross-repo role read
-                  from each repo&apos;s AST snapshot.
-                </span>
-                <Badge variant="secondary" className="rounded-md text-[10px]">
-                  {fleet.repos_indexed} indexed · {fleet.repos_total} linked
-                </Badge>
-              </div>
-              <div className="relative sm:hidden">
-                <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                <Input
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Filter projects"
-                  className="h-9 pl-8"
-                />
-              </div>
-            </div>
-            <div className="divide-y md:hidden">
-              {liveRepos.map((repo, i) => (
-                <ProjectRepoCard key={`${repo.repo}-${i}`} repo={repo} />
-              ))}
-            </div>
-            <div className={cn('hidden md:block', PULSE_TABLE_SCROLL)}>
-              <table className="w-full text-sm">
-                <thead className={PULSE_TABLE_HEAD}>
-                  <tr className="border-b">
-                    <th className="px-4 py-2">Repository</th>
-                    <th className="px-4 py-2">Index</th>
-                    <th className="px-4 py-2 text-right">Files</th>
-                    <th className="px-4 py-2 text-right">Symbols</th>
-                    <th className="px-4 py-2">Cross-repo role</th>
-                    <th className="px-4 py-2 text-right" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {liveRepos.map((repo, i) => {
-                    const cr = repo.cross_repo || {};
-                    return (
-                      <tr
-                        key={`${repo.repo}-${i}`}
-                        className="border-b last:border-0 hover:bg-muted/40"
-                      >
-                        <td className="px-4 py-3">
-                          <div className="font-semibold">{shortRepo(repo.repo)}</div>
-                          <div className="text-xs text-muted-foreground">{repo.branch}</div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className="inline-flex items-center gap-1.5 text-xs">
-                            <span
-                              className={cn(
-                                'h-1.5 w-1.5 rounded-full',
-                                repo.status === 'ready'
-                                  ? 'bg-emerald-500'
-                                  : repo.status === 'failed'
-                                    ? 'bg-red-500'
-                                    : 'bg-muted-foreground/40'
-                              )}
-                            />
-                            {repo.status}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-right tabular-nums">{repo.files}</td>
-                        <td className="px-4 py-3 text-right tabular-nums">{repo.symbols}</td>
-                        <td className="px-4 py-3">
-                          {cr.role ? (
-                            <span
-                              className={cn(
-                                'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold',
-                                ROLE_TONE[cr.role] || ROLE_TONE.leaf
-                              )}
-                            >
-                              <GitFork className="h-3 w-3" />
-                              {cr.role}
-                            </span>
-                          ) : (
-                            <span className="text-xs text-muted-foreground">—</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <DisabledAction title="Per-project rollout configuration is read-only until the project settings API lands.">
-                            Configure
-                          </DisabledAction>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            {liveRepos.length === 0 ? (
-              <div className="p-8 text-center text-sm text-muted-foreground">
-                No repositories match this filter.
-              </div>
-            ) : null}
-            <div className="border-t px-4 py-3 text-xs text-muted-foreground">
-              {fleet.repos_indexed} of {fleet.repos_total} linked repositories indexed
-            </div>
-          </>
-        ) : (
-          <div className="px-6 py-12 text-center">
-            <p className="text-sm font-medium">Live fleet unavailable</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Per-repo index posture loads from the fleet API — no sample data is shown.
-            </p>
-          </div>
-        )}
-      </PanelCard>
-
-      <PanelCard icon={Plus} title="Add project">
-        <div className="grid gap-4 p-4 md:grid-cols-3">
-          {[
-            ['1 - Repository', 'aziron-keka', '11 repos not yet onboarded'],
-            ['2 - CI job', 'Aziron/PR_Pipelines/...', 'Auto-discovered from Jenkins on save'],
-            ['3 - Initial mode', 'shadow (observe only)', 'Recommended: start in shadow'],
-          ].map(([label, value, help]) => (
-            <label key={label} className="grid gap-1.5">
-              <span className="text-xs font-semibold uppercase text-muted-foreground">{label}</span>
-              <Input value={value} readOnly />
-              <span className="text-xs text-muted-foreground">{help}</span>
-            </label>
-          ))}
-        </div>
-        <div className="flex flex-col justify-end gap-2 border-t bg-muted/15 px-4 py-3 sm:flex-row">
-          <DisabledAction
-            className="h-8 px-2.5 text-xs"
-            title="No draft project form is active in the integrated UI yet."
-          >
-            Cancel
-          </DisabledAction>
-          <DisabledAction
-            variant="default"
-            className="h-8 px-2.5 text-xs"
-            title="Project onboarding is pending the Pulse project configuration API."
-          >
-            <Check className="h-4 w-4" />
-            Onboard project
-          </DisabledAction>
-        </div>
-      </PanelCard>
-    </div>
-  );
-}
-
+const profiles = [
+  ['merge-gate', '0.08', '90s', '~3% of suite', 'on', '2 files'],
+  ['main', '0.04', '240s', '~8% of suite', 'on', '9 files'],
+  ['release', '0.00', 'full', '100%', 'n/a', '325 files'],
+];
 function RiskPanel({ settings, onPatch }) {
   const cut = settings?.risk_budget?.cut_line ?? 8;
   const setCut = (v) => onPatch?.('risk_budget', { ...(settings?.risk_budget || {}), cut_line: v });
   const selected = Math.max(1, Math.round(8 - (cut / 100) * 14));
   const tia = Math.max(4, Math.round(28 - (cut / 100) * 40));
   const skipped = Math.max(0, 100 - selected - tia);
-  const profiles = [
-    ['merge-gate', '0.08', '90s', '~3% of suite', 'on', '2 files'],
-    ['main', '0.04', '240s', '~8% of suite', 'on', '9 files'],
-    ['release', '0.00', 'full', '100%', 'n/a', '325 files'],
-  ];
   const budgetMix = [
     ['Selected', `${selected}%`, 'bg-primary'],
     ['File-TIA reach', `${tia}%`, 'bg-blue-500'],
@@ -1176,26 +950,12 @@ function RolloutPanel({ settings, onPatch }) {
 }
 
 function RuntimePanel() {
-  const [fleet, setFleet] = useState(null);
-  const [loadingFleet, setLoadingFleet] = useState(true);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      setLoadingFleet(true);
-      try {
-        const res = await pulseApi.fleet();
-        if (!cancelled) setFleet(res);
-      } catch {
-        if (!cancelled) setFleet(null);
-      } finally {
-        if (!cancelled) setLoadingFleet(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const fleetQuery = useQuery({
+    queryKey: PULSE_QUERY_KEYS.fleet,
+    queryFn: () => pulseApi.fleet(),
+  });
+  const fleet = fleetQuery.data ?? null;
+  const loadingFleet = fleetQuery.isPending;
 
   // Live warm-pool posture + real lease config, all from the fleet API. `jobs` per runner is the
   // AUTHORITATIVE busy count (running sessions claimed by the runner), not the runner's self-reported
@@ -1572,7 +1332,6 @@ function PipelinePanel({ settings, onPatch }) {
                 <th className="px-4 py-2">Stage</th>
                 <th className="px-4 py-2">Role</th>
                 <th className="px-4 py-2">Model</th>
-                <th className="px-4 py-2 text-right" />
               </tr>
             </thead>
             <tbody>
@@ -1592,13 +1351,7 @@ function PipelinePanel({ settings, onPatch }) {
                         options={options}
                         onValueChange={(model) => setModel(key, model)}
                         label={`${stage} model`}
-                        className="w-56"
                       />
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <span className="text-xs text-muted-foreground">
-                        {custom ? 'custom' : 'default'}
-                      </span>
                     </td>
                   </tr>
                 );
@@ -2006,8 +1759,6 @@ function CurrentPanel({ active, settings, onPatch, loadingSettings }) {
   }
 
   switch (active) {
-    case 'projects':
-      return <ProjectsPanel />;
     case 'risk':
       return <RiskPanel settings={settings} onPatch={onPatch} />;
     case 'rollout':
@@ -2035,26 +1786,25 @@ export default function PulseSettings() {
   const active = TABS.some((tab) => tab.id === section) ? section : 'connections';
   const tabRefs = useRef({});
 
+  const queryClient = useQueryClient();
+  const settingsQuery = useQuery({
+    queryKey: PULSE_QUERY_KEYS.testControlSettings,
+    queryFn: () => pulseApi.testControlSettings(),
+  });
   const [settings, setSettings] = useState({});
   const [savedSettings, setSavedSettings] = useState({});
   const [saving, setSaving] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const loading = settingsQuery.isPending;
 
-  const loadSettings = async () => {
-    setLoading(true);
-    try {
-      const res = await pulseApi.testControlSettings();
-      setSettings(res?.settings || {});
-      setSavedSettings(res?.settings || {});
-    } catch {
-      // leave defaults; the panels fall back to their built-in values
-    } finally {
-      setLoading(false);
-    }
-  };
+  // Seeds the editable draft from the fetched settings. The panels below patch `settings` locally
+  // (dirty-tracked against `savedSettings`) until Save persists and updates the shared query cache —
+  // leave defaults on fetch failure; the panels fall back to their built-in values.
   useEffect(() => {
-    loadSettings();
-  }, []);
+    if (settingsQuery.data) {
+      setSettings(settingsQuery.data.settings || {});
+      setSavedSettings(settingsQuery.data.settings || {});
+    }
+  }, [settingsQuery.data]);
 
   useEffect(() => {
     const activeTab = tabRefs.current[active];
@@ -2072,7 +1822,9 @@ export default function PulseSettings() {
     setSaving(true);
     try {
       const res = await pulseApi.saveTestControlSettings(settings);
-      setSavedSettings(res?.settings || settings);
+      const nextSettings = res?.settings || settings;
+      setSavedSettings(nextSettings);
+      queryClient.setQueryData(PULSE_QUERY_KEYS.testControlSettings, { settings: nextSettings });
       toast.success('Settings saved');
     } catch (error) {
       toast.error(error.message || 'Failed to save settings');
@@ -2104,11 +1856,11 @@ export default function PulseSettings() {
           <Button
             variant="outline"
             size="sm"
-            onClick={loadSettings}
+            onClick={() => settingsQuery.refetch()}
             disabled={loading || saving}
             className="h-8 px-2.5 text-xs"
           >
-            <RefreshCw className={cn('h-4 w-4', loading && 'animate-spin')} />
+            <RefreshCw className={cn('h-4 w-4', settingsQuery.isFetching && 'animate-spin')} />
             Re-sync
           </Button>
           <Button

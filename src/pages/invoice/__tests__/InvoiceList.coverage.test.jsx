@@ -80,6 +80,7 @@ vi.mock('@/services/invoiceApiService', () => ({
 vi.mock('@/utils/csvHelper', () => ({
   generateCsv: vi.fn(() => 'csv-content'),
   downloadCsv: vi.fn(),
+  downloadExcel: vi.fn(),
 }));
 
 // EntitySearchSelect uses a Radix Popover that does not open reliably in jsdom.

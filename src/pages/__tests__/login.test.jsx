@@ -46,15 +46,45 @@ vi.mock('@/redux/slices/authSlice', () => ({
       match: (action) => action?.type === 'auth/login/fulfilled',
     },
   }),
+  normalizeAuthSessionPayload: (payload) => {
+    const session =
+      payload && typeof payload.data === 'object' && payload.data !== null
+        ? payload.data
+        : payload || {};
+    return {
+      user: session.user ?? payload?.user ?? null,
+      token:
+        session.token ?? session.access_token ?? payload?.token ?? payload?.access_token ?? null,
+      refresh_token: session.refresh_token ?? session.refreshToken ?? null,
+      expires_at: session.expires_at ?? session.expiresAt ?? null,
+    };
+  },
   ssoLogin: (code) => mocks.ssoThunk(code),
 }));
 
 vi.mock('@/utils/oauth', () => ({
+  EDITOR_AUTH_REQUEST_STORAGE_KEY: 'aziron_editor_auth_request',
   buildVscodeCallbackUrl: (uri, token) => `${uri}${uri.includes('?') ? '&' : '?'}token=${token}`,
   extractRedirectUriFromSearch: (...args) => mocks.extractRedirectUriFromSearch(...args),
   getEditorClientFromSearch: (...args) => mocks.getEditorClientFromSearch(...args),
   getEditorClientLabel: (client) => (client === 'pulse' ? 'Aziron Pulse' : 'FusionX'),
+  getExternalRedirectAllowlist: () =>
+    (import.meta.env.VITE_EXTERNAL_REDIRECT_ALLOWLIST || 'http://localhost:5173')
+      .split(',')
+      .map((value) => value.trim())
+      .filter(Boolean),
   getVscodeCallbackUri: () => 'vscode://default/callback',
+  inferEditorClientFromRedirect: (uri) => (uri?.includes('aziron-pulse-review') ? 'pulse' : ''),
+  isAllowedExternalRedirect: (uri) => {
+    try {
+      return (import.meta.env.VITE_EXTERNAL_REDIRECT_ALLOWLIST || 'http://localhost:5173')
+        .split(',')
+        .map((value) => value.trim())
+        .includes(new URL(uri).origin);
+    } catch {
+      return false;
+    }
+  },
   isExplicitEditorAuthRequest: (...args) => mocks.isExplicitEditorAuthRequest(...args),
   isVscodeRedirect: (candidate) => Boolean(candidate?.startsWith('vscode://')),
 }));
@@ -118,6 +148,7 @@ describe('Login page', () => {
     mocks.extractRedirectUriFromSearch.mockReset();
     mocks.getEditorClientFromSearch.mockReset();
     mocks.isExplicitEditorAuthRequest.mockReset();
+    mocks.location.pathname = '/login';
     mocks.location.search = '';
     mocks.location.hash = '';
     mocks.location.state = null;
@@ -134,11 +165,14 @@ describe('Login page', () => {
 
     Object.defineProperty(window, 'location', {
       configurable: true,
-      value: { origin: 'http://localhost:5173', href: 'http://localhost:5173/login' },
+      value: {
+        origin: 'http://localhost:5173',
+        href: 'http://localhost:5173/login',
+        replace: vi.fn(),
+      },
     });
 
     window.sessionStorage.clear();
-    window.localStorage.removeItem('aziron-auth');
   });
 
   afterEach(() => {
@@ -162,31 +196,10 @@ describe('Login page', () => {
 
     render(<Login />);
 
-    await screen.findByText('Signed in to FusionX');
-    await waitFor(() => {
-      expect(window.location.href).toBe(
-        'vscode://aziron.aziron-pulse-review/auth/callback?state=s1&token=app-token'
-      );
-    });
-  });
-
-  it('returns persisted browser sessions to VS Code before Redux auth hydrates', async () => {
-    mocks.extractRedirectUriFromSearch.mockReturnValue(
-      'vscode://aziron.aziron-pulse-review/auth/callback?state=s4'
-    );
-    mocks.getEditorClientFromSearch.mockReturnValue('pulse');
-    mocks.useAuth.mockReturnValue({ isAuthenticated: false, token: null });
-    window.localStorage.setItem(
-      'aziron-auth',
-      JSON.stringify({ token: 'persisted-app-token', user: { id: 'u1' } })
-    );
-
-    render(<Login />);
-
     await screen.findByText('Signed in to Aziron Pulse');
     await waitFor(() => {
       expect(window.location.href).toBe(
-        'vscode://aziron.aziron-pulse-review/auth/callback?state=s4&token=persisted-app-token'
+        'vscode://aziron.aziron-pulse-review/auth/callback?state=s1&token=app-token'
       );
     });
   });
@@ -281,8 +294,39 @@ describe('Login page', () => {
     });
   });
 
+  it('redirects Visitor Management password sign-ins to the visitor app callback', async () => {
+    const user = userEvent.setup();
+    vi.stubEnv('VITE_EXTERNAL_REDIRECT_ALLOWLIST', 'http://172.30.62.31:8888');
+    vi.stubEnv('VITE_VISITOR_APP_URL', 'http://172.30.62.31:8888');
+    mocks.dispatch.mockResolvedValue({
+      type: 'auth/login/fulfilled',
+      payload: {
+        token: 'visitor-token',
+        user: { groups: ['az_visitor_admin'] },
+      },
+    });
+
+    render(<Login />);
+
+    await user.click(screen.getByRole('button', { name: 'Username' }));
+    await user.click(screen.getByRole('button', { name: 'Password' }));
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+
+    await waitFor(() => {
+      expect(window.location.replace).toHaveBeenCalledTimes(1);
+    });
+
+    const target = new URL(window.location.replace.mock.calls[0][0]);
+    expect(target.origin).toBe('http://172.30.62.31:8888');
+    expect(target.pathname).toBe('/auth/callback');
+    expect(target.searchParams.get('next')).toBe('/dashboard');
+    expect(target.searchParams.get('token')).toBe('visitor-token');
+    expect(mocks.navigate).not.toHaveBeenCalledWith('/dashboard', { replace: true });
+  });
+
   it('returns password sign-ins with an editor redirect to VS Code', async () => {
     const user = userEvent.setup();
+    window.sessionStorage.setItem('aziron_post_auth_redirect', '/insurance/overview');
     mocks.extractRedirectUriFromSearch.mockReturnValue(
       'vscode://aziron.aziron-pulse-review/auth/callback?state=s2'
     );
@@ -302,6 +346,7 @@ describe('Login page', () => {
         'vscode://aziron.aziron-pulse-review/auth/callback?state=s2&token=app-token-2'
       );
       expect(mocks.navigate).not.toHaveBeenCalledWith('/dashboard', { replace: true });
+      expect(mocks.navigate).not.toHaveBeenCalledWith('/insurance/overview', { replace: true });
     });
   });
 

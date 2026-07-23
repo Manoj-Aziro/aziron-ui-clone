@@ -12,6 +12,11 @@ import {
 
 import { pulseApi } from '@/services/pulseApiService';
 import { relativeTime, sortInbox } from '@/lib/pulse/format';
+import {
+  SESSIONS_PAGE_SIZE,
+  sessionsNextPageParam,
+  sessionsPageQueryFn,
+} from '@/lib/pulse/usePaginatedSessions';
 
 export const EMPTY_LIST = [];
 export const EMPTY_OBJECT = {};
@@ -36,8 +41,22 @@ export const PULSE_QUERY_KEYS = {
   testRunsList: (limit = 100) => ['pulse', 'test-runs', 'overview', limit],
   fleet: ['pulse', 'fleet'],
   testControlSettings: ['pulse', 'test-control-settings'],
-  sessionsMetric: (metric) => ['pulse', 'sessions', 'metric', metric, 200],
+  sessionsMetric: (metric) => ['pulse', 'sessions', 'metric', metric, SESSIONS_PAGE_SIZE],
+  appConnections: ['pulse', 'app-connections'],
 };
+
+function sessionDrilldown({ metric, title, description, empty }) {
+  return {
+    title,
+    description,
+    kind: 'session',
+    empty,
+    queryKey: PULSE_QUERY_KEYS.sessionsMetric(metric),
+    queryFn: sessionsPageQueryFn({ metric }, SESSIONS_PAGE_SIZE),
+    getNextPageParam: sessionsNextPageParam(SESSIONS_PAGE_SIZE),
+    selectRows: (data) => data?.pages?.flatMap((page) => page?.sessions || []) || [],
+  };
+}
 
 export const DRILLDOWNS = {
   open_inbox: {
@@ -45,46 +64,36 @@ export const DRILLDOWNS = {
     description: 'New and queued GitHub PRs, issues, and incidents.',
     kind: 'inbox',
     empty: 'Inbox is clear — new GitHub PRs, issues, and incidents land here.',
+    // Shares its query key with usePulseDashboardQueries' inboxQuery so opening the drilldown
+    // reuses that already-loaded (non-paginated) inbox payload instead of refetching.
     queryKey: PULSE_QUERY_KEYS.inboxAll,
     queryFn: () => pulseApi.inbox({ status: 'all', limit: 200 }),
     selectRows: (data) => sortInbox(data?.items || []),
   },
-  failed_sessions: {
+  failed_sessions: sessionDrilldown({
+    metric: 'failed_sessions',
     title: 'Failed sessions',
     description: 'Pulse sessions that ended in failure — triage and re-run.',
-    kind: 'session',
     empty: 'No failed sessions — the estate is green.',
-    queryKey: PULSE_QUERY_KEYS.sessionsMetric('failed_sessions'),
-    queryFn: () => pulseApi.sessions({ metric: 'failed_sessions', limit: 200 }),
-    selectRows: (data) => data?.sessions || [],
-  },
-  pr_reviews: {
+  }),
+  pr_reviews: sessionDrilldown({
+    metric: 'pr_reviews',
     title: 'PR Reviews',
     description: 'PR review sessions.',
-    kind: 'session',
     empty: 'No PR review sessions yet.',
-    queryKey: PULSE_QUERY_KEYS.sessionsMetric('pr_reviews'),
-    queryFn: () => pulseApi.sessions({ metric: 'pr_reviews', limit: 200 }),
-    selectRows: (data) => data?.sessions || [],
-  },
-  in_progress: {
+  }),
+  in_progress: sessionDrilldown({
+    metric: 'in_progress',
     title: 'In Progress',
     description: 'Sessions currently pending or running.',
-    kind: 'session',
     empty: 'Nothing in progress right now.',
-    queryKey: PULSE_QUERY_KEYS.sessionsMetric('in_progress'),
-    queryFn: () => pulseApi.sessions({ metric: 'in_progress', limit: 200 }),
-    selectRows: (data) => data?.sessions || [],
-  },
-  rcas: {
+  }),
+  rcas: sessionDrilldown({
+    metric: 'rcas',
     title: 'RCAs',
     description: 'Root cause analysis sessions.',
-    kind: 'session',
     empty: 'No RCA sessions yet.',
-    queryKey: PULSE_QUERY_KEYS.sessionsMetric('rcas'),
-    queryFn: () => pulseApi.sessions({ metric: 'rcas', limit: 200 }),
-    selectRows: (data) => data?.sessions || [],
-  },
+  }),
 };
 
 export function formatNumber(value, fallback = 0) {

@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react';
+/* eslint-disable react-hooks/incompatible-library */
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { ArrowUpRight, GitPullRequest, ShieldCheck, Wrench } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
@@ -38,6 +40,61 @@ function MasterItem({ row, kind, active, onClick }) {
         ) : null}
       </div>
     </button>
+  );
+}
+
+function MasterList({ rows, kind, effectiveId, onSelect, hasMore, isLoadingMore, onLoadMore }) {
+  const scrollRef = useRef(null);
+  const rowVirtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => 56,
+    overscan: 8,
+  });
+
+  const virtualItems = rowVirtualizer.getVirtualItems();
+  const lastVirtualIndex = virtualItems.length ? virtualItems[virtualItems.length - 1].index : -1;
+
+  useEffect(() => {
+    if (lastVirtualIndex >= rows.length - 1 && hasMore && !isLoadingMore) {
+      onLoadMore?.();
+    }
+  }, [lastVirtualIndex, rows.length, hasMore, isLoadingMore, onLoadMore]);
+
+  return (
+    <div ref={scrollRef} className="w-72 shrink-0 overflow-y-auto rounded-lg border">
+      <div style={{ height: `${rowVirtualizer.getTotalSize()}px`, position: 'relative' }}>
+        {virtualItems.map((virtualRow) => {
+          const row = rows[virtualRow.index];
+          return (
+            <div
+              key={row.id}
+              data-index={virtualRow.index}
+              ref={rowVirtualizer.measureElement}
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                width: '100%',
+                transform: `translateY(${virtualRow.start}px)`,
+              }}
+            >
+              <MasterItem
+                row={row}
+                kind={kind}
+                active={row.id === effectiveId}
+                onClick={() => onSelect(row.id)}
+              />
+            </div>
+          );
+        })}
+      </div>
+      {isLoadingMore ? (
+        <div className="border-t px-3 py-2 text-center text-xs text-muted-foreground">
+          Loading more…
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -241,6 +298,9 @@ export default function PulseWorkbench({
   config,
   rows,
   loading,
+  hasMore,
+  isLoadingMore,
+  onLoadMore,
   startingItem,
   onStart,
 }) {
@@ -276,17 +336,15 @@ export default function PulseWorkbench({
           </div>
         ) : (
           <div className="mt-4 flex min-h-0 flex-1 gap-4">
-            <div className="w-72 shrink-0 overflow-y-auto rounded-lg border">
-              {rows.map((row) => (
-                <MasterItem
-                  key={row.id}
-                  row={row}
-                  kind={kind}
-                  active={row.id === effectiveId}
-                  onClick={() => setSelectedId(row.id)}
-                />
-              ))}
-            </div>
+            <MasterList
+              rows={rows}
+              kind={kind}
+              effectiveId={effectiveId}
+              onSelect={setSelectedId}
+              hasMore={hasMore}
+              isLoadingMore={isLoadingMore}
+              onLoadMore={onLoadMore}
+            />
             <div className="min-w-0 flex-1 overflow-y-auto rounded-lg border p-4">
               {!selected ? (
                 <div className="text-sm text-muted-foreground">Select an item to see details.</div>

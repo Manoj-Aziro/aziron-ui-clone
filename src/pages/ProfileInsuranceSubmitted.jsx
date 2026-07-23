@@ -30,7 +30,7 @@ export default function ProfileInsuranceSubmitted() {
   // If query errored or returned no data, don't land in the submitted page
   if (!pendingEnrollmentStatus) {
     return (
-      <div className="m-0 bg-background/70 p-2 md:p-3 lg:p-4 h-full">
+      <div className="h-full overflow-y-auto bg-background/70 p-2 md:p-3 lg:p-4">
         <div className="flex h-full w-full items-center justify-center">
           <div className="text-sm text-destructive">
             Unable to check enrollment status. Please try again later.
@@ -41,7 +41,7 @@ export default function ProfileInsuranceSubmitted() {
   }
 
   return (
-    <div className="m-0 bg-background/70 p-2 md:p-3 lg:p-4 h-full">
+    <div className="h-full overflow-y-auto bg-background/70 p-2 md:p-3 lg:p-4">
       <SubmittedEnrollmentFetcher policyAgentId={policyAgentId} />
     </div>
   );

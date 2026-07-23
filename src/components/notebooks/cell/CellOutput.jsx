@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Sparkles, ChevronDown, ChevronRight } from 'lucide-react';
+import { sanitizeHTML } from '@/utils';
 import { ansiToHtml, stripAnsi } from '@/utils/ansi';
 import { parseTraceback } from '@/utils/tracebackParser';
 
@@ -88,7 +89,9 @@ function StreamLines({ lines }) {
   return (
     <pre
       className="text-emerald-400 text-xs font-mono whitespace-pre-wrap leading-relaxed m-0"
-      dangerouslySetInnerHTML={{ __html: html || '<span style="color:#71717a">(no output)</span>' }}
+      dangerouslySetInnerHTML={{
+        __html: sanitizeHTML(html) || '<span style="color:#71717a">(no output)</span>',
+      }}
     />
   );
 }

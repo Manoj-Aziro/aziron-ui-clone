@@ -1,3 +1,4 @@
+import PropTypes from 'prop-types';
 import { PieChart, Pie, Cell, ResponsiveContainer } from 'recharts';
 
 export default function DonutChart({ data }) {
@@ -61,3 +62,13 @@ export default function DonutChart({ data }) {
     </div>
   );
 }
+
+DonutChart.propTypes = {
+  data: PropTypes.arrayOf(
+    PropTypes.shape({
+      color: PropTypes.string.isRequired,
+      name: PropTypes.string.isRequired,
+      value: PropTypes.number.isRequired,
+    })
+  ).isRequired,
+};

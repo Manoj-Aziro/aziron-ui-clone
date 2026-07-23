@@ -210,7 +210,7 @@ export function ProjectDocumentPreviewViewer({ upload, className }) {
       >
         <article
           className="document-preview-html max-w-none text-sm leading-relaxed text-foreground [&_h1]:mb-3 [&_h1]:text-lg [&_h1]:font-semibold [&_h2]:mb-2 [&_h2]:text-base [&_h2]:font-semibold [&_p]:mb-3 [&_p]:leading-relaxed [&_table]:mb-4 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-border [&_td]:p-2 [&_th]:border [&_th]:border-border [&_th]:bg-muted/50 [&_th]:p-2 [&_th]:text-left [&_ul]:mb-2 [&_ul]:list-disc [&_ul]:pl-5"
-          dangerouslySetInnerHTML={{ __html: docxHtml }}
+          dangerouslySetInnerHTML={{ __html: sanitizeHTML(docxHtml) }}
         />
       </div>
     );

@@ -16,12 +16,14 @@ const mocks = vi.hoisted(() => ({
     customer: { allCustomers: [{ id: 'c1', name: 'Acme' }] },
   },
   isArAdmin: true,
+  isFinanceUser: true,
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
   toastInfo: vi.fn(),
   getProjects: vi.fn(() => Promise.resolve({ data: [] })),
   generateCsv: vi.fn(() => 'csv'),
   downloadCsv: vi.fn(),
+  downloadExcel: vi.fn(),
 }));
 
 vi.mock('react-redux', () => ({
@@ -48,6 +50,7 @@ vi.mock('sonner', () => ({
 vi.mock('@/hooks/use-auth', () => ({
   useAuthUser: () => ({ id: 'u1' }),
   isArAdmin: () => mocks.isArAdmin,
+  isFinanceUser: () => mocks.isFinanceUser,
 }));
 
 vi.mock('@/redux/slices/projectSlice', () => ({
@@ -69,11 +72,16 @@ vi.mock('@/services/invoiceApiService', () => ({
 vi.mock('@/utils/csvHelper', () => ({
   generateCsv: (...a) => mocks.generateCsv(...a),
   downloadCsv: (...a) => mocks.downloadCsv(...a),
+  downloadExcel: (...a) => mocks.downloadExcel(...a),
 }));
 
 vi.mock('@/components/invoice/EntitySearchSelect', () => ({
   EntitySearchSelect: ({ value, onValueChange, options = [] }) => (
-    <select data-testid="entity-select" value={value} onChange={(e) => onValueChange(e.target.value)}>
+    <select
+      data-testid="entity-select"
+      value={value}
+      onChange={(e) => onValueChange(e.target.value)}
+    >
       <option value="" />
       {options.map((o) => (
         <option key={o.value} value={o.value}>
@@ -138,9 +146,11 @@ describe('Projects page', () => {
       customer: { allCustomers: [{ id: 'c1', name: 'Acme' }] },
     };
     mocks.isArAdmin = true;
+    mocks.isFinanceUser = true;
     mocks.toastError.mockClear();
     mocks.toastSuccess.mockClear();
     mocks.toastInfo.mockClear();
+    mocks.downloadExcel.mockClear();
     mocks.getProjects.mockResolvedValue({ data: [] });
   });
 
@@ -150,11 +160,12 @@ describe('Projects page', () => {
     expect(screen.getByText('projects.empty.title')).toBeInTheDocument();
   });
 
-  it('renders non-admin empty state without add button', () => {
+  it('renders ar_user finance empty state with add button', () => {
     mocks.isArAdmin = false;
+    mocks.isFinanceUser = true;
     render(<Projects />);
     expect(screen.getByText('projects.empty.title')).toBeInTheDocument();
-    expect(screen.queryByText('projects.addButton')).not.toBeInTheDocument();
+    expect(screen.getAllByText('projects.addButton').length).toBeGreaterThan(0);
   });
 
   it('renders loading spinner', () => {
@@ -184,12 +195,13 @@ describe('Projects page', () => {
     expect(screen.getByText('Create Project')).toBeInTheDocument();
   });
 
-  it('blocks create for non-admin with toast', () => {
+  it('renders populated table for non-finance users without management actions', () => {
     mocks.isArAdmin = false;
+    mocks.isFinanceUser = false;
     mocks.state.project.projects = sampleProjects;
-    render(<Projects />);
-    // No actions column for non-admin; just ensure rows render
+    const { container } = render(<Projects />);
     expect(screen.getByText('Alpha')).toBeInTheDocument();
+    expect(container.querySelectorAll('table button').length).toBe(0);
   });
 
   it('filters projects via search input', () => {
@@ -207,6 +219,16 @@ describe('Projects page', () => {
     fireEvent.click(screen.getByText('Export CSV'));
     await Promise.resolve();
     expect(mocks.getProjects).toHaveBeenCalled();
+  });
+
+  it('triggers Excel export', async () => {
+    mocks.state.project.projects = sampleProjects;
+    mocks.getProjects.mockResolvedValue({ data: sampleProjects });
+    render(<Projects />);
+    fireEvent.click(screen.getByText('Export Excel'));
+    await waitFor(() => {
+      expect(mocks.downloadExcel).toHaveBeenCalledWith(expect.any(Array), 'projects.xlsx');
+    });
   });
 
   it('opens edit dialog from action button and renders full form', () => {
@@ -267,11 +289,12 @@ describe('Projects page', () => {
     });
   });
 
-  it('blocks create for non-admin via toast on handleCreate', () => {
+  it('hides create affordance for non-finance users', () => {
     mocks.isArAdmin = false;
+    mocks.isFinanceUser = false;
     render(<Projects />);
-    // non-admin has no add button; verify empty render path executed
     expect(screen.getByText('projects.empty.title')).toBeInTheDocument();
+    expect(screen.queryByText('projects.addButton')).not.toBeInTheDocument();
   });
 
   it('shows info toast when CSV export returns no projects', async () => {
@@ -339,6 +362,19 @@ describe('Projects page', () => {
     fireEvent.change(gstInput, { target: { value: 'abc' } });
   });
 
+  it('auto-populates project_code from the shared helper when customer and name are entered', () => {
+    render(<Projects />);
+    fireEvent.click(screen.getAllByText('projects.addButton')[0]);
+
+    fireEvent.change(screen.getByTestId('entity-select'), { target: { value: 'c1' } });
+    fireEvent.change(screen.getByPlaceholderText('Project name'), {
+      target: { value: 'My Project' },
+    });
+
+    const codeInput = screen.getByPlaceholderText('PROJ-2026-001');
+    expect(codeInput.value).toMatch(/^ACM-MYPRO-[A-Z0-9]{4}$/);
+  });
+
   it('creates a new project successfully through the dialog form', async () => {
     render(<Projects />);
     fireEvent.click(screen.getAllByText('projects.addButton')[0]);
@@ -382,9 +418,7 @@ describe('Projects page', () => {
       target: { value: 'AC-DUPPR-1234' },
     });
     fireEvent.click(screen.getByText('Create'));
-    await waitFor(() =>
-      expect(mocks.toastError).toHaveBeenCalledWith('Duplicate project code')
-    );
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('Duplicate project code'));
   });
 
   it('shows the generic error toast when update rejects with no message', async () => {
@@ -400,15 +434,25 @@ describe('Projects page', () => {
     fireEvent.click(buttons[buttons.length - 1]);
     expect(screen.getByText('Edit Project')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Update'));
-    await waitFor(() =>
-      expect(mocks.toastError).toHaveBeenCalledWith('Failed to save project')
-    );
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('Failed to save project'));
   });
 
   it('renders status badges for on_hold and unknown statuses', () => {
     mocks.state.project.projects = [
-      { id: 'h1', name: 'HoldProj', customer_id: 'c1', billing_type: 'fixed_price', status: 'on_hold' },
-      { id: 'u1', name: 'UnknownProj', customer_id: 'c1', billing_type: 'fixed_price', status: 'weird' },
+      {
+        id: 'h1',
+        name: 'HoldProj',
+        customer_id: 'c1',
+        billing_type: 'fixed_price',
+        status: 'on_hold',
+      },
+      {
+        id: 'u1',
+        name: 'UnknownProj',
+        customer_id: 'c1',
+        billing_type: 'fixed_price',
+        status: 'weird',
+      },
     ];
     mocks.state.project.pagination.total = 2;
     render(<Projects />);

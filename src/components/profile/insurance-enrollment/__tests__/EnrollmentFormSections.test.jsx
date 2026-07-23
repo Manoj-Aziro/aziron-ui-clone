@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -21,7 +21,6 @@ import {
   getDisplayRelation,
   EnrollmentHeader,
   EnrollmentDeadline,
-  DeadlineAlert,
   SelfInsuranceSection,
   CoverageSection,
   ConsentAndActions,
@@ -114,13 +113,6 @@ describe('EnrollmentFormSections components', () => {
     expect(screen.getByText(/Batch 1/)).toBeInTheDocument();
   });
 
-  it('DeadlineAlert renders details summary', () => {
-    render(<DeadlineAlert />);
-    expect(
-      screen.getByText(/individual-only coverage applies automatically/)
-    ).toBeInTheDocument();
-  });
-
   it('SelfInsuranceSection renders & toggles', () => {
     render(
       <SelfInsuranceSection
@@ -135,7 +127,14 @@ describe('EnrollmentFormSections components', () => {
   });
 
   it('CoverageSection shows loading state', () => {
-    render(<CoverageSection isLoading coverageOptions={[]} selectedCoverage="" onCoverageChange={vi.fn()} />);
+    render(
+      <CoverageSection
+        isLoading
+        coverageOptions={[]}
+        selectedCoverage=""
+        onCoverageChange={vi.fn()}
+      />
+    );
     expect(screen.getByText('Loading coverage options...')).toBeInTheDocument();
   });
 
@@ -168,10 +167,9 @@ describe('EnrollmentFormSections components', () => {
     expect(onSubmit).toHaveBeenCalled();
   });
 
-  it('StickySummary renders premium, coverage and family sections', () => {
+  it('StickySummary renders the premium header, member count and sum insured', () => {
     render(
       <StickySummary
-        selectedCoverage="c1"
         familyMembers={[
           { id: 'm1', name: 'Spouse', relation: 'wife', dob: '1992-02-02', age: 33, premium: 1200 },
         ]}
@@ -181,12 +179,51 @@ describe('EnrollmentFormSections components', () => {
       />
     );
     expect(screen.getByText('Total premium')).toBeInTheDocument();
+    expect(screen.getByText('4,200')).toBeInTheDocument();
     expect(screen.getByText('1 member')).toBeInTheDocument();
-    // expand self & family sections
+    // Coverage is no longer its own accordion; it is summarised in the premium header.
+    expect(screen.getByText('Sum Insured: ₹5.0L')).toBeInTheDocument();
+  });
+
+  it('StickySummary expands the self and family accordions on demand', () => {
+    render(
+      <StickySummary
+        familyMembers={[
+          { id: 'm1', name: 'Spouse', relation: 'wife', dob: '1992-02-02', age: 33, premium: 1200 },
+        ]}
+        selfSummaryRows={[['Name', 'Jane']]}
+        totalPremium={4200}
+        selectedCoverageAmount={500000}
+      />
+    );
+
+    // Both sections start collapsed.
+    expect(screen.queryByText('Jane')).not.toBeInTheDocument();
+    expect(screen.queryByText('Spouse')).not.toBeInTheDocument();
+
     fireEvent.click(screen.getByText('Self insurance'));
     expect(screen.getByText('Jane')).toBeInTheDocument();
-    fireEvent.click(screen.getByText(/Family Members/));
+
+    fireEvent.click(screen.getByText('Family Members (1)'));
     expect(screen.getByText('Spouse')).toBeInTheDocument();
+  });
+
+  it('StickySummary collapses an expanded section when toggled again', () => {
+    render(
+      <StickySummary
+        familyMembers={[]}
+        selfSummaryRows={[['Name', 'Jane']]}
+        totalPremium={1000}
+        selectedCoverageAmount={500000}
+      />
+    );
+
+    const selfToggle = screen.getByText('Self insurance');
+    fireEvent.click(selfToggle);
+    expect(screen.getByText('Jane')).toBeInTheDocument();
+
+    fireEvent.click(selfToggle);
+    expect(screen.queryByText('Jane')).not.toBeInTheDocument();
   });
 
   it('StickySummary computes age from dob and handles invalid/missing dob', () => {
@@ -213,20 +250,49 @@ describe('EnrollmentFormSections components', () => {
   it('StickySummary handles no coverage and no family', () => {
     render(
       <StickySummary
-        selectedCoverage=""
         familyMembers={[]}
         selfSummaryRows={[['Name', '-']]}
         totalPremium={undefined}
         selectedCoverageAmount={undefined}
       />
     );
-    expect(screen.getByText('Select a coverage to view details')).toBeInTheDocument();
+    // Premium falls back to zero and the sum insured to a dash; no family accordion is shown.
+    expect(screen.getByText('0')).toBeInTheDocument();
     expect(screen.getByText('0 members')).toBeInTheDocument();
+    expect(screen.getByText('Sum Insured: -')).toBeInTheDocument();
+    expect(screen.queryByText(/Family Members/)).not.toBeInTheDocument();
   });
 
-  it('MobileSummaryButton renders', () => {
-    render(<MobileSummaryButton />);
+  it('MobileSummaryButton renders only its trigger until opened', () => {
+    render(<MobileSummaryButton familyMembers={[]} totalPremium={1000} />);
     expect(screen.getByText('View live summary')).toBeInTheDocument();
+    expect(screen.queryByText('Total premium')).not.toBeInTheDocument();
+  });
+
+  it('MobileSummaryButton opens a bottom sheet containing the live summary', async () => {
+    render(
+      <MobileSummaryButton
+        familyMembers={[
+          { id: 'm1', name: 'Spouse', relation: 'wife', dob: '1992-02-02', age: 33, premium: 1200 },
+        ]}
+        selfSummaryRows={[['Name', 'Jane']]}
+        totalPremium={4200}
+        selectedCoverageAmount={500000}
+      />
+    );
+
+    fireEvent.click(screen.getByText('View live summary'));
+
+    const sheet = await screen.findByRole('dialog');
+    expect(within(sheet).getByText('Live summary')).toBeInTheDocument();
+    expect(within(sheet).getByText('Total premium')).toBeInTheDocument();
+    expect(within(sheet).getByText('4,200')).toBeInTheDocument();
+    expect(within(sheet).getByText('1 member')).toBeInTheDocument();
+    expect(within(sheet).getByText('Sum Insured: ₹5.0L')).toBeInTheDocument();
+
+    // The same accordions are available inside the sheet.
+    fireEvent.click(within(sheet).getByText('Family Members (1)'));
+    expect(within(sheet).getByText('Spouse')).toBeInTheDocument();
   });
 
   it('EnrollmentHeader with empty userData filters all dash fields', () => {
@@ -326,21 +392,6 @@ describe('EnrollmentFormSections components', () => {
     );
     fireEvent.click(screen.getByText(/Family Members/));
     expect(screen.getByText('NoId')).toBeInTheDocument();
-  });
-
-  it('StickySummary collapses the coverage section when toggled', () => {
-    render(
-      <StickySummary
-        selectedCoverage="c1"
-        familyMembers={[]}
-        selfSummaryRows={[['Name', 'Jane']]}
-        totalPremium={1000}
-        selectedCoverageAmount={500000}
-      />
-    );
-    // coverage opens by default; toggle it closed
-    fireEvent.click(screen.getByText('Coverage'));
-    expect(screen.queryByText('Sum Insured')).not.toBeInTheDocument();
   });
 
   it('StickySummary uses default SELF_SUMMARY_ROWS when none provided', () => {
@@ -461,11 +512,13 @@ describe('FamilySection', () => {
     // dob input is the date input
     const dobInput = document.querySelector('input[type="date"]');
     fireEvent.change(dobInput, { target: { value: '1960-01-01' } });
-    fireEvent.blur(dobInput);
 
+    // Saving is blocked until the premium settles, so a member can never be saved with a
+    // premium belonging to an older draft.
     await waitFor(() => {
-      expect(mocks.calculatePremiumFromApi).toHaveBeenCalled();
+      expect(screen.getByText('Save family member')).not.toBeDisabled();
     });
+    expect(mocks.calculatePremiumFromApi).toHaveBeenCalled();
 
     fireEvent.click(screen.getByText('Save family member'));
 
@@ -473,6 +526,86 @@ describe('FamilySection', () => {
       expect(onSaveDraft).toHaveBeenCalled();
       expect(onChange).toHaveBeenCalled();
     });
+    expect(onSaveDraft.mock.calls[0][0][0]).toMatchObject({ name: 'Dad', premium: 1200 });
+  });
+
+  it('recalculates the premium when any draft field changes, with no blur required', async () => {
+    render(
+      <FamilySection
+        onFamilyMembersChange={vi.fn()}
+        onSaveDraft={vi.fn().mockResolvedValue()}
+        initialFamilyMembers={[]}
+        selectedCoverage="c1"
+        enrollmentId="e1"
+      />
+    );
+
+    fireEvent.click(screen.getByText('Add Family Member'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Father' }));
+
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText('Full name')).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByPlaceholderText('Full name'), { target: { value: 'Dad' } });
+    fireEvent.change(document.querySelector('input[type="date"]'), {
+      target: { value: '1960-01-01' },
+    });
+
+    await waitFor(() => {
+      expect(mocks.calculatePremiumFromApi).toHaveBeenCalledTimes(1);
+    });
+    expect(mocks.calculatePremiumFromApi.mock.calls[0][0].dependents[0]).toMatchObject({
+      name: 'Dad',
+      date_of_birth: '1960-01-01',
+      relationship: 'father',
+    });
+    await waitFor(() => {
+      expect(screen.getByText('1,200')).toBeInTheDocument();
+    });
+
+    // Changing the name alone re-prices the draft; the old premium is not kept.
+    mocks.calculatePremiumFromApi.mockResolvedValue({ data: { dependents: [{ premium: 1500 }] } });
+    fireEvent.change(screen.getByPlaceholderText('Full name'), { target: { value: 'Daddy' } });
+
+    await waitFor(() => {
+      expect(mocks.calculatePremiumFromApi).toHaveBeenCalledTimes(2);
+    });
+    expect(mocks.calculatePremiumFromApi.mock.calls[1][0].dependents[0].name).toBe('Daddy');
+    await waitFor(() => {
+      expect(screen.getByText('1,500')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('1,200')).not.toBeInTheDocument();
+  });
+
+  it('drops a calculated premium when the coverage selection is cleared', async () => {
+    const props = {
+      onFamilyMembersChange: vi.fn(),
+      onSaveDraft: vi.fn().mockResolvedValue(),
+      initialFamilyMembers: [],
+      enrollmentId: 'e1',
+    };
+    const { rerender } = render(<FamilySection {...props} selectedCoverage="c1" />);
+
+    fireEvent.click(screen.getByText('Add Family Member'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Father' }));
+
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText('Full name')).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByPlaceholderText('Full name'), { target: { value: 'Dad' } });
+    fireEvent.change(document.querySelector('input[type="date"]'), {
+      target: { value: '1960-01-01' },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('1,200')).toBeInTheDocument();
+    });
+
+    // The premium is priced against a coverage, so removing it must not leave the old value on screen.
+    rerender(<FamilySection {...props} selectedCoverage="" />);
+    expect(screen.queryByText('1,200')).not.toBeInTheDocument();
   });
 
   it('surfaces a draft save error and keeps the form open', async () => {
@@ -500,6 +633,9 @@ describe('FamilySection', () => {
     const dobInput = document.querySelector('input[type="date"]');
     fireEvent.change(dobInput, { target: { value: '1965-02-02' } });
 
+    await waitFor(() => {
+      expect(screen.getByText('Save family member')).not.toBeDisabled();
+    });
     fireEvent.click(screen.getByText('Save family member'));
 
     await waitFor(() => {
@@ -589,7 +725,6 @@ describe('FamilySection', () => {
     fireEvent.change(screen.getByPlaceholderText('Full name'), { target: { value: 'Dad' } });
     const dobInput = document.querySelector('input[type="date"]');
     fireEvent.change(dobInput, { target: { value: '1960-01-01' } });
-    fireEvent.blur(dobInput);
 
     await waitFor(() => {
       expect(screen.getByText('Unable to calculate premium.')).toBeInTheDocument();
@@ -620,10 +755,13 @@ describe('FamilySection', () => {
     fireEvent.change(screen.getByPlaceholderText('Full name'), { target: { value: 'Mom' } });
     const dobInput = document.querySelector('input[type="date"]');
     fireEvent.change(dobInput, { target: { value: '1965-02-02' } });
-    fireEvent.blur(dobInput);
 
     await waitFor(() => {
       expect(mocks.calculatePremiumFromApi).toHaveBeenCalled();
+    });
+    // A bare array response is unwrapped the same way as { data: { dependents } }.
+    await waitFor(() => {
+      expect(screen.getByText('999')).toBeInTheDocument();
     });
   });
 
@@ -744,6 +882,10 @@ describe('FamilySection', () => {
 
     fireEvent.click(screen.getByLabelText('Edit Father'));
     fireEvent.change(screen.getByPlaceholderText('Full name'), { target: { value: 'Daddy' } });
+
+    await waitFor(() => {
+      expect(screen.getByText('Update family member')).not.toBeDisabled();
+    });
     fireEvent.click(screen.getByText('Update family member'));
 
     await waitFor(() => {
@@ -775,6 +917,9 @@ describe('FamilySection', () => {
     const dobInput = document.querySelector('input[type="date"]');
     fireEvent.change(dobInput, { target: { value: '1960-01-01' } });
 
+    await waitFor(() => {
+      expect(screen.getByText('Save family member')).not.toBeDisabled();
+    });
     fireEvent.click(screen.getByText('Save family member'));
 
     await waitFor(() => {

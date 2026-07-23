@@ -1,0 +1,215 @@
+pipeline {
+    agent {
+        label "${params.AGENT_LABEL}"
+    }
+
+    options {
+        buildDiscarder(logRotator(numToKeepStr: '30'))
+        disableConcurrentBuilds()
+        skipDefaultCheckout(true)
+        timeout(time: 60, unit: 'MINUTES')
+        timestamps()
+    }
+
+    parameters {
+        string(
+            name: 'AGENT_LABEL',
+            defaultValue: 'built-in',
+            description: 'Jenkins agent used to run Playwright.'
+        )
+        string(
+            name: 'GIT_REF',
+            defaultValue: 'develop',
+            description: 'Branch, tag, or commit to test.'
+        )
+        text(
+            name: 'TEST_FILES',
+            defaultValue: '',
+            description: 'Optional comma/newline-separated repo-relative Playwright specs under e2e/.'
+        )
+        string(
+            name: 'TEST_NAME_PATTERN',
+            defaultValue: '',
+            description: 'Optional Playwright test-title regex (--grep).'
+        )
+        string(
+            name: 'PLAYWRIGHT_PROJECT',
+            defaultValue: 'chromium',
+            description: 'Playwright project to run. Defaults to the authenticated chromium suite.'
+        )
+        string(
+            name: 'TARGET_URL',
+            defaultValue: 'http://172.30.62.31:82',
+            description: 'Already-deployed aziron-ui base URL. No local Vite server is started.'
+        )
+        string(
+            name: 'SOURCE_BUILD_URL',
+            defaultValue: '',
+            description: 'Optional upstream build URL. Reserved for later main-pipeline integration.'
+        )
+    }
+
+    environment {
+        GIT_REPOSITORY = 'https://github.com/MsysTechnologiesllc/aziron-ui.git'
+        GIT_CREDENTIALS_ID = 'github-user_token'
+        PATH = "/root/.jenkins/node-v22.22.2-linux-x64/bin:${env.PATH}"
+        CI = 'true'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                script {
+                    def requestedRef = params.GIT_REF.trim()
+                    if (!requestedRef) {
+                        error('GIT_REF must not be empty.')
+                    }
+
+                    deleteDir()
+                    def scmVars = checkout([
+                        $class: 'GitSCM',
+                        branches: [[name: requestedRef]],
+                        doGenerateSubmoduleConfigurations: false,
+                        extensions: [[$class: 'CleanBeforeCheckout']],
+                        userRemoteConfigs: [[
+                            credentialsId: env.GIT_CREDENTIALS_ID,
+                            url: env.GIT_REPOSITORY
+                        ]]
+                    ])
+
+                    env.CHECKED_OUT_SHA = scmVars.GIT_COMMIT
+                    env.SHORT_SHA = scmVars.GIT_COMMIT.take(12)
+                    currentBuild.displayName = "#${env.BUILD_NUMBER} ${env.SHORT_SHA}"
+                    currentBuild.description = params.SOURCE_BUILD_URL.trim()
+                        ? "Triggered by ${params.SOURCE_BUILD_URL}"
+                        : "E2E against ${params.TARGET_URL.trim()}"
+                }
+            }
+        }
+
+        stage('Install Dependencies') {
+            steps {
+                sh '''#!/usr/bin/env bash
+set -euo pipefail
+node --version
+npm --version
+npm install --package-lock=false --no-audit --no-fund
+npx playwright install chromium
+'''
+            }
+        }
+
+        stage('Validate E2E Selection') {
+            steps {
+                sh '''#!/usr/bin/env bash
+set -euo pipefail
+mkdir -p reports test-results
+
+node <<'NODE' > reports/selected-tests.txt
+import fs from 'node:fs';
+import path from 'node:path';
+
+const target = (process.env.TARGET_URL || '').trim();
+const parsed = new URL(target);
+if (!['http:', 'https:'].includes(parsed.protocol)) {
+  throw new Error('TARGET_URL must use http or https.');
+}
+
+const raw = process.env.TEST_FILES || '';
+const selected = raw
+  .split(/[\\n,]+/)
+  .map((entry) => entry.trim())
+  .filter(Boolean);
+
+for (const entry of selected) {
+  const slashPath = entry.replaceAll('\\\\', '/').replace(/^\\.\\//, '');
+  const normalized = path.posix.normalize(slashPath);
+  const allowed = /^e2e\\/.*\\.spec\\.(js|jsx|ts|tsx)$/;
+
+  if (
+    path.posix.isAbsolute(normalized) ||
+    /^[A-Za-z]:/.test(normalized) ||
+    normalized === '..' ||
+    normalized.startsWith('../') ||
+    !allowed.test(normalized)
+  ) {
+    throw new Error(`Invalid TEST_FILES entry: ${entry}`);
+  }
+
+  if (!fs.existsSync(normalized) || !fs.statSync(normalized).isFile()) {
+    throw new Error(`Selected E2E file does not exist: ${normalized}`);
+  }
+
+  console.log(normalized);
+}
+NODE
+
+curl --fail --silent --show-error --max-time 20 "${TARGET_URL%/}/" >/dev/null
+
+if [[ -s reports/selected-tests.txt ]]; then
+  echo "Selected E2E files:"
+  sed 's/^/  - /' reports/selected-tests.txt
+else
+  echo "No TEST_FILES filter supplied; the selected Playwright project will run."
+fi
+'''
+            }
+        }
+
+        stage('Run E2E Tests') {
+            steps {
+                withCredentials([
+                    string(credentialsId: 'AZIRON_ADMIN_USERNAME', variable: 'E2E_USERNAME'),
+                    string(credentialsId: 'AZIRON_ADMIN_PASSWORD', variable: 'E2E_PASSWORD')
+                ]) {
+                    sh '''#!/usr/bin/env bash
+set -euo pipefail
+mapfile -t selected_tests < reports/selected-tests.txt
+
+playwright_args=(
+  test
+  --reporter=line,junit
+  --output=test-results
+)
+
+for test_file in "${selected_tests[@]}"; do
+  playwright_args+=("${test_file}")
+done
+
+if [[ -n "${TEST_NAME_PATTERN:-}" ]]; then
+  playwright_args+=(--grep "${TEST_NAME_PATTERN}")
+fi
+
+if [[ -n "${PLAYWRIGHT_PROJECT:-}" ]]; then
+  playwright_args+=(--project "${PLAYWRIGHT_PROJECT}")
+fi
+
+export E2E_BASE_URL="${TARGET_URL%/}"
+export PLAYWRIGHT_JUNIT_OUTPUT_FILE="${WORKSPACE}/reports/junit.xml"
+
+set +e
+npx playwright "${playwright_args[@]}" 2>&1 | tee reports/playwright.log
+test_status=${PIPESTATUS[0]}
+set -e
+exit "${test_status}"
+'''
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            junit(
+                testResults: 'reports/junit.xml',
+                allowEmptyResults: true,
+                keepLongStdio: true
+            )
+            archiveArtifacts(
+                artifacts: 'reports/**, test-results/**, playwright-report/**',
+                allowEmptyArchive: true
+            )
+            cleanWs(deleteDirs: true, notFailBuild: true)
+        }
+    }
+}

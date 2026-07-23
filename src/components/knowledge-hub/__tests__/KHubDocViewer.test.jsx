@@ -15,8 +15,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('react-redux', () => ({
   useDispatch: () => mocks.dispatch,
-  useSelector: (selector) =>
-    selector({ kHub: mocks.selectorState, auth: mocks.authState }),
+  useSelector: (selector) => selector({ kHub: mocks.selectorState, auth: mocks.authState }),
 }));
 
 vi.mock('sonner', () => ({
@@ -35,6 +34,10 @@ vi.mock('@/redux/thunks/agentMessageThunk', () => ({
 }));
 
 vi.mock('@/redux/slices/agentChatSlice', () => ({
+  setCurrentQuery: (...a) => mocks.setCurrentQuery(...a),
+}));
+
+vi.mock('@/redux/slices/chatSlice', () => ({
   setCurrentQuery: (...a) => mocks.setCurrentQuery(...a),
 }));
 
@@ -219,8 +222,7 @@ describe('KHubDocViewer', () => {
     global.fetch = vi.fn(() =>
       Promise.resolve({
         ok: true,
-        arrayBuffer: () =>
-          Promise.resolve(new TextEncoder().encode('a,b\n1,2').buffer),
+        arrayBuffer: () => Promise.resolve(new TextEncoder().encode('a,b\n1,2').buffer),
       })
     );
     render(<KHubDocViewer />);
@@ -325,6 +327,45 @@ describe('KHubDocViewer', () => {
       expect(mocks.joinBackendUrl).toHaveBeenCalled();
     });
     expect(screen.getAllByText('legacy.doc').length).toBeGreaterThan(0);
+  });
+
+  it('sanitizes malicious docx markup before inserting it into the DOM', async () => {
+    const malicious =
+      '<style>*{background-image:url(javascript:alert(1))}</style>' +
+      '<script>alert("xss")</script>' +
+      '<p>safe content</p>' +
+      '<img src=x onerror="alert(1)">';
+    renderAsyncMock.mockImplementationOnce((_, el) => {
+      el.innerHTML = malicious;
+      return Promise.resolve();
+    });
+    mocks.selectorState = { viewerFile: { ...PDF_FILE, file_name: 'evil.docx' } };
+    const { container } = render(<KHubDocViewer />);
+
+    await waitFor(() => {
+      expect(container.querySelector('.docx-container')).toBeInTheDocument();
+    });
+    const docxContainer = container.querySelector('.docx-container');
+    expect(docxContainer.querySelector('script')).toBeNull();
+    expect(docxContainer.querySelector('img')).not.toHaveAttribute('onerror');
+    expect(docxContainer.innerHTML).not.toContain('javascript:');
+    expect(docxContainer).toHaveTextContent('safe content');
+  });
+
+  it('sanitizes malicious legacy doc markup before inserting it into the DOM', async () => {
+    convertToHtmlMock.mockResolvedValueOnce({
+      value:
+        '<p>safe content</p>' + '<script>alert("xss")</script>' + '<img src=x onerror="alert(1)">',
+    });
+    mocks.selectorState = { viewerFile: { ...PDF_FILE, file_name: 'evil.doc' } };
+    const { container } = render(<KHubDocViewer />);
+
+    await waitFor(() => expect(convertToHtmlMock).toHaveBeenCalled());
+    const docContainer = container.querySelector('.prose');
+    expect(docContainer.querySelector('script')).toBeNull();
+    expect(docContainer.querySelector('img')).not.toHaveAttribute('onerror');
+    expect(docContainer.innerHTML).not.toContain('javascript:');
+    expect(docContainer).toHaveTextContent('safe content');
   });
 
   it('renders a markdown file', async () => {

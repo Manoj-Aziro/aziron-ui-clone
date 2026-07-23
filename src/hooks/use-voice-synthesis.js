@@ -125,7 +125,7 @@ export function useVoiceSynthesis() {
   // Audio starts playing as soon as the first chunks arrive (~1s TTFB)
   // instead of waiting for the full file to download (~30s).
   const playSentence = useCallback(async (sentence) => {
-    const abortCtrl = new window.AbortController();
+    const abortCtrl = new globalThis.AbortController();
     activeFetchAbortRef.current = abortCtrl;
 
     try {
@@ -140,8 +140,8 @@ export function useVoiceSynthesis() {
 
       if (!resp.ok || stopRequestedRef.current) return;
 
-      const ms = new window.MediaSource();
-      const audio = new window.Audio();
+      const ms = new globalThis.MediaSource();
+      const audio = new globalThis.Audio();
       activeAudioRef.current = audio;
       audio.src = URL.createObjectURL(ms);
 
@@ -238,7 +238,7 @@ export function useVoiceSynthesis() {
         }
       }
       // Keep the last incomplete tail in the buffer
-      pendingBufferRef.current = parts[parts.length - 1] ?? '';
+      pendingBufferRef.current = parts.at(-1) ?? '';
     },
     [enqueue]
   );

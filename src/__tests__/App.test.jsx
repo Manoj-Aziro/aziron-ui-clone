@@ -21,6 +21,8 @@ vi.mock('@/hooks/use-auth', () => ({
   isInterviewAdminUser: () => authState.isInterview,
   isAdminUser: () => authState.isAdmin,
   isArAdmin: () => authState.isAr,
+  isSignalUser: () => authState.isAdmin,
+  isSignalAdmin: () => authState.isAdmin,
 }));
 
 vi.mock('@/utils/chunkLoadRecovery', () => ({
@@ -214,10 +216,10 @@ describe('App routing and guards', () => {
     expect(screen.getByText('LoginPage')).toBeInTheDocument();
   });
 
-  it('allows editor redirect_uri login handoff even when authenticated', async () => {
+  it('allows pulse extension login when redirect_uri is present and user is authenticated', async () => {
     authState.isAuthenticated = true;
     const redirectUri = encodeURIComponent(
-      'vscode://aziron.aziron-pulse-review/auth/callback?state=s1'
+      'vscode://aziron.aziron-pulse-review/auth/callback?state=test-state'
     );
 
     renderAt(`/login?redirect_uri=${redirectUri}`);

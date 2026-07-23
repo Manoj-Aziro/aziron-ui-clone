@@ -1,9 +1,9 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
-const { apiClientMock, getValidAccessTokenMock, getBackendBaseUrlMock } = vi.hoisted(() => ({
+const { apiClientMock, getValidAccessTokenMock, getPulseBackendBaseUrlMock } = vi.hoisted(() => ({
   apiClientMock: vi.fn(),
   getValidAccessTokenMock: vi.fn(),
-  getBackendBaseUrlMock: vi.fn(),
+  getPulseBackendBaseUrlMock: vi.fn(),
 }));
 
 vi.mock('@/lib/apiClient', () => ({
@@ -12,13 +12,14 @@ vi.mock('@/lib/apiClient', () => ({
 }));
 
 vi.mock('@/lib/backendUrl', () => ({
-  getBackendBaseUrl: getBackendBaseUrlMock,
+  getPulseBackendBaseUrl: getPulseBackendBaseUrlMock,
 }));
 
 import {
   pulseApi,
   pulseEventsUrl,
   pulseIndexEventsUrl,
+  securityScanEventsUrl,
   pulseTestRunEventsUrl,
 } from '../pulseApiService';
 
@@ -37,18 +38,22 @@ const errorResponse = (payload, status) => ({
   },
 });
 
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 describe('pulseApiService - request internals', () => {
   beforeEach(() => {
     apiClientMock.mockReset();
     getValidAccessTokenMock.mockReset();
-    getBackendBaseUrlMock.mockReset().mockReturnValue('https://pulse.test/');
+    getPulseBackendBaseUrlMock.mockReset().mockReturnValue('https://pulse.test/');
   });
 
-  it('uses the shared apiClient and sends JSON content-type', async () => {
+  it('uses the shared apiClient with the Pulse base URL and sends JSON content-type', async () => {
     apiClientMock.mockResolvedValue(okResponse({ ok: true }));
     await pulseApi.dashboard();
     expect(apiClientMock).toHaveBeenCalledWith(
       expect.objectContaining({
+        baseURL: 'https://pulse.test',
+        preserveBaseURL: true,
         url: '/api/v1/pulse/dashboard',
         method: 'GET',
         headers: expect.objectContaining({ 'Content-Type': 'application/json' }),
@@ -94,7 +99,7 @@ describe('pulseApiService - request internals', () => {
 describe('pulseApiService - endpoint mapping', () => {
   beforeEach(() => {
     apiClientMock.mockReset().mockResolvedValue(okResponse({}));
-    getBackendBaseUrlMock.mockReset().mockReturnValue('https://pulse.test');
+    getPulseBackendBaseUrlMock.mockReset().mockReturnValue('https://pulse.test');
   });
 
   const urlOf = () => apiClientMock.mock.calls[0][0].url;
@@ -119,29 +124,28 @@ describe('pulseApiService - endpoint mapping', () => {
     apiClientMock.mockClear();
     await pulseApi.prReview('s1');
     expect(urlOf()).toContain('/sessions/s1/pr-review');
-    authFetchMock.mockClear();
+    expect(optsOf().skipUnauthorizedLogout).toBe(true);
+    apiClientMock.mockClear();
     await pulseApi.editorComments('s 1');
-    expect(urlOf()).toBe('https://pulse.test/api/v1/pulse/sessions/s%201/editor-comments');
-    authFetchMock.mockClear();
+    expect(urlOf()).toBe('/api/v1/pulse/sessions/s%201/editor-comments');
+    apiClientMock.mockClear();
     await pulseApi.editorReviews({
       repo_full_name: 'MsysTechnologiesllc/aziron-ui',
       head_sha: 'abc',
     });
     expect(urlOf()).toBe(
-      'https://pulse.test/api/v1/pulse/editor/reviews?repo_full_name=MsysTechnologiesllc%2Faziron-ui&head_sha=abc'
+      '/api/v1/pulse/editor/reviews?repo_full_name=MsysTechnologiesllc%2Faziron-ui&head_sha=abc'
     );
-    authFetchMock.mockClear();
+    apiClientMock.mockClear();
     await pulseApi.createEditorToken({ scopes: ['pulse:comments:read'] });
-    expect(urlOf()).toBe('https://pulse.test/api/v1/pulse/editor/token');
+    expect(urlOf()).toBe('/api/v1/pulse/editor/token');
     expect(optsOf().method).toBe('POST');
-    expect(optsOf().body).toBe(JSON.stringify({ scopes: ['pulse:comments:read'] }));
-    authFetchMock.mockClear();
+    expect(optsOf().data).toBe(JSON.stringify({ scopes: ['pulse:comments:read'] }));
+    apiClientMock.mockClear();
     await pulseApi.resolveEditorComment('s 1', 'c/2');
-    expect(urlOf()).toBe(
-      'https://pulse.test/api/v1/pulse/sessions/s%201/editor-comments/c%2F2/resolve'
-    );
+    expect(urlOf()).toBe('/api/v1/pulse/sessions/s%201/editor-comments/c%2F2/resolve');
     expect(optsOf().method).toBe('POST');
-    authFetchMock.mockClear();
+    apiClientMock.mockClear();
     await pulseApi.rca('s1');
     expect(urlOf()).toContain('/sessions/s1/rca');
     apiClientMock.mockClear();
@@ -195,6 +199,39 @@ describe('pulseApiService - endpoint mapping', () => {
       expect(urlOf()).toContain(fragment);
       expect(optsOf().method).toBe('POST');
     }
+  });
+
+  it('adds command-control request IDs for GitHub session actions', async () => {
+    await pulseApi.startPRReview({ a: 1 });
+    expect(JSON.parse(optsOf().data)).toEqual(
+      expect.objectContaining({
+        a: 1,
+        client_request_id: expect.stringMatching(uuidPattern),
+      })
+    );
+
+    apiClientMock.mockClear();
+    await pulseApi.startRCA({ title: 'incident' });
+    expect(JSON.parse(optsOf().data)).toEqual(
+      expect.objectContaining({
+        title: 'incident',
+        client_request_id: expect.stringMatching(uuidPattern),
+      })
+    );
+
+    apiClientMock.mockClear();
+    await pulseApi.retriggerSession('s1');
+    expect(optsOf().headers['Idempotency-Key']).toEqual(expect.stringMatching(uuidPattern));
+
+    apiClientMock.mockClear();
+    await pulseApi.retriggerPRReview('s1');
+    expect(optsOf().headers['Idempotency-Key']).toEqual(expect.stringMatching(uuidPattern));
+  });
+
+  it('preserves caller-supplied client_request_id for session starts', async () => {
+    const clientRequestId = '11111111-1111-4111-8111-111111111111';
+    await pulseApi.startRCA({ title: 'incident', client_request_id: clientRequestId });
+    expect(JSON.parse(optsOf().data).client_request_id).toBe(clientRequestId);
   });
 
   it('startFindingFix encodes ids', async () => {
@@ -290,6 +327,48 @@ describe('pulseApiService - endpoint mapping', () => {
     expect(urlOf()).toContain('/tickets/sync');
   });
 
+  it('security scan endpoints', async () => {
+    await pulseApi.securityOverview();
+    expect(urlOf()).toBe('/api/v1/pulse/security/overview');
+    apiClientMock.mockClear();
+
+    await pulseApi.securityScans({ connection_id: 'g1', status: 'completed' });
+    expect(urlOf()).toBe('/api/v1/pulse/security/scans?connection_id=g1&status=completed');
+    apiClientMock.mockClear();
+
+    await pulseApi.securityScan('scan/1');
+    expect(urlOf()).toBe('/api/v1/pulse/security/scans/scan%2F1');
+    apiClientMock.mockClear();
+
+    await pulseApi.startSecurityScan({ connection_id: 'g1', scanners: ['trivy'] });
+    expect(urlOf()).toBe('/api/v1/pulse/security/scans');
+    expect(optsOf().method).toBe('POST');
+    expect(optsOf().data).toBe(JSON.stringify({ connection_id: 'g1', scanners: ['trivy'] }));
+    apiClientMock.mockClear();
+
+    await pulseApi.cancelSecurityScan('scan/1');
+    expect(urlOf()).toBe('/api/v1/pulse/security/scans/scan%2F1/cancel');
+    expect(optsOf().method).toBe('POST');
+    apiClientMock.mockClear();
+
+    await pulseApi.securityFindings('scan/1', { severity: 'high', state: 'new' });
+    expect(urlOf()).toBe('/api/v1/pulse/security/scans/scan%2F1/findings?severity=high&state=new');
+    apiClientMock.mockClear();
+
+    await pulseApi.securityDefectDojoExport('scan/1');
+    expect(urlOf()).toBe('/api/v1/pulse/security/scans/scan%2F1/defectdojo');
+    apiClientMock.mockClear();
+
+    await pulseApi.updateSecurityFinding('finding/1', { triage_state: 'accepted_risk' });
+    expect(urlOf()).toBe('/api/v1/pulse/security/findings/finding%2F1');
+    expect(optsOf().method).toBe('PATCH');
+    apiClientMock.mockClear();
+
+    await pulseApi.fixSecurityFindings({ finding_ids: ['finding/1'] });
+    expect(urlOf()).toBe('/api/v1/pulse/security/findings/fix');
+    expect(optsOf().method).toBe('POST');
+  });
+
   it('run detail and lens reads forward optional auth handling flags', async () => {
     await pulseApi.testRun('r1', { skipUnauthorizedLogout: true });
     expect(urlOf()).toBe('/api/v1/pulse/test-runs/r1');
@@ -327,7 +406,7 @@ describe('pulseApiService - endpoint mapping', () => {
 
 describe('pulseApiService - SSE URL helpers', () => {
   beforeEach(() => {
-    getBackendBaseUrlMock.mockReset().mockReturnValue('https://pulse.test');
+    getPulseBackendBaseUrlMock.mockReset().mockReturnValue('https://pulse.test');
     getValidAccessTokenMock.mockReset().mockResolvedValue('tok-1');
   });
 
@@ -354,5 +433,12 @@ describe('pulseApiService - SSE URL helpers', () => {
     const url = await pulseIndexEventsUrl('c1', { history: false });
     expect(url).toContain('history=false');
     expect(url).toContain('token=tok-1');
+  });
+
+  it('securityScanEventsUrl reuses the session event stream URL', async () => {
+    const url = await securityScanEventsUrl('session-1');
+    expect(url).toBe(
+      'https://pulse.test/api/v1/pulse/sessions/session-1/events/stream?token=tok-1'
+    );
   });
 });

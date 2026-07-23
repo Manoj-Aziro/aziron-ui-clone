@@ -21,6 +21,8 @@ export default function PulseCommandPalette({
   onOpenItem,
   onOpenSession,
   onFilterRepo,
+  onQueryChange,
+  searching = false,
 }) {
   const [q, setQ] = useState('');
   const [active, setActive] = useState(0);
@@ -39,7 +41,11 @@ export default function PulseCommandPalette({
       }));
     const items = inbox
       .filter(
-        (i) => !query || `${i.title || ''} ${i.repo_full_name || ''}`.toLowerCase().includes(query)
+        (i) =>
+          !query ||
+          `${i.title || ''} ${i.repo_full_name || ''} ${i.external_id || ''} ${i.html_url || ''}`
+            .toLowerCase()
+            .includes(query)
       )
       .slice(0, 8)
       .map((i) => ({
@@ -51,7 +57,11 @@ export default function PulseCommandPalette({
       }));
     const sess = sessions
       .filter(
-        (s) => !query || `${s.title || ''} ${s.session_type || ''}`.toLowerCase().includes(query)
+        (s) =>
+          !query ||
+          `${s.title || ''} ${s.session_type || ''} ${s.repo_full_name || ''} ${s.pr_number || ''} ${s.pr_url || ''}`
+            .toLowerCase()
+            .includes(query)
       )
       .slice(0, 8)
       .map((s) => ({
@@ -92,8 +102,10 @@ export default function PulseCommandPalette({
             autoFocus
             value={q}
             onChange={(event) => {
-              setQ(event.target.value);
+              const nextQuery = event.target.value;
+              setQ(nextQuery);
               setActive(0);
+              onQueryChange?.(nextQuery);
             }}
             onKeyDown={onKeyDown}
             placeholder="Search repos, PRs, issues, sessions…"
@@ -102,7 +114,9 @@ export default function PulseCommandPalette({
         </div>
         <div className="max-h-80 overflow-y-auto p-1">
           {results.length === 0 ? (
-            <div className="p-6 text-center text-sm text-muted-foreground">No matches</div>
+            <div className="p-6 text-center text-sm text-muted-foreground">
+              {searching ? 'Searching…' : 'No matches'}
+            </div>
           ) : (
             results.map((result, index) => {
               const Icon = typeIcon[result.kind] || Activity;

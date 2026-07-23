@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { isArAdmin, useAuthUser } from '@/hooks/use-auth';
+import { isFinanceUser, useAuthUser } from '@/hooks/use-auth';
 import { fetchProject, updateProject } from '@/redux/slices/projectSlice';
 import { fetchAllCustomers } from '@/redux/slices/customerSlice';
 import { getErrorMessage } from '@/lib/getErrorMessage';
@@ -48,6 +48,11 @@ import {
   toOptionalNumber,
   toTrimmedString,
 } from './shared/formValueTransforms';
+import {
+  createRandomCodeToken,
+  generateProjectCode,
+  normalizeProjectCode,
+} from './shared/projectCode';
 import { getValidAccessToken } from '@/lib/apiClient';
 import { getBackendBaseUrl } from '@/lib/backendUrl';
 import { buildProjectTimelineEntries } from './projectTimelineEntries';
@@ -81,38 +86,6 @@ const PROJECT_DEFAULT_VALUES = {
   project_manager: '',
   team_size: '',
   priority: 'medium',
-};
-
-const toCodeToken = (value) =>
-  toTrimmedString(value)
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, '');
-
-const createRandomCodeToken = (length = 4) => {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let token = '';
-
-  for (let i = 0; i < length; i += 1) {
-    token += chars[Math.floor(Math.random() * chars.length)];
-  }
-
-  return token;
-};
-
-const normalizeProjectCode = (value) =>
-  toTrimmedString(value)
-    .toUpperCase()
-    .replace(/[^A-Z0-9-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .replace(/-{2,}/g, '-')
-    .slice(0, 50);
-
-const generateProjectCode = ({ projectName, customerName, randomToken }) => {
-  const customerToken = toCodeToken(customerName).slice(0, 3) || 'CUS';
-  const projectToken = toCodeToken(projectName).slice(0, 5) || 'PROJ';
-  const suffixToken = toCodeToken(randomToken).slice(0, 4) || createRandomCodeToken(4);
-
-  return `${customerToken}-${projectToken}-${suffixToken}`;
 };
 
 const normalizeProjectStatus = (project) => {
@@ -395,7 +368,7 @@ export default function InvoiceProjectDetail() {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const authUser = useAuthUser();
-  const userIsArAdmin = isArAdmin(authUser);
+  const userCanManageProjects = isFinanceUser(authUser);
   const { currentProject } = useSelector((state) => state.project);
   const { allCustomers } = useSelector((state) => state.customer);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -676,7 +649,7 @@ export default function InvoiceProjectDetail() {
             record.
           </p>
         </div>
-        {userIsArAdmin && project?.id ? (
+        {userCanManageProjects && project?.id ? (
           <div className="flex gap-2">
             <Button asChild>
               <Link to={`/invoice-projects/${project.id}/upload`}>

@@ -4,7 +4,6 @@ import { useMemo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { buildSkillFileTree } from '@/components/skills/utils/skillFileTree';
 import { getFileName, getLanguageForPath } from '@/components/skills/utils/skillPaths';
 import { SkillCodeEditor } from '@/components/skills/SkillCodeEditor';
@@ -111,8 +110,6 @@ export function SkillFilesPreview({ files, rootName }) {
   const [expanded, setExpanded] = useState(() => collectFolderPaths(tree));
   const [selectedPath, setSelectedPath] = useState('');
   const [copied, setCopied] = useState(false);
-  // false = "Edit" (read-only source), true = rendered markdown.
-  const [rendered, setRendered] = useState(false);
 
   // Always resolve to a file that exists — fall back to the default when the
   // selection is empty or no longer valid (e.g. after the file set changes) so a
@@ -204,28 +201,6 @@ export function SkillFilesPreview({ files, rootName }) {
                 {copied ? 'Copied' : 'Copy'}
               </button>
             ) : null}
-            {isMarkdown && (
-              <div className="flex shrink-0 rounded-md border border-border p-0.5">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={!rendered ? 'secondary' : 'ghost'}
-                  onClick={() => setRendered(false)}
-                  className="h-7 px-2 text-xs"
-                >
-                  Edit
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={rendered ? 'secondary' : 'ghost'}
-                  onClick={() => setRendered(true)}
-                  className="h-7 px-2 text-xs"
-                >
-                  Preview
-                </Button>
-              </div>
-            )}
           </span>
         </div>
         <div className="min-h-0 flex-1 overflow-hidden">
@@ -233,7 +208,7 @@ export function SkillFilesPreview({ files, rootName }) {
             <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
               Select a file to view its contents.
             </div>
-          ) : isMarkdown && rendered ? (
+          ) : isMarkdown ? (
             <div className="h-full overflow-auto bg-background px-6 py-4">
               <div className="prose prose-sm max-w-none dark:prose-invert">
                 <ReactMarkdown>{activeFile.content}</ReactMarkdown>

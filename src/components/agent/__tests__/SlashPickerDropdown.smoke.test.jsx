@@ -76,11 +76,14 @@ describe('SlashPickerDropdown smoke', () => {
         skillCount={1}
       />
     );
-    const agentsTab = screen.getByRole('button', { name: /Agents/ });
-    const skillsTab = screen.getByRole('button', { name: /Skills/ });
-    expect(screen.getByRole('button', { name: /^All/ })).toBeInTheDocument();
+    const agentsTab = screen.getByRole('tab', { name: /Agents/ });
+    const skillsTab = screen.getByRole('tab', { name: /Skills/ });
+    expect(screen.getByRole('tab', { name: /^All/ })).toBeInTheDocument();
     expect(agentsTab).toBeInTheDocument();
     expect(skillsTab).toBeInTheDocument();
+    // Single-select filter tabs: the active one is aria-selected.
+    expect(screen.getByRole('tab', { name: /^All/ })).toHaveAttribute('aria-selected', 'true');
+    expect(agentsTab).toHaveAttribute('aria-selected', 'false');
 
     fireEvent.mouseDown(agentsTab);
     expect(onFilterChange).toHaveBeenCalledWith('agents');

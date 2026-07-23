@@ -52,6 +52,8 @@ const mocks = vi.hoisted(() => ({
   hydrateFromStorage: vi.fn((payload) => ({ type: 'hydrate', payload })),
   sendDashboardMessage: vi.fn((payload) => ({ type: 'send', payload })),
   setActiveConversation: vi.fn((id) => ({ type: 'setActive', payload: id })),
+  setConversationStatus: vi.fn((payload) => ({ type: 'setStatus', payload })),
+  setConversationVoiceSummary: vi.fn((payload) => ({ type: 'setVoiceSummary', payload })),
   loadDashboardConversation: vi.fn((id) => ({ type: 'loadConversation', payload: id })),
   clearConversation: vi.fn((payload) => ({ type: 'clearConversation', payload })),
   deriveConversationTitle: vi.fn((message) => String(message ?? '')),
@@ -118,6 +120,8 @@ vi.mock('@/redux/slices/dashboardChatSlice', () => ({
   hydrateFromStorage: (...args) => mocks.hydrateFromStorage(...args),
   sendDashboardMessage: (...args) => mocks.sendDashboardMessage(...args),
   setActiveConversation: (...args) => mocks.setActiveConversation(...args),
+  setConversationStatus: (...args) => mocks.setConversationStatus(...args),
+  setConversationVoiceSummary: (...args) => mocks.setConversationVoiceSummary(...args),
   loadDashboardConversation: (...args) => mocks.loadDashboardConversation(...args),
   clearConversation: (...args) => mocks.clearConversation(...args),
 }));
@@ -366,7 +370,7 @@ describe('Dashboard page', () => {
     );
   });
 
-  it('passes selected skill files for dashboard message context', async () => {
+  it('passes selected skill metadata (ids) for dashboard message context', async () => {
     mocks.dispatch.mockImplementation((action) => Promise.resolve(action));
 
     render(<Dashboard />);
@@ -402,20 +406,12 @@ describe('Dashboard page', () => {
 
     await mocks.landingProps.onSubmit('use selected skill');
 
-    expect(mocks.getSkill).toHaveBeenCalledWith('skill-1');
-    expect(mocks.getSkill).toHaveBeenCalledWith('skill-2');
+    // Skill file contents are no longer fetched or inlined client-side. Only skill
+    // metadata (carrying ids) is sent; the backend resolves the file contents from
+    // the ids and injects them into the system prompt.
+    expect(mocks.getSkill).not.toHaveBeenCalled();
     expect(mocks.sendDashboardMessage).toHaveBeenCalledWith(
       expect.objectContaining({
-        skills: [
-          {
-            file_path: 'skills/skill-one/SKILL.md',
-            content: 'Hydrated skill body',
-          },
-          {
-            file_path: 'skill-two/SKILL.md',
-            content: 'Hydrated second skill body',
-          },
-        ],
         skillNames: ['Skill One', 'Skill Two'],
         skillMetadata: [
           { id: 'skill-1', name: 'Skill One', slug: 'skill-one' },
@@ -423,14 +419,10 @@ describe('Dashboard page', () => {
         ],
       })
     );
+    expect(mocks.sendDashboardMessage.mock.calls[0][0]).not.toHaveProperty('skills');
   });
 
-  it('renders the sent dashboard message before selected skill hydration finishes', async () => {
-    let resolveSkill;
-    const slowSkillRequest = new Promise((resolve) => {
-      resolveSkill = resolve;
-    });
-    mocks.getSkill.mockReturnValue(slowSkillRequest);
+  it('renders the sent dashboard message and sends skill ids without inlining content', async () => {
     mocks.dispatch.mockImplementation((action) => Promise.resolve(action));
 
     render(<Dashboard />);
@@ -443,43 +435,31 @@ describe('Dashboard page', () => {
       mocks.landingProps.onSkillsSelect([mocks.landingProps.skillOptions[0]]);
     });
 
-    const submitPromise = mocks.landingProps.onSubmit('use selected skill');
+    await mocks.landingProps.onSubmit('use selected skill');
 
-    await waitFor(() => {
-      expect(mocks.addMessage).toHaveBeenCalledWith(
-        expect.objectContaining({
-          conversationId: 'generated-conv',
-          message: expect.objectContaining({
-            role: 'user',
-            content: '/Skill One use selected skill',
-            metadata: {
-              attachedAgentName: '',
-              skillNames: ['Skill One'],
-              originalContent: 'use selected skill',
-            },
-          }),
-        })
-      );
-    });
-    expect(mocks.sendDashboardMessage).not.toHaveBeenCalled();
-
-    resolveSkill({
-      data: {
-        id: 'skill-1',
-        slug: 'skill-one',
-        name: 'Skill One',
-        files: [{ file_path: 'skills/skill-one/SKILL.md', content: 'Hydrated skill body' }],
-      },
-    });
-
-    await submitPromise;
-
+    // The user message renders optimistically; no skill hydration happens.
+    expect(mocks.getSkill).not.toHaveBeenCalled();
+    expect(mocks.addMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        conversationId: 'generated-conv',
+        message: expect.objectContaining({
+          role: 'user',
+          content: '/Skill One use selected skill',
+          metadata: {
+            attachedAgentName: '',
+            skillNames: ['Skill One'],
+            originalContent: 'use selected skill',
+          },
+        }),
+      })
+    );
     expect(mocks.sendDashboardMessage).toHaveBeenCalledWith(
       expect.objectContaining({
         skipUserMessage: true,
-        skills: [{ file_path: 'skills/skill-one/SKILL.md', content: 'Hydrated skill body' }],
+        skillMetadata: [{ id: 'skill-1', name: 'Skill One', slug: 'skill-one' }],
       })
     );
+    expect(mocks.sendDashboardMessage.mock.calls[0][0]).not.toHaveProperty('skills');
   });
 
   it('clears an attached agent when skills are selected', async () => {
@@ -506,12 +486,6 @@ describe('Dashboard page', () => {
     expect(mocks.sendDashboardMessage).toHaveBeenCalledWith(
       expect.objectContaining({
         attachedAgent: null,
-        skills: [
-          {
-            file_path: 'skills/skill-one/SKILL.md',
-            content: 'Hydrated skill body',
-          },
-        ],
         skillNames: ['Skill One'],
         skillMetadata: [{ id: 'skill-1', name: 'Skill One', slug: 'skill-one' }],
       })
@@ -787,7 +761,7 @@ describe('Dashboard page', () => {
     });
   });
 
-  it('retries skill-backed messages with clean user text and rehydrated skill files', async () => {
+  it('retries skill-backed messages with clean user text and skill ids', async () => {
     mocks.routeConversationId = 'c1';
     mocks.selectorState = {
       dashboardChat: {
@@ -843,16 +817,18 @@ describe('Dashboard page', () => {
       },
     });
 
-    expect(mocks.getSkill).toHaveBeenCalledWith('skill-1');
+    // Retry no longer rehydrates skill file contents; it forwards the skill ids
+    // (from the original message metadata) for the backend to resolve.
+    expect(mocks.getSkill).not.toHaveBeenCalled();
     expect(mocks.sendDashboardMessage).toHaveBeenCalledWith(
       expect.objectContaining({
         conversationId: 'c1',
         message: 'use skill only',
-        skills: [{ file_path: 'skills/skill-one/SKILL.md', content: 'Hydrated skill body' }],
         skillNames: ['Skill One'],
         skillMetadata: [{ id: 'skill-1', name: 'Skill One', slug: 'skill-one' }],
       })
     );
+    expect(mocks.sendDashboardMessage.mock.calls[0][0]).not.toHaveProperty('skills');
   });
 
   it('selects a database, fetches its collections, and includes them in the send payload', async () => {

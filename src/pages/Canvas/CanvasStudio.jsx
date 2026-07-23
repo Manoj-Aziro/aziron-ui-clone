@@ -19,12 +19,11 @@ import { cn } from '@/lib/utils';
 import ChatSlice from '@/components/studio/ChatSlice';
 import EnvironmentRail from '@/components/studio/EnvironmentRail';
 import StudioPreview, { AppStateBadge } from '@/components/studio/StudioPreview';
-import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import ModelSelector from '@/components/canvas/ModelSelector';
 import { visualFor } from '@/components/pulse/PulseFlowTimeline';
 import { parseFlowMemory, sectionHeadline } from '@/lib/pulse/flowMemory';
 import { pulseApi } from '@/services/pulseApiService';
-import { canvasApi } from '@/services/canvasApiService';
+import { canvasApi, studioServedAppUrl } from '@/services/canvasApiService';
 import {
   STUDIO_LAYOUT,
   canvasImageAttachmentsStorageKey,
@@ -110,13 +109,6 @@ const removeSessionTabPresence = (sessionId, tabId) => {
   } catch {
     /* localStorage unavailable */
   }
-};
-
-const hasOtherLiveSessionTabs = (sessionId, tabId) => {
-  const now = Date.now();
-  return Object.entries(readSessionTabs(sessionId)).some(
-    ([id, value]) => id !== tabId && now - Number(value?.ts || 0) < CANVAS_TAB_TTL_MS
-  );
 };
 
 const formatAttachmentSize = (bytes = 0) => {
@@ -292,6 +284,26 @@ export default function CanvasStudio() {
   // before this resolves — otherwise it can't read active_session_id and would spin up
   // a duplicate session, orphaning the live one (MAJOR-6).
   const projectReady = currentProject?.id === projectId;
+
+  // Durable served-app URL: the finished build served by the shared Canvas runtime
+  // (/api/v1/canvas/<owner>/<project>/). StudioPreview shows this when no build is live, so reopening
+  // a built project renders it immediately instead of spawning a rebuild. Resolved async (token).
+  const [servedAppUrl, setServedAppUrl] = useState(null);
+  const servedOwnerId = currentProject?.user_id || null;
+  useEffect(() => {
+    if (!projectReady || !servedOwnerId) {
+      setServedAppUrl(null);
+      return undefined;
+    }
+    let cancelled = false;
+    studioServedAppUrl(servedOwnerId, projectId).then((url) => {
+      if (!cancelled) setServedAppUrl(url);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [projectReady, servedOwnerId, projectId]);
+
   // Layout choice rules: a persisted/explicit choice wins; otherwise auto-switch
   // chat→split the FIRST time the app flips ready.
   const userChoseLayoutRef = useRef(false);
@@ -714,13 +726,16 @@ export default function CanvasStudio() {
     [dispatch, projectId, projectReady, starting, restoring]
   );
 
-  // Stop = a control steer (renders as an action, never as a chat message).
+  // Stop session = a control steer (renders as an action, never as a chat message). Ends the
+  // WHOLE studio session: the run is cancelled server-side, the workspace checkpoints to the
+  // canvas branch, and the runner is released. For "stop the build but keep iterating" see
+  // handleStopBuild below.
   const handleStop = async () => {
     if (!liveSessionId) return;
     setStopping(true);
     try {
       await pulseApi.sendSteer(liveSessionId, STOP_SENTINEL);
-      toast.success('Stop requested — the workspace checkpoints to canvas-main.');
+      toast.success('Session stopped — the workspace checkpointed and the runner was released.');
       dispatch(fetchAppStatus(liveSessionId));
       loadSessionDetail();
     } catch (error) {
@@ -730,35 +745,42 @@ export default function CanvasStudio() {
     }
   };
 
-  // ── Leave guard: commit the workspace before the runner is released ──────────
-  // Leaving the studio (refresh, tab close, back button, sidebar) checkpoints the workspace to the
-  // GitHub store and releases the pod so the agent's in-progress edits are never lost. The commit
-  // is the canvas stop sentinel — the runner checkpoints + pushes, THEN the go service frees the
-  // lease (async). Idempotent so the dialog / unload / unmount paths can't double-fire it.
-  const committedRef = useRef(false);
-  // The session we commit on leave: the single-agent session if one is attached, otherwise the live
-  // flow stage/preview session (one-runner mode → the whole run shares ONE session, so committing it
-  // checkpoints + releases the entire pipeline's pod). Without the flow fallback, leaving during a
-  // flow would leak the pod (the old guard only fired for a single-agent `sessionId`).
-  useEffect(() => {
-    committedRef.current = false; // a new live session can be committed on its own leave
-  }, [liveSessionId]);
-  const hasLiveSession = Boolean(liveSessionId) || flowActive;
-  const commitAndRelease = useCallback(() => {
-    // Only a LIVE session needs committing on leave; a restored (terminal) history session has no
-    // runner and is already checkpointed. The leaveCheckpoint sentinel makes the runner checkpoint +
-    // push, then the backend frees the lease — for a one-runner flow this ends the whole run cleanly.
-    if (committedRef.current || !liveSessionId) return;
-    if (hasOtherLiveSessionTabs(liveSessionId, tabIdRef.current)) {
-      removeSessionTabPresence(liveSessionId, tabIdRef.current);
-      return;
+  // Stop build = cancel the active flow RUN only (keep_session spares the one-runner pod): the
+  // orchestrator stops dispatching stages, the runner aborts the in-flight stage and checkpoints
+  // the partial work, and the session keeps serving the preview — the user keeps iterating.
+  const [stoppingBuild, setStoppingBuild] = useState(false);
+  const handleStopBuild = useCallback(async () => {
+    if (!flowRunId || stoppingBuild) return;
+    setStoppingBuild(true);
+    try {
+      const res = await pulseApi.cancelFlowRun(flowRunId, { keepSession: true });
+      const status = res?.run?.status;
+      if (status && status !== 'cancelled') {
+        // The run beat us to a terminal state (finished/failed while the click was in flight).
+        dispatch(setFlowStatus(status));
+        toast.info(`Build already ${status} — nothing to stop.`);
+      } else {
+        dispatch(setFlowStatus('cancelled'));
+        toast.success(
+          'Build stopped — partial work is checkpointed and the preview keeps running.'
+        );
+      }
+      if (previewSessionId) dispatch(fetchAppStatus(previewSessionId));
+      setChangesRefreshKey((k) => k + 1);
+      loadSessionDetail();
+    } catch (error) {
+      toast.error(error.message || 'Failed to stop the build');
+    } finally {
+      setStoppingBuild(false);
     }
-    committedRef.current = true;
-    removeSessionTabPresence(liveSessionId, tabIdRef.current);
-    pulseApi.leaveCheckpoint(liveSessionId, tabIdRef.current);
-  }, [liveSessionId]);
-  const commitRef = useRef(commitAndRelease);
-  commitRef.current = commitAndRelease;
+  }, [flowRunId, stoppingBuild, dispatch, previewSessionId, loadSessionDetail]);
+
+  // ── Detached builds: leaving the studio never stops the session ──────────
+  // The build is a server-side job: navigating away (back button, sidebar, refresh, tab close) must
+  // not kill it. The runner checkpoints every turn/stage boundary on its own, so there is nothing to
+  // commit on leave; release is the runner's job (flow finalize, explicit Stop, or its idle timer,
+  // all of which checkpoint first). The old leave-guard posted the stop sentinel here — it turned
+  // accidental reloads and ordinary navigation into failed builds.
 
   // Inline rename of the project name in the header.
   const [editingName, setEditingName] = useState(false);
@@ -821,35 +843,9 @@ export default function CanvasStudio() {
     }
   }, [shareUrl]);
 
-  const [confirmLeave, setConfirmLeave] = useState(null); // { to } — a pending in-app navigation
-  const guardedNavigate = useCallback(
-    (to) => {
-      if (hasLiveSession) setConfirmLeave({ to });
-      else navigate(to);
-    },
-    [hasLiveSession, navigate]
-  );
-
-  // Refresh / tab-close / external nav: warn (native dialog) + commit on the real unload (pagehide
-  // only fires when the page actually goes away, i.e. the user confirmed leaving — not on cancel).
-  useEffect(() => {
-    if (!hasLiveSession) return undefined;
-    const warn = (e) => {
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    const flush = () => commitRef.current();
-    window.addEventListener('beforeunload', warn);
-    window.addEventListener('pagehide', flush);
-    return () => {
-      window.removeEventListener('beforeunload', warn);
-      window.removeEventListener('pagehide', flush);
-    };
-  }, [hasLiveSession]);
-
-  // Safety net for in-app navigation we can't intercept with a confirm (sidebar links, browser
-  // back) under BrowserRouter: commit on unmount so the workspace is saved even with no dialog.
-  useEffect(() => () => commitRef.current(), []);
+  // Navigation is free: the build continues server-side. No confirm dialog, no unload warning, no
+  // stop-on-unmount — reopening the project reattaches to the running flow or the latest checkpoint.
+  const guardedNavigate = useCallback((to) => navigate(to), [navigate]);
 
   const emptyState = (
     <div className="max-w-sm text-center">
@@ -978,6 +974,8 @@ export default function CanvasStudio() {
             composerDisabled={!sessionId && !flowRunId && (!projectReady || starting)}
             emptyState={emptyState}
             onSend={handleSend}
+            onStopBuild={handleStopBuild}
+            stoppingBuild={stoppingBuild}
             projectMessages={messages}
             flowRunHistory={flowRuns}
             suggestions={suggestions}
@@ -995,6 +993,7 @@ export default function CanvasStudio() {
               onResume={handleResume}
               resuming={starting}
               buildStatus={buildStatus}
+              servedAppUrl={servedAppUrl}
             />
           </div>
         ) : null}
@@ -1017,20 +1016,6 @@ export default function CanvasStudio() {
           onSourceConnected={handleSourceConnected}
         />
       </div>
-
-      <ConfirmDialog
-        open={Boolean(confirmLeave)}
-        onClose={() => setConfirmLeave(null)}
-        onConfirm={() => {
-          const to = confirmLeave?.to;
-          setConfirmLeave(null);
-          commitAndRelease();
-          if (to) navigate(to);
-        }}
-        title="Leave this build?"
-        description="Your changes are committed to the GitHub store and the runner is released. Reopen the project anytime to continue from the latest version."
-        confirmText="Save & leave"
-      />
     </div>
   );
 }

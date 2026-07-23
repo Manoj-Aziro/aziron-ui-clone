@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -99,6 +99,28 @@ describe('PulseRunDetail', () => {
       expect(screen.getByText('completed')).toBeInTheDocument();
     });
     expect(screen.queryByTestId('pulse-run-active-progress')).not.toBeInTheDocument();
+  });
+
+  it('provides prototype section navigation for the run detail content', async () => {
+    renderDetail('completed');
+
+    await screen.findByText('completed');
+    const navigation = screen.getByRole('navigation', { name: 'Run detail sections' });
+    const signalChainButton = screen.getByRole('button', { name: /SignalChain/i });
+
+    expect(navigation).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Summary' })).toHaveAttribute(
+      'aria-current',
+      'location'
+    );
+
+    fireEvent.click(signalChainButton);
+
+    expect(signalChainButton).toHaveAttribute('aria-current', 'location');
+    expect(screen.getByRole('region', { name: 'SignalChain' })).toHaveAttribute(
+      'id',
+      'run-detail-signalchain'
+    );
   });
 
   it('shows API load failures separately from a missing run', async () => {

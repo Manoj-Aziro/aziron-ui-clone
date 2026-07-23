@@ -42,6 +42,7 @@ import {
 } from '@/components/pulse/RunRail';
 import { deriveRcaStages } from '@/lib/pulse/runStages';
 import { cn } from '@/lib/utils';
+import { isQueuedCommand, queuedCommandMessage } from '@/services/pulseCommandResult';
 import { pulseApi } from '@/services/pulseApiService';
 
 const STAGE_ICONS = {
@@ -551,7 +552,11 @@ export default function PulseRcaRunDetail({
       });
       // The backend dispatches the multi-mode fix FLOW (rca→architect→coder→qa→reviewer),
       // seeded with this RCA's conclusions — land on the flow-run view, not a session page.
-      if (fixSession?.flow_run_id) {
+      if (isQueuedCommand(fixSession)) {
+        // Command control queues the fix; the flow run is created later by a worker. Without this
+        // branch the dispatch succeeded but the UI gave no feedback at all.
+        toast.success(queuedCommandMessage(fixSession, 'Fix'));
+      } else if (fixSession?.flow_run_id) {
         toast.success('Fix flow dispatched from this RCA');
         navigate(`/pulse/flows/${fixSession.flow_definition_id}/runs/${fixSession.flow_run_id}`);
       } else if (fixSession?.id) {

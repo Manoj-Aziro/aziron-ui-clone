@@ -54,6 +54,7 @@ vi.mock('@/services/invoiceApiService', () => ({
 vi.mock('@/utils/csvHelper', () => ({
   generateCsv: vi.fn(() => 'csv'),
   downloadCsv: vi.fn(),
+  downloadExcel: vi.fn(),
 }));
 
 vi.mock('@/lib/getErrorMessage', () => ({
@@ -137,6 +138,16 @@ describe('ReceivablesOverdueReport', () => {
     const exportBtn = screen.getByRole('button', { name: /Export CSV/ });
     fireEvent.click(exportBtn);
     await waitFor(() => expect(mocks.getReceivablesOverdueReport).toHaveBeenCalled());
+  });
+
+  it('exports Excel via the export button', async () => {
+    const csvHelper = await import('@/utils/csvHelper');
+    render(<ReceivablesOverdueReport />);
+    await screen.findByText('receivables.title');
+    fireEvent.click(screen.getByRole('button', { name: /Export Excel/ }));
+    await waitFor(() =>
+      expect(csvHelper.downloadExcel).toHaveBeenCalledWith(expect.any(Array), 'receivables.xlsx')
+    );
   });
 
   it('applies and clears filters', async () => {

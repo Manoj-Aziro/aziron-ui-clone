@@ -41,6 +41,18 @@ const buildNumber =
   process.env.VITE_APP_BUILD_NUMBER || process.env.BUILD_NUMBER || fallbackBuildNumber;
 const appVersion = process.env.VITE_APP_VERSION || packageJson.version;
 const appRelease = `v${appVersion}+${buildNumber}`;
+// Keep asset URLs unique per release so a CDN response cached for an obsolete
+// chunk URL can never collide with a later deployment.
+const assetNamespace =
+  (process.env.VITE_ASSET_NAMESPACE || buildNumber)
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]/g, '-')
+    .slice(0, 48) || fallbackBuildNumber;
+const namespacedAssetOutput = {
+  entryFileNames: `assets/[name]-${assetNamespace}-[hash].js`,
+  chunkFileNames: `assets/[name]-${assetNamespace}-[hash].js`,
+  assetFileNames: `assets/[name]-${assetNamespace}-[hash][extname]`,
+};
 const isElectron = process.env.BUILD_TARGET === 'electron';
 const includesAny = (id, patterns) => patterns.some((pattern) => id.includes(pattern));
 
@@ -130,8 +142,9 @@ export default defineConfig(({ mode }) => {
         },
 
         injectManifest: {
-          globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
-          maximumFileSizeToCacheInBytes: 3 * 1024 * 1024, // 3 MB
+          // Keep the injection manifest empty. The worker uses the injection point
+          // for build compatibility but deliberately does not precache release files.
+          globPatterns: [],
         },
 
         devOptions: {
@@ -167,6 +180,15 @@ export default defineConfig(({ mode }) => {
       port: Number(process.env.E2E_PORT) || 3000,
       strictPort: Boolean(process.env.E2E_PORT),
       host: true,
+      proxy: {
+        // Harness gateway admin plane. In development the standalone gateway
+        // (cmd/harness-dev) runs on :8090; production mounts the same routes
+        // inside the full Aziron server, so this proxy is dev-only by nature.
+        '/api/v1/harness': {
+          target: process.env.VITE_HARNESS_PROXY_TARGET || 'http://localhost:8090',
+          changeOrigin: true,
+        },
+      },
       ...(isE2ECoverage
         ? {
             watch: {
@@ -214,6 +236,7 @@ export default defineConfig(({ mode }) => {
       rollupOptions: {
         output: {
           manualChunks: getManualChunkName,
+          ...namespacedAssetOutput,
         },
       },
     },

@@ -39,6 +39,7 @@ import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/use-auth';
 import { getBackendBaseUrl } from '@/lib/backendUrl';
 import { buildPipeline } from '@/lib/pulseTimeline';
+import { isQueuedCommand, queuedCommandMessage } from '@/services/pulseCommandResult';
 import { pulseApi, pulseEventsUrl } from '@/services/pulseApiService';
 
 const typeIcon = {
@@ -63,6 +64,7 @@ const sessionDetailQueryKey = {
   session: (sessionId) => ['pulse', 'session-detail', sessionId, 'session'],
   events: (sessionId) => ['pulse', 'session-detail', sessionId, 'events'],
   output: (sessionId, sessionType) => ['pulse', 'session-detail', sessionId, 'output', sessionType],
+  feedback: (sessionId) => ['pulse', 'session-detail', sessionId, 'feedback'],
   context: (sessionId) => ['pulse', 'session-detail', sessionId, 'context'],
   evidence: (sessionId) => ['pulse', 'session-detail', sessionId, 'evidence'],
   flowRun: (flowRunId) => ['pulse', 'flow-run', flowRunId],
@@ -318,14 +320,17 @@ function PulseSessionDetailContent({ sessionId }) {
   const [workspaceTab, setWorkspaceTab] = useState('changes');
   const loadErrorRef = useRef(null);
   const lastTimelineSignatureRef = useRef('');
-  const sessionQuery = useQuery({
+  const {
+    data: session,
+    isLoading: sessionLoading,
+    error: sessionError,
+  } = useQuery({
     queryKey: sessionDetailQueryKey.session(sessionId),
     queryFn: () => pulseApi.session(sessionId),
     refetchInterval: (query) =>
       activeSessionStatuses.has(query.state.data?.status) ? 5000 : false,
     ...SESSION_DETAIL_LIVE_QUERY_OPTIONS,
   });
-  const session = sessionQuery.data ?? null;
   const flowRunId = session?.flow_run_id || '';
   const currentSessionId = session?.id || '';
   const sessionType = session?.session_type || '';
@@ -361,6 +366,23 @@ function PulseSessionDetailContent({ sessionId }) {
     ...SESSION_DETAIL_LIVE_QUERY_OPTIONS,
   });
   const output = outputQuery.data ?? null;
+
+  const feedbackQuery = useQuery({
+    queryKey: sessionDetailQueryKey.feedback(sessionId),
+    queryFn: async () => {
+      try {
+        return await pulseApi.sessionFeedback(sessionId);
+      } catch {
+        return { events: [] };
+      }
+    },
+    enabled: Boolean(sessionId && sessionType === 'pr_review'),
+    ...SESSION_DETAIL_LIVE_QUERY_OPTIONS,
+  });
+  const feedbackEvents = useMemo(
+    () => (Array.isArray(feedbackQuery.data?.events) ? feedbackQuery.data.events : []),
+    [feedbackQuery.data]
+  );
 
   const contextQuery = useQuery({
     queryKey: sessionDetailQueryKey.context(sessionId),
@@ -408,7 +430,7 @@ function PulseSessionDetailContent({ sessionId }) {
   }, [flowRunId, flowRunQuery.data]);
 
   const loading =
-    sessionQuery.isPending ||
+    sessionLoading ||
     (Boolean(session) &&
       (eventsQuery.isPending ||
         outputQuery.isPending ||
@@ -416,12 +438,12 @@ function PulseSessionDetailContent({ sessionId }) {
         evidenceQuery.isPending));
 
   useEffect(() => {
-    if (!sessionQuery.error || loadErrorRef.current === sessionQuery.error) {
+    if (!sessionError || loadErrorRef.current === sessionError) {
       return;
     }
-    loadErrorRef.current = sessionQuery.error;
-    toast.error(sessionQuery.error.message || 'Failed to load session');
-  }, [sessionQuery.error]);
+    loadErrorRef.current = sessionError;
+    toast.error(sessionError.message || 'Failed to load session');
+  }, [sessionError]);
 
   useEffect(() => {
     if (!flowRunHref) return;
@@ -564,7 +586,11 @@ function PulseSessionDetailContent({ sessionId }) {
       setFixingFindingID(finding.finding_id);
       try {
         const fixFlow = await startFindingFixAsync({ findingId: finding.finding_id });
-        if (fixFlow?.flow_run_id && fixFlow?.flow_definition_id) {
+        // Command control queues the fix and creates the flow run later. Without this branch a
+        // successfully queued fix fell through and reported "Fix flow was not created".
+        if (isQueuedCommand(fixFlow)) {
+          toast.success(queuedCommandMessage(fixFlow, 'Fix'));
+        } else if (fixFlow?.flow_run_id && fixFlow?.flow_definition_id) {
           toast.success('Multi-mode fix flow started');
           navigate(`/pulse/flows/${fixFlow.flow_definition_id}/runs/${fixFlow.flow_run_id}`);
         } else {
@@ -596,6 +622,9 @@ function PulseSessionDetailContent({ sessionId }) {
           action,
           category: finding.category,
         });
+        queryClient.invalidateQueries({
+          queryKey: sessionDetailQueryKey.feedback(currentSessionId),
+        });
         toast.success(ack?.message || 'Feedback recorded');
         return ack;
       } catch (error) {
@@ -603,7 +632,7 @@ function PulseSessionDetailContent({ sessionId }) {
         throw error;
       }
     },
-    [currentSessionId, submitFindingFeedbackAsync]
+    [currentSessionId, queryClient, submitFindingFeedbackAsync]
   );
 
   const openWorkspace = useCallback((tab) => {
@@ -685,6 +714,7 @@ function PulseSessionDetailContent({ sessionId }) {
           events={events}
           output={output}
           contextBundles={contextBundles}
+          feedbackEvents={feedbackEvents}
           pipeline={pipeline}
           sessionActive={sessionActive}
           onGenerateFix={generateFindingFix}
@@ -891,6 +921,7 @@ function PulseSessionDetailContent({ sessionId }) {
           events={events}
           output={output}
           contextBundles={contextBundles}
+          feedbackEvents={feedbackEvents}
           pipeline={pipeline}
           sessionActive={sessionActive}
           onGenerateFix={generateFindingFix}

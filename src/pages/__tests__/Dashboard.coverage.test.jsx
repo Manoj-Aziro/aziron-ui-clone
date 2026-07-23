@@ -47,9 +47,16 @@ const mocks = vi.hoisted(() => ({
   normalizeModelSections: vi.fn(),
   normalizeDatabaseOptions: vi.fn(),
   normalizeToolCategories: vi.fn(),
+  addMessage: vi.fn((payload) => ({ type: 'dashboardChat/addMessage', payload })),
+  ensureConversationExists: vi.fn((payload) => ({
+    type: 'dashboardChat/ensureConversationExists',
+    payload,
+  })),
   hydrateFromStorage: vi.fn((payload) => ({ type: 'hydrate', payload })),
   sendDashboardMessage: vi.fn((payload) => ({ type: 'send', payload })),
   setActiveConversation: vi.fn((id) => ({ type: 'setActive', payload: id })),
+  setConversationStatus: vi.fn((payload) => ({ type: 'setStatus', payload })),
+  setConversationVoiceSummary: vi.fn((payload) => ({ type: 'setVoiceSummary', payload })),
   loadDashboardConversation: vi.fn((id) => ({ type: 'loadConversation', payload: id })),
   clearConversation: vi.fn((payload) => ({ type: 'clearConversation', payload })),
   deriveConversationTitle: vi.fn((message) => String(message ?? '')),
@@ -106,9 +113,13 @@ vi.mock('@/components/dashboard/chat-view', () => ({
 
 vi.mock('@/redux/slices/dashboardChatSlice', () => ({
   DASHBOARD_CHAT_STORAGE_KEY: 'dashboard-chat-store',
+  addMessage: (...args) => mocks.addMessage(...args),
+  ensureConversationExists: (...args) => mocks.ensureConversationExists(...args),
   hydrateFromStorage: (...args) => mocks.hydrateFromStorage(...args),
   sendDashboardMessage: (...args) => mocks.sendDashboardMessage(...args),
   setActiveConversation: (...args) => mocks.setActiveConversation(...args),
+  setConversationStatus: (...args) => mocks.setConversationStatus(...args),
+  setConversationVoiceSummary: (...args) => mocks.setConversationVoiceSummary(...args),
   loadDashboardConversation: (...args) => mocks.loadDashboardConversation(...args),
   clearConversation: (...args) => mocks.clearConversation(...args),
 }));
@@ -192,9 +203,13 @@ function resetMocks() {
   mocks.normalizeDatabaseOptions.mockReturnValue([]);
   mocks.normalizeToolCategories.mockReturnValue([]);
 
+  mocks.addMessage.mockClear();
+  mocks.ensureConversationExists.mockClear();
   mocks.hydrateFromStorage.mockClear();
   mocks.sendDashboardMessage.mockClear();
   mocks.setActiveConversation.mockClear();
+  mocks.setConversationStatus.mockClear();
+  mocks.setConversationVoiceSummary.mockClear();
   mocks.downloadConversation.mockReset();
   mocks.downloadConversation.mockResolvedValue(undefined);
 
@@ -320,14 +335,14 @@ describe('Dashboard page - complementary coverage', () => {
       expect(errSpy).toHaveBeenCalled();
     });
 
-    it('selects first model when sections exist and no prior selection', async () => {
+    it('defaults to the auto-router sentinel when sections exist and no prior selection', async () => {
       mocks.normalizeModelSections.mockReturnValue([
         { provider: 'p1', models: [] },
         { provider: 'p2', models: ['m-first', 'm-second'] },
       ]);
       render(<Dashboard />);
       await waitFor(() => {
-        expect(mocks.landingProps?.selectedModel).toBe('m-first');
+        expect(mocks.landingProps?.selectedModel).toBe('auto');
       });
     });
 

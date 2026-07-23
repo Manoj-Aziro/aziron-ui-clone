@@ -7,7 +7,10 @@ import {
   LIVE_QUERY_OPTIONS,
   PULSE_QUERY_KEYS,
 } from './pulseDashboardData';
+import { usePaginatedSessions } from '@/lib/pulse/usePaginatedSessions';
 import { pulseApi } from '@/services/pulseApiService';
+
+const SESSIONS_OVERVIEW_BACKGROUND_CAP = 50;
 
 function getSectionLoading(queries, isActive) {
   if (!isActive) return true;
@@ -120,11 +123,11 @@ export function usePulseDashboardQueries({
     ...LIVE_QUERY_OPTIONS,
   });
 
-  const sessionsQuery = useQuery({
+  const sessionsQuery = usePaginatedSessions({
     queryKey: PULSE_QUERY_KEYS.sessionsOverview,
-    queryFn: () => pulseApi.sessions({ limit: 50 }),
     enabled: isLiveActive,
-    ...LIVE_QUERY_OPTIONS,
+    backgroundCap: SESSIONS_OVERVIEW_BACKGROUND_CAP,
+    queryOptions: LIVE_QUERY_OPTIONS,
   });
 
   const flowRunsQuery = useQuery({
@@ -142,7 +145,7 @@ export function usePulseDashboardQueries({
 
   const dashboard = useMemo(() => dashboardQuery.data || EMPTY_OBJECT, [dashboardQuery.data]);
   const inbox = useMemo(() => inboxQuery.data?.items || EMPTY_LIST, [inboxQuery.data]);
-  const sessions = useMemo(() => sessionsQuery.data?.sessions || EMPTY_LIST, [sessionsQuery.data]);
+  const sessions = sessionsQuery.sessions;
   const connections = useMemo(
     () => connectionsQuery.data?.connections || EMPTY_LIST,
     [connectionsQuery.data]

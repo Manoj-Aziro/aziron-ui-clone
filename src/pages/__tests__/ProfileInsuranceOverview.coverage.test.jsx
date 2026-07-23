@@ -5,7 +5,6 @@ import ProfileInsuranceOverview from '../ProfileInsuranceOverview';
 
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
-  outletContext: { setPolicyOpen: vi.fn() },
   authUser: { first_name: 'Jane', last_name: 'Doe' },
   enrollmentPrefill: { data: undefined },
   pendingEnrollmentStatus: { data: undefined, isPending: false, fetchStatus: 'idle' },
@@ -14,7 +13,6 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('react-router-dom', () => ({
   useNavigate: () => mocks.navigate,
-  useOutletContext: () => mocks.outletContext,
   Navigate: ({ to, replace }) => (
     <div data-testid="navigate" data-to={to} data-replace={String(replace)} />
   ),
@@ -58,7 +56,6 @@ vi.mock('@/components/profile/insurance-tab/InsuranceDetailsCard', () => ({
     batchName,
     selfCoverageAmount,
     dependentCount,
-    setPolicyOpen,
     onContinueEnrollment,
     showDeadlineInfo,
     setShowDeadlineInfo,
@@ -74,9 +71,6 @@ vi.mock('@/components/profile/insurance-tab/InsuranceDetailsCard', () => ({
       <button data-testid="details-continue" onClick={onContinueEnrollment}>
         continue
       </button>
-      <button data-testid="details-policy-open" onClick={() => setPolicyOpen(true)}>
-        policy
-      </button>
       <button data-testid="details-deadline-toggle" onClick={() => setShowDeadlineInfo(true)}>
         deadline
       </button>
@@ -86,7 +80,6 @@ vi.mock('@/components/profile/insurance-tab/InsuranceDetailsCard', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.outletContext = { setPolicyOpen: vi.fn() };
   mocks.authUser = { first_name: 'Jane', last_name: 'Doe' };
   mocks.enrollmentPrefill = { data: undefined };
   mocks.pendingEnrollmentStatus = { data: undefined, isPending: false, fetchStatus: 'idle' };
@@ -229,11 +222,5 @@ describe('ProfileInsuranceOverview - main render', () => {
     expect(screen.getByTestId('details-deadline-info')).toHaveTextContent('false');
     fireEvent.click(screen.getByTestId('details-deadline-toggle'));
     expect(screen.getByTestId('details-deadline-info')).toHaveTextContent('true');
-  });
-
-  it('forwards setPolicyOpen from outlet context', () => {
-    render(<ProfileInsuranceOverview />);
-    fireEvent.click(screen.getByTestId('details-policy-open'));
-    expect(mocks.outletContext.setPolicyOpen).toHaveBeenCalledWith(true);
   });
 });

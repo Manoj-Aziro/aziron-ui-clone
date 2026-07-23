@@ -11,7 +11,10 @@ vi.mock('@/constants', () => ({
   API_ENDPOINTS: { AUTH: { LOGIN: '/login', REFRESH: '/refresh', LOGOUT: '/logout' } },
   THEME_STORAGE_KEY: 'aziron-ui-theme',
 }));
-vi.mock('@/lib/backendUrl', () => ({ joinBackendUrl: (path) => `https://api.local${path}` }));
+vi.mock('@/lib/backendUrl', () => ({
+  getCoreBackendBaseUrl: () => 'https://core.local',
+  joinBackendUrl: (path, baseUrl = 'https://api.local') => `${baseUrl}${path}`,
+}));
 
 import reducer, {
   clearLocalStoragePreservingTheme,
@@ -143,7 +146,7 @@ describe('authSlice', () => {
 
     expect(axiosPost).toHaveBeenNthCalledWith(
       1,
-      'https://api.local/refresh',
+      'https://core.local/refresh',
       { refresh_token: 'refresh' },
       expect.objectContaining({
         headers: expect.objectContaining({ Authorization: 'Bearer refresh' }),
@@ -152,7 +155,7 @@ describe('authSlice', () => {
 
     expect(axiosPost).toHaveBeenNthCalledWith(
       2,
-      'https://api.local/logout',
+      'https://core.local/logout',
       { user_id: 'user-1' },
       expect.objectContaining({
         headers: expect.objectContaining({ Authorization: 'Bearer new-token' }),

@@ -6,6 +6,7 @@ import {
   Loader2,
   Send,
   Sparkles,
+  Square,
   Trash2,
   Wand2,
 } from 'lucide-react';
@@ -122,10 +123,15 @@ function parseXMLQuestion(text) {
   // <follow_up>/<option> for other shapes.
   const matchAll = (re) =>
     [...text.matchAll(re)]
-      .map((m) => unescapeBasic(m[1]).replace(/^\s*[-*]\s*/, '').trim())
+      .map((m) =>
+        unescapeBasic(m[1])
+          .replace(/^\s*[-*]\s*/, '')
+          .trim()
+      )
       .filter(Boolean);
   let options = matchAll(/<suggest[^>]*>([\s\S]*?)<\/suggest>/gi);
-  if (!options.length) options = matchAll(/<(?:follow_up|option)[^>]*>([\s\S]*?)<\/(?:follow_up|option)>/gi);
+  if (!options.length)
+    options = matchAll(/<(?:follow_up|option)[^>]*>([\s\S]*?)<\/(?:follow_up|option)>/gi);
   options = options.slice(0, 4);
   return question ? { question, options } : null;
 }
@@ -164,7 +170,9 @@ function isPlaceholderQuestion(question) {
     /^[{[]/.test(clean) ||
     /"(apiprotocol|tokensin|tokensout|cachereads|cachewrites|cost|totalcost)"/.test(clean) ||
     /^[0-9a-f]{16,}$/.test(clean.replace(/\s+/g, '')) ||
-    /^(#+\s*)?(\*+\s*)?(intent|datasource|data|layout|builder|coder|qa|reviewer|review)\b[^?]*\bstage\s+complete/.test(clean)
+    /^(#+\s*)?(\*+\s*)?(intent|datasource|data|layout|builder|coder|qa|reviewer|review)\b[^?]*\bstage\s+complete/.test(
+      clean
+    )
   );
 }
 
@@ -521,6 +529,30 @@ function extractFlowRequest(memory) {
   return match ? match[1].trim() : '';
 }
 
+export function mergeFlowTranscriptTurns({
+  persistedFlowTurns = [],
+  flowTurns = [],
+  flowRunId = null,
+  latestPrompt = '',
+  flowPromptByRun = {},
+}) {
+  const merged = new Map();
+  for (const turn of persistedFlowTurns) merged.set(turn.flowRunId, turn);
+  for (const turn of flowTurns) {
+    merged.set(turn.flowRunId, { ...merged.get(turn.flowRunId), ...turn });
+  }
+  if (flowRunId && !merged.has(flowRunId)) {
+    const maxAt = [...merged.values()].reduce((max, turn) => Math.max(max, turn.at || 0), 0);
+    merged.set(flowRunId, {
+      id: `flow-${flowRunId}`,
+      text: latestPrompt || flowPromptByRun[flowRunId] || '',
+      flowRunId,
+      at: maxAt + 1,
+    });
+  }
+  return [...merged.values()].sort((a, b) => (a.at || 0) - (b.at || 0));
+}
+
 // Multi-agent flow turn card: the SAME "✦ Canvas" shell as TurnCard, but its body is the NESTED
 // multi-stage flow timeline (intent → datasource → data → design → coder → qa → reviewer, with
 // loopbacks) reused from Pulse. Owns the flow-run poll + per-stage event streams so the studio
@@ -772,6 +804,8 @@ export default function ChatSlice({
   composerDisabled,
   emptyState,
   onSend,
+  onStopBuild,
+  stoppingBuild = false,
   projectMessages = [],
   flowRunHistory = [],
   suggestions = [],
@@ -1194,25 +1228,20 @@ export default function ChatSlice({
   // must NOT gate on a user "mark" (the auto-prompt path and a reopened project both have zero marks
   // yet a running flow; gating on marks left those stuck on "What should Canvas build?").
   const showEmpty = flowRunId ? false : !sessionId || segments.length === 0;
-  const flowCards = useMemo(() => {
-    const merged = new Map();
-    for (const turn of persistedFlowTurns) merged.set(turn.flowRunId, turn);
-    for (const turn of flowTurns)
-      merged.set(turn.flowRunId, { ...merged.get(turn.flowRunId), ...turn });
-    const latestPrompt =
-      persistedUserMessages[persistedUserMessages.length - 1]?.text ||
-      flowPromptByRun[flowRunId] ||
-      '';
-    if (flowRunId && !merged.has(flowRunId)) {
-      merged.set(flowRunId, {
-        id: `flow-${flowRunId}`,
-        text: latestPrompt,
+  const flowCards = useMemo(
+    () =>
+      mergeFlowTranscriptTurns({
+        persistedFlowTurns,
+        flowTurns,
         flowRunId,
-        at: Date.now(),
-      });
-    }
-    return [...merged.values()].sort((a, b) => (a.at || 0) - (b.at || 0));
-  }, [persistedFlowTurns, flowTurns, flowRunId, persistedUserMessages, flowPromptByRun]);
+        latestPrompt:
+          persistedUserMessages[persistedUserMessages.length - 1]?.text ||
+          flowPromptByRun[flowRunId] ||
+          '',
+        flowPromptByRun,
+      }),
+    [persistedFlowTurns, flowTurns, flowRunId, persistedUserMessages, flowPromptByRun]
+  );
   const handleFlowPromptResolved = useCallback((runId, prompt) => {
     if (!runId || !String(prompt || '').trim()) return;
     setFlowPromptByRun((prev) => {
@@ -1228,7 +1257,7 @@ export default function ChatSlice({
     const cardPrompts = new Set(
       flowCards
         .map((t) => String(t.text || flowPromptByRun[t.flowRunId] || '').trim())
-        .filter(Boolean),
+        .filter(Boolean)
     );
     return persistedUserMessages.filter((m, index) => {
       const isLatest = index === persistedUserMessages.length - 1;
@@ -1368,19 +1397,39 @@ export default function ChatSlice({
               />
               <div className="mt-2 flex items-center gap-2">
                 {composerExtras}
-                <button
-                  type="button"
-                  onClick={send}
-                  disabled={sending || !input.trim() || composerDisabled}
-                  title="Send"
-                  className="ml-auto grid h-7 w-7 place-items-center rounded-lg bg-primary text-primary-foreground shadow-sm transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {sending ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Send className="h-3.5 w-3.5" />
-                  )}
-                </button>
+                <div className="ml-auto flex items-center gap-1.5">
+                  {/* Stop build (multi-agent path): cancels the RUN but keeps the session — the
+                      workspace checkpoints and the preview keeps serving so iteration continues.
+                      "Stop session" (Environment rail → Actions) is the full release. */}
+                  {flowRunning && onStopBuild ? (
+                    <button
+                      type="button"
+                      onClick={onStopBuild}
+                      disabled={stoppingBuild}
+                      title="Stop build — cancel this run; the preview keeps running"
+                      className="grid h-7 w-7 place-items-center rounded-lg border border-destructive/40 text-destructive transition hover:bg-destructive/10 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {stoppingBuild ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Square className="h-3 w-3 fill-current" />
+                      )}
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={send}
+                    disabled={sending || !input.trim() || composerDisabled}
+                    title="Send"
+                    className="grid h-7 w-7 place-items-center rounded-lg bg-primary text-primary-foreground shadow-sm transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {sending ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Send className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                </div>
               </div>
             </div>
             <p className="mt-1.5 text-center text-[11px] text-muted-foreground">
@@ -1392,7 +1441,8 @@ export default function ChatSlice({
               ) : flowRunning ? (
                 <>
                   <span className="font-mono text-[10.5px] text-foreground">Enter</span> queues a
-                  note · click <b>Steer</b> to add it to the current stage
+                  note · click <b>Steer</b> to add it to the current stage · ■ stops the build
+                  (preview stays live)
                 </>
               ) : (
                 <>

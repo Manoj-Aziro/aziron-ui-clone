@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import ChatSlice from '../ChatSlice';
+import ChatSlice, { mergeFlowTranscriptTurns } from '../ChatSlice';
 
 const mocks = vi.hoisted(() => ({
   getFlowRun: vi.fn(),
@@ -273,6 +273,37 @@ describe('ChatSlice flow steering', () => {
     expect(screen.getByPlaceholderText('Queue a note for this flow…')).toBeInTheDocument();
   });
 
+  it('shows Stop build while the flow runs and hides it once the run is terminal', async () => {
+    const onStopBuild = vi.fn();
+    render(<ChatSlice flowRunId="flow-1" onStopBuild={onStopBuild} />);
+
+    // Running flow → the composer offers the run-scoped stop (preview-preserving cancel).
+    const stopButton = await screen.findByRole('button', {
+      name: /stop build — cancel this run; the preview keeps running/i,
+    });
+    fireEvent.click(stopButton);
+    expect(onStopBuild).toHaveBeenCalledTimes(1);
+    // Stop build never rides the steer channel — it cancels the RUN via the handler upstream.
+    expect(mocks.sendSteer).not.toHaveBeenCalled();
+
+    // Terminal run (the poll reports cancelled) → the control disappears with the build.
+    mocks.getFlowRun.mockResolvedValue({
+      run: { id: 'flow-1', status: 'cancelled', graph_nodes: [] },
+      stages: [],
+      memory: '',
+    });
+    // The status lands on the FlowTurnCard's 4s run poll — allow one full cycle.
+    await waitFor(
+      () =>
+        expect(
+          screen.queryByRole('button', {
+            name: /stop build — cancel this run; the preview keeps running/i,
+          })
+        ).not.toBeInTheDocument(),
+      { timeout: 6000 }
+    );
+  }, 10000);
+
   it('auto-sends the recommended clarification answer after timeout', async () => {
     vi.useFakeTimers();
     try {
@@ -306,5 +337,45 @@ describe('ChatSlice flow steering', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('mergeFlowTranscriptTurns', () => {
+  it('inserts a missing current flow turn after the max at value and keeps rerenders stable', () => {
+    const persistedFlowTurns = [
+      { id: 'flow-run-1', text: '', flowRunId: 'run-1', at: 100 },
+      { id: 'flow-run-2', text: '', flowRunId: 'run-2', at: 250 },
+    ];
+    const flowTurns = [];
+    const flowPromptByRun = { 'run-3': 'Prompt from memory' };
+    const latestPrompt = 'Newest user prompt';
+
+    const firstRender = mergeFlowTranscriptTurns({
+      persistedFlowTurns,
+      flowTurns,
+      flowRunId: 'run-3',
+      latestPrompt,
+      flowPromptByRun,
+    });
+    const secondRender = mergeFlowTranscriptTurns({
+      persistedFlowTurns,
+      flowTurns,
+      flowRunId: 'run-3',
+      latestPrompt,
+      flowPromptByRun,
+    });
+
+    expect(firstRender.map((turn) => ({ id: turn.id, at: turn.at }))).toEqual([
+      { id: 'flow-run-1', at: 100 },
+      { id: 'flow-run-2', at: 250 },
+      { id: 'flow-run-3', at: 251 },
+    ]);
+    expect(firstRender[2]).toMatchObject({
+      id: 'flow-run-3',
+      flowRunId: 'run-3',
+      text: latestPrompt,
+      at: 251,
+    });
+    expect(secondRender).toEqual(firstRender);
   });
 });

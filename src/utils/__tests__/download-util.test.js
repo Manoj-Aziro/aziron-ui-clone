@@ -48,9 +48,7 @@ describe('download-util', () => {
     it('logs an error when no template component is found', async () => {
       mockGetDownloadTemplateComponent.mockResolvedValue(null);
       await downloadPdf({ metadata: {} }, 'resume', 'professional');
-      expect(errorSpy).toHaveBeenCalledWith(
-        expect.stringContaining('Download template not found')
-      );
+      expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('Download template not found'));
       expect(mockPdf).not.toHaveBeenCalled();
     });
 
@@ -125,7 +123,9 @@ describe('download-util', () => {
 
       await downloadDocx({ metadata: { title: 'Resume' } }, 'resume', 'professional', 'name.docx');
 
-      expect(DocxTemplate).toHaveBeenCalledWith({ documentData: { metadata: { title: 'Resume' } } });
+      expect(DocxTemplate).toHaveBeenCalledWith({
+        documentData: { metadata: { title: 'Resume' } },
+      });
       expect(mockPackerToBlob).toHaveBeenCalledWith(docObj);
       expect(window.URL.createObjectURL).toHaveBeenCalledWith(blob);
       expect(clickSpy).toHaveBeenCalled();
@@ -146,7 +146,7 @@ describe('download-util', () => {
       const blob = new Blob(['data']);
       const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
       const appendSpy = vi.spyOn(document.body, 'appendChild');
-      const removeSpy = vi.spyOn(document.body, 'removeChild');
+      const removeSpy = vi.spyOn(HTMLAnchorElement.prototype, 'remove');
 
       downloadBlob(blob, 'out.pdf');
 

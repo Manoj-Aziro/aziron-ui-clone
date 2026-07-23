@@ -19,6 +19,14 @@ vi.mock('@/constants', () => ({
   MB: 1024 * 1024,
   MIME_TYPES_MAP: { 'application/pdf': 'pdf' },
   DOCUMENT_ACTION_TYPES: { DOWNLOAD: 'download' },
+  CURRENCY_CONFIG: {
+    USD: { locale: 'en-US', currency: 'USD', symbol: '$' },
+    INR: { locale: 'en-IN', currency: 'INR', symbol: '₹' },
+    AUD: { locale: 'en-AU', currency: 'AUD', symbol: 'A$' },
+    EURO: { locale: 'en-GB', currency: 'EUR', symbol: '€' },
+    EUR: { locale: 'en-GB', currency: 'EUR', symbol: '€' },
+    GBP: { locale: 'en-GB', currency: 'GBP', symbol: '£' },
+  },
   TEMPLATE_REGISTRY: {
     resume: {
       professional: {
@@ -51,7 +59,7 @@ import {
   sanitizeHTML,
   validateFile,
 } from '../index';
-import { downloadCsv, generateCsv } from '../csvHelper';
+import { downloadCsv, downloadExcel, generateCsv, generateExcelWorkbook } from '../csvHelper';
 import {
   getAvailableTemplates,
   getDownloadTemplateComponent,
@@ -115,6 +123,29 @@ describe('csv/template/download/misc utils', () => {
     downloadCsv(csv, 'x.csv');
     expect(URL.createObjectURL).toHaveBeenCalled();
     expect(URL.revokeObjectURL).toHaveBeenCalled();
+  });
+
+  it('generates and downloads Excel with numeric currency cells', async () => {
+    const workbook = await generateExcelWorkbook([
+      {
+        Name: '=invoice',
+        Amount: '100.25',
+        Currency: 'INR',
+        Count: '2',
+      },
+    ]);
+    const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+
+    expect(worksheet.A2.v).toBe("'=invoice");
+    expect(worksheet.B2.v).toBe(100.25);
+    expect(worksheet.B2.t).toBe('n');
+    expect(worksheet.B2.z).toContain('₹');
+    expect(worksheet.D2.z).toBeUndefined();
+
+    await downloadExcel([{ Amount: '42.50', Currency: 'USD' }], 'report.csv');
+    const anchor = document.createElement.mock.results.find((result) => result.value?.click)?.value;
+    expect(anchor.download).toBe('report.xlsx');
+    expect(URL.createObjectURL).toHaveBeenCalled();
   });
 
   it('resolves template metadata/list/component and missing download loader', async () => {

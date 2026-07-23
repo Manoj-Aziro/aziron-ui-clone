@@ -18,6 +18,8 @@ import {
   isFinanceUser,
   isStakeholdersUser,
   isInterviewAdminUser,
+  isSignalAdmin,
+  isSignalUser,
 } from '@/hooks/use-auth';
 import { LoadingScreen } from '@/components/LoadingScreen';
 import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
@@ -26,9 +28,12 @@ import { recordPageLoad, recordPageView } from '@/lib/rumClient';
 import { ENV_VALUE, DISABLE_FEATURES, ROOT_PAGES } from '@/constants';
 import {
   extractRedirectUriFromSearch,
+  hasPendingEditorAuthRequest,
   isEditorAuthRequest,
   isVscodeOAuthState,
 } from '@/utils/oauth';
+import { clearPendingPostAuthTarget, peekPendingPostAuthTarget } from '@/utils/postAuthRedirect';
+import { buildVisitorAppCallbackUrl } from '@/utils/visitorAppRedirect';
 import InsuranceLayout from './components/insurance/common/InsuranceLayout';
 import { INSURANCE_PAGES } from './components/insurance/common/constants';
 
@@ -38,6 +43,7 @@ const AppLayout = lazy(() =>
 const LoginLayout = lazy(() => import('@/layouts/login-layout'));
 const LoginPage = lazy(() => import('@/pages/Login'));
 const SsoHandoffPage = lazy(() => import('@/pages/SsoHandoff'));
+const SsoLogoutPage = lazy(() => import('@/pages/SsoLogout'));
 const NotFoundPage = lazy(() => import('@/pages/NotFound'));
 const DashboardPage = lazy(() => import('@/pages/Dashboard'));
 const AgentsPage = lazy(() => import('@/pages/Agents'));
@@ -66,6 +72,7 @@ const ProfileInsuranceOverviewPage = lazy(() => import('@/pages/ProfileInsurance
 const ProfileInsuranceEnrollmentPage = lazy(() => import('@/pages/ProfileInsuranceEnrollment'));
 const ProfileInsuranceSubmittedPage = lazy(() => import('@/pages/ProfileInsuranceSubmitted'));
 const MarketplacePage = lazy(() => import('@/pages/Marketplace'));
+const PulseFixConfirmPage = lazy(() => import('@/pages/PulseFixConfirm'));
 const PulseLayout = lazy(() => import('@/pages/Pulse/PulseLayout'));
 const PulseDashboardPage = lazy(() => import('@/pages/Pulse/PulseDashboard'));
 const PulseOverviewDraftPage = lazy(() => import('@/pages/Pulse/PulseOverviewDraft'));
@@ -82,6 +89,28 @@ const PulseRunDetailPage = lazy(() => import('@/pages/Pulse/PulseRunDetail'));
 const PulseTestControlPage = lazy(() => import('@/pages/Pulse/PulseTestControlPage'));
 const PulseFleetPage = lazy(() => import('@/pages/Pulse/PulseFleet'));
 const PulseSettingsPage = lazy(() => import('@/pages/Pulse/PulseSettings'));
+const SecurityLayout = lazy(() => import('@/pages/Security/SecurityLayout'));
+const SecurityOverviewPage = lazy(() => import('@/pages/Security/SecurityOverview'));
+const SecurityScanDetailPage = lazy(() => import('@/pages/Security/SecurityScanDetail'));
+const SignalLayout = lazy(() => import('@/pages/Signal/SignalLayout'));
+const SignalOverviewPage = lazy(() => import('@/pages/Signal/SignalOverview'));
+const SignalIncidentsPage = lazy(() => import('@/pages/Signal/SignalIncidents'));
+const SignalIncidentDetailPage = lazy(() => import('@/pages/Signal/SignalIncidentDetail'));
+const SignalEventsPage = lazy(() => import('@/pages/Signal/SignalEvents'));
+const SignalTopologyPage = lazy(() => import('@/pages/Signal/SignalTopology'));
+const SignalCorrelationPage = lazy(() => import('@/pages/Signal/SignalCorrelation'));
+const SignalHygienePage = lazy(() => import('@/pages/Signal/SignalHygiene'));
+const SignalIntegrationsPage = lazy(() => import('@/pages/Signal/SignalIntegrations'));
+const SignalSettingsPage = lazy(() => import('@/pages/Signal/SignalSettings'));
+const SignalLabPage = lazy(() => import('@/pages/Signal/SignalLab'));
+const HarnessLayout = lazy(() => import('@/pages/Harness/HarnessLayout'));
+const HarnessOverviewPage = lazy(() => import('@/pages/Harness/HarnessOverview'));
+const HarnessRequestsPage = lazy(() => import('@/pages/Harness/HarnessRequests'));
+const HarnessKeysPage = lazy(() => import('@/pages/Harness/HarnessKeys'));
+const HarnessPlansPage = lazy(() => import('@/pages/Harness/HarnessPlans'));
+const HarnessProvidersPage = lazy(() => import('@/pages/Harness/HarnessProviders'));
+const HarnessMcpToolsPage = lazy(() => import('@/pages/Harness/HarnessMcpTools'));
+const HarnessSavingsPage = lazy(() => import('@/pages/Harness/HarnessSavings'));
 const CanvasProjectsPage = lazy(() => import('@/pages/Canvas/CanvasProjects'));
 const CanvasBuilderPage = lazy(() => import('@/pages/Canvas/CanvasBuilder'));
 const CanvasStudioPage = lazy(() => import('@/pages/Canvas/CanvasStudio'));
@@ -252,6 +281,36 @@ function RequireInterviewAdmin() {
   return <Outlet />;
 }
 
+function RequireSignal() {
+  const { isAuthenticated, user } = useAuth();
+  const location = useLocation();
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace state={{ from: location }} />;
+  }
+
+  if (!isSignalUser(user)) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  return <Outlet />;
+}
+
+function RequireSignalAdmin() {
+  const { isAuthenticated, user } = useAuth();
+  const location = useLocation();
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace state={{ from: location }} />;
+  }
+
+  if (!isSignalAdmin(user)) {
+    return <Navigate to="/signal" replace />;
+  }
+
+  return <Outlet />;
+}
+
 function RequireAdmin() {
   const { isAuthenticated, user } = useAuth();
   const location = useLocation();
@@ -267,8 +326,24 @@ function RequireAdmin() {
   return <Outlet />;
 }
 
+function ExternalRedirect({ to }) {
+  useEffect(() => {
+    window.location.replace(to);
+  }, [to]);
+
+  return <LoadingScreen />;
+}
+
+function PendingPostAuthRedirect({ to }) {
+  useEffect(() => {
+    clearPendingPostAuthTarget();
+  }, []);
+
+  return <Navigate to={to} replace />;
+}
+
 function RequireGuest() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, token, user } = useAuth();
   const location = useLocation();
   const hasEditorRedirect = Boolean(extractRedirectUriFromSearch(location.search));
 
@@ -276,6 +351,7 @@ function RequireGuest() {
   const stateParam = params.get('state');
   let isVscodeFlow = isVscodeOAuthState(stateParam);
   const isEditorAuthFlow = isEditorAuthRequest(location.search);
+  const isEditorAuthHandoff = Boolean(location.state?.editorAuthHandoff);
 
   if (stateParam) {
     try {
@@ -286,12 +362,31 @@ function RequireGuest() {
     }
   }
 
-  if (isVscodeFlow || isEditorAuthFlow || hasEditorRedirect) {
-    // Always allow showing login page for editor sign-in handoffs.
+  if (
+    isVscodeFlow ||
+    isEditorAuthFlow ||
+    hasEditorRedirect ||
+    hasPendingEditorAuthRequest() ||
+    isEditorAuthHandoff
+  ) {
+    // Always allow showing login page for editor sign-in handoffs, including
+    // the moment after login when the URL has been cleaned but the handoff
+    // token is still being handed back to the editor (stored in sessionStorage
+    // or signalled via navigation state when sessionStorage is unavailable).
     return <Outlet />;
   }
 
   if (isAuthenticated) {
+    const pendingTarget = peekPendingPostAuthTarget();
+    if (pendingTarget) {
+      return <PendingPostAuthRedirect to={pendingTarget} />;
+    }
+
+    const visitorAppUrl = buildVisitorAppCallbackUrl({ user, token });
+    if (visitorAppUrl) {
+      return <ExternalRedirect to={visitorAppUrl} />;
+    }
+
     return <Navigate to="/dashboard" replace />;
   }
 
@@ -385,6 +480,7 @@ function App() {
 
             {/* Cross-app SSO handoff — returns a token to an allowlisted external app */}
             <Route path="/sso/handoff" element={<SsoHandoffPage />} />
+            <Route path="/sso/logout" element={<SsoLogoutPage />} />
 
             {/* Public canvas published page — shareable without login */}
             <Route path="/canvas/p/:slug" element={<CanvasPublishedPage />} />
@@ -393,6 +489,7 @@ function App() {
             <Route path="/interview/room/:sessionId" element={<CandidateRoomPage />} />
 
             <Route element={<RequireAuth />}>
+              <Route path="/pulse/fix/confirm" element={<PulseFixConfirmPage />} />
               <Route path="/" element={<AppLayout />}>
                 <Route index element={<Navigate to="/dashboard" replace />} />
                 <Route path="dashboard">
@@ -449,12 +546,28 @@ function App() {
                   <Route path="sessions/:sessionId" element={<PulseSessionDetailPage />} />
                   <Route path="code-search" element={<Navigate to="/pulse" replace />} />
                 </Route>
+                <Route element={<RequireAdmin />}>
+                  <Route path="harness" element={<HarnessLayout />}>
+                    <Route index element={<HarnessOverviewPage />} />
+                    <Route path="requests" element={<HarnessRequestsPage />} />
+                    <Route path="keys" element={<HarnessKeysPage />} />
+                    <Route path="plans" element={<HarnessPlansPage />} />
+                    <Route path="providers" element={<HarnessProvidersPage />} />
+                    <Route path="mcp-tools" element={<HarnessMcpToolsPage />} />
+                    <Route path="savings" element={<HarnessSavingsPage />} />
+                  </Route>
+                </Route>
                 <Route path="canvas" element={<CanvasProjectsPage />} />
                 <Route path="canvas/new" element={<Navigate to="/canvas" replace />} />
                 <Route
                   path="canvas/:projectId"
                   element={CANVAS_STUDIO_ENABLED ? <CanvasStudioPage /> : <CanvasBuilderPage />}
                 />
+                <Route path="security" element={<SecurityLayout />}>
+                  <Route index element={<SecurityOverviewPage />} />
+                  <Route path="scans" element={<SecurityOverviewPage />} />
+                  <Route path="scans/:scanId" element={<SecurityScanDetailPage />} />
+                </Route>
                 <Route path="knowledge-hub" element={<KnowledgeHub />} />
                 <Route path="profile" element={<ProfileLayout />}>
                   <Route index element={<ProfileOverviewPage />} />
@@ -540,9 +653,7 @@ function App() {
                 <Route path="invoice-projects">
                   <Route index element={<ProjectsPage />} />
                   <Route path=":projectId" element={<InvoiceProjectDetailPage />} />
-                  <Route element={<RequireArAdmin />}>
-                    <Route path=":projectId/upload" element={<InvoiceProjectUploadPage />} />
-                  </Route>
+                  <Route path=":projectId/upload" element={<InvoiceProjectUploadPage />} />
                 </Route>
                 <Route path="currency-rates" element={<CurrencyRatesPage />} />
                 <Route path="payments">
@@ -571,6 +682,26 @@ function App() {
                   <Route path="scorecards/:id" element={<ScorecardDetailPage />} />
                   <Route path="audit" element={<InterviewAuditPage />} />
                   <Route path="settings" element={<InterviewSettingsPage />} />
+                </Route>
+              </Route>
+            </Route>
+
+            {/* Signal AIOps Routes (admin and az_signal_* groups) */}
+            <Route element={<RequireSignal />}>
+              <Route path="/" element={<AppLayout />}>
+                <Route path="signal" element={<SignalLayout />}>
+                  <Route index element={<SignalOverviewPage />} />
+                  <Route path="incidents" element={<SignalIncidentsPage />} />
+                  <Route path="incidents/:id" element={<SignalIncidentDetailPage />} />
+                  <Route path="events" element={<SignalEventsPage />} />
+                  <Route path="topology" element={<SignalTopologyPage />} />
+                  <Route path="hygiene" element={<SignalHygienePage />} />
+                  <Route path="integrations" element={<SignalIntegrationsPage />} />
+                  <Route element={<RequireSignalAdmin />}>
+                    <Route path="correlation" element={<SignalCorrelationPage />} />
+                    <Route path="settings" element={<SignalSettingsPage />} />
+                    <Route path="lab" element={<SignalLabPage />} />
+                  </Route>
                 </Route>
               </Route>
             </Route>

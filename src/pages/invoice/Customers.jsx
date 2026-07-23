@@ -2,7 +2,15 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { Plus, Edit, ChevronsUpDown, Search, Download, Loader2 } from 'lucide-react';
+import {
+  Plus,
+  Edit,
+  ChevronsUpDown,
+  Search,
+  Download,
+  Loader2,
+  FileSpreadsheet,
+} from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import {
   createColumnHelper,
@@ -67,7 +75,7 @@ import {
 } from '@/components/ui/empty';
 import { DataTablePagination } from '@/components/ui/pagination';
 import { getErrorMessage } from '@/lib/getErrorMessage';
-import { useAuthUser, isArAdmin } from '@/hooks/use-auth';
+import { useAuthUser, isFinanceUser } from '@/hooks/use-auth';
 import { BILLING_BOOK_OPTIONS, INVOICE_CURRENCY_OPTIONS, TEAM_CATEGORY_OPTIONS } from '@/constants';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -75,7 +83,7 @@ import { InvoicePageHeader } from '@/components/invoice/InvoicePageHeader';
 import { useCrudDialogState } from '@/hooks/useCrudDialogState';
 import { toTrimmedString, toIsoDateStart, toInputDate } from './shared/formValueTransforms';
 import * as invoiceApi from '@/services/invoiceApiService';
-import { generateCsv, downloadCsv } from '@/utils/csvHelper';
+import { generateCsv, downloadCsv, downloadExcel } from '@/utils/csvHelper';
 
 const columnHelper = createColumnHelper();
 const CUSTOMER_CURRENCY_OPTIONS = INVOICE_CURRENCY_OPTIONS.map((currency) => ({
@@ -265,7 +273,7 @@ const renderCustomerActionsCell = (props, onEdit) => (
   </div>
 );
 
-const createCustomerColumns = ({ onEdit, userIsArAdmin }) => {
+const createCustomerColumns = ({ onEdit, userCanManageCustomers }) => {
   const columns = [
     columnHelper.accessor('name', {
       header: 'Name',
@@ -297,7 +305,7 @@ const createCustomerColumns = ({ onEdit, userIsArAdmin }) => {
     }),
   ];
 
-  if (userIsArAdmin) {
+  if (userCanManageCustomers) {
     columns.push(
       columnHelper.display({
         id: 'actions',
@@ -347,7 +355,7 @@ const renderEmptyCustomerAction = ({
   hasCustomerSearch,
   setCustomerSearch,
   t,
-  userIsArAdmin,
+  userCanManageCustomers,
 }) => {
   if (hasCustomerSearch) {
     return (
@@ -357,7 +365,7 @@ const renderEmptyCustomerAction = ({
     );
   }
 
-  if (!userIsArAdmin) return null;
+  if (!userCanManageCustomers) return null;
 
   return (
     <Button data-testid="customer-add-button" onClick={handleCreate}>
@@ -374,7 +382,7 @@ const renderCustomersBody = ({
   t,
   table,
   tableData,
-  userIsArAdmin,
+  userCanManageCustomers,
 }) => {
   if (isLoading) {
     return (
@@ -406,7 +414,7 @@ const renderCustomersBody = ({
             hasCustomerSearch,
             setCustomerSearch,
             t,
-            userIsArAdmin,
+            userCanManageCustomers,
           })}
         </EmptyContent>
       </Empty>
@@ -420,7 +428,7 @@ export default function Customers() {
   const { t } = useTranslation(['invoice-customers', 'invoice-common']);
   const dispatch = useDispatch();
   const authUser = useAuthUser();
-  const userIsArAdmin = isArAdmin(authUser);
+  const userCanManageCustomers = isFinanceUser(authUser);
   const {
     customers,
     allCustomers,
@@ -439,6 +447,7 @@ export default function Customers() {
     pageSize: pagination.limit,
   });
   const [exportCsvLoading, setExportCsvLoading] = useState(false);
+  const [exportExcelLoading, setExportExcelLoading] = useState(false);
   const {
     isDialogOpen,
     isEditMode,
@@ -517,6 +526,31 @@ export default function Customers() {
     }
   };
 
+  const handleExportCustomersExcel = async () => {
+    setExportExcelLoading(true);
+
+    try {
+      const response = await invoiceApi.getCustomers();
+      const exportCustomers = Array.isArray(response)
+        ? response
+        : Array.isArray(response?.data)
+          ? response.data
+          : [];
+
+      if (exportCustomers.length === 0) {
+        toast.info('No customers found for export.');
+        return;
+      }
+
+      const rows = exportCustomers.map(buildCustomerCsvRow);
+      await downloadExcel(rows, 'customers.xlsx');
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Failed to export customers'));
+    } finally {
+      setExportExcelLoading(false);
+    }
+  };
+
   const hasCustomerSearch = Boolean(debouncedCustomerSearch);
 
   const filteredCustomers = useMemo(() => {
@@ -554,7 +588,7 @@ export default function Customers() {
   }, [hasCustomerSearch, debouncedCustomerSearch]);
 
   const handleCreate = () => {
-    if (!userIsArAdmin) {
+    if (!userCanManageCustomers) {
       toast.error(t('messages.unauthorized'));
       return;
     }
@@ -566,7 +600,7 @@ export default function Customers() {
 
   const handleEdit = useCallback(
     (customer) => {
-      if (!userIsArAdmin) {
+      if (!userCanManageCustomers) {
         toast.error(t('messages.unauthorized'));
         return;
       }
@@ -594,11 +628,11 @@ export default function Customers() {
       });
       setCurrencyPopoverOpen(false);
     },
-    [form, openEdit, t, userIsArAdmin]
+    [form, openEdit, t, userCanManageCustomers]
   );
 
   const onSubmit = async (data) => {
-    if (!userIsArAdmin) {
+    if (!userCanManageCustomers) {
       toast.error(t('messages.unauthorized'));
       return;
     }
@@ -623,7 +657,7 @@ export default function Customers() {
     }
   };
 
-  const columns = createCustomerColumns({ onEdit: handleEdit, userIsArAdmin });
+  const columns = createCustomerColumns({ onEdit: handleEdit, userCanManageCustomers });
 
   const tableData = filteredCustomers;
   const isClientPagination = hasCustomerSearch;
@@ -685,7 +719,7 @@ export default function Customers() {
         description={t('customers.subtitle')}
         actions={
           <>
-            {userIsArAdmin && (
+            {userCanManageCustomers && (
               <Button data-testid="customer-add-button" variant="outline" onClick={handleCreate}>
                 <Plus className="mr-2 h-4 w-4" />
                 {t('customers.addButton')}
@@ -705,6 +739,23 @@ export default function Customers() {
                 <>
                   <Download className="h-4 w-4 mr-2" />
                   Export CSV
+                </>
+              )}
+            </Button>
+            <Button
+              variant="outline"
+              onClick={handleExportCustomersExcel}
+              disabled={exportExcelLoading}
+            >
+              {exportExcelLoading ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Preparing Excel
+                </>
+              ) : (
+                <>
+                  <FileSpreadsheet className="h-4 w-4 mr-2" />
+                  Export Excel
                 </>
               )}
             </Button>
@@ -744,13 +795,13 @@ export default function Customers() {
         t,
         table,
         tableData,
-        userIsArAdmin,
+        userCanManageCustomers,
       })}
 
       <Dialog
         open={isDialogOpen}
         onOpenChange={(nextOpen) => {
-          if (nextOpen && !userIsArAdmin) {
+          if (nextOpen && !userCanManageCustomers) {
             toast.error(t('messages.unauthorized'));
             return;
           }

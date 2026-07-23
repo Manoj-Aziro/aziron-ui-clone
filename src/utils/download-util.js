@@ -90,7 +90,7 @@ export const downloadDocx = async (documentData, type, template, originalFileNam
  * @param {string} fileName - The file name
  */
 export function downloadBlob(blob, fileName) {
-  const url = window.URL.createObjectURL(blob);
+  const url = globalThis.URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = fileName;
@@ -100,6 +100,6 @@ export function downloadBlob(blob, fileName) {
   link.click();
 
   // Cleanup
-  document.body.removeChild(link);
-  window.URL.revokeObjectURL(url);
+  link.remove();
+  globalThis.URL.revokeObjectURL(url);
 }

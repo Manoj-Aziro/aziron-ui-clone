@@ -79,6 +79,9 @@ vi.mock('@/hooks/use-auth', () => ({
   useAuth: () => ({ user: mockAuthUser }),
   useAuthUser: () => mockAuthUser,
   isArAdmin: (user) => Array.isArray(user?.groups) && user.groups.includes('ar_admin'),
+  isFinanceUser: (user) =>
+    Array.isArray(user?.groups) &&
+    user.groups.some((group) => ['ar_admin', 'ar_user'].includes(group)),
 }));
 
 vi.mock('@/services/invoiceApiService', () => ({
@@ -88,6 +91,7 @@ vi.mock('@/services/invoiceApiService', () => ({
 vi.mock('@/utils/csvHelper', () => ({
   generateCsv: vi.fn(() => 'csv-content'),
   downloadCsv: vi.fn(),
+  downloadExcel: vi.fn(),
 }));
 
 // The real EntitySearchSelect relies on a Radix Popover which does not open

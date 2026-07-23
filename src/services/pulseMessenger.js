@@ -69,10 +69,6 @@ export const MESSAGE_TYPES = {
   FILE_OPEN: 'file.open',
   TERMINAL_RUN: 'terminal.run',
   GET_ACTIVE_FILE: 'get.activeFile',
-  REVIEW_COMMENTS_SET: 'review.comments.set',
-  REVIEW_COMMENT_OPEN: 'review.comment.open',
-  REVIEW_COMMENT_RESOLVED: 'review.comment.resolved',
-  REVIEW_FIX_REQUESTED: 'review.fix.requested',
 
   // Events (VS Code → Host)
   FILE_OPENED: 'file.opened',
@@ -310,37 +306,6 @@ class PulseMessenger {
    */
   async getActiveFile() {
     return this.sendCommand(MESSAGE_TYPES.GET_ACTIVE_FILE, {});
-  }
-
-  /**
-   * Send a one-way event to VS Code without waiting for a response.
-   * @param {string} type - Message type
-   * @param {any} payload - Message payload
-   */
-  postEvent(type, payload) {
-    if (!this.iframeWindow) {
-      throw new Error('PulseMessenger not initialized');
-    }
-
-    const message = { type, payload };
-    this.iframeWindow.postMessage(message, this.targetOrigin);
-    debugLog('[PulseMessenger] Posted event:', message);
-  }
-
-  /**
-   * Push normalized Pulse review comments into the embedded editor.
-   * @param {Object} payload - Editor-comments response payload
-   */
-  setReviewComments(payload) {
-    this.postEvent(MESSAGE_TYPES.REVIEW_COMMENTS_SET, payload);
-  }
-
-  /**
-   * Ask the embedded editor to open a review finding.
-   * @param {Object} payload - { findingId | finding_id | id }
-   */
-  openReviewComment(payload) {
-    this.postEvent(MESSAGE_TYPES.REVIEW_COMMENT_OPEN, payload);
   }
 }
 

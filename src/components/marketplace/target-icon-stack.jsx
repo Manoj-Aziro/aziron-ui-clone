@@ -3,11 +3,12 @@ import PropTypes from 'prop-types';
 import { ProviderIcon } from '@/components/icons/provider-icon';
 import { cn } from '@/lib/utils';
 
-const ALL_TARGETS = ['claude', 'codex', 'copilot', 'aziron'];
+const ALL_TARGETS = ['claude', 'codex', 'copilot', 'cursor', 'aziron'];
 const TARGET_LABELS = {
   claude: 'Claude',
   codex: 'Codex',
   copilot: 'GitHub Copilot',
+  cursor: 'Cursor',
   aziron: 'Aziron',
 };
 
@@ -16,7 +17,7 @@ const TARGET_LABELS = {
  * AI tools a skill supports. An empty `targets` list means "all targets" (the
  * product default), so legacy skills show the full set.
  */
-export function TargetIconStack({ targets, max = 4, className }) {
+export function TargetIconStack({ targets, max = 5, className }) {
   const requested = Array.isArray(targets) && targets.length > 0 ? targets : ALL_TARGETS;
   const known = requested
     .map((t) => String(t || '').toLowerCase())

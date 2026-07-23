@@ -221,11 +221,25 @@ describe('PulsePrReviewRunDetail · PR #686 real payload', () => {
   });
 
   it('F11 · feedback acknowledgement is shown after recording', async () => {
-    const onSubmitFeedback = vi.fn().mockResolvedValue({
-      acknowledged: true,
-      message: 'Feedback recorded',
-    });
-    renderDetail({ onSubmitFeedback });
+    const onSubmitFeedback = vi
+      .fn()
+      .mockResolvedValueOnce({
+        acknowledged: true,
+        action: 'always_flag',
+        actor: 'user-a',
+        event_id: 'event-1',
+        message: 'Feedback recorded',
+        recorded_at: '2026-07-09T12:00:00Z',
+      })
+      .mockResolvedValueOnce({
+        acknowledged: true,
+        action: 'always_flag',
+        actor: 'user-a',
+        event_id: 'event-2',
+        message: 'Feedback recorded again',
+        recorded_at: '2026-07-09T13:00:00Z',
+      });
+    const { container } = renderDetail({ onSubmitFeedback });
 
     fireEvent.click(screen.getAllByRole('button', { name: /Always flag/i })[0]);
 
@@ -235,8 +249,72 @@ describe('PulsePrReviewRunDetail · PR #686 real payload', () => {
         'always_flag'
       )
     );
-    expect(await screen.findByText('Feedback recorded')).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: /Recorded/i }).length).toBeGreaterThanOrEqual(1);
+    expect(await screen.findByText(/Captured feedback · 1 entry/i)).toBeInTheDocument();
+    expect(container.textContent).toMatch(
+      /Always flag.*user-a.*2026-07-09 12:00.*Feedback recorded/
+    );
+
+    fireEvent.click(screen.getAllByRole('button', { name: /Add again/i })[0]);
+
+    await waitFor(() => expect(onSubmitFeedback).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText(/Captured feedback · 2 entries/i)).toBeInTheDocument();
+    expect(container.textContent).toMatch(
+      /Always flag.*user-a.*2026-07-09 13:00.*Feedback recorded again/
+    );
+  });
+
+  it('F11 · persisted captured feedback history is shown after session reload', () => {
+    const output = {
+      ...pr686,
+      findings: {
+        ...pr686.findings,
+        comments: pr686.findings.comments.map((finding, index) =>
+          index === 0
+            ? {
+                ...finding,
+                feedback: {
+                  always_flag: {
+                    status: 'recorded',
+                    action: 'always_flag',
+                    actor: 'user-b',
+                    count: 2,
+                    message: 'Second reviewer confirmed',
+                    category: finding.category || 'style',
+                    recorded_at: '2026-07-09T15:00:00Z',
+                    history: [
+                      {
+                        status: 'recorded',
+                        action: 'always_flag',
+                        actor: 'user-a',
+                        message: 'Feedback recorded',
+                        recorded_at: '2026-07-09T12:00:00Z',
+                      },
+                      {
+                        status: 'recorded',
+                        action: 'always_flag',
+                        actor: 'user-b',
+                        message: 'Second reviewer confirmed',
+                        recorded_at: '2026-07-09T15:00:00Z',
+                      },
+                    ],
+                  },
+                },
+              }
+            : finding
+        ),
+      },
+    };
+
+    const { container } = renderDetail({ output, onSubmitFeedback: vi.fn() });
+
+    expect(screen.getByText(/Captured feedback · 2 entries/i)).toBeInTheDocument();
+    expect(container.textContent).toMatch(
+      /Always flag.*user-a.*2026-07-09 12:00.*Feedback recorded/
+    );
+    expect(container.textContent).toMatch(
+      /Always flag.*user-b.*2026-07-09 15:00.*Second reviewer confirmed/
+    );
+    expect(screen.getAllByRole('button', { name: /Add again/i }).length).toBeGreaterThanOrEqual(1);
   });
 
   it('F14 · removed verdict-rationale callout stays absent with no fabricated cross-repo content', () => {

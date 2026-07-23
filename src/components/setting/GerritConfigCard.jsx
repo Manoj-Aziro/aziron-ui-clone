@@ -215,7 +215,10 @@ export default function GerritConfigCard() {
           ) : null}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="gerrit-base-url">Base URL</Label>
+              <Label htmlFor="gerrit-base-url">
+                <span>Base URL&nbsp;</span>
+                <span className="align-super text-red-600">*</span>
+              </Label>
               <Input
                 id="gerrit-base-url"
                 type="text"
@@ -226,7 +229,10 @@ export default function GerritConfigCard() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="gerrit-bot-username">Bot username</Label>
+              <Label htmlFor="gerrit-bot-username">
+                <span>Bot username&nbsp;</span>
+                <span className="align-super text-red-600">*</span>
+              </Label>
               <Input
                 id="gerrit-bot-username"
                 type="text"
@@ -237,7 +243,11 @@ export default function GerritConfigCard() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="gerrit-bot-password">Bot HTTP password</Label>
+              <Label htmlFor="gerrit-bot-password">
+                <span>Bot HTTP password&nbsp;</span>
+
+                <span className="align-super text-red-600">*</span>
+              </Label>
               <Input
                 id="gerrit-bot-password"
                 type="password"
@@ -310,10 +320,17 @@ export default function GerritConfigCard() {
               )}
               {config?.configured ? 'Save & reinstall' : 'Save & install'}
             </Button>
-            <Button size="sm" variant="outline" disabled={busy} onClick={handleTest}>
+
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy || !form.bot_http_password}
+              onClick={handleTest}
+            >
               {testing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Zap className="h-4 w-4" />}
               Test
             </Button>
+
             {config?.configured ? (
               <Button size="sm" variant="outline" disabled={busy} onClick={handleRemove}>
                 {removing ? (

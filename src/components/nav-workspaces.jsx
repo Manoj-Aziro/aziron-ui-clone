@@ -1,4 +1,5 @@
 import { ChevronRight, MoreHorizontal, Plus } from 'lucide-react';
+import PropTypes from 'prop-types';
 
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import {
@@ -24,10 +25,10 @@ export function NavWorkspaces({ workspaces }) {
             <Collapsible key={workspace.name}>
               <SidebarMenuItem>
                 <SidebarMenuButton asChild>
-                  <a href="#">
+                  <button type="button">
                     <span>{workspace.emoji}</span>
                     <span>{workspace.name}</span>
-                  </a>
+                  </button>
                 </SidebarMenuButton>
                 <CollapsibleTrigger asChild>
                   <SidebarMenuAction
@@ -45,10 +46,10 @@ export function NavWorkspaces({ workspaces }) {
                     {workspace.pages.map((page) => (
                       <SidebarMenuSubItem key={page.name}>
                         <SidebarMenuSubButton asChild>
-                          <a href="#">
+                          <button type="button">
                             <span>{page.emoji}</span>
                             <span>{page.name}</span>
-                          </a>
+                          </button>
                         </SidebarMenuSubButton>
                       </SidebarMenuSubItem>
                     ))}
@@ -68,3 +69,18 @@ export function NavWorkspaces({ workspaces }) {
     </SidebarGroup>
   );
 }
+
+NavWorkspaces.propTypes = {
+  workspaces: PropTypes.arrayOf(
+    PropTypes.shape({
+      name: PropTypes.string.isRequired,
+      emoji: PropTypes.node,
+      pages: PropTypes.arrayOf(
+        PropTypes.shape({
+          name: PropTypes.string.isRequired,
+          emoji: PropTypes.node,
+        })
+      ).isRequired,
+    })
+  ).isRequired,
+};
