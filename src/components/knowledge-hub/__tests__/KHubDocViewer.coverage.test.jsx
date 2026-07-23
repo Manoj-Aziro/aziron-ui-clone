@@ -34,6 +34,10 @@ vi.mock('@/redux/slices/agentChatSlice', () => ({
   setCurrentQuery: (...a) => mocks.setCurrentQuery(...a),
 }));
 
+vi.mock('@/redux/slices/chatSlice', () => ({
+  setCurrentQuery: (...a) => mocks.setCurrentQuery(...a),
+}));
+
 // ── backend url ───────────────────────────────────────────────────────────────
 vi.mock('@/lib/backendUrl', () => ({
   joinBackendUrl: (path) => `http://backend.test${path}`,
@@ -405,10 +409,7 @@ describe('KHubDocViewer', () => {
       fireEvent.mouseUp(screen.getByText('some content here'));
       await waitFor(() => expect(screen.getByTitle('Send to chat')).toBeInTheDocument());
       fireEvent.click(screen.getByTitle('Send to chat'));
-      expect(mocks.setCurrentQuery).toHaveBeenCalledWith({
-        agentId: 'vdb-1',
-        query: 'send this to chat',
-      });
+      expect(mocks.setCurrentQuery).toHaveBeenCalledWith('send this to chat');
     });
 
     it('dismisses toolbar on outside mousedown', async () => {

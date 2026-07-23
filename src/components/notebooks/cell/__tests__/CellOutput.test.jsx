@@ -2,8 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { CellOutput } from '../CellOutput';
 
-// Mock lucide-react icons
-vi.mock('lucide-react', () => ({
+// Mock lucide-react icons while preserving the rest of the module
+// (CellOutput imports @/utils, which may pull in other lucide icons).
+vi.mock('lucide-react', async (importOriginal) => ({
+  ...(await importOriginal()),
   Sparkles: vi.fn(() => <svg data-testid="sparkles-icon" />),
   ChevronDown: vi.fn(() => <svg data-testid="chevron-down-icon" />),
   ChevronRight: vi.fn(() => <svg data-testid="chevron-right-icon" />),

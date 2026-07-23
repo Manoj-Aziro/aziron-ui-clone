@@ -7,6 +7,7 @@ import { sendAgentMessage } from '@/redux/thunks/agentMessageThunk';
 import { setCurrentQuery } from '@/redux/slices/chatSlice';
 import { renderAsync } from 'docx-preview';
 import mammoth from 'mammoth';
+import { sanitizeHTML } from '@/utils';
 import { ArrowLeft, Copy, Download, FileText, Loader2, Search, Send } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Document, Page, pdfjs } from 'react-pdf';
@@ -140,7 +141,10 @@ function FullDocxViewer({ arrayBuffer }) {
   useEffect(() => {
     if (!arrayBuffer || !containerRef.current) return;
     let cancelled = false;
-    renderAsync(arrayBuffer, containerRef.current, undefined, {
+    // Render into a detached element first so any library-generated markup is
+    // passed through our HTML sanitizer before it reaches the live DOM.
+    const scratch = document.createElement('div');
+    renderAsync(arrayBuffer, scratch, undefined, {
       className: 'docx-wrapper',
       inWrapper: false,
       breakPages: true,
@@ -150,6 +154,44 @@ function FullDocxViewer({ arrayBuffer }) {
       renderFooters: true,
     })
       .then(() => {
+        if (!cancelled && containerRef.current) {
+          containerRef.current.innerHTML = sanitizeHTML(scratch.innerHTML, {
+            ALLOWED_TAGS: [
+              'div',
+              'span',
+              'p',
+              'h1',
+              'h2',
+              'h3',
+              'h4',
+              'h5',
+              'h6',
+              'ul',
+              'ol',
+              'li',
+              'strong',
+              'em',
+              'b',
+              'i',
+              'u',
+              'table',
+              'thead',
+              'tbody',
+              'tr',
+              'td',
+              'th',
+              'img',
+              'a',
+              'br',
+              'hr',
+              'section',
+              'article',
+              'header',
+              'footer',
+              'style',
+            ],
+          });
+        }
         if (!cancelled) setLoading(false);
       })
       .catch((err) => {
@@ -186,7 +228,7 @@ function FullDocViewer({ arrayBuffer, fileName, onDownload }) {
       .convertToHtml({ arrayBuffer })
       .then(({ value: html }) => {
         if (!cancelled && containerRef.current) {
-          containerRef.current.innerHTML = html;
+          containerRef.current.innerHTML = sanitizeHTML(html);
           setLoading(false);
         }
       })
