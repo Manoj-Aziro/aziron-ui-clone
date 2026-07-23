@@ -3,7 +3,6 @@ export function displayPulseE2eValue(value, fallback = 'missing') {
 }
 
 export function formatPulseE2eLabel(value, fallback) {
-  console.log('edit ......')
   return `value:${displayPulseE2eValue(value, fallback)}`;
 }
 
