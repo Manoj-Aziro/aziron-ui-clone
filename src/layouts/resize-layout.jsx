@@ -9,7 +9,7 @@ import {
 import { ResizableLayoutContext } from '@/hooks/use-resizable-layout';
 import { cn } from '@/lib/utils';
 import PropTypes from 'prop-types';
-import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Group, Panel, usePanelCallbackRef } from 'react-resizable-panels';
 
 const getGroupDockClass = (panelDock) => {
@@ -55,6 +55,21 @@ function ResizableLayout({ children, className, panelDock = 'right', ...props })
   const [isFullWidth, setIsFullWidth] = useState(false);
   const orientation = panelDock === 'top' || panelDock === 'bottom' ? 'vertical' : 'horizontal';
 
+  // The library sizes panels with flex-grow, so an explicit resize() snaps unless
+  // flex-grow is transitioned. We only want that transition during a deliberate
+  // expand/collapse — never during drawer-driven reflow, where flex-grow is
+  // recomputed every frame and a transition would lag. So flip this flag on for
+  // the duration of an expand/collapse and let the panels opt into the transition.
+  const [isAnimatingLayout, setIsAnimatingLayout] = useState(false);
+  const animationTimeoutRef = useRef(null);
+  const beginLayoutAnimation = useCallback(() => {
+    setIsAnimatingLayout(true);
+    if (animationTimeoutRef.current) {
+      clearTimeout(animationTimeoutRef.current);
+    }
+    animationTimeoutRef.current = setTimeout(() => setIsAnimatingLayout(false), 260);
+  }, []);
+
   useEffect(() => {
     function applyChatPanelBehaviour() {
       try {
@@ -96,6 +111,7 @@ function ResizableLayout({ children, className, panelDock = 'right', ...props })
   }, [clearAgentSelection]);
 
   const onToggle = useCallback(() => {
+    beginLayoutAnimation();
     if (rightRef.getSize().asPercentage === 100) {
       setIsFullWidth(false);
 
@@ -116,9 +132,10 @@ function ResizableLayout({ children, className, panelDock = 'right', ...props })
       rightRef.resize(EXP);
       leftRef.resize(ZERO);
     }, 0);
-  }, [leftRef, rightRef]);
+  }, [beginLayoutAnimation, leftRef, rightRef]);
 
   const closePan = useCallback(() => {
+    beginLayoutAnimation();
     setIsFullWidth(false);
 
     // Let full-width size constraints clear before resizing back to defaults.
@@ -126,16 +143,17 @@ function ResizableLayout({ children, className, panelDock = 'right', ...props })
       rightRef.resize(DEF_RIGHT);
       leftRef.resize(DEF_LEFT);
     }, 0);
-  }, [leftRef, rightRef]);
+  }, [beginLayoutAnimation, leftRef, rightRef]);
 
   const setPreview = useCallback(() => {
+    beginLayoutAnimation();
     setIsFullWidth(true);
 
     setTimeout(() => {
       rightRef.resize(EXP);
       leftRef.resize(ZERO);
     }, 1);
-  }, [leftRef, rightRef]);
+  }, [beginLayoutAnimation, leftRef, rightRef]);
 
   const layoutContextValue = useMemo(
     () => ({
@@ -147,11 +165,13 @@ function ResizableLayout({ children, className, panelDock = 'right', ...props })
       setPreview,
       closePan,
       isFullWidth,
+      isAnimatingLayout,
       panelDock,
     }),
     [
       closePan,
       isFullWidth,
+      isAnimatingLayout,
       leftRef,
       onToggle,
       panelDock,
@@ -180,7 +200,8 @@ function ResizableLayout({ children, className, panelDock = 'right', ...props })
 }
 
 function LeftPnl({ children, className, ...props }) {
-  const { setLeftRef, panelDock, isFullWidth } = useContext(ResizableLayoutContext);
+  const { setLeftRef, panelDock, isFullWidth, isAnimatingLayout } =
+    useContext(ResizableLayoutContext);
   const isVertical = panelDock === 'top' || panelDock === 'bottom';
 
   return (
@@ -188,7 +209,11 @@ function LeftPnl({ children, className, ...props }) {
       panelRef={setLeftRef}
       defaultSize="100"
       className={cn(
-        'h-[100cqh] min-w-0 overflow-auto transition-[flex-basis] duration-200 ease-out motion-reduce:transition-none',
+        'h-[100cqh] min-w-0 overflow-auto',
+        // Animate flex-grow only during a deliberate expand/collapse — the library
+        // sizes panels by flex-grow, so this is what actually glides the resize.
+        isAnimatingLayout &&
+          'transition-[flex-grow] duration-200 ease-out motion-reduce:transition-none',
         className
       )}
       minSize={getLeftPanelMinSize({ isFullWidth, isVertical })}
@@ -200,7 +225,8 @@ function LeftPnl({ children, className, ...props }) {
 }
 
 function RightPnl({ children, isSelectedAgent, className, keepPixelWidth = false, ...props }) {
-  const { rightRef, setRightRef, isFullWidth, panelDock } = useContext(ResizableLayoutContext);
+  const { rightRef, setRightRef, isFullWidth, isAnimatingLayout, panelDock } =
+    useContext(ResizableLayoutContext);
   useEffect(() => {
     if (!rightRef) return;
 
@@ -235,7 +261,11 @@ function RightPnl({ children, isSelectedAgent, className, keepPixelWidth = false
       panelRef={setRightRef}
       defaultSize="0"
       className={cn(
-        'h-[100cqh] min-w-0 transition-[flex-basis] duration-200 ease-out motion-reduce:transition-none',
+        'h-[100cqh] min-w-0',
+        // Animate flex-grow only during a deliberate expand/collapse — the library
+        // sizes panels by flex-grow, so this is what actually glides the resize.
+        isAnimatingLayout &&
+          'transition-[flex-grow] duration-200 ease-out motion-reduce:transition-none',
         className
       )}
       minSize={minSize}

@@ -1,6 +1,6 @@
 import { AlertCircle } from 'lucide-react';
 import PropTypes from 'prop-types';
-import { Fragment, memo, useCallback, useMemo } from 'react';
+import { memo, useCallback, useMemo } from 'react';
 import { Streamdown } from 'streamdown';
 
 import { useAppDispatch } from '@/hooks/useRedux';
@@ -306,16 +306,22 @@ export const AgentMessageItem = memo(function AgentMessageItem({
               <div className="min-w-0">
                 {hasInlineSourcePlacements
                   ? sourceSections.map((section, index) => (
-                      <Fragment key={`source-section-${index}`}>
+                      // Group each section with its own pill so the pill sits tucked
+                      // at the end of that section (not floating below), with clear
+                      // spacing before the next section. min-w-0 keeps it responsive.
+                      <div
+                        key={`source-section-${index}`}
+                        className="mb-4 min-w-0 last:mb-0"
+                      >
                         {renderMarkdownSection(section.content)}
                         {section.sources.length > 0 && openSources && (
                           <SourceCitations
                             sources={section.sources}
                             labelVariant="first-source"
-                            className="mb-3"
+                            className="mt-1"
                           />
                         )}
-                      </Fragment>
+                      </div>
                     ))
                   : renderMarkdownSection(revealedContent, shouldAnimateMarkdown)}
                 {generatedImage && (
@@ -329,24 +335,27 @@ export const AgentMessageItem = memo(function AgentMessageItem({
           )}
         </div>
 
-        {!isError && allSources.length > 0 && openSources && (
-          <SourceCitations
-            sources={allSources}
-            onOpen={() => handleOpenSources(allSources)}
-            labelVariant="aggregate"
-          />
-        )}
-
         {showActions && !isStreaming && (
-          <MessageActionBar
-            message={message}
-            isAgentMessage
-            onEdit={onEdit}
-            onRetry={onRetry}
-            onShare={onShare}
-            allMessages={allMessages}
-            agentName={agentName}
-          />
+          // The aggregate "Sources" pill sits inline, right after the chat action
+          // buttons; flex-wrap lets it drop to its own line on a narrow chat panel.
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <MessageActionBar
+              message={message}
+              isAgentMessage
+              onEdit={onEdit}
+              onRetry={onRetry}
+              onShare={onShare}
+              allMessages={allMessages}
+              agentName={agentName}
+            />
+            {!isError && allSources.length > 0 && openSources && (
+              <SourceCitations
+                sources={allSources}
+                onOpen={() => handleOpenSources(allSources)}
+                labelVariant="aggregate"
+              />
+            )}
+          </div>
         )}
       </div>
     </div>

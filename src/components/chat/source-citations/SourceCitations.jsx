@@ -149,12 +149,16 @@ export const SourceCitations = memo(function SourceCitations({
           : `Show ${safeSources.length} ${safeSources.length === 1 ? 'source' : 'sources'}`
       }
       className={cn(
-        'mt-3 inline-flex max-w-full items-center gap-2 rounded-full border py-1 pl-1.5 pr-3',
+        'inline-flex max-w-full items-center gap-2 rounded-full py-1 pl-1.5 pr-3',
         'transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
         'w-fit',
         isPreviewActive
-          ? 'border-foreground bg-foreground text-background hover:bg-foreground/90'
-          : 'border-border bg-muted/40 text-muted-foreground hover:bg-muted',
+          ? 'border border-foreground bg-foreground text-background hover:bg-foreground/90'
+          : labelVariant === 'aggregate'
+            ? // The aggregate "Sources" pill sits inline with the chat actions, so it
+              // reads as one of them — no outline, just a subtle hover.
+              'bg-muted/40 text-muted-foreground hover:bg-muted'
+            : 'border border-border bg-muted/40 text-muted-foreground hover:bg-muted',
         shouldShowPreview &&
           !isPreviewActive &&
           'hover:border-foreground hover:bg-foreground hover:text-background',
