@@ -2,6 +2,8 @@ import { useCallback } from 'react';
 
 import { login, logout, logoutSession } from '@/redux/slices/authSlice';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
+import { getUserGroupAccessKeys, normalizeAccessKey } from '@/utils/accessGroups';
+import { buildVisitorAppLandingUrl } from '@/utils/visitorAppRedirect';
 
 export const selectAuth = (state) => state.auth;
 export const selectAuthUser = (state) => state.auth.user;
@@ -9,11 +11,6 @@ export const selectAuthToken = (state) => state.auth.token;
 export const selectAuthRefreshToken = (state) => state.auth.refreshToken;
 export const selectAuthExpiry = (state) => state.auth.expiresAt;
 export const selectIsAuthenticated = (state) => state.auth.isAuthenticated;
-
-const normalizeAccessKey = (value) =>
-  String(value || '')
-    .trim()
-    .toLowerCase();
 
 const STAKEHOLDERS_ACCESS_KEYS = new Set([
   'aziron_eng_stakeholders_infra_engg',
@@ -23,21 +20,6 @@ const STAKEHOLDERS_ACCESS_KEYS = new Set([
   'aziron_eng_stakeholders_gb_staffing',
 ]);
 const FINANCE_ACCESS_KEYS = new Set(['ar_admin', 'ar_user']);
-
-const getUserGroupAccessKeys = (user) => {
-  const groups = Array.isArray(user?.groups) ? user.groups : [];
-  return new Set(
-    groups
-      .map((group) => {
-        if (typeof group === 'string') return normalizeAccessKey(group);
-        if (typeof group?.name === 'string') return normalizeAccessKey(group.name);
-        if (typeof group?.code === 'string') return normalizeAccessKey(group.code);
-        if (typeof group?.slug === 'string') return normalizeAccessKey(group.slug);
-        return '';
-      })
-      .filter(Boolean)
-  );
-};
 
 export function isAdminUser(user) {
   const normalizedRole = normalizeAccessKey(user?.role);
@@ -93,6 +75,10 @@ export function useAuthActions() {
   );
 
   const logoutUser = useCallback(() => {
+    const postLogoutRedirectUrl = buildVisitorAppLandingUrl({
+      user: auth?.user,
+      token: auth?.token,
+    });
     const sessionSnapshot = {
       token: auth?.token ?? null,
       refreshToken: auth?.refreshToken ?? null,
@@ -102,6 +88,7 @@ export function useAuthActions() {
 
     dispatch(logout());
     dispatch(logoutSession(sessionSnapshot));
+    return postLogoutRedirectUrl;
   }, [auth, dispatch]);
 
   return { login: loginUser, logout: logoutUser };

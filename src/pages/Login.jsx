@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch } from 'react-redux';
 import { useLocation, useNavigate, Navigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -8,6 +8,8 @@ import { LoginForm } from '@/components/login-form';
 import { useAuth } from '@/hooks/use-auth';
 import { login, ssoLogin } from '@/redux/slices/authSlice';
 import { buildVscodeCallbackUrl, extractRedirectUriFromSearch } from '@/utils/oauth';
+import { consumePendingPostAuthTarget } from '@/utils/postAuthRedirect';
+import { buildVisitorAppCallbackUrl } from '@/utils/visitorAppRedirect';
 import azironGroupedLogo from '@/assets/gif/aziron-logo.gif';
 import { MS_OAUTH_STATE_STORAGE_KEY, VS_CODE_REDIRECT_DELAY_MS } from '@/constants';
 
@@ -18,7 +20,7 @@ export default function Login() {
   const location = useLocation();
   const navigate = useNavigate();
   const dispatch = useDispatch();
-  const { isAuthenticated, token } = useAuth();
+  const { isAuthenticated, token, user: authUser } = useAuth();
 
   const params = useMemo(() => new window.URLSearchParams(location.search), [location.search]);
   const authCode = params.get('code');
@@ -40,6 +42,28 @@ export default function Login() {
   }, [stateParam]);
   const hasProcessedRef = useRef(false);
   const [vscodeDone, setVscodeDone] = useState(false);
+
+  const navigateAfterAuthSuccess = useCallback(
+    (session = {}) => {
+      const pendingTarget = consumePendingPostAuthTarget();
+      if (pendingTarget) {
+        navigate(pendingTarget, { replace: true });
+        return;
+      }
+
+      const visitorAppUrl = buildVisitorAppCallbackUrl({
+        user: session.user ?? authUser,
+        token: session.token ?? token,
+      });
+      if (visitorAppUrl) {
+        window.location.replace(visitorAppUrl);
+        return;
+      }
+
+      navigate('/dashboard', { replace: true });
+    },
+    [authUser, navigate, token]
+  );
 
   // -----------------------------
   // Handle Microsoft / VS Code OAuth callback
@@ -68,7 +92,7 @@ export default function Login() {
             window.location.href = buildVscodeCallbackUrl(vscodeRedirectUri, finalToken);
           }, VS_CODE_REDIRECT_DELAY_MS);
         } else {
-          navigate('/dashboard', { replace: true });
+          navigateAfterAuthSuccess(res);
         }
       })
       .catch((err) => {
@@ -78,7 +102,15 @@ export default function Login() {
         );
         navigate('/login', { replace: true });
       });
-  }, [authCode, dispatch, isVscodeFlow, stateParam, vscodeRedirectUri, navigate]);
+  }, [
+    authCode,
+    dispatch,
+    isVscodeFlow,
+    navigateAfterAuthSuccess,
+    stateParam,
+    vscodeRedirectUri,
+    navigate,
+  ]);
 
   // -----------------------------
   // Normal username/password form
@@ -154,7 +186,7 @@ export default function Login() {
         login({ username: values.username.trim(), password: values.password })
       );
       if (login.fulfilled.match(result)) {
-        navigate('/dashboard', { replace: true });
+        navigateAfterAuthSuccess(result.payload);
       } else {
         setFormError(result.payload || 'unable to login');
       }

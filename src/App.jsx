@@ -8,6 +8,8 @@ import { LoadingScreen } from '@/components/LoadingScreen';
 import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
 import { recoverFromChunkLoadError } from '@/utils/chunkLoadRecovery';
 import { ENV_VALUE, DISABLE_FEATURES, ROOT_PAGES } from '@/constants';
+import { clearPendingPostAuthTarget, peekPendingPostAuthTarget } from '@/utils/postAuthRedirect';
+import { buildVisitorAppCallbackUrl } from '@/utils/visitorAppRedirect';
 import InsuranceLayout from './components/insurance/common/InsuranceLayout';
 import { INSURANCE_PAGES } from './components/insurance/common/constants';
 
@@ -16,6 +18,8 @@ const AppLayout = lazy(() =>
 );
 const LoginLayout = lazy(() => import('@/layouts/login-layout'));
 const LoginPage = lazy(() => import('@/pages/Login'));
+const SsoHandoffPage = lazy(() => import('@/pages/SsoHandoff'));
+const SsoLogoutPage = lazy(() => import('@/pages/SsoLogout'));
 const NotFoundPage = lazy(() => import('@/pages/NotFound'));
 const DashboardPage = lazy(() => import('@/pages/Dashboard'));
 const AgentsPage = lazy(() => import('@/pages/Agents'));
@@ -152,8 +156,24 @@ function RequireInterviewAdmin() {
   return <Outlet />;
 }
 
+function ExternalRedirect({ to }) {
+  useEffect(() => {
+    window.location.replace(to);
+  }, [to]);
+
+  return <LoadingScreen />;
+}
+
+function PendingPostAuthRedirect({ to }) {
+  useEffect(() => {
+    clearPendingPostAuthTarget();
+  }, []);
+
+  return <Navigate to={to} replace />;
+}
+
 function RequireGuest() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, token, user } = useAuth();
   const location = useLocation();
 
   // Decode from state like Login page
@@ -176,6 +196,16 @@ function RequireGuest() {
   }
 
   if (isAuthenticated) {
+    const pendingTarget = peekPendingPostAuthTarget();
+    if (pendingTarget) {
+      return <PendingPostAuthRedirect to={pendingTarget} />;
+    }
+
+    const visitorAppUrl = buildVisitorAppCallbackUrl({ user, token });
+    if (visitorAppUrl) {
+      return <ExternalRedirect to={visitorAppUrl} />;
+    }
+
     return <Navigate to="/dashboard" replace />;
   }
 
@@ -258,6 +288,8 @@ function App() {
             </Route>
 
             <Route path="/auth/callback" element={<AuthCallbackRedirect />} />
+            <Route path="/sso/handoff" element={<SsoHandoffPage />} />
+            <Route path="/sso/logout" element={<SsoLogoutPage />} />
 
             <Route element={<RequireAuth />}>
               <Route path="/" element={<AppLayout />}>
