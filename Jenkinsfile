@@ -609,6 +609,9 @@ void buildDockerImages() {
                 -t "${AZIRON_UI_IMAGE_NAME}:latest" \
                 -t "${AZIRON_UI_IMAGE_NAME}:${VERSION}" \
                 -f Dockerfile \
+                --build-arg "VITE_EXTERNAL_REDIRECT_ALLOWLIST=http://vms.aziro.com" \
+                --build-arg "VITE_VISITOR_PUBLIC_URL=http://vms.aziro.com" \
+                --build-arg "VITE_VISITOR_APP_URL=http://vms.aziro.com" \
                 --no-cache .
             echo "✅ Aziron UI image built (locally)"
 
@@ -643,6 +646,9 @@ void deployServices() {
                       -e "VITE_API_URL=http://localhost:8080" \
                       -e "VITE_MICROSOFT_CLIENT_ID=${AZURE_CLIENT_ID}" \
                       -e "VITE_MICROSOFT_TENANT_ID=${AZURE_TENANT_ID}" \
+                      -e "VITE_EXTERNAL_REDIRECT_ALLOWLIST=http://vms.aziro.com" \
+                      -e "VITE_VISITOR_PUBLIC_URL=http://vms.aziro.com" \
+                      -e "VITE_VISITOR_APP_URL=http://vms.aziro.com" \
                       --health-cmd='wget --no-verbose --tries=1 --spider http://localhost/health' \
                       --health-interval=30s \
                       --health-timeout=10s \

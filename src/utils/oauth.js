@@ -49,3 +49,39 @@ export const buildVscodeCallbackUrl = (baseUri, token) => {
 };
 
 export const isVscodeRedirect = (candidate) => Boolean(candidate?.startsWith('vscode://'));
+
+export const getExternalRedirectAllowlist = () => {
+  const raw = import.meta.env?.VITE_EXTERNAL_REDIRECT_ALLOWLIST || 'http://vms.aziro.com';
+  return raw
+    .split(',')
+    .map((value) => value.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+};
+
+export const isAllowedExternalRedirect = (uri) => {
+  if (!uri) return false;
+
+  try {
+    const url = new URL(uri);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
+    return getExternalRedirectAllowlist().includes(url.origin);
+  } catch {
+    return false;
+  }
+};
+
+export const buildExternalCallbackUrl = (baseUri, token) => {
+  if (!isAllowedExternalRedirect(baseUri)) {
+    return '';
+  }
+
+  try {
+    const url = new URL(baseUri);
+    if (token) {
+      url.searchParams.set('token', token);
+    }
+    return url.toString();
+  } catch {
+    return '';
+  }
+};
