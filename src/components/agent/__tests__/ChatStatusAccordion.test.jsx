@@ -117,13 +117,19 @@ describe('ChatStatusAccordion', () => {
 
     expect(screen.getByTestId('chat-status-step-content-0')).toHaveClass(
       'rounded-md',
-      'border-border/60',
       'bg-muted/50',
+      'px-2',
+      'py-1',
       'text-xs',
       'whitespace-pre-wrap',
       '[overflow-wrap:anywhere]',
       '[&_.tl-step-code_*]:!text-xs',
+      '[&_.tl-step-code_p]:!my-0',
       'dark:bg-muted/30'
+    );
+    expect(screen.getByTestId('chat-status-step-content-0')).not.toHaveClass(
+      'border',
+      'border-border/60'
     );
     expect(screen.getByTestId('streamdown')).toBeInTheDocument();
   });
