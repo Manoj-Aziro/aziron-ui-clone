@@ -948,7 +948,12 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
                   )}
 
                   {isOpen && step.content && (
-                    <div data-testid={`chat-status-step-content-${i}`}>
+                    <div
+                      data-testid={`chat-status-step-content-${i}`}
+                      className={
+                        'mt-2 rounded-md border border-border/60 bg-muted/50 px-3 py-2 dark:bg-muted/30'
+                      }
+                    >
                       <StepContent
                         content={step.content}
                         shikiTheme={shikiTheme}

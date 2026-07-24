@@ -115,6 +115,12 @@ describe('ChatStatusAccordion', () => {
     );
     advanceTimersForItems(1);
 
+    expect(screen.getByTestId('chat-status-step-content-0')).toHaveClass(
+      'rounded-md',
+      'border-border/60',
+      'bg-muted/50',
+      'dark:bg-muted/30'
+    );
     expect(screen.getByTestId('streamdown')).toBeInTheDocument();
   });
 
