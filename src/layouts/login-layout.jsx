@@ -8,7 +8,7 @@ export default function LoginLayout() {
       {/* Aside - only on large screens, takes 60-65% width */}
 
       {/* Main content with higher z-index to ensure form stays above canvas background */}
-      <main className="z-20 flex w-full flex-col justify-center h-screen items-center">
+      <main className="z-20 flex w-full flex-col justify-center h-screen items-start">
         <div className="absolute inset-0">
           <NeuralBackground />
         </div>
