@@ -290,8 +290,24 @@ export const getInvoiceAllocations = async (invoiceId) => {
 // ============================================
 
 export const getCreditNotes = async (params = {}) => {
+  const sanitizedParams = sanitizeQueryParams(params);
+
   const response = await apiClient.get(API_ENDPOINTS.INVOICE.CREDIT_NOTES, {
-    params: sanitizeQueryParams(params),
+    params: sanitizedParams,
+    paramsSerializer: (queryParams) => {
+      const searchParams = new URLSearchParams();
+
+      Object.entries(queryParams).forEach(([key, value]) => {
+        if (Array.isArray(value)) {
+          value.forEach((item) => searchParams.append(key, item));
+          return;
+        }
+
+        searchParams.append(key, value);
+      });
+
+      return searchParams.toString();
+    },
   });
   return response.data;
 };

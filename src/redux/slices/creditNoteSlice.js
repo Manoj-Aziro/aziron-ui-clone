@@ -12,6 +12,8 @@ export const initialCreditNoteState = {
     totalPages: 0,
   },
   filters: {
+    customer_id: '',
+    project_id: '',
     invoice_id: '',
     status: '',
     credit_type: '',
@@ -33,13 +35,11 @@ const normalizePagination = (payload, requestedParams = {}, statePagination) => 
     toPositiveInt(requestedParams.limit) ??
     toPositiveInt(pagination.limit ?? pagination.page_size) ??
     statePagination.limit;
-  const total = toPositiveInt(pagination.total ?? pagination.total_items) ??
-    toPositiveInt(payload?.count) ??
-    0;
+  const total =
+    toPositiveInt(pagination.total ?? pagination.total_items) ?? toPositiveInt(payload?.count) ?? 0;
   const totalPages =
-    toPositiveInt(
-      pagination.totalPages ?? pagination.total_pages ?? pagination.page_count
-    ) ?? (Math.ceil(total / limit) || 0);
+    toPositiveInt(pagination.totalPages ?? pagination.total_pages ?? pagination.page_count) ??
+    (Math.ceil(total / limit) || 0);
 
   return { page, limit, total, totalPages };
 };
@@ -173,5 +173,6 @@ const creditNoteSlice = createSlice({
   },
 });
 
-export const { clearCreditNotes, setFilters, clearFilters, setPagination } = creditNoteSlice.actions;
+export const { clearCreditNotes, setFilters, clearFilters, setPagination } =
+  creditNoteSlice.actions;
 export default creditNoteSlice.reducer;

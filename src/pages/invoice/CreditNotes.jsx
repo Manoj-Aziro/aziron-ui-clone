@@ -14,12 +14,15 @@ import {
 import { toast } from 'sonner';
 
 import {
+  clearCreditNotes,
   clearFilters,
   fetchCreditNotes,
   setFilters,
   setPagination,
 } from '@/redux/slices/creditNoteSlice';
 import { fetchInvoices, fetchInvoice } from '@/redux/slices/invoiceSlice';
+import { fetchAllCustomers } from '@/redux/slices/customerSlice';
+import { fetchAllProjects } from '@/redux/slices/projectSlice';
 import { isArAdmin } from '@/hooks/use-auth';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 import { normalizeEntityId } from './shared/invoiceIdentity';
@@ -68,7 +71,13 @@ import { InvoiceTableActions } from '@/components/invoice/InvoiceTableActions';
 import { useFilterState } from '@/hooks/useFilterState';
 
 const columnHelper = createColumnHelper();
-const INITIAL_FILTERS = { invoice_id: '', credit_type: '' };
+const INITIAL_FILTERS = {
+  customer_id: '',
+  project_id: '',
+  invoice_id: '',
+  credit_type: '',
+};
+const INITIAL_API_FILTERS = { invoice_id: '', credit_type: '' };
 const LOADING_KEYS = Array.from({ length: 5 }, (_, index) => `credit-note-loading-${index}`);
 
 const getInvoiceId = (creditNote) =>
@@ -79,6 +88,10 @@ const getInvoiceNumber = (creditNote, invoices) => {
   const invoice = invoices.find((entry) => String(entry.id) === String(creditNote?.invoice_id));
   return invoice?.invoice_number || creditNote?.invoice_id || '-';
 };
+
+const getInvoiceCustomerId = (invoice) => invoice?.customer_id || invoice?.customer?.id;
+
+const getInvoiceProjectId = (invoice) => invoice?.project_id || invoice?.project?.id;
 
 const getInvoiceForCreditNote = (creditNote, invoices) =>
   creditNote?.invoice ||
@@ -113,11 +126,13 @@ export default function CreditNotes() {
   const navigate = useNavigate();
   const { creditNotes, loading, error, pagination } = useSelector((state) => state.creditNote);
   const { invoices, currentInvoice } = useSelector((state) => state.invoice);
+  const { allCustomers } = useSelector((state) => state.customer);
+  const { allProjects } = useSelector((state) => state.project);
   const { user } = useSelector((state) => state.auth);
   const userIsArAdmin = isArAdmin(user);
   const [sorting, setSorting] = useState([]);
   const [showFilters, setShowFilters] = useState(true);
-  const [appliedFilters, setAppliedFilters] = useState(INITIAL_FILTERS);
+  const [appliedFilters, setAppliedFilters] = useState(INITIAL_API_FILTERS);
   const [selectedInvoice, setSelectedInvoice] = useState(null);
   const [editingCreditNote, setEditingCreditNote] = useState(null);
   const [invoicePickerOpen, setInvoicePickerOpen] = useState(false);
@@ -126,9 +141,17 @@ export default function CreditNotes() {
 
   useEffect(() => {
     dispatch(fetchInvoices({ limit: 1000 }));
+    dispatch(fetchAllCustomers());
+    dispatch(fetchAllProjects());
   }, [dispatch]);
 
   useEffect(() => {
+    if (Array.isArray(appliedFilters.invoice_id) && appliedFilters.invoice_id.length === 0) {
+      dispatch(clearCreditNotes());
+      dispatch(setPagination({ total: 0, totalPages: 0 }));
+      return;
+    }
+
     dispatch(
       fetchCreditNotes({
         page: pagination.page,
@@ -138,25 +161,93 @@ export default function CreditNotes() {
     );
   }, [dispatch, pagination.page, pagination.limit, appliedFilters]);
 
+  const projectOptions = useMemo(() => {
+    const projectsForCustomer = localFilters.customer_id
+      ? allProjects.filter(
+          (project) => String(project.customer_id) === String(localFilters.customer_id)
+        )
+      : allProjects;
+
+    return [
+      { value: '', label: t('filters.allProjects') },
+      ...projectsForCustomer.map((project) => ({
+        value: project.id,
+        label: project.name,
+      })),
+    ];
+  }, [allProjects, localFilters.customer_id, t]);
+
+  const filteredInvoices = useMemo(
+    () =>
+      invoices.filter((invoice) => {
+        const matchesCustomer =
+          !localFilters.customer_id ||
+          String(getInvoiceCustomerId(invoice)) === String(localFilters.customer_id);
+        const matchesProject =
+          !localFilters.project_id ||
+          String(getInvoiceProjectId(invoice)) === String(localFilters.project_id);
+        return matchesCustomer && matchesProject;
+      }),
+    [invoices, localFilters.customer_id, localFilters.project_id]
+  );
+
   const invoiceOptions = useMemo(
     () =>
-      invoices.map((invoice) => ({
+      filteredInvoices.map((invoice) => ({
         value: invoice.id,
         label: invoice.invoice_number || invoice.id,
         keywords: [invoice.customer?.name, invoice.customer_name].filter(Boolean),
       })),
-    [invoices]
+    [filteredInvoices]
   );
 
+  const invoiceIdsForRequest = useMemo(() => {
+    if (localFilters.invoice_id) return localFilters.invoice_id;
+    if (localFilters.customer_id || localFilters.project_id) {
+      return filteredInvoices.map((invoice) => invoice.id);
+    }
+    return '';
+  }, [
+    filteredInvoices,
+    localFilters.customer_id,
+    localFilters.invoice_id,
+    localFilters.project_id,
+  ]);
+
+  useEffect(() => {
+    if (
+      localFilters.project_id &&
+      !allProjects.some(
+        (project) =>
+          String(project.id) === String(localFilters.project_id) &&
+          (!localFilters.customer_id ||
+            String(project.customer_id) === String(localFilters.customer_id))
+      )
+    ) {
+      setFilter('project_id', '');
+      return;
+    }
+
+    if (
+      localFilters.invoice_id &&
+      !filteredInvoices.some((invoice) => String(invoice.id) === String(localFilters.invoice_id))
+    ) {
+      setFilter('invoice_id', '');
+    }
+  }, [allProjects, filteredInvoices, localFilters, setFilter]);
+
   const handleApplyFilters = () => {
-    setAppliedFilters(localFilters);
+    setAppliedFilters({
+      invoice_id: invoiceIdsForRequest,
+      credit_type: localFilters.credit_type,
+    });
     dispatch(setFilters(localFilters));
     dispatch(setPagination({ page: 1 }));
   };
 
   const handleClearFilters = () => {
     resetFilters();
-    setAppliedFilters(INITIAL_FILTERS);
+    setAppliedFilters(INITIAL_API_FILTERS);
     dispatch(clearFilters());
     dispatch(setPagination({ page: 1 }));
   };
@@ -343,7 +434,35 @@ export default function CreditNotes() {
           </>
         }
       >
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <div className="space-y-2">
+            <label className="text-sm font-medium">{t('filters.customer')}</label>
+            <EntitySearchSelect
+              value={localFilters.customer_id}
+              onValueChange={(value) => setFilter('customer_id', value)}
+              options={[
+                { value: '', label: t('filters.allCustomers') },
+                ...allCustomers.map((customer) => ({
+                  value: customer.id,
+                  label: customer.name,
+                })),
+              ]}
+              placeholder={t('filters.allCustomers')}
+              searchPlaceholder={t('filters.searchCustomer')}
+              emptyText={t('filters.noCustomers')}
+            />
+          </div>
+          <div className="space-y-2">
+            <label className="text-sm font-medium">{t('filters.project')}</label>
+            <EntitySearchSelect
+              value={localFilters.project_id}
+              onValueChange={(value) => setFilter('project_id', value)}
+              options={projectOptions}
+              placeholder={t('filters.allProjects')}
+              searchPlaceholder={t('filters.searchProject')}
+              emptyText={t('filters.noProjects')}
+            />
+          </div>
           <div className="space-y-2">
             <label className="text-sm font-medium">{t('filters.invoice')}</label>
             <EntitySearchSelect
@@ -484,6 +603,11 @@ export default function CreditNotes() {
           setCreditNoteDialogOpen(false);
           setEditingCreditNote(null);
           setSelectedInvoice(null);
+          if (Array.isArray(appliedFilters.invoice_id) && appliedFilters.invoice_id.length === 0) {
+            dispatch(clearCreditNotes());
+            dispatch(setPagination({ total: 0, totalPages: 0 }));
+            return;
+          }
           dispatch(
             fetchCreditNotes({ page: pagination.page, limit: pagination.limit, ...appliedFilters })
           );
