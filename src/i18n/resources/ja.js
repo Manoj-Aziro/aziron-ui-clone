@@ -19,6 +19,7 @@ import jaVaults from '../locales/ja/vaults.json';
 import jaVaultDialog from '../locales/ja/vault-dialog.json';
 import jaInvoiceDashboard from '../locales/ja/invoice/invoice-dashboard.json';
 import jaInvoiceList from '../locales/ja/invoice/invoice-list.json';
+import jaInvoiceCreditNotes from '../locales/ja/invoice/invoice-credit-notes.json';
 import jaInvoiceDetail from '../locales/ja/invoice-detail.json';
 import jaInvoiceForm from '../locales/ja/invoice-form.json';
 import jaInvoiceCustomers from '../locales/ja/invoice-customers.json';
@@ -52,6 +53,7 @@ const jaResources = {
   'vault-dialog': jaVaultDialog,
   'invoice-dashboard': jaInvoiceDashboard,
   'invoice-list': jaInvoiceList,
+  'invoice-credit-notes': jaInvoiceCreditNotes,
   'invoice-detail': jaInvoiceDetail,
   'invoice-form': jaInvoiceForm,
   'invoice-customers': jaInvoiceCustomers,

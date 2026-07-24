@@ -62,6 +62,7 @@
           "currencyRates": "通貨レート",
           "invoices": "請求書",
           "payments": "支払い",
+          "creditNotes": "クレジットノート",
           "reports": "レポート"
         }
       }

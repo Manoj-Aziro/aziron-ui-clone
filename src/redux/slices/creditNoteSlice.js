@@ -11,7 +11,49 @@ export const initialCreditNoteState = {
     total: 0,
     totalPages: 0,
   },
+  filters: {
+    invoice_id: '',
+    status: '',
+    credit_type: '',
+  },
 };
+
+const toPositiveInt = (value) => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : null;
+};
+
+const normalizePagination = (payload, requestedParams = {}, statePagination) => {
+  const pagination = payload?.pagination || {};
+  const page =
+    toPositiveInt(pagination.page ?? pagination.current_page) ??
+    toPositiveInt(requestedParams.page) ??
+    statePagination.page;
+  const limit =
+    toPositiveInt(requestedParams.limit) ??
+    toPositiveInt(pagination.limit ?? pagination.page_size) ??
+    statePagination.limit;
+  const total = toPositiveInt(pagination.total ?? pagination.total_items) ??
+    toPositiveInt(payload?.count) ??
+    0;
+  const totalPages =
+    toPositiveInt(
+      pagination.totalPages ?? pagination.total_pages ?? pagination.page_count
+    ) ?? (Math.ceil(total / limit) || 0);
+
+  return { page, limit, total, totalPages };
+};
+
+export const fetchCreditNotes = createAsyncThunk(
+  'creditNote/fetchCreditNotes',
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return { response: await invoiceApi.getCreditNotes(params), params };
+    } catch (error) {
+      return rejectWithValue(error.response?.data || error.message);
+    }
+  }
+);
 
 export const fetchCreditNotesByInvoice = createAsyncThunk(
   'creditNote/fetchCreditNotesByInvoice',
@@ -69,9 +111,32 @@ const creditNoteSlice = createSlice({
       state.creditNotes = [];
       state.error = null;
     },
+    setFilters: (state, action) => {
+      state.filters = { ...state.filters, ...action.payload };
+    },
+    clearFilters: (state) => {
+      state.filters = initialCreditNoteState.filters;
+    },
+    setPagination: (state, action) => {
+      state.pagination = { ...state.pagination, ...action.payload };
+    },
   },
   extraReducers: (builder) => {
     builder
+      .addCase(fetchCreditNotes.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(fetchCreditNotes.fulfilled, (state, action) => {
+        state.loading = false;
+        const { response, params } = action.payload;
+        state.creditNotes = Array.isArray(response?.data) ? response.data : [];
+        state.pagination = normalizePagination(response, params, state.pagination);
+      })
+      .addCase(fetchCreditNotes.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      })
       .addCase(fetchCreditNotesByInvoice.pending, (state) => {
         state.loading = true;
         state.error = null;
@@ -108,5 +173,5 @@ const creditNoteSlice = createSlice({
   },
 });
 
-export const { clearCreditNotes } = creditNoteSlice.actions;
+export const { clearCreditNotes, setFilters, clearFilters, setPagination } = creditNoteSlice.actions;
 export default creditNoteSlice.reducer;
