@@ -117,8 +117,31 @@ describe('invoiceApiService', () => {
   });
 
   it('sanitizes global credit-note list query params', async () => {
-    await svc.getCreditNotes({ page: 1, limit: 20, status: 'submitted', credit_type: '', invoice_id: null });
-    expect(apiClient.get.mock.calls[0][1].params).toEqual({ page: 1, limit: 20, status: 'submitted' });
+    await svc.getCreditNotes({
+      page: 1,
+      limit: 20,
+      status: 'submitted',
+      credit_type: '',
+      invoice_id: null,
+    });
+    expect(apiClient.get.mock.calls[0][1].params).toEqual({
+      page: 1,
+      limit: 20,
+      status: 'submitted',
+    });
+  });
+
+  it('preserves multiple invoice ids for global credit-note filtering', async () => {
+    await svc.getCreditNotes({ invoice_id: ['inv-1', 'inv-2'], credit_type: 'partial' });
+    const options = apiClient.get.mock.calls[0][1];
+
+    expect(options.params).toEqual({
+      invoice_id: ['inv-1', 'inv-2'],
+      credit_type: 'partial',
+    });
+    expect(options.paramsSerializer(options.params)).toBe(
+      'invoice_id=inv-1&invoice_id=inv-2&credit_type=partial',
+    );
   });
 
   it('covers reporting payload defaults and pagination guards', async () => {

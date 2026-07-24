@@ -11,6 +11,14 @@
     "close": "閉じる"
   },
   "filters": {
+    "customer": "顧客",
+    "allCustomers": "すべての顧客",
+    "searchCustomer": "顧客を検索...",
+    "noCustomers": "顧客がありません",
+    "project": "プロジェクト",
+    "allProjects": "すべてのプロジェクト",
+    "searchProject": "プロジェクトを検索...",
+    "noProjects": "プロジェクトがありません",
     "invoice": "請求書",
     "allInvoices": "すべての請求書",
     "selectInvoice": "請求書を選択",

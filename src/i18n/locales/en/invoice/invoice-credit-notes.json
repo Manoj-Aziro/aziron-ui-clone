@@ -11,6 +11,14 @@
     "close": "Close"
   },
   "filters": {
+    "customer": "Customer",
+    "allCustomers": "All Customers",
+    "searchCustomer": "Search customer...",
+    "noCustomers": "No customers available",
+    "project": "Project",
+    "allProjects": "All Projects",
+    "searchProject": "Search project...",
+    "noProjects": "No projects available",
     "invoice": "Invoice",
     "allInvoices": "All Invoices",
     "selectInvoice": "Select an invoice",
