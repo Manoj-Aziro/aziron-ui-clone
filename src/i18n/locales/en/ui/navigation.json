@@ -66,6 +66,7 @@
           "currencyRates": "Currency Rates",
           "invoices": "Invoices",
           "payments": "Payments",
+          "creditNotes": "Credit Notes",
           "reports": "Reports"
         }
       }

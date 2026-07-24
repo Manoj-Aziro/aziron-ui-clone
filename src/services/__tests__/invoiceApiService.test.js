@@ -119,6 +119,11 @@ describe('invoiceApiService', () => {
     expect(apiClient.get.mock.calls.some(([, opts]) => opts?.responseType === 'blob')).toBe(true);
   });
 
+  it('sanitizes global credit-note list query params', async () => {
+    await svc.getCreditNotes({ page: 1, limit: 20, status: 'submitted', credit_type: '', invoice_id: null });
+    expect(apiClient.get.mock.calls[0][1].params).toEqual({ page: 1, limit: 20, status: 'submitted' });
+  });
+
   it('covers reporting payload defaults and pagination guards', async () => {
     await svc.getDashboardReport('INR');
     expect(apiClient.get.mock.calls[0][1].params).toEqual({ currency: 'INR' });

@@ -373,6 +373,15 @@ describe('App.jsx complementary coverage', () => {
     expect(await screen.findByText('InvoiceProjectUploadPage')).toBeInTheDocument();
   });
 
+  it('blocks authenticated non-finance users from uploading to a project', async () => {
+    authState.isAuthenticated = true;
+    authState.isFinance = false;
+    authState.isArAdmin = false;
+    renderAt('/invoice-projects/proj-1/upload');
+    expect(await screen.findByText('DashboardPage')).toBeInTheDocument();
+    expect(screen.queryByText('InvoiceProjectUploadPage')).not.toBeInTheDocument();
+  });
+
   it('redirects invoices index to invoice-reports for finance users', async () => {
     authState.isAuthenticated = true;
     authState.isFinance = true;

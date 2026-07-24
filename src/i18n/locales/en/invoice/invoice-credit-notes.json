@@ -1,0 +1,51 @@
+{
+  "title": "Credit Notes",
+  "subtitle": "Manage all credit notes across your invoices",
+  "actions": {
+    "showFilters": "Show Filters",
+    "hideFilters": "Hide Filters",
+    "applyFilters": "Apply Filters",
+    "clearFilters": "Clear Filters",
+    "create": "Create Credit Note",
+    "edit": "Edit",
+    "close": "Close"
+  },
+  "filters": {
+    "invoice": "Invoice",
+    "allInvoices": "All Invoices",
+    "selectInvoice": "Select an invoice",
+    "searchInvoice": "Search invoice...",
+    "noInvoices": "No invoices available",
+    "type": "Credit Type",
+    "allTypes": "All Types",
+    "partial": "Partial",
+    "full": "Full"
+  },
+  "columns": {
+    "number": "Credit Note #",
+    "date": "Date",
+    "invoice": "Invoice #",
+    "amount": "Amount",
+    "reason": "Reason",
+    "type": "Type",
+    "status": "Status",
+    "actions": "Actions"
+  },
+  "empty": {
+    "title": "No credit notes found",
+    "description": "Create your first credit note to get started",
+    "filteredTitle": "No matching credit notes",
+    "filteredDescription": "Try adjusting your filters"
+  },
+  "errors": {
+    "loadingTitle": "Failed to load credit notes",
+    "loadingDescription": "An error occurred while loading the credit note list",
+    "invoiceUnavailable": "The associated invoice could not be loaded",
+    "cancel": "Failed to cancel credit note"
+  },
+  "create": {
+    "selectInvoiceTitle": "Select an Invoice",
+    "selectInvoiceDescription": "Choose the invoice for this credit note.",
+    "continue": "Continue"
+  }
+}
