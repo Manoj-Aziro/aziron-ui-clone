@@ -149,6 +149,7 @@ vi.mock('@/pages/invoice/InvoiceProjectDetail', () => pageStub('InvoiceProjectDe
 vi.mock('@/pages/invoice/InvoiceProjectUpload', () => pageStub('InvoiceProjectUploadPage'));
 vi.mock('@/pages/invoice/CurrencyRates', () => pageStub('CurrencyRatesPage'));
 vi.mock('@/pages/invoice/InvoiceList', () => pageStub('InvoiceListPage'));
+vi.mock('@/pages/invoice/CreditNotes', () => pageStub('CreditNotesPage'));
 vi.mock('@/pages/invoice/InvoiceCreate', () => pageStub('InvoiceCreatePage'));
 vi.mock('@/pages/invoice/InvoiceEdit', () => pageStub('InvoiceEditPage'));
 vi.mock('@/pages/invoice/InvoiceDetail', () => pageStub('InvoiceDetailPage'));
@@ -380,6 +381,21 @@ describe('App.jsx complementary coverage', () => {
     renderAt('/invoice-projects/proj-1/upload');
     expect(await screen.findByText('DashboardPage')).toBeInTheDocument();
     expect(screen.queryByText('InvoiceProjectUploadPage')).not.toBeInTheDocument();
+  });
+
+  it('blocks authenticated non-finance users from credit notes', async () => {
+    authState.isAuthenticated = true;
+    authState.isFinance = false;
+    renderAt('/credit-notes');
+    expect(await screen.findByText('DashboardPage')).toBeInTheDocument();
+    expect(screen.queryByText('CreditNotesPage')).not.toBeInTheDocument();
+  });
+
+  it('allows finance users to access credit notes', async () => {
+    authState.isAuthenticated = true;
+    authState.isFinance = true;
+    renderAt('/credit-notes');
+    expect(await screen.findByText('CreditNotesPage')).toBeInTheDocument();
   });
 
   it('redirects invoices index to invoice-reports for finance users', async () => {
