@@ -129,39 +129,14 @@ const unwrapFencedJsonContent = (content) => {
   return match ? match[1].trim() : content;
 };
 
-const collectToolGroupContent = (steps) => {
-  const combinedData = [];
-  let hasNonJsonContent = false;
-  const allContents = [];
-
-  steps.forEach((step) => {
-    allContents.push(stringifyToolStepContent(step.content));
-    try {
-      combinedData.push(JSON.parse(unwrapFencedJsonContent(step.content)));
-    } catch {
-      hasNonJsonContent = true;
-    }
-  });
-
-  return {
-    allContents,
-    combinedData,
-    hasNonJsonContent,
-  };
-};
-
-const formatToolGroupContent = ({ allContents, combinedData, hasNonJsonContent }) => {
-  if (hasNonJsonContent) {
-    return allContents.join('\n\n---\n\n');
-  }
-
-  const formattedJson = JSON.stringify(
-    combinedData.length === 1 ? combinedData[0] : combinedData,
-    null,
-    2
-  );
-  return `\`\`\`json\n${formattedJson}\n\`\`\``;
-};
+// Preserve tool action payloads as compact ordinary text. An upstream Markdown
+// fence is removed so Streamdown does not turn the payload into a highlighted,
+// line-numbered code block.
+const formatToolGroupContent = (steps) =>
+  steps
+    .map((step) => unwrapFencedJsonContent(stringifyToolStepContent(step.content)))
+    .filter(Boolean)
+    .join(' ');
 
 // Builds one accordion step per consecutive tool-name run from its action JSON,
 // mirroring buildToolGroupSteps in conversation-util so the live stream and the
@@ -171,7 +146,7 @@ const createToolStep = (group) => {
   return {
     id: firstStep.id,
     title: `${group.toolName} executed`,
-    content: formatToolGroupContent(collectToolGroupContent(group.steps)),
+    content: formatToolGroupContent(group.steps),
     timestamp: firstStep.timestamp,
   };
 };

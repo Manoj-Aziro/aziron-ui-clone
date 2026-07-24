@@ -82,7 +82,9 @@ vi.mock('@/components/agent/ChatStatusAccordion', () => ({
     <div data-testid="chat-status-row">
       <span>{String(eventType)}</span>
       {(steps || []).map((step, index) => (
-        <span key={step.id ?? index}>{[step.title, step.content].filter(Boolean).join(' ')}</span>
+        <span key={step.id ?? index} data-content={step.content}>
+          {[step.title, step.content].filter(Boolean).join(' ')}
+        </span>
       ))}
       <span data-testid="chat-status-streaming">{String(isStreaming)}</span>
     </div>
@@ -501,7 +503,7 @@ describe('ChatView', () => {
     expect(screen.getAllByText(/search executed/i)).toHaveLength(1);
   });
 
-  it('keeps parsed and raw outputs when a grouped tool run is mixed', () => {
+  it('keeps compact JSON and raw outputs when a grouped tool run is mixed', () => {
     render(
       <ChatView
         {...baseProps}
@@ -528,6 +530,37 @@ describe('ChatView', () => {
 
     expect(screen.getByText(/\{"result":1\}/)).toBeInTheDocument();
     expect(screen.getByText(/plain tool output/)).toBeInTheDocument();
+  });
+
+  it('renders tool action JSON as compact ordinary text without a Markdown fence', () => {
+    const compactAction =
+      '{"action":"execute_tool","tool_name":"terraform_apply","parameters":{"confirm_deletes":false,"plan_id":"plan-1"}}';
+
+    render(
+      <ChatView
+        {...baseProps}
+        conversation={{
+          id: 'c-compact-tool-action',
+          status: 'idle',
+          messages: [
+            {
+              id: 'terraform-start',
+              role: 'stream-event',
+              content: compactAction,
+              metadata: {
+                eventType: 'tool_execution_start',
+                tool_name: 'terraform_apply',
+              },
+            },
+          ],
+        }}
+      />
+    );
+
+    const step = screen.getByText(/terraform_apply executed/i);
+    expect(step).toHaveAttribute('data-content', compactAction);
+    expect(step.getAttribute('data-content')).not.toContain('\n');
+    expect(step.getAttribute('data-content')).not.toContain('```');
   });
 
   it('passes flow progress messages through the shared message renderer', () => {
