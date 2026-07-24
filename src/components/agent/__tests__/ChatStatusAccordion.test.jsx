@@ -119,6 +119,8 @@ describe('ChatStatusAccordion', () => {
       'rounded-md',
       'border-border/60',
       'bg-muted/50',
+      'whitespace-pre-wrap',
+      '[overflow-wrap:anywhere]',
       'dark:bg-muted/30'
     );
     expect(screen.getByTestId('streamdown')).toBeInTheDocument();

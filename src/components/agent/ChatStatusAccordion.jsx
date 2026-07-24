@@ -951,7 +951,7 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
                     <div
                       data-testid={`chat-status-step-content-${i}`}
                       className={
-                        'mt-2 rounded-md border border-border/60 bg-muted/50 px-3 py-2 dark:bg-muted/30'
+                        'mt-2 min-w-0 max-w-full rounded-md border border-border/60 bg-muted/50 px-3 py-2 whitespace-pre-wrap [overflow-wrap:anywhere] dark:bg-muted/30'
                       }
                     >
                       <StepContent
