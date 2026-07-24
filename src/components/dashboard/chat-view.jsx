@@ -48,13 +48,16 @@ function processMessagesForRender(messages) {
       const block = [];
       while (i < messages.length && messages[i].role === 'stream-event') {
         const m = messages[i];
-        block.push({
-          id: m.id,
-          eventType: m.metadata?.eventType,
-          content: m.content,
-          tool_name: m.metadata?.tool_name,
-          timestamp: m.createdAt,
-        });
+        const eventType = m.metadata?.eventType;
+        if (!['thinking', 'agent_thinking', 'reasoning', 'reasoning_chunk'].includes(eventType)) {
+          block.push({
+            id: m.id,
+            eventType,
+            content: m.content,
+            tool_name: m.metadata?.tool_name,
+            timestamp: m.createdAt,
+          });
+        }
         i++;
       }
       groupStreamEvents(block).forEach((group) => result.push(group));
@@ -88,7 +91,11 @@ const collectConsecutiveToolGroups = (streamEvents) => {
   let currentGroup = null;
 
   streamEvents.forEach((event) => {
-    if (event.eventType !== 'tool_execution_complete') {
+    if (event.eventType === 'tool_execution_complete') {
+      return;
+    }
+
+    if (event.eventType !== 'tool_execution_start') {
       flushCurrentToolGroup(consecutiveToolGroups, currentGroup);
       currentGroup = null;
       return;
@@ -156,22 +163,16 @@ const formatToolGroupContent = ({ allContents, combinedData, hasNonJsonContent }
   return `\`\`\`json\n${formattedJson}\n\`\`\``;
 };
 
-const createToolCallGroup = (group, groupIndex) => {
-  const content = formatToolGroupContent(collectToolGroupContent(group.steps));
+// Builds one accordion step per consecutive tool-name run from its action JSON,
+// mirroring buildToolGroupSteps in conversation-util so the live stream and the
+// reloaded-from-backend view render tool steps identically.
+const createToolStep = (group) => {
   const firstStep = group.steps[0];
-
   return {
-    type: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group`,
-    eventType: VITAL_EVENTS_GROUPS.TOOL_CALL,
-    id: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group-${groupIndex}-${firstStep.id}`,
-    eventGroupSteps: [
-      {
-        id: firstStep.id,
-        title: `${group.toolName} executed`,
-        content,
-        timestamp: firstStep.timestamp,
-      },
-    ],
+    id: firstStep.id,
+    title: `${group.toolName} executed`,
+    content: formatToolGroupContent(collectToolGroupContent(group.steps)),
+    timestamp: firstStep.timestamp,
   };
 };
 
@@ -180,12 +181,22 @@ const getThinkingEventGroups = (streamEvents) => {
   return thinkingEvents.length > 0 ? [createThinkingEventsGroup(thinkingEvents)] : [];
 };
 
-// Groups dashboard stream events into REASONING and TOOL_CALL accordion items,
-// mirroring the groupImportantEvents logic used in AgentChatSidebar.
+// Collapses ALL consecutive tool executions in a stream-event block into a SINGLE
+// "Tool Execution" accordion (one step per tool run), with the REASONING group
+// emitted before it. Mirrors groupImportantEvents / normalizeConversationMessages
+// so consecutive tool calls never split into multiple blocks.
 function groupStreamEvents(streamEvents = []) {
-  return getThinkingEventGroups(streamEvents).concat(
-    collectConsecutiveToolGroups(streamEvents).map(createToolCallGroup)
-  );
+  const groups = getThinkingEventGroups(streamEvents);
+  const toolSteps = collectConsecutiveToolGroups(streamEvents).map(createToolStep);
+  if (toolSteps.length > 0) {
+    groups.push({
+      type: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group`,
+      eventType: VITAL_EVENTS_GROUPS.TOOL_CALL,
+      id: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group-${toolSteps[0].id}`,
+      eventGroupSteps: toolSteps,
+    });
+  }
+  return groups;
 }
 
 function getPreviewTitle(isPreviewLoading, previewData) {

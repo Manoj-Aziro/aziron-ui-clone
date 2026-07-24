@@ -3,6 +3,7 @@ import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import { buildVoiceModeRequestMessage } from '@/lib/live-voice-config';
 import { sendAgentStreamMessage } from '@/services/agentStreamService';
 import { sendMessage as sendSearchMessage } from '@/services/searchService';
+import { getConversationDetail } from '@/services/apiService';
 import { convertVaultMentions } from '@/utils/vault-mentions';
 import { extractErrorMessage, isAbortError } from '@/utils/chat-error-utils';
 import { normalizeFlowStreamDisplayEvent } from '@/utils/flow-stream-display';
@@ -107,6 +108,9 @@ const getDashboardStreamEventContent = (eventType, content) => {
 const isDashboardToolEvent = (eventType) =>
   eventType === 'tool_execution_start' || eventType === 'tool_execution_complete';
 
+const isDashboardReasoningEvent = (eventType) =>
+  ['thinking', 'agent_thinking', 'reasoning', 'reasoning_chunk'].includes(eventType);
+
 const getDashboardStreamToolName = (eventType, event, content) => {
   if (!isDashboardToolEvent(eventType)) {
     return undefined;
@@ -123,6 +127,11 @@ const getDashboardStreamToolName = (eventType, event, content) => {
     return undefined;
   }
 };
+
+// tool_execution_start carries the action JSON to display. Completion events
+// only close the lifecycle and intentionally contribute no visible content.
+// Empty tool events are retained so completion can still update status.
+const getDashboardToolEventContent = (event) => event?.content || '';
 
 const resolveDashboardFlowStatus = (flowStatus, displayStatus) => {
   const explicitStatus = String(flowStatus || '').trim();
@@ -585,6 +594,170 @@ const createDashboardAssistantPayload = ({
   },
 });
 
+// ── Backend → dashboard message mapping ─────────────────────────────────────
+// The dashboard renders from the backend (GET /conversations/{id}) on load.
+// Backend ConversationMessage rows are mapped into the same shapes the live
+// stream produces (user / assistant / 'stream-event'), so processMessagesForRender
+// groups tool events identically for live and reloaded conversations.
+const DASHBOARD_FINAL_RESPONSE_MARKER = '<FINAL_RESPONSE>STOP_TOOL_CALLS</FINAL_RESPONSE>';
+
+const stringifyBackendContent = (value) => {
+  if (typeof value === 'string') {
+    return value;
+  }
+  if (value == null) {
+    return '';
+  }
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+};
+
+const cleanBackendContent = (value) =>
+  stringifyBackendContent(value)
+    .replaceAll(DASHBOARD_FINAL_RESPONSE_MARKER, '')
+    .replace(/\[VOICE_MODE_POLICY\][\s\S]*?User message:\s*/g, '')
+    .trimEnd();
+
+const getBackendEventType = (item) => item?.metadata?.event_type ?? item?.metadata?.eventType;
+
+const containsInternalPAContext = (value) => {
+  const content = stringifyBackendContent(value).toLowerCase();
+  return (
+    /[result of (?:tool )?['"][^'"]+['"]]:/.test(content) ||
+    content.includes("that action's result is above. decide:") ||
+    content.includes('that action failed and returned no data') ||
+    content.includes('you have run out of tool steps for this request. this is your last turn')
+  );
+};
+
+const isInternalPAContinuation = (item) => {
+  const content = item?.message ?? item?.content ?? '';
+  if (item?.role !== 'user') {
+    return containsInternalPAContext(content);
+  }
+  if (item.metadata?.continuation_request === true) {
+    return true;
+  }
+
+  // Older PA rows were persisted before continuation_request was set. Match
+  // only the orchestrator metadata and generated tool-result envelope so a
+  // real user message cannot be discarded based on its text alone.
+  const iteration = Number(item.metadata?.iteration);
+  return (
+    item.metadata?.defer_assistant_persistence === true &&
+    Number.isFinite(iteration) &&
+    iteration > 0 &&
+    containsInternalPAContext(content)
+  );
+};
+
+const mapBackendMessageToDashboard = (item, conversationId) => {
+  if (!item || typeof item !== 'object') {
+    return null;
+  }
+
+  const role = item.role;
+  const createdAt = item.created_at ?? item.createdAt ?? new Date().toISOString();
+  const id = item.id ?? `${conversationId}-${item.sequence ?? createdAt}`;
+
+  // Agent-injected continuation prompts are internal user turns carrying tool
+  // results back to the model — never shown (matches normalizeConversationMessages).
+  if (isInternalPAContinuation(item)) {
+    return null;
+  }
+
+  if (role === 'tool') {
+    const eventType = getBackendEventType(item);
+    const content = cleanBackendContent(item.content ?? '');
+
+    // PA tool cards are action records only. Older rows may contain raw results
+    // with event_type=tool_execution_complete (or no event type at all).
+    if (eventType === 'tool_execution_complete') {
+      return null;
+    }
+    if (eventType !== 'tool_execution_start') {
+      try {
+        const parsed = JSON.parse(content);
+        if (!parsed || typeof parsed !== 'object' || typeof parsed.action !== 'string') {
+          return null;
+        }
+      } catch {
+        return null;
+      }
+    }
+
+    return {
+      id,
+      role: 'stream-event',
+      content,
+      createdAt,
+      metadata: { eventType: 'tool_execution_start', tool_name: item.metadata?.tool_name },
+      error: false,
+    };
+  }
+
+  if (role === 'assistant') {
+    const eventType = getBackendEventType(item);
+    const content = cleanBackendContent(item.content ?? '');
+    if (!content) {
+      return null;
+    }
+    if (isDashboardReasoningEvent(eventType)) {
+      return null;
+    }
+    return {
+      id,
+      role: 'assistant',
+      content,
+      model: item.metadata?.model,
+      createdAt,
+      metadata: item.metadata ?? undefined,
+      error: false,
+    };
+  }
+
+  if (role === 'user') {
+    // Convert API format {{VAR}} back to display format /VAR (matches the send path).
+    const content = cleanBackendContent(item.message ?? item.content ?? '').replace(
+      /\{\{([a-zA-Z0-9_-]+)\}\}/g,
+      '/$1'
+    );
+    if (!content) {
+      return null;
+    }
+    return {
+      id,
+      role: 'user',
+      content,
+      createdAt,
+      metadata: item.metadata ?? undefined,
+      error: false,
+    };
+  }
+
+  // system / unknown roles are not rendered on the dashboard.
+  return null;
+};
+
+export const mapBackendMessagesToDashboard = (conversationData) => {
+  if (!conversationData || !Array.isArray(conversationData.messages)) {
+    return [];
+  }
+
+  return [...conversationData.messages]
+    .sort((a, b) => {
+      if (typeof a?.sequence === 'number' && typeof b?.sequence === 'number') {
+        return a.sequence - b.sequence;
+      }
+      return new Date(a?.created_at ?? 0).getTime() - new Date(b?.created_at ?? 0).getTime();
+    })
+    .map((item) => mapBackendMessageToDashboard(item, conversationData.id))
+    .filter(Boolean);
+};
+
 const dashboardChatSlice = createSlice({
   name: 'dashboardChat',
   initialState,
@@ -711,9 +884,21 @@ const dashboardChatSlice = createSlice({
 
       const conversation = getConversation(state, conversationId);
       const eventType = event.eventType;
-      const content = getDashboardStreamEventContent(eventType, event.content || '');
+      if (isDashboardReasoningEvent(eventType)) {
+        return;
+      }
+      const isToolEvent = isDashboardToolEvent(eventType);
 
-      if (!content) {
+      // Tool starts carry action JSON in content. Completion events are kept as
+      // lifecycle markers but never derive display content from metadata.result.
+      const content = isToolEvent
+        ? getDashboardToolEventContent(event)
+        : getDashboardStreamEventContent(eventType, event.content || '');
+
+      // Drop empty NON-tool events (e.g. a reasoning bubble with no text). Tool
+      // events must survive even with empty content — they render from tool_name,
+      // and dropping them is exactly why native tool calls showed nothing.
+      if (!content && !isToolEvent) {
         return;
       }
 
@@ -893,6 +1078,38 @@ const dashboardChatSlice = createSlice({
         conversation.updatedAt = new Date().toISOString();
         conversation.status = 'failed';
         conversation.error = errorMessage;
+      })
+      // Backend-load lifecycle: the dashboard hydrates a conversation from
+      // GET /conversations/{id} on reload (string action types are used because
+      // the thunk is declared after this slice — same pattern as sendMessage).
+      .addCase('dashboardChat/loadConversation/pending', (state, action) => {
+        const conversationId = action.meta?.arg?.conversationId;
+        if (!conversationId) {
+          return;
+        }
+        const conversation = getConversation(state, conversationId);
+        conversation.status = 'loading';
+        conversation.error = null;
+      })
+      .addCase('dashboardChat/loadConversation/fulfilled', (state, action) => {
+        const { conversationId, messages } = action.payload ?? {};
+        if (!conversationId) {
+          return;
+        }
+        const conversation = getConversation(state, conversationId);
+        conversation.messages = Array.isArray(messages) ? messages : [];
+        conversation.status = 'idle';
+        conversation.error = null;
+        conversation.updatedAt = new Date().toISOString();
+      })
+      .addCase('dashboardChat/loadConversation/rejected', (state, action) => {
+        const { conversationId, error } = action.payload ?? {};
+        if (!conversationId) {
+          return;
+        }
+        const conversation = getConversation(state, conversationId);
+        conversation.status = 'failed';
+        conversation.error = error ?? 'Unable to load conversation.';
       });
   },
 });
@@ -1063,6 +1280,35 @@ export const sendDashboardMessage = createAsyncThunk(
         conversationId: id,
         agentMessageId: assistantMessageId,
         error: extractErrorMessage(error, 'Unable to reach the assistant. Please try again.'),
+      });
+    }
+  }
+);
+
+// Loads a dashboard/PA conversation from the backend so a reload (or opening the
+// URL on another device) renders it dynamically from GET /conversations/{id}
+// instead of client-side storage. Tool events persisted as role="tool" messages
+// come back as grouped tool cards via mapBackendMessagesToDashboard.
+export const loadDashboardConversation = createAsyncThunk(
+  'dashboardChat/loadConversation',
+  async ({ conversationId }, { rejectWithValue }) => {
+    if (!conversationId) {
+      return rejectWithValue({ conversationId, error: 'Missing conversation id.' });
+    }
+
+    try {
+      const response = await getConversationDetail(conversationId);
+      const conversationData = response?.data ?? response;
+      return {
+        conversationId,
+        messages: mapBackendMessagesToDashboard(conversationData),
+        conversationData,
+      };
+    } catch (error) {
+      return rejectWithValue({
+        conversationId,
+        status: error?.response?.status ?? null,
+        error: extractErrorMessage(error, 'Unable to load conversation.'),
       });
     }
   }

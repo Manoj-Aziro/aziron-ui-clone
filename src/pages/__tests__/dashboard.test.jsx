@@ -50,6 +50,7 @@ const mocks = vi.hoisted(() => ({
     payload,
   })),
   hydrateFromStorage: vi.fn((payload) => ({ type: 'hydrate', payload })),
+  loadDashboardConversation: vi.fn((payload) => ({ type: 'loadConversation', payload })),
   sendDashboardMessage: vi.fn((payload) => ({ type: 'send', payload })),
   setActiveConversation: vi.fn((id) => ({ type: 'setActive', payload: id })),
   setConversationStatus: vi.fn((payload) => ({
@@ -115,6 +116,7 @@ vi.mock('@/redux/slices/dashboardChatSlice', () => ({
   addMessage: (...args) => mocks.addMessage(...args),
   ensureConversationExists: (...args) => mocks.ensureConversationExists(...args),
   hydrateFromStorage: (...args) => mocks.hydrateFromStorage(...args),
+  loadDashboardConversation: (...args) => mocks.loadDashboardConversation(...args),
   sendDashboardMessage: (...args) => mocks.sendDashboardMessage(...args),
   setActiveConversation: (...args) => mocks.setActiveConversation(...args),
   setConversationStatus: (...args) => mocks.setConversationStatus(...args),
@@ -269,6 +271,7 @@ describe('Dashboard page', () => {
     mocks.normalizeToolCategories.mockReturnValue([]);
 
     mocks.hydrateFromStorage.mockClear();
+    mocks.loadDashboardConversation.mockClear();
     mocks.addMessage.mockClear();
     mocks.ensureConversationExists.mockClear();
     mocks.sendDashboardMessage.mockClear();
@@ -285,34 +288,33 @@ describe('Dashboard page', () => {
     window.localStorage.clear();
   });
 
-  it('hydrates from localStorage and renders landing view without conversation', async () => {
-    window.localStorage.setItem(
-      'dashboard-chat-store',
-      JSON.stringify({
-        conversations: { a: {} },
-        conversationOrder: ['a'],
-        activeConversationId: 'a',
-      })
-    );
+  it('renders the landing view when there is no active conversation', async () => {
+    render(<Dashboard />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('landing-view')).toBeInTheDocument();
+    });
+    // No conversation in the route → nothing is loaded from the backend.
+    expect(mocks.loadDashboardConversation).not.toHaveBeenCalled();
+  });
+
+  it('loads the conversation from the backend and redirects home when it is not found', async () => {
+    mocks.routeConversationId = 'missing';
+    mocks.dispatch.mockImplementation((action) => {
+      if (action?.type === 'loadConversation') {
+        return {
+          unwrap: () => Promise.reject({ status: 404 }),
+          abort: vi.fn(),
+        };
+      }
+      return action;
+    });
 
     render(<Dashboard />);
 
     await waitFor(() => {
-      expect(mocks.hydrateFromStorage).toHaveBeenCalledWith({
-        conversations: { a: {} },
-        conversationOrder: ['a'],
-        activeConversationId: 'a',
-      });
+      expect(mocks.loadDashboardConversation).toHaveBeenCalledWith({ conversationId: 'missing' });
     });
-
-    expect(screen.getByTestId('landing-view')).toBeInTheDocument();
-  });
-
-  it('navigates to /dashboard when route conversation does not exist', async () => {
-    mocks.routeConversationId = 'missing';
-
-    render(<Dashboard />);
-
     await waitFor(() => {
       expect(mocks.navigate).toHaveBeenCalledWith('/dashboard', { replace: true });
     });
@@ -1286,34 +1288,6 @@ describe('Dashboard page', () => {
     expect(mocks.sendDashboardMessage).toHaveBeenCalledWith(
       expect.objectContaining({ databaseId: 'db-1', vectordbCollections: [] })
     );
-  });
-
-  it('persists state to localStorage after sending and flushes on pagehide', async () => {
-    mocks.dispatch.mockImplementation((action) => Promise.resolve(action));
-    const setItemSpy = vi.spyOn(window.localStorage, 'setItem');
-
-    mocks.routeConversationId = 'c1';
-    mocks.selectorState = {
-      dashboardChat: {
-        conversations: {
-          c1: { status: 'idle', messages: [{ id: 'm1', role: 'user', content: 'hi' }] },
-        },
-        conversationOrder: ['c1'],
-        activeConversationId: 'c1',
-      },
-    };
-
-    render(<Dashboard />);
-
-    await waitFor(() => expect(mocks.chatProps).toBeTruthy());
-
-    // Force the debounced persist + idle callback to run synchronously
-    await act(async () => {
-      window.dispatchEvent(new Event('pagehide'));
-    });
-
-    expect(setItemSpy).toHaveBeenCalledWith('dashboard-chat-store', expect.any(String));
-    setItemSpy.mockRestore();
   });
 
   it('stops a voice turn even when no active request exists', async () => {

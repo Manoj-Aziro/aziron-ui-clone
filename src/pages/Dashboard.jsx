@@ -9,10 +9,9 @@ import LandingView from '@/components/dashboard/landing-view';
 import apiClient from '@/lib/apiClient';
 import { API_ENDPOINTS } from '@/constants';
 import {
-  DASHBOARD_CHAT_STORAGE_KEY,
   addMessage,
   ensureConversationExists,
-  hydrateFromStorage,
+  loadDashboardConversation,
   sendDashboardMessage,
   setActiveConversation,
   setConversationStatus,
@@ -49,7 +48,6 @@ import { generateFilePreview } from '@/lib/filePreviewGenerator';
 import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
 import { convertToBase64 } from '@/utils';
 
-const DASHBOARD_PERSIST_DEBOUNCE_MS = 400;
 const DASHBOARD_SKILL_PICKER_LIMIT = 100;
 
 // AUTO_MODEL_VALUE is the sentinel for "let the backend auto-router pick the model".
@@ -579,7 +577,6 @@ export default function Dashboard() {
   const [selectedDatabase, setSelectedDatabase] = useState('');
   const [webSearchEnabled, setWebSearchEnabled] = useState(false);
   const [selectedDatabaseCollections, setSelectedDatabaseCollections] = useState([]);
-  const [hasHydrated, setHasHydrated] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [optimisticVaults, setOptimisticVaults] = useState([]);
   const [modelSections, setModelSections] = useState([]);
@@ -597,21 +594,19 @@ export default function Dashboard() {
   // Drives the composer to re-seed agent/skill chips when editing a sent message.
   const [mentionRestore, setMentionRestore] = useState(null);
   const editRestoreTokenRef = useRef(0);
-  const latestPersistStateRef = useRef({
-    conversations: {},
-    conversationOrder: [],
-    activeConversationId: null,
-  });
-  const lastPersistedPayloadRef = useRef('');
-  const persistTimeoutRef = useRef(null);
-  const persistIdleCallbackRef = useRef(null);
   const activeRequestRef = useRef(null);
   const uploadedFilesRef = useRef([]);
   const registeredFileRefsRef = useRef(new Set());
 
-  const { conversations, conversationOrder, activeConversationId } = useSelector(
-    (state) => state.dashboardChat
-  );
+  const { conversations, activeConversationId } = useSelector((state) => state.dashboardChat);
+
+  // Latest conversations snapshot for the route effect below — read via a ref so
+  // the effect re-runs only on route change, not on every streamed message.
+  const conversationsRef = useRef(conversations);
+
+  useEffect(() => {
+    conversationsRef.current = conversations;
+  }, [conversations]);
 
   useEffect(() => {
     uploadedFilesRef.current = uploadedFiles;
@@ -704,70 +699,6 @@ export default function Dashboard() {
   const hasFileErrors = uploadedFiles.some((file) => file.status === 'error');
   const isSubmitting = isSending || conversation?.status === 'loading';
   const hasConversation = Boolean(routeConversationId && conversation);
-
-  const clearPendingPersist = useCallback(() => {
-    if (typeof window === 'undefined') {
-      return;
-    }
-
-    if (persistTimeoutRef.current !== null) {
-      window.clearTimeout(persistTimeoutRef.current);
-      persistTimeoutRef.current = null;
-    }
-
-    if (
-      persistIdleCallbackRef.current !== null &&
-      typeof window.cancelIdleCallback === 'function'
-    ) {
-      window.cancelIdleCallback(persistIdleCallbackRef.current);
-    }
-    persistIdleCallbackRef.current = null;
-  }, []);
-
-  const persistDashboardStateNow = useCallback(() => {
-    if (typeof window === 'undefined' || !hasHydrated) {
-      return;
-    }
-
-    try {
-      const payload = JSON.stringify(latestPersistStateRef.current);
-      if (payload === lastPersistedPayloadRef.current) {
-        return;
-      }
-
-      window.localStorage.setItem(DASHBOARD_CHAT_STORAGE_KEY, payload);
-      lastPersistedPayloadRef.current = payload;
-    } catch (error) {
-      if (typeof globalThis !== 'undefined' && globalThis.console?.error) {
-        globalThis.console.error('Failed to persist dashboard chat state:', error);
-      }
-    }
-  }, [hasHydrated]);
-
-  const scheduleDashboardPersist = useCallback(() => {
-    if (typeof window === 'undefined' || !hasHydrated) {
-      return;
-    }
-
-    clearPendingPersist();
-
-    persistTimeoutRef.current = window.setTimeout(() => {
-      persistTimeoutRef.current = null;
-
-      const runPersist = () => {
-        persistIdleCallbackRef.current = null;
-        persistDashboardStateNow();
-      };
-
-      if (typeof window.requestIdleCallback === 'function') {
-        persistIdleCallbackRef.current = window.requestIdleCallback(runPersist, {
-          timeout: 1000,
-        });
-      } else {
-        runPersist();
-      }
-    }, DASHBOARD_PERSIST_DEBOUNCE_MS);
-  }, [clearPendingPersist, hasHydrated, persistDashboardStateNow]);
 
   useEffect(() => {
     let isMounted = true;
@@ -904,87 +835,36 @@ export default function Dashboard() {
     [databaseOptions]
   );
 
+  // Load the conversation from the backend on mount / route change so a reload
+  // (or opening the URL on another device) renders it dynamically from
+  // GET /conversations/{id}. No client-side persistence is used.
   useEffect(() => {
-    if (typeof window === 'undefined' || hasHydrated) {
-      return;
+    if (!routeConversationId) {
+      dispatch(setActiveConversation(null));
+      return undefined;
     }
 
-    try {
-      const stored = window.localStorage.getItem(DASHBOARD_CHAT_STORAGE_KEY);
-      if (stored) {
-        lastPersistedPayloadRef.current = stored;
-        const parsed = JSON.parse(stored);
-        dispatch(hydrateFromStorage(parsed));
-      } else {
-        lastPersistedPayloadRef.current = '';
-        dispatch(hydrateFromStorage(undefined));
+    dispatch(setActiveConversation(routeConversationId));
+
+    // Preserve a conversation that already has messages in memory (just streamed
+    // this session); otherwise fetch it from the backend.
+    const existing = conversationsRef.current[routeConversationId];
+    if (existing && existing.messages.length > 0) {
+      return undefined;
+    }
+
+    const request = dispatch(loadDashboardConversation({ conversationId: routeConversationId }));
+    request.unwrap().catch((payload) => {
+      // Unknown or inaccessible conversation: fall back to the landing view.
+      if (payload?.status === 404 || payload?.status === 403) {
+        navigate('/dashboard', { replace: true });
       }
-    } catch (error) {
-      if (typeof globalThis !== 'undefined' && globalThis.console?.error) {
-        globalThis.console.error('Failed to restore dashboard chat state:', error);
-      }
-      lastPersistedPayloadRef.current = '';
-      dispatch(hydrateFromStorage(undefined));
-    } finally {
-      setHasHydrated(true);
-    }
-  }, [dispatch, hasHydrated]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || !hasHydrated) {
-      return;
-    }
-
-    latestPersistStateRef.current = {
-      conversations,
-      conversationOrder,
-      activeConversationId,
-    };
-
-    scheduleDashboardPersist();
-  }, [
-    conversations,
-    conversationOrder,
-    activeConversationId,
-    hasHydrated,
-    scheduleDashboardPersist,
-  ]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || !hasHydrated) {
-      return;
-    }
-
-    const flushPersist = () => {
-      clearPendingPersist();
-      persistDashboardStateNow();
-    };
-
-    window.addEventListener('pagehide', flushPersist);
-    window.addEventListener('beforeunload', flushPersist);
+    });
 
     return () => {
-      window.removeEventListener('pagehide', flushPersist);
-      window.removeEventListener('beforeunload', flushPersist);
-      flushPersist();
+      request.abort?.();
     };
-  }, [clearPendingPersist, hasHydrated, persistDashboardStateNow]);
-
-  useEffect(() => {
-    if (!hasHydrated) {
-      return;
-    }
-
-    if (routeConversationId) {
-      if (!conversations[routeConversationId]) {
-        navigate('/dashboard', { replace: true });
-        return;
-      }
-      dispatch(setActiveConversation(routeConversationId));
-    } else {
-      dispatch(setActiveConversation(null));
-    }
-  }, [routeConversationId, conversations, dispatch, navigate, hasHydrated]);
+  }, [routeConversationId, dispatch, navigate]);
 
   // Clear input value when navigating between conversations or back to landing
   useEffect(() => {

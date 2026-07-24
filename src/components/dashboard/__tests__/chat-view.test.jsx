@@ -81,8 +81,9 @@ vi.mock('@/components/agent/ChatStatusAccordion', () => ({
   ChatStatusAccordion: ({ eventType, steps, isStreaming }) => (
     <div data-testid="chat-status-row">
       <span>{String(eventType)}</span>
-      <span>{steps?.[0]?.title || steps?.[0]?.content || ''}</span>
-      <span>{steps?.[0]?.content || ''}</span>
+      {(steps || []).map((step, index) => (
+        <span key={step.id ?? index}>{[step.title, step.content].filter(Boolean).join(' ')}</span>
+      ))}
       <span data-testid="chat-status-streaming">{String(isStreaming)}</span>
     </div>
   ),
@@ -210,19 +211,19 @@ describe('ChatView', () => {
           id: 's-complete-a1',
           role: 'stream-event',
           content: '{"result":1}',
-          metadata: { eventType: 'tool_execution_complete', tool_name: 'search' },
+          metadata: { eventType: 'tool_execution_start', tool_name: 'search' },
         },
         {
           id: 's-complete-a2',
           role: 'stream-event',
           content: '```json\n{"result":2}\n```',
-          metadata: { eventType: 'tool_execution_complete', tool_name: 'search' },
+          metadata: { eventType: 'tool_execution_start', tool_name: 'search' },
         },
         {
           id: 's-complete-b',
           role: 'stream-event',
           content: 'raw tool output',
-          metadata: { eventType: 'tool_execution_complete', tool_name: 'browser' },
+          metadata: { eventType: 'tool_execution_start', tool_name: 'browser' },
         },
         { id: 'a-1', role: 'assistant', content: 'done' },
       ],
@@ -231,7 +232,7 @@ describe('ChatView', () => {
     render(<ChatView {...baseProps} conversation={conversation} />);
 
     expect(screen.getAllByTestId('chat-message-row').length).toBe(2);
-    expect(screen.getAllByTestId('chat-status-row').length).toBe(3);
+    expect(screen.getAllByTestId('chat-status-row').length).toBe(1);
     expect(screen.getByText(/search executed/i)).toBeInTheDocument();
     expect(screen.getByText(/browser executed/i)).toBeInTheDocument();
     expect(screen.getByTestId('chat-mention-count')).toHaveTextContent('1');
@@ -366,7 +367,7 @@ describe('ChatView', () => {
               id: 'ev-1',
               role: 'stream-event',
               content: '{"single":true}',
-              metadata: { eventType: 'tool_execution_complete' },
+              metadata: { eventType: 'tool_execution_start' },
             },
           ],
         }}
@@ -465,7 +466,7 @@ describe('ChatView', () => {
     ).toBeTruthy();
   });
 
-  it('keeps same-tool executions split when separated by non-tool events', () => {
+  it('groups tool executions into one block even when separated by a thinking event', () => {
     render(
       <ChatView
         {...baseProps}
@@ -477,7 +478,7 @@ describe('ChatView', () => {
               id: 'search-1',
               role: 'stream-event',
               content: '{"run":1}',
-              metadata: { eventType: 'tool_execution_complete', tool_name: 'search' },
+              metadata: { eventType: 'tool_execution_start', tool_name: 'search' },
             },
             {
               id: 'think-mid',
@@ -489,15 +490,15 @@ describe('ChatView', () => {
               id: 'search-2',
               role: 'stream-event',
               content: '{"run":2}',
-              metadata: { eventType: 'tool_execution_complete', tool_name: 'search' },
+              metadata: { eventType: 'tool_execution_start', tool_name: 'search' },
             },
           ],
         }}
       />
     );
 
-    expect(screen.getAllByTestId('chat-status-row').length).toBe(3);
-    expect(screen.getAllByText(/search executed/i)).toHaveLength(2);
+    expect(screen.getAllByTestId('chat-status-row').length).toBe(1);
+    expect(screen.getAllByText(/search executed/i)).toHaveLength(1);
   });
 
   it('keeps parsed and raw outputs when a grouped tool run is mixed', () => {
@@ -512,13 +513,13 @@ describe('ChatView', () => {
               id: 'search-mixed-1',
               role: 'stream-event',
               content: '{"result":1}',
-              metadata: { eventType: 'tool_execution_complete', tool_name: 'search' },
+              metadata: { eventType: 'tool_execution_start', tool_name: 'search' },
             },
             {
               id: 'search-mixed-2',
               role: 'stream-event',
               content: 'plain tool output',
-              metadata: { eventType: 'tool_execution_complete', tool_name: 'search' },
+              metadata: { eventType: 'tool_execution_start', tool_name: 'search' },
             },
           ],
         }}
@@ -558,7 +559,7 @@ describe('ChatView', () => {
               id: 'tool-1',
               role: 'stream-event',
               content: '{"ok":true}',
-              metadata: { eventType: 'tool_execution_complete', tool_name: 'flow' },
+              metadata: { eventType: 'tool_execution_start', tool_name: 'flow' },
             },
             { id: 'a-final', role: 'assistant', content: 'Flow finished' },
           ],

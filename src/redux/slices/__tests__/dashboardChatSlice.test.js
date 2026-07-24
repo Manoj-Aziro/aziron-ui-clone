@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
     status: 'running',
     raw,
   })),
+  getConversationDetail: vi.fn(),
 }));
 
 vi.mock('@/lib/live-voice-config', () => ({
@@ -34,6 +35,9 @@ vi.mock('@/utils/chat-error-utils', () => ({
 vi.mock('@/utils/flow-stream-display', () => ({
   normalizeFlowStreamDisplayEvent: (...args) => mocks.normalizeFlowStreamDisplayEvent(...args),
 }));
+vi.mock('@/services/apiService', () => ({
+  getConversationDetail: (...args) => mocks.getConversationDetail(...args),
+}));
 
 import dashboardChatReducer, {
   hydrateFromStorage,
@@ -47,6 +51,8 @@ import dashboardChatReducer, {
   setActiveConversation,
   clearConversation,
   sendDashboardMessage,
+  loadDashboardConversation,
+  mapBackendMessagesToDashboard,
 } from '../dashboardChatSlice';
 
 const initial = () => dashboardChatReducer(undefined, { type: '@@INIT' });
@@ -233,28 +239,17 @@ describe('dashboardChatSlice reducers', () => {
       expect(state.conversations.c1.messages).toEqual([]);
     });
 
-    it('strips reasoning JSON from thinking events', () => {
-      const content = '```json\n{"tool_calls":[1],"reasoning":"just thinking"}\n```';
-      const state = dashboardChatReducer(
-        initial(),
-        addDashboardStreamEvent({
-          conversationId: 'c1',
-          event: { eventType: 'thinking', content },
-        })
-      );
-      expect(state.conversations.c1.messages[0].content).toBe('just thinking');
-    });
-
-    it('keeps content when thinking JSON does not parse', () => {
-      const content = '```json\n{not valid}\n```';
-      const state = dashboardChatReducer(
-        initial(),
-        addDashboardStreamEvent({
-          conversationId: 'c1',
-          event: { eventType: 'thinking', content },
-        })
-      );
-      expect(state.conversations.c1.messages[0].content).toBe(content);
+    it('drops reasoning events regardless of their content shape', () => {
+      for (const eventType of ['thinking', 'agent_thinking', 'reasoning', 'reasoning_chunk']) {
+        const state = dashboardChatReducer(
+          initial(),
+          addDashboardStreamEvent({
+            conversationId: 'c1',
+            event: { eventType, content: 'private model reasoning' },
+          })
+        );
+        expect(state.conversations.c1.messages).toEqual([]);
+      }
     });
 
     it('reads tool_name from metadata for tool events', () => {
@@ -295,6 +290,77 @@ describe('dashboardChatSlice reducers', () => {
         })
       );
       expect(state.conversations.c1.messages[0].metadata.tool_name).toBeUndefined();
+    });
+
+    // Completion events remain available for lifecycle handling, but result
+    // metadata is intentionally not promoted into visible card content.
+    it('does not copy completion metadata.result into display content', () => {
+      const state = dashboardChatReducer(
+        initial(),
+        addDashboardStreamEvent({
+          conversationId: 'c1',
+          event: {
+            eventType: 'tool_execution_complete',
+            content: '',
+            metadata: {
+              tool_name: 'terraform_validate',
+              result: '{"valid": true}',
+            },
+          },
+        })
+      );
+      const msg = state.conversations.c1.messages[0];
+      expect(msg).toBeDefined();
+      expect(msg.role).toBe('stream-event');
+      expect(msg.metadata.eventType).toBe('tool_execution_complete');
+      expect(msg.metadata.tool_name).toBe('terraform_validate');
+      expect(msg.content).toBe('');
+    });
+
+    it('does not serialise non-string completion results into content', () => {
+      const state = dashboardChatReducer(
+        initial(),
+        addDashboardStreamEvent({
+          conversationId: 'c1',
+          event: {
+            eventType: 'tool_execution_complete',
+            content: '',
+            metadata: { tool_name: 'x', result: { ok: true } },
+          },
+        })
+      );
+      expect(state.conversations.c1.messages[0].content).toBe('');
+    });
+
+    // Empty tool events remain available for lifecycle handling even though only
+    // starts with action JSON produce a visible tool step.
+    it('does not drop a tool_execution_start with empty content', () => {
+      const state = dashboardChatReducer(
+        initial(),
+        addDashboardStreamEvent({
+          conversationId: 'c1',
+          event: {
+            eventType: 'tool_execution_start',
+            content: '',
+            metadata: { tool_name: 'terraform_init' },
+          },
+        })
+      );
+      expect(state.conversations.c1.messages).toHaveLength(1);
+      expect(state.conversations.c1.messages[0].metadata.tool_name).toBe('terraform_init');
+    });
+
+    // The guard still drops genuinely-empty NON-tool events (e.g. an emptied
+    // reasoning bubble) so they don't render as blank cards.
+    it('still drops empty non-tool events', () => {
+      const state = dashboardChatReducer(
+        initial(),
+        addDashboardStreamEvent({
+          conversationId: 'c1',
+          event: { eventType: 'thinking', content: '' },
+        })
+      );
+      expect(state.conversations.c1.messages).toEqual([]);
     });
   });
 
@@ -794,5 +860,208 @@ describe('sendDashboardMessage thunk', () => {
     const [payload] = mocks.sendSearchMessage.mock.calls[0];
     expect(payload.userId).toBe('unknown-user');
     expect(typeof payload.conversationId).toBe('string');
+  });
+});
+
+describe('mapBackendMessagesToDashboard', () => {
+  it('maps backend roles into dashboard message shapes and sorts by sequence', () => {
+    const result = mapBackendMessagesToDashboard({
+      id: 'c1',
+      messages: [
+        {
+          id: 'a1',
+          role: 'assistant',
+          content: 'Final answer',
+          sequence: 3,
+          metadata: { event_type: 'final_response', model: 'gpt' },
+        },
+        {
+          id: 't1',
+          role: 'tool',
+          content: '{"action":"execute_tool","tool_name":"search"}',
+          sequence: 2,
+          metadata: { tool_name: 'search', event_type: 'tool_execution_start' },
+        },
+        {
+          id: 'u1',
+          role: 'user',
+          message: 'Use {{VAULT_KEY}}',
+          content: 'Use resolved',
+          sequence: 1,
+        },
+      ],
+    });
+
+    expect(result.map((m) => [m.role, m.metadata?.eventType])).toEqual([
+      ['user', undefined],
+      ['stream-event', 'tool_execution_start'],
+      ['assistant', undefined],
+    ]);
+    // user text prefers `message` and converts {{VAR}} -> /VAR
+    expect(result[0].content).toBe('Use /VAULT_KEY');
+    expect(result[1]).toMatchObject({
+      role: 'stream-event',
+      content: '{"action":"execute_tool","tool_name":"search"}',
+      metadata: { eventType: 'tool_execution_start', tool_name: 'search' },
+    });
+    expect(result[2]).toMatchObject({ role: 'assistant', content: 'Final answer', model: 'gpt' });
+  });
+
+  it('drops assistant reasoning and internal continuations', () => {
+    const result = mapBackendMessagesToDashboard({
+      id: 'c1',
+      messages: [
+        {
+          id: 'th',
+          role: 'assistant',
+          content: 'reasoning...',
+          sequence: 1,
+          metadata: { event_type: 'thinking' },
+        },
+        {
+          id: 'cont',
+          role: 'user',
+          content: 'internal continuation',
+          sequence: 2,
+          metadata: { continuation_request: true },
+        },
+        {
+          id: 'legacy-tool-result',
+          role: 'user',
+          message: '[Result of \'execute_tool\']:\n{"result":"hidden"}',
+          sequence: 3,
+          metadata: {
+            defer_assistant_persistence: true,
+            iteration: 2,
+          },
+        },
+        {
+          id: 'leaked-assistant-result',
+          role: 'assistant',
+          content: "[Result of 'execute_tool']:" + String.fromCharCode(10) + 'private result',
+          sequence: 4,
+          metadata: { event_type: 'final_response', iteration: 2 },
+        },
+      ],
+    });
+
+    expect(result).toEqual([]);
+  });
+
+  it('drops persisted tool completion and legacy raw-result rows', () => {
+    const result = mapBackendMessagesToDashboard({
+      id: 'c1',
+      messages: [
+        {
+          id: 'old-complete',
+          role: 'tool',
+          content: '{"result":"complete payload"}',
+          sequence: 1,
+          metadata: { event_type: 'tool_execution_complete', tool_name: 'search' },
+        },
+        {
+          id: 'old-native-result',
+          role: 'tool',
+          content: '{"tool_name":"search","result":{"items":[]},"status":"completed"}',
+          sequence: 2,
+          metadata: { tool_name: 'search' },
+        },
+      ],
+    });
+
+    expect(result).toEqual([]);
+  });
+  it('keeps user-authored text that resembles a tool-result envelope', () => {
+    const result = mapBackendMessagesToDashboard({
+      id: 'c1',
+      messages: [
+        {
+          id: 'user-result-text',
+          role: 'user',
+          content: "[Result of 'execute_tool']:\nthis is user-authored",
+          sequence: 1,
+        },
+      ],
+    });
+
+    expect(result).toEqual([
+      expect.objectContaining({
+        id: 'user-result-text',
+        role: 'user',
+        content: "[Result of 'execute_tool']:\nthis is user-authored",
+      }),
+    ]);
+  });
+  it('returns an empty array when there are no messages', () => {
+    expect(mapBackendMessagesToDashboard(null)).toEqual([]);
+    expect(mapBackendMessagesToDashboard({ id: 'c1' })).toEqual([]);
+  });
+});
+
+describe('loadDashboardConversation', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('fetches, maps, and returns messages on success', async () => {
+    mocks.getConversationDetail.mockResolvedValue({
+      data: {
+        id: 'c1',
+        messages: [{ id: 'u1', role: 'user', content: 'hello', sequence: 1 }],
+      },
+    });
+
+    const dispatch = vi.fn();
+    const action = await loadDashboardConversation({ conversationId: 'c1' })(
+      dispatch,
+      () => ({}),
+      undefined
+    );
+
+    expect(mocks.getConversationDetail).toHaveBeenCalledWith('c1');
+    expect(action.type).toBe('dashboardChat/loadConversation/fulfilled');
+    expect(action.payload.conversationId).toBe('c1');
+    expect(action.payload.messages).toEqual([
+      expect.objectContaining({ role: 'user', content: 'hello' }),
+    ]);
+  });
+
+  it('rejects with the HTTP status when the fetch fails', async () => {
+    mocks.getConversationDetail.mockRejectedValue({ response: { status: 404 } });
+
+    const dispatch = vi.fn();
+    const action = await loadDashboardConversation({ conversationId: 'missing' })(
+      dispatch,
+      () => ({}),
+      undefined
+    );
+
+    expect(action.type).toBe('dashboardChat/loadConversation/rejected');
+    expect(action.payload).toMatchObject({ conversationId: 'missing', status: 404 });
+  });
+
+  it('fulfilled reducer replaces messages and marks the conversation idle', () => {
+    let state = initial();
+    state = dashboardChatReducer(state, {
+      type: 'dashboardChat/loadConversation/fulfilled',
+      payload: {
+        conversationId: 'c1',
+        messages: [{ id: 'm1', role: 'user', content: 'hi' }],
+      },
+    });
+
+    expect(state.conversations.c1.messages).toEqual([{ id: 'm1', role: 'user', content: 'hi' }]);
+    expect(state.conversations.c1.status).toBe('idle');
+  });
+
+  it('rejected reducer marks the conversation failed with the error', () => {
+    let state = initial();
+    state = dashboardChatReducer(state, {
+      type: 'dashboardChat/loadConversation/rejected',
+      payload: { conversationId: 'c1', error: 'boom' },
+    });
+
+    expect(state.conversations.c1.status).toBe('failed');
+    expect(state.conversations.c1.error).toBe('boom');
   });
 });

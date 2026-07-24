@@ -41,13 +41,29 @@ const mocks = vi.hoisted(() => ({
   getVectorDatabases: vi.fn(),
   getVectorDatabaseCollections: vi.fn(),
   getAgents: vi.fn(),
+  getAgent: vi.fn(),
+  listSkills: vi.fn(),
   createConversationId: vi.fn(),
   normalizeModelSections: vi.fn(),
   normalizeDatabaseOptions: vi.fn(),
   normalizeToolCategories: vi.fn(),
+  addMessage: vi.fn((payload) => ({ type: 'dashboardChat/addMessage', payload })),
+  ensureConversationExists: vi.fn((payload) => ({
+    type: 'dashboardChat/ensureConversationExists',
+    payload,
+  })),
   hydrateFromStorage: vi.fn((payload) => ({ type: 'hydrate', payload })),
+  loadDashboardConversation: vi.fn((payload) => ({ type: 'loadConversation', payload })),
   sendDashboardMessage: vi.fn((payload) => ({ type: 'send', payload })),
   setActiveConversation: vi.fn((id) => ({ type: 'setActive', payload: id })),
+  setConversationStatus: vi.fn((payload) => ({
+    type: 'dashboardChat/setConversationStatus',
+    payload,
+  })),
+  setConversationVoiceSummary: vi.fn((payload) => ({
+    type: 'dashboardChat/setConversationVoiceSummary',
+    payload,
+  })),
   toastInfo: vi.fn(),
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
@@ -95,9 +111,14 @@ vi.mock('@/components/dashboard/chat-view', () => ({
 
 vi.mock('@/redux/slices/dashboardChatSlice', () => ({
   DASHBOARD_CHAT_STORAGE_KEY: 'dashboard-chat-store',
+  addMessage: (...args) => mocks.addMessage(...args),
+  ensureConversationExists: (...args) => mocks.ensureConversationExists(...args),
   hydrateFromStorage: (...args) => mocks.hydrateFromStorage(...args),
+  loadDashboardConversation: (...args) => mocks.loadDashboardConversation(...args),
   sendDashboardMessage: (...args) => mocks.sendDashboardMessage(...args),
   setActiveConversation: (...args) => mocks.setActiveConversation(...args),
+  setConversationStatus: (...args) => mocks.setConversationStatus(...args),
+  setConversationVoiceSummary: (...args) => mocks.setConversationVoiceSummary(...args),
 }));
 
 vi.mock('@/services/apiService', () => ({
@@ -106,6 +127,8 @@ vi.mock('@/services/apiService', () => ({
   getVectorDatabases: (...args) => mocks.getVectorDatabases(...args),
   getVectorDatabaseCollections: (...args) => mocks.getVectorDatabaseCollections(...args),
   getAgents: (...args) => mocks.getAgents(...args),
+  getAgent: (...args) => mocks.getAgent(...args),
+  listSkills: (...args) => mocks.listSkills(...args),
 }));
 
 vi.mock('@/utils/dashboard-data', () => ({
@@ -168,6 +191,8 @@ function resetMocks() {
   mocks.getVectorDatabases.mockResolvedValue({ data: { data: [] } });
   mocks.getDiscoveryTools.mockResolvedValue({ data: { data: [] } });
   mocks.getAgents.mockResolvedValue({ data: [] });
+  mocks.getAgent.mockResolvedValue({ data: null });
+  mocks.listSkills.mockResolvedValue({ data: { items: [] } });
   mocks.getVectorDatabaseCollections.mockResolvedValue({ data: { collections: [] } });
 
   mocks.createConversationId.mockReturnValue('generated-conv');
@@ -175,13 +200,28 @@ function resetMocks() {
   mocks.normalizeDatabaseOptions.mockReturnValue([]);
   mocks.normalizeToolCategories.mockReturnValue([]);
 
+  mocks.addMessage.mockClear();
+  mocks.ensureConversationExists.mockClear();
   mocks.hydrateFromStorage.mockClear();
+  mocks.loadDashboardConversation.mockClear();
   mocks.sendDashboardMessage.mockClear();
   mocks.setActiveConversation.mockClear();
+  mocks.setConversationStatus.mockClear();
+  mocks.setConversationVoiceSummary.mockClear();
   mocks.downloadConversation.mockReset();
   mocks.downloadConversation.mockResolvedValue(undefined);
 
-  mocks.dispatch.mockImplementation((action) => Promise.resolve(action));
+  mocks.dispatch.mockImplementation((action) => {
+    // The route effect dispatches loadDashboardConversation and calls
+    // .unwrap()/.abort() on the returned thunk promise — return a benign one.
+    if (action?.type === 'loadConversation') {
+      const result = Promise.resolve({});
+      result.unwrap = () => Promise.resolve({});
+      result.abort = vi.fn();
+      return result;
+    }
+    return Promise.resolve(action);
+  });
 
   window.localStorage.clear();
 }
@@ -303,14 +343,14 @@ describe('Dashboard page - complementary coverage', () => {
       expect(errSpy).toHaveBeenCalled();
     });
 
-    it('selects first model when sections exist and no prior selection', async () => {
+    it('keeps automatic model routing when sections exist and no prior selection', async () => {
       mocks.normalizeModelSections.mockReturnValue([
         { provider: 'p1', models: [] },
         { provider: 'p2', models: ['m-first', 'm-second'] },
       ]);
       render(<Dashboard />);
       await waitFor(() => {
-        expect(mocks.landingProps?.selectedModel).toBe('m-first');
+        expect(mocks.landingProps?.selectedModel).toBe('auto');
       });
     });
 
@@ -424,138 +464,6 @@ describe('Dashboard page - complementary coverage', () => {
       expect(mocks.sendDashboardMessage).toHaveBeenCalledWith(
         expect.objectContaining({ databaseId: 'db-bare', vectordbCollections: [] })
       );
-    });
-  });
-
-  describe('hydrate error path', () => {
-    it('falls back to undefined hydrate payload when stored JSON is invalid', async () => {
-      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-      window.localStorage.setItem('dashboard-chat-store', '{not valid json');
-
-      render(<Dashboard />);
-
-      await waitFor(() => {
-        expect(mocks.hydrateFromStorage).toHaveBeenCalledWith(undefined);
-      });
-      expect(errSpy).toHaveBeenCalled();
-    });
-  });
-
-  describe('persist scheduling + flush listeners', () => {
-    it('schedules a debounced persist and writes state to localStorage', async () => {
-      vi.useFakeTimers();
-      // requestIdleCallback runs the persist callback synchronously here.
-      const idleSpy = vi.fn((cb) => {
-        cb();
-        return 1;
-      });
-      window.requestIdleCallback = idleSpy;
-      window.cancelIdleCallback = vi.fn();
-
-      mocks.selectorState = {
-        dashboardChat: {
-          conversations: { c1: { messages: [] } },
-          conversationOrder: ['c1'],
-          activeConversationId: 'c1',
-        },
-      };
-
-      render(<Dashboard />);
-
-      // Let the hydrate effect run (it sets hasHydrated), flushing microtasks.
-      await act(async () => {
-        await Promise.resolve();
-      });
-
-      // Advance past the debounce window to trigger the scheduled persist.
-      await act(async () => {
-        vi.advanceTimersByTime(500);
-      });
-
-      expect(idleSpy).toHaveBeenCalled();
-      const stored = window.localStorage.getItem('dashboard-chat-store');
-      expect(stored).toContain('c1');
-
-      delete window.requestIdleCallback;
-      delete window.cancelIdleCallback;
-    });
-
-    it('persists directly when requestIdleCallback is unavailable', async () => {
-      vi.useFakeTimers();
-      const original = window.requestIdleCallback;
-      // Force the non-idle-callback branch.
-      window.requestIdleCallback = undefined;
-
-      mocks.selectorState = {
-        dashboardChat: {
-          conversations: { cX: { messages: [] } },
-          conversationOrder: ['cX'],
-          activeConversationId: 'cX',
-        },
-      };
-
-      render(<Dashboard />);
-      await act(async () => {
-        await Promise.resolve();
-      });
-      await act(async () => {
-        vi.advanceTimersByTime(500);
-      });
-
-      expect(window.localStorage.getItem('dashboard-chat-store')).toContain('cX');
-      window.requestIdleCallback = original;
-    });
-
-    it('flushes persisted state on pagehide and on unmount', async () => {
-      mocks.selectorState = {
-        dashboardChat: {
-          conversations: { cZ: { messages: [] } },
-          conversationOrder: ['cZ'],
-          activeConversationId: 'cZ',
-        },
-      };
-
-      const { unmount } = render(<Dashboard />);
-      await waitFor(() => expect(mocks.landingProps).toBeTruthy());
-
-      act(() => {
-        window.dispatchEvent(new Event('pagehide'));
-      });
-      expect(window.localStorage.getItem('dashboard-chat-store')).toContain('cZ');
-
-      // Unmount triggers the cleanup flush path.
-      window.localStorage.clear();
-      unmount();
-    });
-
-    it('logs an error when persistence throws', async () => {
-      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-      const setItemSpy = vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => {
-        throw new Error('quota exceeded');
-      });
-
-      mocks.selectorState = {
-        dashboardChat: {
-          conversations: { cErr: { messages: [] } },
-          conversationOrder: ['cErr'],
-          activeConversationId: 'cErr',
-        },
-      };
-
-      const { unmount } = render(<Dashboard />);
-      await waitFor(() => expect(mocks.landingProps).toBeTruthy());
-
-      act(() => {
-        window.dispatchEvent(new Event('beforeunload'));
-      });
-
-      expect(errSpy).toHaveBeenCalledWith(
-        'Failed to persist dashboard chat state:',
-        expect.any(Error)
-      );
-
-      setItemSpy.mockRestore();
-      unmount();
     });
   });
 
