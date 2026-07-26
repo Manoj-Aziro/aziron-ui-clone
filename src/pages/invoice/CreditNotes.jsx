@@ -2,10 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Filter, Plus, X } from 'lucide-react';
 import {
   createColumnHelper,
-  flexRender,
   getCoreRowModel,
   getPaginationRowModel,
   getSortedRowModel,
@@ -27,45 +25,15 @@ import { isArAdmin } from '@/hooks/use-auth';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 import { normalizeEntityId } from './shared/invoiceIdentity';
 
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from '@/components/ui/empty';
-import { DataTablePagination } from '@/components/ui/pagination';
+import { CreditNoteInvoicePickerDialog } from '@/components/invoice/CreditNoteInvoicePickerDialog';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { CreditNoteCreateDialog } from '@/components/invoice/CreditNoteCreateDialog';
+import { CreditNotesEmptyState } from '@/components/invoice/CreditNotesEmptyState';
+import { CreditNotesFilters } from '@/components/invoice/CreditNotesFilters';
+import { CreditNotesHeaderActions } from '@/components/invoice/CreditNotesHeaderActions';
+import { CreditNotesTable } from '@/components/invoice/CreditNotesTable';
 import { DateDisplay } from '@/components/invoice/DateDisplay';
-import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
-import { InvoiceFilterCard } from '@/components/invoice/InvoiceFilterCard';
 import { InvoicePageHeader } from '@/components/invoice/InvoicePageHeader';
 import { InvoiceTableActions } from '@/components/invoice/InvoiceTableActions';
 import { useFilterState } from '@/hooks/useFilterState';
@@ -404,94 +372,27 @@ export default function CreditNotes() {
         title={t('title')}
         description={t('subtitle')}
         actions={
-          <>
-            <Button
-              variant={showFilters ? 'default' : 'outline'}
-              onClick={() => setShowFilters((visible) => !visible)}
-            >
-              <Filter className="mr-2 h-4 w-4" />
-              {showFilters ? t('actions.hideFilters') : t('actions.showFilters')}
-            </Button>
-            {userIsArAdmin && (
-              <Button onClick={handleCreate}>
-                <Plus className="mr-2 h-4 w-4" />
-                {t('actions.create')}
-              </Button>
-            )}
-          </>
+          <CreditNotesHeaderActions
+            showFilters={showFilters}
+            userIsArAdmin={userIsArAdmin}
+            onToggleFilters={() => setShowFilters((visible) => !visible)}
+            onCreate={handleCreate}
+            t={t}
+          />
         }
       />
 
-      <InvoiceFilterCard
+      <CreditNotesFilters
+        allCustomers={allCustomers}
+        filters={localFilters}
+        invoiceOptions={invoiceOptions}
+        projectOptions={projectOptions}
+        setFilter={setFilter}
         visible={showFilters}
-        actions={
-          <>
-            <Button onClick={handleApplyFilters}>{t('actions.applyFilters')}</Button>
-            <Button variant="outline" onClick={handleClearFilters}>
-              <X className="mr-2 h-4 w-4" />
-              {t('actions.clearFilters')}
-            </Button>
-          </>
-        }
-      >
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-          <div className="space-y-2">
-            <label className="text-sm font-medium">{t('filters.customer')}</label>
-            <EntitySearchSelect
-              value={localFilters.customer_id}
-              onValueChange={(value) => setFilter('customer_id', value)}
-              options={[
-                { value: '', label: t('filters.allCustomers') },
-                ...allCustomers.map((customer) => ({
-                  value: customer.id,
-                  label: customer.name,
-                })),
-              ]}
-              placeholder={t('filters.allCustomers')}
-              searchPlaceholder={t('filters.searchCustomer')}
-              emptyText={t('filters.noCustomers')}
-            />
-          </div>
-          <div className="space-y-2">
-            <label className="text-sm font-medium">{t('filters.project')}</label>
-            <EntitySearchSelect
-              value={localFilters.project_id}
-              onValueChange={(value) => setFilter('project_id', value)}
-              options={projectOptions}
-              placeholder={t('filters.allProjects')}
-              searchPlaceholder={t('filters.searchProject')}
-              emptyText={t('filters.noProjects')}
-            />
-          </div>
-          <div className="space-y-2">
-            <label className="text-sm font-medium">{t('filters.invoice')}</label>
-            <EntitySearchSelect
-              value={localFilters.invoice_id}
-              onValueChange={(value) => setFilter('invoice_id', value)}
-              options={[{ value: '', label: t('filters.allInvoices') }, ...invoiceOptions]}
-              placeholder={t('filters.allInvoices')}
-              searchPlaceholder={t('filters.searchInvoice')}
-              emptyText={t('filters.noInvoices')}
-            />
-          </div>
-          <div className="space-y-2">
-            <label className="text-sm font-medium">{t('filters.type')}</label>
-            <Select
-              value={localFilters.credit_type}
-              onValueChange={(value) => setFilter('credit_type', value)}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder={t('filters.allTypes')} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="">{t('filters.allTypes')}</SelectItem>
-                <SelectItem value="partial">{t('filters.partial')}</SelectItem>
-                <SelectItem value="full">{t('filters.full')}</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-      </InvoiceFilterCard>
+        onApplyFilters={handleApplyFilters}
+        onClearFilters={handleClearFilters}
+        t={t}
+      />
 
       {error && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-destructive">
@@ -502,90 +403,28 @@ export default function CreditNotes() {
       {loading ? (
         renderLoading()
       ) : creditNotes.length === 0 ? (
-        <Empty className="border border-dashed border-border/70 bg-card/50">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <Plus className="h-10 w-10 text-muted-foreground" />
-            </EmptyMedia>
-            <EmptyTitle>{t(hasActiveFilters ? 'empty.filteredTitle' : 'empty.title')}</EmptyTitle>
-            <EmptyDescription>
-              {t(hasActiveFilters ? 'empty.filteredDescription' : 'empty.description')}
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            {hasActiveFilters && (
-              <Button onClick={handleClearFilters}>{t('actions.clearFilters')}</Button>
-            )}
-          </EmptyContent>
-        </Empty>
+        <CreditNotesEmptyState
+          hasActiveFilters={hasActiveFilters}
+          onClearFilters={handleClearFilters}
+          t={t}
+        />
       ) : (
-        <div className="rounded-md border bg-card">
-          <div className="overflow-x-auto">
-            <Table className="min-w-[980px]">
-              <TableHeader>
-                {table.getHeaderGroups().map((headerGroup) => (
-                  <TableRow key={headerGroup.id}>
-                    {headerGroup.headers.map((header) => (
-                      <TableHead key={header.id}>
-                        {header.isPlaceholder
-                          ? null
-                          : flexRender(header.column.columnDef.header, header.getContext())}
-                      </TableHead>
-                    ))}
-                  </TableRow>
-                ))}
-              </TableHeader>
-              <TableBody>
-                {table.getRowModel().rows.map((row) => (
-                  <TableRow key={row.id}>
-                    {row.getVisibleCells().map((cell) => (
-                      <TableCell key={cell.id}>
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-          <DataTablePagination table={table} />
-        </div>
+        <CreditNotesTable table={table} />
       )}
 
-      <Dialog open={invoicePickerOpen} onOpenChange={setInvoicePickerOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('create.selectInvoiceTitle')}</DialogTitle>
-            <DialogDescription>{t('create.selectInvoiceDescription')}</DialogDescription>
-          </DialogHeader>
-          <EntitySearchSelect
-            value={selectedInvoice?.id || ''}
-            onValueChange={(value) =>
-              setSelectedInvoice(
-                invoices.find((invoice) => String(invoice.id) === String(value)) || null
-              )
-            }
-            options={invoiceOptions}
-            placeholder={t('filters.selectInvoice')}
-            searchPlaceholder={t('filters.searchInvoice')}
-            emptyText={t('filters.noInvoices')}
-          />
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setInvoicePickerOpen(false)}>
-              {t('actions.close')}
-            </Button>
-            <Button
-              disabled={!selectedInvoice}
-              onClick={() => {
-                setInvoicePickerOpen(false);
-                setCreditNoteDialogOpen(true);
-              }}
-            >
-              {t('create.continue')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <CreditNoteInvoicePickerDialog
+        invoiceOptions={invoiceOptions}
+        invoices={invoices}
+        open={invoicePickerOpen}
+        selectedInvoice={selectedInvoice}
+        setSelectedInvoice={setSelectedInvoice}
+        onContinue={() => {
+          setInvoicePickerOpen(false);
+          setCreditNoteDialogOpen(true);
+        }}
+        onOpenChange={setInvoicePickerOpen}
+        t={t}
+      />
 
       <CreditNoteCreateDialog
         invoice={dialogInvoice}
