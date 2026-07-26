@@ -1,29 +1,49 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
-const { notificationApiMock, flowChatMock } = vi.hoisted(() => ({
-  notificationApiMock: {
-    getNotifications: vi.fn(),
-    getUnreadCount: vi.fn(),
-    markRead: vi.fn(),
-    markAllRead: vi.fn(),
-    takeAction: vi.fn(),
-    dismissNotification: vi.fn(),
-  },
-  flowChatMock: {
-    findMatchingFlowApprovalAgentId: vi.fn(() => null),
-    setFlowApprovalActionPending: vi.fn((p) => ({ type: 'flowChat/setPending', payload: p })),
-    clearFlowApprovalActionPending: vi.fn((p) => ({ type: 'flowChat/clearPending', payload: p })),
-    syncFlowApprovalFromNotification: vi.fn((p) => ({ type: 'flowChat/sync', payload: p })),
-    watchExecutionConversationStream: vi.fn(() => {
-      const promise = Promise.resolve();
-      promise.catch = vi.fn();
-      return promise;
-    }),
-  },
-}));
+const { notificationApiMock, flowExecutionMock, flowChatThunkMock, chatSliceMock } = vi.hoisted(
+  () => ({
+    notificationApiMock: {
+      getNotifications: vi.fn(),
+      getUnreadCount: vi.fn(),
+      markRead: vi.fn(),
+      markAllRead: vi.fn(),
+      takeAction: vi.fn(),
+      dismissNotification: vi.fn(),
+    },
+    flowExecutionMock: {
+      setFlowApprovalActionPending: vi.fn((p) => ({
+        type: 'flowExecution/setFlowApprovalActionPending',
+        payload: p,
+      })),
+      clearFlowApprovalActionPending: vi.fn((p) => ({
+        type: 'flowExecution/clearFlowApprovalActionPending',
+        payload: p,
+      })),
+      applyExecutionApprovalSync: vi.fn((p) => ({
+        type: 'flowExecution/applyExecutionApprovalSync',
+        payload: p,
+      })),
+    },
+    flowChatThunkMock: {
+      watchExecutionConversationStream: vi.fn(() => {
+        const promise = Promise.resolve();
+        promise.catch = vi.fn();
+        return promise;
+      }),
+    },
+    chatSliceMock: {
+      syncFlowApprovalFromNotification: vi.fn((p) => ({
+        type: 'chat/syncFlowApprovalFromNotification',
+        payload: p,
+      })),
+    },
+  })
+);
 
 vi.mock('@/services/notificationApiService', () => notificationApiMock);
-vi.mock('@/redux/slices/flowChatSlice', () => flowChatMock);
+vi.mock('@/redux/slices/chatSlice', () => chatSliceMock);
+vi.mock('@/redux/slices/flowExecutionSlice', () => flowExecutionMock);
+vi.mock('@/redux/thunks/flowChatThunk', () => flowChatThunkMock);
 
 import reducer, {
   setActiveTab,
@@ -231,11 +251,10 @@ describe('notificationSlice - other extraReducers', () => {
     let state = reducer(init(), sseNotificationReceived({ id: 'e1', is_read: false }));
     state = reducer(
       state,
-      executeAction.fulfilled(
-        { notificationId: 'e1', actionType: 'approve', result: {} },
-        'rid',
-        { notificationId: 'e1', actionType: 'approve' }
-      )
+      executeAction.fulfilled({ notificationId: 'e1', actionType: 'approve', result: {} }, 'rid', {
+        notificationId: 'e1',
+        actionType: 'approve',
+      })
     );
     expect(state.notifications[0].status).toBe('actioned');
     expect(state.notifications[0].is_read).toBe(true);
@@ -246,11 +265,10 @@ describe('notificationSlice - other extraReducers', () => {
     let state = reducer(init(), sseNotificationReceived({ id: 's1', is_read: false }));
     state = reducer(
       state,
-      executeAction.fulfilled(
-        { notificationId: 's1', actionType: 'snooze', result: {} },
-        'rid',
-        { notificationId: 's1', actionType: 'snooze' }
-      )
+      executeAction.fulfilled({ notificationId: 's1', actionType: 'snooze', result: {} }, 'rid', {
+        notificationId: 's1',
+        actionType: 'snooze',
+      })
     );
     expect(state.notifications[0].status).toBe('snoozed');
 
@@ -286,7 +304,12 @@ describe('notificationSlice - other extraReducers', () => {
   it('executeAction rejected marks error and records error payload', () => {
     const state = reducer(
       init(),
-      executeAction.rejected(new Error('x'), 'rid', { notificationId: 'e1', actionType: 'approve' }, 'fail')
+      executeAction.rejected(
+        new Error('x'),
+        'rid',
+        { notificationId: 'e1', actionType: 'approve' },
+        'fail'
+      )
     );
     expect(state.pendingActions['e1:approve']).toBe('error');
     expect(state.error).toBe('fail');
@@ -295,10 +318,7 @@ describe('notificationSlice - other extraReducers', () => {
   it('dismissNotification fulfilled removes the notification and decrements counts', () => {
     let state = reducer(init(), sseNotificationReceived({ id: 'dn1', is_read: false }));
     expect(state.unreadCount).toBe(1);
-    state = reducer(
-      state,
-      dismissNotification.fulfilled({ notificationId: 'dn1' }, 'rid', 'dn1')
-    );
+    state = reducer(state, dismissNotification.fulfilled({ notificationId: 'dn1' }, 'rid', 'dn1'));
     expect(state.notifications).toHaveLength(0);
     expect(state.unreadCount).toBe(0);
     expect(state.totalCount).toBe(0);
@@ -307,7 +327,10 @@ describe('notificationSlice - other extraReducers', () => {
   it('dismissNotification fulfilled is a no-op for unknown id', () => {
     let state = reducer(init(), sseNotificationReceived({ id: 'known', is_read: false }));
     const before = state;
-    state = reducer(state, dismissNotification.fulfilled({ notificationId: 'missing' }, 'rid', 'missing'));
+    state = reducer(
+      state,
+      dismissNotification.fulfilled({ notificationId: 'missing' }, 'rid', 'missing')
+    );
     expect(state.notifications).toHaveLength(before.notifications.length);
   });
 });
@@ -315,7 +338,10 @@ describe('notificationSlice - other extraReducers', () => {
 describe('notificationSlice - selectors', () => {
   const buildState = () => {
     let s = init();
-    s = reducer(s, sseNotificationReceived({ id: 'a', category: 'approvals', type: 'approval', is_read: false }));
+    s = reducer(
+      s,
+      sseNotificationReceived({ id: 'a', category: 'approvals', type: 'approval', is_read: false })
+    );
     s = reducer(s, sseNotificationReceived({ id: 's', category: 'security', is_read: false }));
     s = reducer(s, sseNotificationReceived({ id: 'g', category: 'general', is_read: true }));
     return { notifications: s };
@@ -351,17 +377,21 @@ describe('notificationSlice - selectors', () => {
 describe('notificationSlice - thunk dispatch behavior', () => {
   beforeEach(() => {
     Object.values(notificationApiMock).forEach((fn) => fn.mockReset());
-    flowChatMock.findMatchingFlowApprovalAgentId.mockReset().mockReturnValue(null);
+    flowChatThunkMock.watchExecutionConversationStream.mockReset().mockReturnValue({
+      catch: vi.fn(),
+    });
   });
 
   it('fetchNotifications thunk builds params and resolves with result', async () => {
     notificationApiMock.getNotifications.mockResolvedValue({ notifications: [], total: 0 });
     const dispatch = vi.fn();
-    const result = await fetchNotifications({ limit: 5, offset: 10, category: 'c', type: 't', status: 's' })(
-      dispatch,
-      () => ({}),
-      undefined
-    );
+    const result = await fetchNotifications({
+      limit: 5,
+      offset: 10,
+      category: 'c',
+      type: 't',
+      status: 's',
+    })(dispatch, () => ({}), undefined);
     expect(notificationApiMock.getNotifications).toHaveBeenCalledWith({
       limit: 5,
       offset: 10,
@@ -391,7 +421,9 @@ describe('notificationSlice - thunk dispatch behavior', () => {
 
   it('markNotificationRead and markAllRead thunks resolve/reject', async () => {
     notificationApiMock.markRead.mockResolvedValue({ id: 'm1' });
-    expect((await markNotificationRead('m1')(vi.fn(), () => ({}), undefined)).payload).toEqual({ id: 'm1' });
+    expect((await markNotificationRead('m1')(vi.fn(), () => ({}), undefined)).payload).toEqual({
+      id: 'm1',
+    });
     notificationApiMock.markRead.mockRejectedValue(new Error('mr'));
     expect((await markNotificationRead('m1')(vi.fn(), () => ({}), undefined)).payload).toBe('mr');
 
@@ -417,37 +449,45 @@ describe('notificationSlice - thunk dispatch behavior', () => {
       notificationId: 'e1',
       actionType: 'approve_flow',
       payload: { execution_id: 'ex1', node_id: 'nd1' },
-    })(dispatch, () => ({ flowChat: { chats: {} } }), undefined);
+    })(dispatch, () => ({ flowExecution: { awaitingApproval: null } }), undefined);
     expect(notificationApiMock.takeAction).toHaveBeenCalledWith('e1', 'approve_flow', {
       execution_id: 'ex1',
       node_id: 'nd1',
     });
-    expect(result.payload.matchedAgentId).toBeNull();
-    expect(flowChatMock.setFlowApprovalActionPending).not.toHaveBeenCalled();
+    expect(result.payload.isFlowApprovalAction).toBe(false);
+    expect(flowExecutionMock.setFlowApprovalActionPending).not.toHaveBeenCalled();
   });
 
   it('executeAction thunk with matched agent dispatches flow approval side effects', async () => {
-    flowChatMock.findMatchingFlowApprovalAgentId.mockReturnValue('agent-7');
     notificationApiMock.takeAction.mockResolvedValue({ action_status: 'done' });
-    // dispatch(watchExecutionConversationStream(...)) must return a thenable
     const dispatch = vi.fn((action) =>
-      action?.type === 'flowChat/watchStream' ? Promise.resolve() : action
+      action?.type === 'flowChat/watchExecutionConversationStream' ? Promise.resolve() : action
     );
-    flowChatMock.watchExecutionConversationStream.mockReturnValue({ type: 'flowChat/watchStream' });
+    flowChatThunkMock.watchExecutionConversationStream.mockReturnValue({
+      type: 'flowChat/watchExecutionConversationStream',
+      catch: vi.fn(),
+    });
     const result = await executeAction({
       notificationId: 'e2',
       actionType: 'approve_flow',
       payload: { executionId: 'ex2', nodeId: 'nd2' },
-    })(dispatch, () => ({ flowChat: { chats: {} } }), undefined);
+    })(
+      dispatch,
+      () => ({
+        flowExecution: {
+          awaitingApproval: { executionId: 'ex2', nodeId: 'nd2' },
+        },
+      }),
+      undefined
+    );
 
-    expect(flowChatMock.setFlowApprovalActionPending).toHaveBeenCalled();
-    expect(flowChatMock.syncFlowApprovalFromNotification).toHaveBeenCalled();
-    expect(flowChatMock.watchExecutionConversationStream).toHaveBeenCalled();
-    expect(result.payload.matchedAgentId).toBe('agent-7');
+    expect(flowExecutionMock.setFlowApprovalActionPending).toHaveBeenCalled();
+    expect(chatSliceMock.syncFlowApprovalFromNotification).toHaveBeenCalled();
+    expect(flowChatThunkMock.watchExecutionConversationStream).toHaveBeenCalled();
+    expect(result.payload.isFlowApprovalAction).toBe(true);
   });
 
   it('executeAction thunk clears pending and rejects with response message on error', async () => {
-    flowChatMock.findMatchingFlowApprovalAgentId.mockReturnValue('agent-9');
     notificationApiMock.takeAction.mockRejectedValue({
       response: { data: { message: 'server error' } },
     });
@@ -456,9 +496,17 @@ describe('notificationSlice - thunk dispatch behavior', () => {
       notificationId: 'e3',
       actionType: 'reject_flow',
       payload: { execution_id: 'ex3', node_id: 'nd3' },
-    })(dispatch, () => ({ flowChat: { chats: {} } }), undefined);
+    })(
+      dispatch,
+      () => ({
+        flowExecution: {
+          awaitingApproval: { executionId: 'ex3', nodeId: 'nd3' },
+        },
+      }),
+      undefined
+    );
 
-    expect(flowChatMock.clearFlowApprovalActionPending).toHaveBeenCalled();
+    expect(flowExecutionMock.clearFlowApprovalActionPending).toHaveBeenCalled();
     expect(result.payload).toBe('server error');
   });
 });

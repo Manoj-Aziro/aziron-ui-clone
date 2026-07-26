@@ -1,11 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, FileText } from 'lucide-react';
+import PropTypes from 'prop-types';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { getDocumentPreviewKind, normalizePreviewBlob } from '@/lib/projectDocumentPreview';
 import { getFileFromStorage } from '@/lib/projectFileStorage';
 import { sanitizeHTML } from '@/utils';
 import { cn } from '@/lib/utils';
+
+const uploadPropType = PropTypes.shape({
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  file: PropTypes.object,
+  fileName: PropTypes.string,
+  previewUrl: PropTypes.string,
+});
 
 async function resolveBlob(upload) {
   if (upload.file instanceof File) {
@@ -96,10 +104,10 @@ export function ProjectDocumentPreviewViewer({ upload, className }) {
           if (cancelled || uploadId !== upload.id) return;
 
           const html = result.value?.trim();
-          if (!html) {
-            setError('This document has no readable preview content.');
-          } else {
+          if (html) {
             setDocxHtml(sanitizeHTML(html));
+          } else {
+            setError('This document has no readable preview content.');
           }
 
           const dl = URL.createObjectURL(blob);
@@ -202,7 +210,7 @@ export function ProjectDocumentPreviewViewer({ upload, className }) {
       >
         <article
           className="document-preview-html max-w-none text-sm leading-relaxed text-foreground [&_h1]:mb-3 [&_h1]:text-lg [&_h1]:font-semibold [&_h2]:mb-2 [&_h2]:text-base [&_h2]:font-semibold [&_p]:mb-3 [&_p]:leading-relaxed [&_table]:mb-4 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-border [&_td]:p-2 [&_th]:border [&_th]:border-border [&_th]:bg-muted/50 [&_th]:p-2 [&_th]:text-left [&_ul]:mb-2 [&_ul]:list-disc [&_ul]:pl-5"
-          dangerouslySetInnerHTML={{ __html: docxHtml }}
+          dangerouslySetInnerHTML={{ __html: sanitizeHTML(docxHtml) }}
         />
       </div>
     );
@@ -220,3 +228,8 @@ export function ProjectDocumentPreviewViewer({ upload, className }) {
     </div>
   );
 }
+
+ProjectDocumentPreviewViewer.propTypes = {
+  upload: uploadPropType,
+  className: PropTypes.string,
+};

@@ -49,4 +49,21 @@ describe('featureFlags', () => {
     const mod = await importWithEnv('true');
     expect(typeof mod.isNotificationSystemEnabled).toBe('boolean');
   });
+
+  it('defaults dashboard tool selector to disabled when the env var is undefined', async () => {
+    vi.resetModules();
+    vi.stubEnv('VITE_ENABLE_DASHBOARD_TOOL_SELECTOR', undefined);
+    const mod = await import('../featureFlags');
+    expect(mod.isDashboardToolSelectorEnabled).toBe(false);
+  });
+
+  it.each([
+    ['true', true],
+    ['false', false],
+  ])('parses VITE_ENABLE_DASHBOARD_TOOL_SELECTOR=%j as %s', async (raw, expected) => {
+    vi.resetModules();
+    vi.stubEnv('VITE_ENABLE_DASHBOARD_TOOL_SELECTOR', raw);
+    const mod = await import('../featureFlags');
+    expect(mod.isDashboardToolSelectorEnabled).toBe(expected);
+  });
 });

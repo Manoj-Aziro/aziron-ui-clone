@@ -10,6 +10,7 @@ import enAgentWizardSummary from '../locales/en/agent/agent-wizard-summary.json'
 import enAgentValidation from '../locales/en/agent/agent-validation.json';
 import enAgentChat from '../locales/en/agent/agent-chat.json';
 import enFlows from '../locales/en/flows.json';
+import enSkills from '../locales/en/skills.json';
 import enKnowledgeHub from '../locales/en/features/knowledgeHub.json';
 import enNotifications from '../locales/en/features/notifications.json';
 import enMarketplace from '../locales/en/marketplace.json';
@@ -43,6 +44,7 @@ const enResources = {
   'agent-validation': enAgentValidation,
   'agent-chat': enAgentChat,
   flows: enFlows,
+  skills: enSkills,
   knowledgeHub: enKnowledgeHub,
   notifications: enNotifications,
   marketplace: enMarketplace,

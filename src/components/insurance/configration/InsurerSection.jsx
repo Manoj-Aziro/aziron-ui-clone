@@ -20,7 +20,7 @@ const SKELETON_CSS = 'h-9 w-full rounded-xl bg-secondary';
 function parseDate(value) {
   if (!value) return undefined;
   const d = new Date(value);
-  return isNaN(d.getTime()) ? undefined : d;
+  return Number.isNaN(d.getTime()) ? undefined : d;
 }
 
 function formatDate(date) {
@@ -34,7 +34,7 @@ function formatDate(date) {
 function normalizeDateString(value) {
   if (!value) return '';
   const d = new Date(value);
-  if (isNaN(d.getTime())) return '';
+  if (Number.isNaN(d.getTime())) return '';
   const year = d.getFullYear();
   const month = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');

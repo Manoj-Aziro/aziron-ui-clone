@@ -48,6 +48,9 @@ vi.mock('sonner', () => ({
 vi.mock('@/hooks/use-auth', () => ({
   useAuthUser: () => mockAuthUser,
   isArAdmin: (user) => Array.isArray(user?.groups) && user.groups.includes('ar_admin'),
+  isFinanceUser: (user) =>
+    Array.isArray(user?.groups) &&
+    user.groups.some((group) => ['ar_admin', 'ar_user'].includes(group)),
 }));
 
 // Mark the redux thunk action creators so we can identify dispatched actions.
@@ -66,9 +69,11 @@ vi.mock('@/services/invoiceApiService', () => ({
 
 const mockGenerateCsv = vi.fn(() => 'csv-content');
 const mockDownloadCsv = vi.fn();
+const mockDownloadExcel = vi.fn();
 vi.mock('@/utils/csvHelper', () => ({
   generateCsv: (...args) => mockGenerateCsv(...args),
   downloadCsv: (...args) => mockDownloadCsv(...args),
+  downloadExcel: (...args) => mockDownloadExcel(...args),
 }));
 
 import { toast } from 'sonner';

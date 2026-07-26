@@ -4,6 +4,10 @@ import * as TabsPrimitive from '@radix-ui/react-tabs';
 import { cn } from '@/lib/utils';
 
 const Tabs = TabsPrimitive.Root;
+const refPropType = PropTypes.oneOfType([
+  PropTypes.func,
+  PropTypes.shape({ current: PropTypes.any }),
+]);
 
 function TabsList({ ref, className, variant = 'pill', ...props }) {
   const baseClasses =
@@ -17,6 +21,7 @@ function TabsList({ ref, className, variant = 'pill', ...props }) {
 TabsList.displayName = TabsPrimitive.List.displayName;
 TabsList.propTypes = {
   className: PropTypes.string,
+  ref: refPropType,
   variant: PropTypes.oneOf(['pill', 'line']),
 };
 
@@ -34,7 +39,10 @@ function TabsTrigger({ ref, className, ...props }) {
 }
 
 TabsTrigger.displayName = TabsPrimitive.Trigger.displayName;
-TabsTrigger.propTypes = { className: PropTypes.string };
+TabsTrigger.propTypes = {
+  className: PropTypes.string,
+  ref: refPropType,
+};
 
 function TabsContent({ ref, className, ...props }) {
   return (
@@ -50,6 +58,9 @@ function TabsContent({ ref, className, ...props }) {
 }
 
 TabsContent.displayName = TabsPrimitive.Content.displayName;
-TabsContent.propTypes = { className: PropTypes.string };
+TabsContent.propTypes = {
+  className: PropTypes.string,
+  ref: refPropType,
+};
 
 export { Tabs, TabsList, TabsTrigger, TabsContent };

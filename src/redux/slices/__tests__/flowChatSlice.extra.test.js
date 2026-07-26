@@ -26,8 +26,11 @@ import flowChatReducer, {
   watchExecutionConversationStream,
 } from '../flowChatSlice';
 import { fileRegistry } from '../chat/fileRegistry';
-import { sendFlowMessage } from '../../thunks/flowChatThunk';
 import { uploadAgentFiles } from '../../thunks/fileThunk';
+
+const SEND_FLOW_PENDING = 'flowChat/sendFlowMessage/pending';
+const SEND_FLOW_FULFILLED = 'flowChat/sendFlowMessage/fulfilled';
+const SEND_FLOW_REJECTED = 'flowChat/sendFlowMessage/rejected';
 
 // ── SSE helpers ────────────────────────────────────────────────────────────
 function sseReader(chunks) {
@@ -479,15 +482,13 @@ describe('flowChatSlice extra coverage', () => {
         ],
       })
     );
-    state = flowChatReducer(
-      state,
-      sendFlowMessage.pending('req-fm', {
-        agentId: 'a',
-        message: 'use doc',
-        fileMetadataIds: ['meta-1'],
-        agent: {},
-      })
-    );
+    state = flowChatReducer(state, {
+      type: SEND_FLOW_PENDING,
+      meta: {
+        requestId: 'req-fm',
+        arg: { agentId: 'a', message: 'use doc', fileMetadataIds: ['meta-1'], agent: {} },
+      },
+    });
     const userMsg = state.chats.a.messages.at(-1);
     expect(userMsg.fileAttachments).toEqual([
       expect.objectContaining({ fileMetadataId: 'meta-1', uploadStatus: 'completed' }),
@@ -497,48 +498,50 @@ describe('flowChatSlice extra coverage', () => {
   // ── sendFlowMessage.fulfilled branches ───────────────────────────────────
   it('sendFlowMessage.fulfilled handles awaitingApproval response', () => {
     let state = seed();
-    state = flowChatReducer(
-      state,
-      sendFlowMessage.pending('req-a', { agentId: 'a', message: 'go', agent: {} })
-    );
-    state = flowChatReducer(
-      state,
-      sendFlowMessage.fulfilled(
-        {
-          agentId: 'a',
-          response: { awaitingApproval: { executionId: 'e1', nodeId: 'n1' } },
-          conversationId: null,
-        },
-        'req-a',
-        { agentId: 'a' }
-      )
-    );
+    state = flowChatReducer(state, {
+      type: SEND_FLOW_PENDING,
+      meta: {
+        requestId: 'req-a',
+        arg: { agentId: 'a', message: 'go', agent: {} },
+      },
+    });
+    state = flowChatReducer(state, {
+      type: SEND_FLOW_FULFILLED,
+      payload: {
+        agentId: 'a',
+        response: { awaitingApproval: { executionId: 'e1', nodeId: 'n1' } },
+        conversationId: null,
+      },
+      meta: {
+        requestId: 'req-a',
+        arg: { agentId: 'a' },
+      },
+    });
     expect(state.chats.a.flowExecution.awaitingApproval).toMatchObject({ nodeId: 'n1' });
     expect(state.chats.a.status).toBe('idle');
   });
 
   it('sendFlowMessage.fulfilled handles flow-generation-done response', () => {
     let state = seed();
-    state = flowChatReducer(
-      state,
-      sendFlowMessage.pending('req-g', {
+    state = flowChatReducer(state, {
+      type: SEND_FLOW_PENDING,
+      meta: {
+        requestId: 'req-g',
+        arg: { agentId: 'a', message: 'create flow', agent: { flowChatMode: 'create' } },
+      },
+    });
+    state = flowChatReducer(state, {
+      type: SEND_FLOW_FULFILLED,
+      payload: {
         agentId: 'a',
-        message: 'create flow',
-        agent: { flowChatMode: 'create' },
-      })
-    );
-    state = flowChatReducer(
-      state,
-      sendFlowMessage.fulfilled(
-        {
-          agentId: 'a',
-          response: { model: 'flow-generation-done', flowId: 'flow-42', flowName: 'My Flow' },
-          conversationId: null,
-        },
-        'req-g',
-        { agentId: 'a' }
-      )
-    );
+        response: { model: 'flow-generation-done', flowId: 'flow-42', flowName: 'My Flow' },
+        conversationId: null,
+      },
+      meta: {
+        requestId: 'req-g',
+        arg: { agentId: 'a' },
+      },
+    });
     expect(state.chats.a.flowExecution.createdFlowId).toBe('flow-42');
     expect(state.chats.a.flowExecution.createdFlowName).toBe('My Flow');
     expect(state.chats.a.status).toBe('succeeded');
@@ -546,27 +549,30 @@ describe('flowChatSlice extra coverage', () => {
 
   it('sendFlowMessage.fulfilled completes a still-running execution', () => {
     let state = seed();
-    state = flowChatReducer(
-      state,
-      sendFlowMessage.pending('req-c', { agentId: 'a', message: 'run', agent: {} })
-    );
+    state = flowChatReducer(state, {
+      type: SEND_FLOW_PENDING,
+      meta: {
+        requestId: 'req-c',
+        arg: { agentId: 'a', message: 'run', agent: {} },
+      },
+    });
     state = flowChatReducer(
       state,
       setFlowExecutionSnapshot({ agentId: 'a', flowStatus: 'running', currentNode: 'nX' })
     );
     // re-set the activeRequestId because snapshot rebuilt flowExecution only
-    state = flowChatReducer(
-      state,
-      sendFlowMessage.fulfilled(
-        {
-          agentId: 'a',
-          response: { id: 'r', content: 'all done', model: 'flow' },
-          conversationId: 'conv-x',
-        },
-        'req-c',
-        { agentId: 'a' }
-      )
-    );
+    state = flowChatReducer(state, {
+      type: SEND_FLOW_FULFILLED,
+      payload: {
+        agentId: 'a',
+        response: { id: 'r', content: 'all done', model: 'flow' },
+        conversationId: 'conv-x',
+      },
+      meta: {
+        requestId: 'req-c',
+        arg: { agentId: 'a' },
+      },
+    });
     expect(state.chats.a.flowExecution.flowStatus).toBe('completed');
     expect(state.chats.a.flowExecution.currentNode).toBe('');
     expect(state.chats.a.messages.at(-1).data).toBe('all done');
@@ -576,12 +582,15 @@ describe('flowChatSlice extra coverage', () => {
   // ── sendFlowMessage.rejected (non-aborted) ───────────────────────────────
   it('sendFlowMessage.rejected (non-aborted) pushes error message', () => {
     let state = seed();
-    state = flowChatReducer(
-      state,
-      sendFlowMessage.pending('req-e', { agentId: 'a', message: 'oops', agent: {} })
-    );
     state = flowChatReducer(state, {
-      type: sendFlowMessage.rejected.type,
+      type: SEND_FLOW_PENDING,
+      meta: {
+        requestId: 'req-e',
+        arg: { agentId: 'a', message: 'oops', agent: {} },
+      },
+    });
+    state = flowChatReducer(state, {
+      type: SEND_FLOW_REJECTED,
       payload: { error: 'server exploded' },
       error: {},
       meta: {
@@ -597,17 +606,16 @@ describe('flowChatSlice extra coverage', () => {
 
   it('sendFlowMessage.rejected suppresses agent error message for create flow generation errors', () => {
     let state = seed();
-    state = flowChatReducer(
-      state,
-      sendFlowMessage.pending('req-cg', {
-        agentId: 'a',
-        message: 'make flow',
-        agent: { flowChatMode: 'create' },
-      })
-    );
+    state = flowChatReducer(state, {
+      type: SEND_FLOW_PENDING,
+      meta: {
+        requestId: 'req-cg',
+        arg: { agentId: 'a', message: 'make flow', agent: { flowChatMode: 'create' } },
+      },
+    });
     const countBefore = state.chats.a.messages.length;
     state = flowChatReducer(state, {
-      type: sendFlowMessage.rejected.type,
+      type: SEND_FLOW_REJECTED,
       payload: { error: 'gen failed', isFlowGenerationError: true },
       error: {},
       meta: {

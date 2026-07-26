@@ -4,12 +4,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   dispatch: vi.fn(() => ({ unwrap: () => Promise.resolve({}) })),
   isArAdmin: true,
+  isFinanceUser: true,
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
   toastInfo: vi.fn(),
   getCustomers: vi.fn(() => Promise.resolve({ data: [] })),
   generateCsv: vi.fn(() => 'csv'),
   downloadCsv: vi.fn(),
+  downloadExcel: vi.fn(),
   state: {
     customer: {
       customers: [],
@@ -47,6 +49,7 @@ vi.mock('sonner', () => ({
 vi.mock('@/hooks/use-auth', () => ({
   useAuthUser: () => ({ id: 'u1' }),
   isArAdmin: () => mocks.isArAdmin,
+  isFinanceUser: () => mocks.isFinanceUser,
 }));
 
 vi.mock('@/redux/slices/customerSlice', () => ({
@@ -64,6 +67,7 @@ vi.mock('@/services/invoiceApiService', () => ({
 vi.mock('@/utils/csvHelper', () => ({
   generateCsv: (...a) => mocks.generateCsv(...a),
   downloadCsv: (...a) => mocks.downloadCsv(...a),
+  downloadExcel: (...a) => mocks.downloadExcel(...a),
 }));
 
 vi.mock('@/components/invoice/InvoicePageHeader', () => ({
@@ -117,9 +121,11 @@ describe('Customers page', () => {
     mocks.dispatch.mockClear();
     mocks.dispatch.mockImplementation(() => ({ unwrap: () => Promise.resolve({}) }));
     mocks.isArAdmin = true;
+    mocks.isFinanceUser = true;
     mocks.toastError.mockClear();
     mocks.toastSuccess.mockClear();
     mocks.toastInfo.mockClear();
+    mocks.downloadExcel.mockClear();
     mocks.getCustomers.mockResolvedValue({ data: [] });
     mocks.state = {
       customer: {
@@ -159,10 +165,11 @@ describe('Customers page', () => {
     expect(screen.getByText('Beta Corp')).toBeInTheDocument();
   });
 
-  it('hides add button for non-admin', () => {
+  it('shows add button for ar_user finance access', () => {
     mocks.isArAdmin = false;
+    mocks.isFinanceUser = true;
     render(<Customers />);
-    expect(screen.queryByTestId('customer-add-button')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('customer-add-button').length).toBeGreaterThan(0);
   });
 
   it('opens create dialog for admin', () => {
@@ -189,6 +196,16 @@ describe('Customers page', () => {
     fireEvent.click(screen.getByText('Export CSV'));
     await waitFor(() => {
       expect(mocks.getCustomers).toHaveBeenCalled();
+    });
+  });
+
+  it('triggers Excel export', async () => {
+    mocks.state.customer.customers = sampleCustomers;
+    mocks.getCustomers.mockResolvedValue({ data: sampleCustomers });
+    render(<Customers />);
+    fireEvent.click(screen.getByText('Export Excel'));
+    await waitFor(() => {
+      expect(mocks.downloadExcel).toHaveBeenCalledWith(expect.any(Array), 'customers.xlsx');
     });
   });
 
@@ -368,8 +385,9 @@ describe('Customers page', () => {
     });
   });
 
-  it('renders a non-admin populated table without action buttons', () => {
+  it('renders a non-finance populated table without action buttons', () => {
     mocks.isArAdmin = false;
+    mocks.isFinanceUser = false;
     mocks.state.customer.customers = sampleCustomers;
     const { container } = render(<Customers />);
     expect(screen.getByText('Acme')).toBeInTheDocument();

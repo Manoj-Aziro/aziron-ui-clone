@@ -5,7 +5,6 @@ import ProfileInsuranceOverview from '../ProfileInsuranceOverview';
 
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
-  outletContext: { setPolicyOpen: vi.fn() },
   authUser: { name: 'Jane Doe' },
   prefill: { data: null, isPending: false },
   pendingStatus: { data: null, isPending: false, fetchStatus: 'idle' },
@@ -17,7 +16,6 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('react-router-dom', () => ({
   useNavigate: () => mocks.navigate,
-  useOutletContext: () => mocks.outletContext,
   Navigate: (props) => {
     mocks.navigateProps = props;
     return <div data-testid="navigate" data-to={props.to} />;
@@ -55,7 +53,6 @@ vi.mock('@/utils/profile.utils', () => ({
 describe('ProfileInsuranceOverview page', () => {
   beforeEach(() => {
     mocks.navigate.mockReset();
-    mocks.outletContext = { setPolicyOpen: vi.fn() };
     mocks.authUser = { name: 'Jane Doe' };
     mocks.prefill = { data: null, isPending: false };
     mocks.pendingStatus = { data: null, isPending: false, fetchStatus: 'idle' };

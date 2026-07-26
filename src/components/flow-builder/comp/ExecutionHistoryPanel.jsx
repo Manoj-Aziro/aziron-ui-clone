@@ -1,5 +1,6 @@
 ﻿import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { Check, Copy, Loader2, OctagonX } from 'lucide-react';
+import PropTypes from 'prop-types';
 import emptyHistoryDark from '@/assets/svg/emptyHistoryDark.svg';
 import emptyHistoryLight from '@/assets/svg/emptyHistoryLight.svg';
 import {
@@ -74,9 +75,13 @@ function LiveDuration({ startedAt }) {
   }, [startMs]);
 
   return (
-    <span>{elapsed !== null ? (formatLiveElapsed(elapsed) ?? 'Starting…') : 'Starting…'}</span>
+    <span>{elapsed === null ? 'Starting…' : (formatLiveElapsed(elapsed) ?? 'Starting…')}</span>
   );
 }
+
+LiveDuration.propTypes = {
+  startedAt: PropTypes.string,
+};
 
 export function ExecutionHistoryPanel() {
   const dispatch = useAppDispatch();
@@ -143,16 +148,13 @@ export function ExecutionHistoryPanel() {
         )}
 
         {isExecutionHistoryLoading && (
-          <p
-            className="flow-builder__execution-history-loading flow-builder__execution-history-loading--panel"
-            role="status"
-          >
+          <output className="flow-builder__execution-history-loading flow-builder__execution-history-loading--panel">
             <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
             <span className="text-muted-foreground">Loading execution history...</span>
             <span className="flow-builder__execution-history-loading-body">
               Please wait while we fetch the latest runs for this flow.
             </span>
-          </p>
+          </output>
         )}
 
         {!isExecutionHistoryLoading && !hasExecutions && !executionHistoryError && (

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   Activity,
   ArrowLeft,
@@ -26,7 +26,6 @@ import {
   Square,
   TriangleAlert,
   Unlink,
-  Workflow,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Streamdown } from 'streamdown';
@@ -34,6 +33,7 @@ import { Streamdown } from 'streamdown';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Segmented } from '@/components/pulse/atoms';
+import { FlowTileIcon } from '@/components/icons/flow-tile-icon';
 import { cn } from '@/lib/utils';
 import { relativeTime } from '@/lib/pulse/format';
 import { parseFlowMemory, sectionHeadline } from '@/lib/pulse/flowMemory';
@@ -47,10 +47,12 @@ import { mergeTimelineEvents, eventTimeLabel } from '@/lib/pulseTimeline';
 import { pulseApi } from '@/services/pulseApiService';
 import FlowMetricsPanel from '@/components/pulse/FlowMetricsPanel';
 import PulseFlowTimeline, { stageDomId } from '@/components/pulse/PulseFlowTimeline';
-import PulsePipelineStepper, { FLOW_PIPELINE } from '@/components/pulse/PulsePipelineStepper';
+import PulsePipelineStepper from '@/components/pulse/PulsePipelineStepper';
 import PulseStageConversation from '@/components/pulse/PulseStageConversation';
 import PulseWorkspaceDrawer from '@/components/pulse/PulseWorkspaceDrawer';
 import StageEventsLoader from '@/components/pulse/StageEventsLoader';
+import { buildFlowPipeline, buildLoopEdgeLabel } from '@/lib/pulse/pipeline';
+import { testRunDefaults } from '@/lib/pulse/runDefaults';
 
 const RUN_TONE = {
   queued: 'bg-slate-100 text-slate-700 dark:bg-slate-500/15 dark:text-slate-300',
@@ -453,6 +455,167 @@ function RiskMetricStrip({ impactData }) {
   );
 }
 
+// ── UT & Coverage pane (Risk & Tests tab) ──────────────────────────────────────────────────────
+// Shown only when the flow run was dispatched FROM a test run (run.test_run_id): the originating
+// run's verdict, executed/passed/failed counts, and diff-coverage vs the gate floor, plus up to 8
+// per-file coverage rows — so the fix flow's page shows what it is fixing. Every number comes off
+// the existing test-run bundle + coverage lens endpoints; loading/error/empty degrade honestly.
+const UT_VERDICT_TONE = {
+  pass: 'border-emerald-400/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300',
+  fail: 'border-red-400/40 bg-red-500/10 text-red-600 dark:text-red-300',
+  muted: 'border-border bg-muted/40 text-muted-foreground',
+};
+
+function UtCoveragePane({ testRunId, bundle, cov, loading, error }) {
+  if (!testRunId) return null;
+  const tr = bundle?.run || null;
+  const report = tr?.report_summary || {};
+
+  if (loading && !tr) {
+    return (
+      <div
+        data-testid="flow-ut-coverage"
+        className="rounded-xl border bg-card px-3 py-4 text-center text-[12px] text-muted-foreground"
+      >
+        Loading test run…
+      </div>
+    );
+  }
+  if (error && !tr) {
+    return (
+      <div
+        data-testid="flow-ut-coverage"
+        className="rounded-xl border border-red-300/60 bg-red-50 px-3 py-2 text-[12px] text-red-700 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-300"
+      >
+        UT run unavailable: {error}
+      </div>
+    );
+  }
+  if (!tr) {
+    return (
+      <div
+        data-testid="flow-ut-coverage"
+        className="rounded-xl border bg-card px-3 py-4 text-center text-[12px] text-muted-foreground"
+      >
+        No test-run data yet.
+      </div>
+    );
+  }
+
+  const verdictRaw = String(
+    (tr.verdict && tr.verdict !== 'unknown' ? tr.verdict : '') || report.verdict || tr.status || ''
+  ).toLowerCase();
+  const tone = verdictRaw.startsWith('pass')
+    ? 'pass'
+    : verdictRaw.startsWith('fail')
+      ? 'fail'
+      : 'muted';
+  const failed = typeof report.failed === 'number' ? report.failed : null;
+  const passed = typeof report.passed === 'number' ? report.passed : null;
+  const executed = typeof report.executed === 'number' ? report.executed : null;
+  const diff = cov?.diff_coverage ?? report.diff_coverage;
+  const floor = report.coverage_floor ?? cov?.coverage_floor;
+  const pct1 = (n) => (Math.round(Number(n) * 10) / 10).toString();
+
+  // Per-file rows off the coverage lens areas[] — changed files first (the gate's subject), padded
+  // with unchanged measured files, capped at 8 for the rail.
+  const rows = Array.isArray(cov?.areas) ? cov.areas.filter((a) => a?.area) : [];
+  const changedRows = rows.filter((r) => r.changed);
+  const fileRows = [...changedRows, ...rows.filter((r) => !r.changed)].slice(0, 8);
+
+  return (
+    <div data-testid="flow-ut-coverage" className="rounded-xl border bg-card p-3">
+      <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+        <FlaskConical className="h-3.5 w-3.5" /> UT &amp; Coverage
+        <Link
+          to={`/pulse/runs/${testRunId}`}
+          data-testid="flow-ut-run-link"
+          className="ml-auto font-semibold normal-case tracking-normal text-primary hover:underline"
+        >
+          Open test run
+        </Link>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[12px] text-muted-foreground">
+        {verdictRaw ? (
+          <span
+            data-testid="flow-ut-verdict"
+            className={cn(
+              'inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[10px] font-bold uppercase',
+              UT_VERDICT_TONE[tone]
+            )}
+          >
+            {verdictRaw.replace(/_/g, ' ')}
+          </span>
+        ) : null}
+        {failed != null ? (
+          <span>
+            <b className={cn('font-mono', failed > 0 ? 'text-red-500' : 'text-foreground')}>
+              {failed}
+            </b>{' '}
+            failed
+          </span>
+        ) : null}
+        {passed != null ? (
+          <span>
+            <b className="font-mono text-emerald-500">{passed}</b> passed
+          </span>
+        ) : null}
+        {executed != null ? (
+          <span>
+            <b className="font-mono text-foreground">{executed}</b> executed
+          </span>
+        ) : null}
+      </div>
+      {diff != null ? (
+        <div className="mt-2 text-[12px] text-muted-foreground" data-testid="flow-ut-diff-coverage">
+          diff coverage <b className="font-mono text-foreground">{pct1(diff)}%</b>
+          {floor != null ? (
+            <>
+              {' '}
+              vs floor <b className="font-mono text-foreground">{pct1(floor)}%</b>
+              {Number(diff) < Number(floor) ? (
+                <span className="ml-1.5 font-mono text-[10px] font-bold uppercase text-red-500">
+                  below floor
+                </span>
+              ) : null}
+            </>
+          ) : null}
+        </div>
+      ) : null}
+      {fileRows.length ? (
+        <div className="mt-2 flex flex-col">
+          {fileRows.map((r) => (
+            <div
+              key={r.area}
+              className="flex items-center gap-2 border-b py-1 text-[12px] last:border-b-0"
+            >
+              <FileCode2 className="h-3 w-3 shrink-0 text-muted-foreground" />
+              <span
+                className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground"
+                title={r.area}
+              >
+                {r.area}
+              </span>
+              {r.changed ? (
+                <span className="shrink-0 rounded-md border border-violet-400/40 bg-violet-500/10 px-1 py-px font-mono text-[9.5px] font-bold uppercase text-violet-600 dark:text-violet-300">
+                  changed
+                </span>
+              ) : null}
+              <span className="shrink-0 font-mono text-[10.5px] text-foreground">
+                {r.lines_pct != null ? `${pct1(r.lines_pct)}%` : '—'}
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="mt-2 text-[11px] text-muted-foreground/70">
+          No per-file coverage rows reported.
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ── Full-width interactive blast radius (center-timeline "Blast radius" view) ──────────────────
 // The roomy sibling of the rail's compact BlastRadiusGraph. Same REAL impact payload (impactData),
 // same two-pane prototype model (left = node-link graph "what this diff endangers", right = the
@@ -514,7 +677,7 @@ function prRepoSlug(prUrl = '') {
   }
 }
 
-function FullBlastRadius({ impactData, impactLoading, prUrl, flowRunId }) {
+function FullBlastRadius({ impactData, impactLoading, prUrl, flowRunId, testSettings, fleet }) {
   const navigate = useNavigate();
   const [focusId, setFocusId] = useState('');
   // Selected test keys. Lazily seeded from "all runnable" the first time we have tests; thereafter
@@ -754,11 +917,32 @@ function FullBlastRadius({ impactData, impactLoading, prUrl, flowRunId }) {
     });
   }, [allTests.length, allRunnableKeys]);
 
+  // Selection-derived run defaults must be computed before the empty-state returns so hook order is
+  // stable when impact graph data is still loading or absent.
+  const sel = useMemo(() => selected || new Set(), [selected]);
+  const chosenRunnable = useMemo(
+    () =>
+      allTests.filter((t, i) => {
+        const r = testRunnability(t, repo);
+        return r.runnable && sel.has(testKey(t, i));
+      }),
+    [allTests, repo, sel]
+  );
+  const runDefaults = useMemo(
+    () =>
+      testRunDefaults({
+        settings: testSettings,
+        fleet,
+        selectedTestCount: chosenRunnable.length,
+      }),
+    [chosenRunnable.length, fleet, testSettings]
+  );
+
   // Loading / empty states — honest, never fabricated.
   if (impactLoading && !impactData) {
     return (
       <div className="flex flex-col items-center gap-2 rounded-xl border bg-card py-12 text-center">
-        <Workflow className="h-6 w-6 animate-pulse text-muted-foreground" />
+        <FlowTileIcon className="h-6 w-6 animate-pulse text-muted-foreground" />
         <div className="text-[13px] text-muted-foreground">Mapping blast radius…</div>
       </div>
     );
@@ -785,13 +969,8 @@ function FullBlastRadius({ impactData, impactLoading, prUrl, flowRunId }) {
   const focusNode = focusId ? model.byId[focusId] : null;
 
   // ── Selection-derived run state (post-seed; `selected` is a Set, '' until the seed effect runs) ─
-  const sel = selected || new Set();
   // The runnable picks the user has chosen (within the CURRENT visible set is what the header
   // counts/select-all act on; the actual run sends ALL chosen runnable picks across the payload).
-  const chosenRunnable = allTests.filter((t, i) => {
-    const r = testRunnability(t, repo);
-    return r.runnable && sel.has(testKey(t, i));
-  });
   const runnableVisibleSelected = runnableKeys.filter((k) => sel.has(k));
   const selectedCount = chosenRunnable.length;
   const totalRunnable = allRunnableKeys.length;
@@ -846,7 +1025,7 @@ function FullBlastRadius({ impactData, impactLoading, prUrl, flowRunId }) {
         source: { type: 'pr', repoId: resolvedRepoId, prUrl },
         scope: { unit: anySelectedUT, e2e: anySelectedE2E },
         selectionMode: 'explicit',
-        riskBudget: 'balanced',
+        riskBudget: runDefaults.riskBudget,
         selectedTests: chosenRunnable.map((t) => ({
           testId: t.test_id || '',
           testFile: t.test_file || '',
@@ -854,8 +1033,8 @@ function FullBlastRadius({ impactData, impactLoading, prUrl, flowRunId }) {
           consumerRepo: t.consumer_repo || '',
         })),
         runtime: {
-          pool: 'k8s-pr-pipelines',
-          runnerCount: Math.max(1, Math.min(chosenRunnable.length, 5)),
+          pool: runDefaults.runtimePool,
+          runnerCount: runDefaults.runnerCount,
         },
         metadata: { entryPoint: 'flow_blast_radius', flowRunId },
       });
@@ -889,7 +1068,7 @@ function FullBlastRadius({ impactData, impactLoading, prUrl, flowRunId }) {
       {/* header metric strip — real counts straight off the engine payload */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b px-4 py-3">
         <div className="flex items-center gap-2">
-          <Workflow className="h-4 w-4 text-violet-500" />
+          <FlowTileIcon className="h-4 w-4 text-violet-500" />
           <h2 className="text-[13px] font-bold">Blast radius</h2>
         </div>
         {strip.map((m, i) => (
@@ -1003,11 +1182,18 @@ function FullBlastRadius({ impactData, impactLoading, prUrl, flowRunId }) {
             })}
             {model.placed.flat().map((n) => {
               const on = !reachable || reachable.has(n.id);
-              const isFocus = n.id === focusId;
+              const isActive = focusId === n.id;
               return (
                 <g
                   key={n.id}
-                  style={{ cursor: 'pointer', opacity: on ? 1 : 0.16, transition: 'opacity .18s' }}
+                  className="focus:outline-none"
+                  style={{
+                    cursor: 'pointer',
+                    opacity: on ? 1 : 0.16,
+                    outline: 'none',
+                    transition: 'opacity .18s',
+                  }}
+                  onMouseDown={(event) => event.preventDefault()}
                   onClick={() => setFocusId((cur) => (cur === n.id ? '' : n.id))}
                 >
                   <title>{n.title}</title>
@@ -1017,9 +1203,20 @@ function FullBlastRadius({ impactData, impactLoading, prUrl, flowRunId }) {
                     width={n.w}
                     height={n.h}
                     rx="8"
+                    fill="none"
+                    stroke="hsl(var(--primary))"
+                    strokeOpacity={isActive ? 0.34 : 0}
+                    strokeWidth={isActive ? 7 : 0}
+                  />
+                  <rect
+                    x={n.x}
+                    y={n.y}
+                    width={n.w}
+                    height={n.h}
+                    rx="8"
                     fill={n.fill}
-                    stroke={isFocus ? 'rgba(99,102,241,0.95)' : n.stroke}
-                    strokeWidth={isFocus ? 2.25 : 1.4}
+                    stroke={isActive ? 'hsl(var(--primary))' : n.stroke}
+                    strokeWidth={isActive ? 2.8 : 1.4}
                   />
                   <text
                     x={n.cx}
@@ -1092,7 +1289,7 @@ function FullBlastRadius({ impactData, impactLoading, prUrl, flowRunId }) {
               >
                 {triggering ? (
                   <>
-                    <Workflow className="h-3.5 w-3.5 animate-spin" /> Queuing…
+                    <FlowTileIcon className="h-3.5 w-3.5 animate-spin" /> Queuing…
                   </>
                 ) : (
                   <>
@@ -1230,7 +1427,7 @@ function ImpactPanel({
       <div className="flex flex-col gap-3">
         {/* header line: blast-radius scale, sourced from the engine */}
         <div className="flex items-center gap-2 text-[12.5px] text-muted-foreground">
-          <Workflow className="h-3.5 w-3.5 shrink-0 text-violet-500" />
+          <FlowTileIcon className="h-3.5 w-3.5 shrink-0 text-violet-500" />
           <span>
             <b className="text-foreground">{impactedFiles.length || changedFiles.length}</b> file
             {(impactedFiles.length || changedFiles.length) === 1 ? '' : 's'} in blast radius
@@ -1468,7 +1665,7 @@ function ImpactPanel({
   if (impactLoading && !impactData) {
     return (
       <div className="flex flex-col items-center gap-2 py-6 text-center">
-        <Workflow className="h-5 w-5 animate-pulse text-muted-foreground" />
+        <FlowTileIcon className="h-5 w-5 animate-pulse text-muted-foreground" />
         <div className="text-[12px] text-muted-foreground">Mapping blast radius…</div>
       </div>
     );
@@ -1558,6 +1755,7 @@ export default function PulseFlowRunDetail() {
   const [def, setDef] = useState(null);
   const [run, setRun] = useState(null);
   const [stages, setStages] = useState([]);
+  const [flowRepos, setFlowRepos] = useState([]);
   const [memory, setMemory] = useState('');
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState('stages');
@@ -1567,6 +1765,8 @@ export default function PulseFlowRunDetail() {
   const [impact, setImpact] = useState(null);
   const [impactLoading, setImpactLoading] = useState(false);
   const [impactError, setImpactError] = useState('');
+  const [testSettings, setTestSettings] = useState({});
+  const [fleet, setFleet] = useState(null);
   const [stageModel, setStageModel] = useState('');
   const [stopping, setStopping] = useState(false);
   const [drawer, setDrawer] = useState({ open: false, tab: 'changes' });
@@ -1596,6 +1796,7 @@ export default function PulseFlowRunDetail() {
       if (seq !== loadSeq.current) return null;
       setRun(data?.run || null);
       setStages(data?.stages || []);
+      setFlowRepos(Array.isArray(data?.repos) ? data.repos : []);
       setMemory(data?.memory || '');
       return data?.run?.status;
     } catch (error) {
@@ -1608,8 +1809,16 @@ export default function PulseFlowRunDetail() {
     let cancelled = false;
     (async () => {
       try {
-        const f = await pulseApi.flow(flowId);
+        const [f, settingsRes, fleetRes] = await Promise.all([
+          pulseApi.flow(flowId),
+          pulseApi.testControlSettings().catch(() => null),
+          pulseApi.fleet().catch(() => null),
+        ]);
         if (!cancelled) setDef(f || null);
+        if (!cancelled) {
+          setTestSettings(settingsRes?.settings || {});
+          setFleet(fleetRes);
+        }
       } catch {
         /* definition is best-effort; the run still renders */
       }
@@ -1741,6 +1950,57 @@ export default function PulseFlowRunDetail() {
     };
   }, [runId, hasImpactInputs, changedFileCount, stageSig, rcaRefCount]);
 
+  // UT & Coverage pane data — only when this flow run was dispatched from a test run (the backend
+  // stamps run.test_run_id). One fetch per test_run_id: the originating run is terminal by the time
+  // a fix flow exists, so no polling. The coverage lens is best-effort (absent on legacy runs).
+  const testRunId = run?.test_run_id || '';
+  const [utBundle, setUtBundle] = useState(null);
+  const [utCov, setUtCov] = useState(null);
+  const [utLoading, setUtLoading] = useState(false);
+  const [utError, setUtError] = useState('');
+  useEffect(() => {
+    if (!testRunId) return undefined;
+    let cancelled = false;
+    setUtLoading(true);
+    setUtError('');
+    Promise.all([
+      pulseApi.testRun(testRunId),
+      pulseApi.runLens(testRunId, 'coverage').catch(() => null),
+    ])
+      .then(([bundle, covLens]) => {
+        if (cancelled) return;
+        setUtBundle(bundle || null);
+        setUtCov(covLens || null);
+      })
+      .catch((err) => {
+        if (!cancelled) setUtError(err.message || 'Failed to load test run');
+      })
+      .finally(() => {
+        if (!cancelled) setUtLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [testRunId]);
+
+  // Repo agent skills the orchestrator applied to this run's stages (run.skills_applied — absent
+  // on runs without mapped skills). skillsByNode drives the per-stage-card chip; uniqueSkills the
+  // rail Summary "Repo skills" row.
+  const skillsApplied = useMemo(
+    () => (Array.isArray(run?.skills_applied) ? run.skills_applied.filter((s) => s && s.slug) : []),
+    [run?.skills_applied]
+  );
+  const skillsByNode = useMemo(() => {
+    const m = {};
+    for (const s of skillsApplied) if (s.node_id && !m[s.node_id]) m[s.node_id] = s;
+    return m;
+  }, [skillsApplied]);
+  const uniqueSkills = useMemo(() => {
+    const seen = new Map();
+    for (const s of skillsApplied) if (!seen.has(s.slug)) seen.set(s.slug, s);
+    return [...seen.values()];
+  }, [skillsApplied]);
+
   // Model chip — recorded by pulse in the stage session's fix-output workspace metadata.
   useEffect(() => {
     const sid = currentStage?.session_id;
@@ -1759,7 +2019,11 @@ export default function PulseFlowRunDetail() {
     };
   }, [currentStage?.session_id]);
 
-  const graphNodes = def?.graph?.nodes || [];
+  const graph = def?.graph || null;
+  const graphNodes = useMemo(() => (Array.isArray(graph?.nodes) ? graph.nodes : []), [graph]);
+  const graphEdges = useMemo(() => (Array.isArray(graph?.edges) ? graph.edges : []), [graph]);
+  const flowPipeline = useMemo(() => buildFlowPipeline(graphNodes), [graphNodes]);
+  const loopEdgeLabel = useMemo(() => buildLoopEdgeLabel(graphEdges), [graphEdges]);
   const allEvents = useMemo(() => {
     let merged = [];
     for (const events of Object.values(eventsByStage)) {
@@ -1776,8 +2040,21 @@ export default function PulseFlowRunDetail() {
     return [...set];
   }, [statsByStage]);
 
-  const doneCount = FLOW_PIPELINE.filter((p) => stageByNode[p.mode]?.status === 'completed').length;
+  const doneCount = flowPipeline.filter((p) => stageByNode[p.mode]?.status === 'completed').length;
   const issueNumber = trailingInt(run?.trigger_url);
+  const repoPRs = useMemo(
+    () =>
+      (flowRepos || [])
+        .filter((repo) => String(repo?.pr_url || '').trim())
+        .map((repo) => ({
+          repo: repo.repo_full_name || repo.full_name || '',
+          role: repo.role || '',
+          prUrl: repo.pr_url,
+          prNumber: trailingInt(repo.pr_url),
+          filesChanged: Number(repo.files_changed || 0),
+        })),
+    [flowRepos]
+  );
 
   // Summary strip: first sentence of the LLM summary as the headline, the rest behind "More".
   const summaryParts = useMemo(() => {
@@ -1788,14 +2065,25 @@ export default function PulseFlowRunDetail() {
     return { head, rest: s.slice(head.length).trim() };
   }, [run?.summary]);
 
-  // Outcome chips, derived from the flow memory (no backend dependency).
+  // Outcome chips, derived from the flow memory (no backend dependency). In a UT fix flow the
+  // coverage_verify section carries the authoritative PASS/FAIL — and the plain '## QA' heading
+  // prefix-matches the UT headings too, so the generic QA chip is suppressed there to avoid a
+  // duplicate chip for the same verdict.
   const outcomeChips = useMemo(() => {
     const chips = [];
-    const qa = sectionVerdict(parsedMemory.qa, 'PASS', 'FAIL');
+    const qa = parsedMemory.coverage_verify
+      ? null
+      : sectionVerdict(parsedMemory.qa, 'PASS', 'FAIL');
     if (qa)
       chips.push({
         tone: qa === 'pos' ? 'ok' : 'warn',
         text: qa === 'pos' ? 'QA · PASS' : 'QA · FAIL',
+      });
+    const ut = sectionVerdict(parsedMemory.coverage_verify, 'PASS', 'FAIL');
+    if (ut)
+      chips.push({
+        tone: ut === 'pos' ? 'ok' : 'warn',
+        text: ut === 'pos' ? 'UT · PASS' : 'UT · FAIL',
       });
     const rev = sectionVerdict(parsedMemory.reviewer, 'APPROVE', 'REQUEST');
     if (rev)
@@ -1809,7 +2097,7 @@ export default function PulseFlowRunDetail() {
         text: `↺ ${run.cycle_count} loopback${run.cycle_count > 1 ? 's' : ''}`,
       });
     return chips;
-  }, [parsedMemory.qa, parsedMemory.reviewer, run?.cycle_count]);
+  }, [parsedMemory.qa, parsedMemory.coverage_verify, parsedMemory.reviewer, run?.cycle_count]);
   const changeTotals = useMemo(() => {
     const files = changes?.files || [];
     return {
@@ -1901,11 +2189,14 @@ export default function PulseFlowRunDetail() {
   // built-in flow but not necessarily on custom graphs, so resolve mode → node id via the stage
   // runs first, then the graph.
   const focusStage = useCallback(
-    (mode) => {
-      setFocusedMode(mode);
-      const runsOfMode = stages.filter((s) => s.mode === mode);
-      const st = runsOfMode[runsOfMode.length - 1];
-      const nodeId = st?.node_id || graphNodes.find((n) => n.mode === mode)?.id || mode;
+    (stageId) => {
+      setFocusedMode(stageId);
+      const runsOfNode = stages.filter((s) => (s.node_id || s.mode) === stageId);
+      const st = runsOfNode[runsOfNode.length - 1];
+      const nodeId =
+        st?.node_id ||
+        graphNodes.find((n) => n.id === stageId || n.mode === stageId)?.id ||
+        stageId;
       const key = st?.id || `pending-${nodeId}`;
       setOpenByKey((prev) => ({ ...prev, [key]: true }));
       window.setTimeout(() => {
@@ -1942,7 +2233,7 @@ export default function PulseFlowRunDetail() {
     );
   }
 
-  const liveStageMode = currentStage && isRunning ? currentStage.mode : '';
+  const liveStageMode = currentStage && isRunning ? currentStage.node_id || currentStage.mode : '';
 
   return (
     <div className="mx-auto flex min-h-full max-w-[1380px] flex-col gap-4 p-5">
@@ -2058,6 +2349,7 @@ export default function PulseFlowRunDetail() {
               openByKey={openByKey}
               onToggle={(key, open) => setOpenByKey((prev) => ({ ...prev, [key]: open }))}
               now={now}
+              skillsByNode={skillsByNode}
             />
           ) : view === 'all' ? (
             <div className="rounded-xl border bg-card p-4">
@@ -2073,6 +2365,8 @@ export default function PulseFlowRunDetail() {
               impactLoading={impactLoading}
               prUrl={run?.pr_url}
               flowRunId={run?.id}
+              testSettings={testSettings}
+              fleet={fleet}
             />
           ) : (
             <RawLog events={allEvents} />
@@ -2132,6 +2426,28 @@ export default function PulseFlowRunDetail() {
                   ))}
                 </div>
               ) : null}
+              {uniqueSkills.length ? (
+                <div
+                  data-testid="flow-repo-skills"
+                  className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground"
+                >
+                  <span className="inline-flex items-center gap-1 font-semibold text-foreground">
+                    <Sparkles className="h-3 w-3 text-primary" /> Repo skills
+                  </span>
+                  {uniqueSkills.map((s) => (
+                    <span
+                      key={s.slug}
+                      title={`${s.name || s.slug}${s.path ? `\n${s.path}` : ''}${
+                        s.role ? `\nrole: ${s.role}` : ''
+                      }`}
+                      className="inline-flex max-w-full items-center gap-1 rounded-md border bg-card px-1.5 py-0.5 font-mono text-[10px] font-semibold"
+                    >
+                      {s.role ? <span className="text-primary">{s.role}</span> : null}
+                      <span className="truncate text-muted-foreground">{s.slug}</span>
+                    </span>
+                  ))}
+                </div>
+              ) : null}
               {sumOpen && summaryParts?.rest ? (
                 <Streamdown
                   className="prose prose-sm mt-2 max-w-none dark:prose-invert [overflow-wrap:anywhere] text-[12.5px] leading-relaxed text-muted-foreground
@@ -2167,22 +2483,65 @@ export default function PulseFlowRunDetail() {
                 {trailingInt(run.pr_url) ? ` #${trailingInt(run.pr_url)}` : ''}
               </a>
             ) : null}
+            {repoPRs.length > 1 ? (
+              <div className="mx-3.5 mt-3 rounded-lg border bg-background/60 p-2.5">
+                <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+                  <GitPullRequest className="h-3 w-3" />
+                  Repository PRs
+                </div>
+                <div className="space-y-1.5">
+                  {repoPRs.map((repo) => (
+                    <a
+                      key={`${repo.repo}:${repo.prUrl}`}
+                      href={repo.prUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={`${repo.repo || 'repository'} ${repo.role || ''} PR ${repo.prNumber || ''}${repo.filesChanged > 0 ? ` ${repo.filesChanged} file${repo.filesChanged === 1 ? '' : 's'}` : ''}`.trim()}
+                      className="flex items-center gap-2 rounded-md border border-transparent px-2 py-1.5 text-xs hover:border-primary/30 hover:bg-primary/5"
+                    >
+                      <span
+                        className="min-w-0 flex-1 truncate font-semibold text-foreground"
+                        title={repo.repo}
+                      >
+                        {repoShort(repo.repo)}
+                      </span>
+                      {repo.role ? (
+                        <Badge variant="outline" className="h-5 px-1.5 text-[10px]">
+                          {repo.role}
+                        </Badge>
+                      ) : null}
+                      <span className="font-mono text-[11px] text-primary">
+                        {repo.prNumber ? `#${repo.prNumber}` : 'PR'}
+                      </span>
+                      {repo.filesChanged > 0 ? (
+                        <span className="text-[11px] text-muted-foreground">
+                          {repo.filesChanged} file{repo.filesChanged === 1 ? '' : 's'}
+                        </span>
+                      ) : null}
+                    </a>
+                  ))}
+                </div>
+              </div>
+            ) : null}
 
             {/* pipeline stepper (horizontal miniature + loop arcs) */}
             <div className="mt-3 border-t px-3.5 pb-1 pt-3">
               <div className="mb-2 flex items-center justify-between text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
                 <span>Pipeline</span>
                 <span className="font-mono normal-case">
-                  {doneCount} / {FLOW_PIPELINE.length} done
+                  {doneCount} / {flowPipeline.length} done
                   {run.cycle_count > 0
                     ? ` · ${run.cycle_count} loopback${run.cycle_count > 1 ? 's' : ''}`
                     : ''}
                 </span>
               </div>
               <PulsePipelineStepper
+                pipeline={flowPipeline}
                 stages={stages}
                 onSelect={focusStage}
-                focusedMode={focusedMode || (isRunning ? currentStage?.mode || '' : '')}
+                focusedMode={focusedMode || (isRunning ? currentStage?.node_id || '' : '')}
+                matchKey="node_id"
+                loopEdgeLabel={loopEdgeLabel}
               />
             </div>
 
@@ -2209,7 +2568,7 @@ export default function PulseFlowRunDetail() {
                     <span className="truncate font-mono text-foreground">{run.branch_name}</span>
                     {currentStage && isRunning ? (
                       <span className="ml-auto text-[11px] text-sky-500">
-                        {currentStage.mode} · live
+                        {currentStage.node_id || currentStage.mode} · live
                       </span>
                     ) : null}
                   </div>
@@ -2260,6 +2619,14 @@ export default function PulseFlowRunDetail() {
 
               {railTab === 'risk' ? (
                 <div className="flex flex-col gap-3">
+                  {/* the originating test run's verdict + coverage, when this flow fixes one */}
+                  <UtCoveragePane
+                    testRunId={testRunId}
+                    bundle={utBundle}
+                    cov={utCov}
+                    loading={utLoading}
+                    error={utError}
+                  />
                   {/* real blast-radius counts straight off the impact payload (no risk score) */}
                   <RiskMetricStrip impactData={impactData} />
                   <ImpactPanel
@@ -2305,11 +2672,11 @@ export default function PulseFlowRunDetail() {
                       <div className="mb-2 flex items-center justify-between text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
                         <span>Stage activity</span>
                         <span className="font-mono normal-case">
-                          {doneCount} / {FLOW_PIPELINE.length} done
+                          {doneCount} / {flowPipeline.length} done
                         </span>
                       </div>
                       <div className="flex flex-col gap-1.5">
-                        {FLOW_PIPELINE.map((p) => {
+                        {flowPipeline.map((p) => {
                           const st = stageByNode[p.mode];
                           const status = String(st?.status || 'pending').toLowerCase();
                           const live = ACTIVE.has(status);

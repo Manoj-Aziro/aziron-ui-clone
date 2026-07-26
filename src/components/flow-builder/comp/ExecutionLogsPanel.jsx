@@ -80,9 +80,7 @@ export function ExecutionLogsPanel() {
   const flowBuilderCtx = useFlowBuilderContext();
   const flowId = flowBuilderCtx?.flowId || null;
 
-  const flowExecution = useAppSelector((state) =>
-    flowId ? state.flowChat?.chats?.[String(flowId)]?.flowExecution || null : null
-  );
+  const flowExecution = useAppSelector((state) => state.flowExecution || null);
 
   const flowEvents = flowExecution?.events;
   const flowExecutionId = flowExecution?.executionId || null;
@@ -107,12 +105,12 @@ export function ExecutionLogsPanel() {
 
   const shortExecutionId = useMemo(() => {
     if (!flowExecutionId) return null;
-    return String(flowExecutionId).replace(/-/g, '').slice(0, 8);
+    return String(flowExecutionId).replaceAll('-', '').slice(0, 8);
   }, [flowExecutionId]);
 
   const formatShortId = (id) => {
     if (!id) return null;
-    return String(id).replace(/-/g, '').slice(0, 8);
+    return String(id).replaceAll('-', '').slice(0, 8);
   };
 
   useEffect(() => {
@@ -148,8 +146,7 @@ export function ExecutionLogsPanel() {
                 {accumulatedFlowEvents.map((logEvent, index) => {
                   const timeLabel = formatLogTime(logEvent.timestamp);
                   const nodeLabel = logEvent.nodeName || logEvent.nodeId || 'flow';
-                  const messageText =
-                    logEvent.message || (logEvent.nodeOutput && logEvent.nodeOutput.message) || '';
+                  const messageText = logEvent.message || logEvent.nodeOutput?.message || '';
                   const dotClass = getLogDotClass(logEvent.eventType);
                   const isFailureEvent = dotClass === 'bg-red-500';
 

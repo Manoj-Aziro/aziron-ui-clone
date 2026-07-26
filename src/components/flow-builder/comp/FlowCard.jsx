@@ -2,6 +2,7 @@ import { IconDotsVertical } from '@tabler/icons-react';
 import { ArrowRight, Clock, Globe, ListOrdered, Lock, Pencil, Trash2, Zap } from 'lucide-react';
 import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import PropTypes from 'prop-types';
 
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 
@@ -17,6 +18,150 @@ import { getTimeAgo } from '../utils';
 import { FlowAccessBadge } from './FlowBadges';
 import { isFlowFailed } from './flowStatus';
 import { flowTileGradient } from './flowTile';
+
+const flowPropType = PropTypes.shape({
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  name: PropTypes.string,
+  description: PropTypes.string,
+  user_id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  read_only: PropTypes.bool,
+  visibility: PropTypes.string,
+  version: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  step_count: PropTypes.number,
+  steps: PropTypes.array,
+  execution_count: PropTypes.number,
+  runs: PropTypes.number,
+  last_execution: PropTypes.shape({
+    completed_at: PropTypes.string,
+    started_at: PropTypes.string,
+    status: PropTypes.string,
+  }),
+  lastRun: PropTypes.string,
+});
+
+function FlowCardActions({
+  canDelete,
+  canEdit,
+  canPublish,
+  canUnpublish,
+  flow,
+  onDeleteFlow,
+  onEditFlow,
+  onOpenFlow,
+  onPublishFlow,
+  onUnpublishFlow,
+  open,
+  setOpen,
+  t,
+}) {
+  const handleEdit = (event) => {
+    event.stopPropagation();
+    setOpen(false);
+    if (onEditFlow) {
+      onEditFlow(flow);
+    } else {
+      onOpenFlow(flow);
+    }
+  };
+
+  const handlePublish = (event) => {
+    event.stopPropagation();
+    setOpen(false);
+    onPublishFlow?.(flow);
+  };
+
+  const handleUnpublish = (event) => {
+    event.stopPropagation();
+    setOpen(false);
+    onUnpublishFlow?.(flow);
+  };
+
+  const handleDelete = (event) => {
+    event.stopPropagation();
+    setOpen(false);
+    onDeleteFlow?.(flow);
+  };
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label={t('moreOptions')}
+          onClick={(event) => {
+            event.stopPropagation();
+            setOpen((prev) => !prev);
+          }}
+          className={cn(
+            'inline-flex size-[26px] shrink-0 items-center justify-center rounded-md transition-all duration-150',
+            'hover:bg-accent hover:text-foreground',
+            'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+            'text-muted-foreground',
+            open
+              ? 'pointer-events-auto translate-y-0 opacity-100'
+              : 'pointer-events-none -translate-y-0.5 opacity-0 group-hover/card:pointer-events-auto group-hover/card:translate-y-0 group-hover/card:opacity-100'
+          )}
+        >
+          <IconDotsVertical className="h-4 w-4" />
+        </button>
+      </PopoverTrigger>
+
+      <PopoverContent
+        align="end"
+        className="w-40 p-1"
+        style={{ zIndex: 200 }}
+        onClick={(event) => event.stopPropagation()}
+      >
+        {canEdit && (
+          <button
+            type="button"
+            onClick={handleEdit}
+            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
+          >
+            <Pencil className="size-3.5 text-muted-foreground" />
+            {t('actions.editFlow', 'Edit flow')}
+          </button>
+        )}
+
+        {canPublish && (
+          <button
+            type="button"
+            onClick={handlePublish}
+            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
+          >
+            <Globe className="size-3.5 text-muted-foreground" />
+            {t('actions.publishFlow', 'Publish')}
+          </button>
+        )}
+
+        {canUnpublish && (
+          <button
+            type="button"
+            onClick={handleUnpublish}
+            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
+          >
+            <Lock className="size-3.5 text-muted-foreground" />
+            {t('actions.unpublishFlow', 'Unpublish')}
+          </button>
+        )}
+
+        {canDelete && (
+          <>
+            <Separator className="my-1" />
+            <button
+              type="button"
+              onClick={handleDelete}
+              className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-destructive transition-colors hover:bg-destructive/10"
+            >
+              <Trash2 className="size-3.5" />
+              {t('card.delete', 'Delete')}
+            </button>
+          </>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 export function FlowCard({
   flow,
@@ -44,11 +189,13 @@ export function FlowCard({
 
   const rawVersion = flow.version ? String(flow.version) : '';
 
-  const versionLabel = rawVersion
-    ? rawVersion.startsWith('v')
-      ? rawVersion
-      : `v${rawVersion}`
-    : 'v1.0.1';
+  let versionLabel = 'v1.0.1';
+  if (rawVersion) {
+    versionLabel = rawVersion;
+    if (!rawVersion.startsWith('v')) {
+      versionLabel = `v${rawVersion}`;
+    }
+  }
 
   const stepCount = Number.isFinite(flow?.step_count) ? flow.step_count : (flow.steps?.length ?? 0);
 
@@ -140,103 +287,21 @@ export function FlowCard({
             </div>
 
             {hasActions && (
-              <Popover open={open} onOpenChange={setOpen}>
-                <PopoverTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label={t('moreOptions')}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      setOpen((prev) => !prev);
-                    }}
-                    className={cn(
-                      'inline-flex size-[26px] shrink-0 items-center justify-center rounded-md transition-all duration-150',
-                      'hover:bg-accent hover:text-foreground',
-                      'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
-                      'text-muted-foreground',
-                      open
-                        ? 'pointer-events-auto translate-y-0 opacity-100'
-                        : 'pointer-events-none -translate-y-0.5 opacity-0 group-hover/card:pointer-events-auto group-hover/card:translate-y-0 group-hover/card:opacity-100'
-                    )}
-                  >
-                    <IconDotsVertical className="h-4 w-4" />
-                  </button>
-                </PopoverTrigger>
-
-                <PopoverContent
-                  align="end"
-                  className="w-40 p-1"
-                  style={{ zIndex: 200 }}
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  {canEdit && (
-                    <button
-                      type="button"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        setOpen(false);
-                        if (onEditFlow) {
-                          onEditFlow(flow);
-                        } else {
-                          onOpenFlow(flow);
-                        }
-                      }}
-                      className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
-                    >
-                      <Pencil className="size-3.5 text-muted-foreground" />
-                      {t('actions.editFlow', 'Edit flow')}
-                    </button>
-                  )}
-
-                  {canPublish && (
-                    <button
-                      type="button"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        setOpen(false);
-                        onPublishFlow?.(flow);
-                      }}
-                      className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
-                    >
-                      <Globe className="size-3.5 text-muted-foreground" />
-                      {t('actions.publishFlow', 'Publish')}
-                    </button>
-                  )}
-
-                  {canUnpublish && (
-                    <button
-                      type="button"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        setOpen(false);
-                        onUnpublishFlow?.(flow);
-                      }}
-                      className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
-                    >
-                      <Lock className="size-3.5 text-muted-foreground" />
-                      {t('actions.unpublishFlow', 'Unpublish')}
-                    </button>
-                  )}
-
-                  {canDelete && (
-                    <>
-                      <Separator className="my-1" />
-                      <button
-                        type="button"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          setOpen(false);
-                          onDeleteFlow?.(flow);
-                        }}
-                        className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-destructive transition-colors hover:bg-destructive/10"
-                      >
-                        <Trash2 className="size-3.5" />
-                        {t('card.delete', 'Delete')}
-                      </button>
-                    </>
-                  )}
-                </PopoverContent>
-              </Popover>
+              <FlowCardActions
+                canDelete={canDelete}
+                canEdit={canEdit}
+                canPublish={canPublish}
+                canUnpublish={canUnpublish}
+                flow={flow}
+                onDeleteFlow={onDeleteFlow}
+                onEditFlow={onEditFlow}
+                onOpenFlow={onOpenFlow}
+                onPublishFlow={onPublishFlow}
+                onUnpublishFlow={onUnpublishFlow}
+                open={open}
+                setOpen={setOpen}
+                t={t}
+              />
             )}
           </div>
 
@@ -280,6 +345,32 @@ export function FlowCard({
     </Card>
   );
 }
+
+FlowCardActions.propTypes = {
+  canDelete: PropTypes.bool,
+  canEdit: PropTypes.bool,
+  canPublish: PropTypes.bool,
+  canUnpublish: PropTypes.bool,
+  flow: flowPropType,
+  onDeleteFlow: PropTypes.func,
+  onEditFlow: PropTypes.func,
+  onOpenFlow: PropTypes.func,
+  onPublishFlow: PropTypes.func,
+  onUnpublishFlow: PropTypes.func,
+  open: PropTypes.bool,
+  setOpen: PropTypes.func,
+  t: PropTypes.func,
+};
+
+FlowCard.propTypes = {
+  flow: flowPropType,
+  index: PropTypes.number,
+  onOpenFlow: PropTypes.func,
+  onEditFlow: PropTypes.func,
+  onDeleteFlow: PropTypes.func,
+  onPublishFlow: PropTypes.func,
+  onUnpublishFlow: PropTypes.func,
+};
 
 // Memoize to avoid re-renders when parent list re-renders
 export const MemoFlowCard = memo(FlowCard);

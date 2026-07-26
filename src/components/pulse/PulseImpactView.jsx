@@ -32,8 +32,13 @@ function fileStatusTag(status) {
   return FILE_STATUS_TAG[String(status || '').toLowerCase()] || FILE_STATUS_TAG.modified;
 }
 
-function ChangedFileRow({ file, overview, churn }) {
-  const tag = fileStatusTag(file.status);
+function ChangedFileRow({ file, overview, churn, rcaMode = false }) {
+  const tag = rcaMode
+    ? {
+        label: 'ref',
+        cls: 'border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300',
+      }
+    : fileStatusTag(file.status);
   const deletions = Number(file.deletions) || 0;
   return (
     <div className="border-b py-1.5 last:border-b-0">
@@ -76,6 +81,18 @@ export default function PulseImpactView({ output = null }) {
   const [showAllContext, setShowAllContext] = useState(false);
 
   const evidence = output?.evidence_refs || {};
+  // PR-review payloads also run on the native_pulse runner — a PR reference means this is
+  // a review, not RCA citation evidence. Like the repo metadata below, PR markers may live
+  // on the output itself or only under evidence_refs.
+  const isPrReview = Boolean(
+    output?.pr_number ||
+    output?.pr_url ||
+    output?.review_status ||
+    evidence.pr_number ||
+    evidence.pr_url
+  );
+  const rcaMode =
+    output?.session_type === 'rca' || (!isPrReview && evidence.runner === 'native_pulse');
   const repoFullName =
     output?.repo_full_name || evidence.repo_full_name || evidence.head_repo || '';
   const [org, repoName] = repoFullName.includes('/') ? repoFullName.split('/') : ['', repoFullName];
@@ -87,7 +104,10 @@ export default function PulseImpactView({ output = null }) {
     return new Map(list.map((x) => [x.filename, x.overview]));
   }, [output]);
 
-  const changedCount = evidence.changed_files ?? output?.changed_files ?? evidenceFiles.length ?? 0;
+  const citationCount = Array.isArray(evidence.citations) ? evidence.citations.length : 0;
+  const changedCount = rcaMode
+    ? findingsFiles.length || evidenceFiles.length || citationCount
+    : (evidence.changed_files ?? output?.changed_files ?? evidenceFiles.length ?? 0);
 
   const contextFiles = Array.isArray(evidence.context_files) ? evidence.context_files : [];
   const changedNames = new Set(
@@ -106,8 +126,10 @@ export default function PulseImpactView({ output = null }) {
 
   if (!hasChanged && !hasFindingsFiles) {
     return (
-      <EmptyState icon={GitFork} title="Single-repo change">
-        No cross-repo impact detected — this PR changes files in one repository only.
+      <EmptyState icon={GitFork} title={rcaMode ? 'Single-repo RCA' : 'Single-repo change'}>
+        {rcaMode
+          ? 'No cross-repo citation evidence was produced for this RCA run.'
+          : 'No cross-repo impact detected — this PR changes files in one repository only.'}
       </EmptyState>
     );
   }
@@ -125,14 +147,16 @@ export default function PulseImpactView({ output = null }) {
             {repoName || 'this repository'}
           </div>
           <div className="text-[10.5px] text-muted-foreground">
-            Single-repo change — impact contained in this repository
+            {rcaMode
+              ? 'Single-repo RCA citation evidence'
+              : 'Single-repo change — impact contained in this repository'}
           </div>
         </div>
       </div>
 
       {/* changed files */}
       <SecHeader>
-        {changedCount} changed file{changedCount === 1 ? '' : 's'}
+        {changedCount} {rcaMode ? 'cited' : 'changed'} file{changedCount === 1 ? '' : 's'}
       </SecHeader>
       {hasChanged
         ? evidenceFiles.map((file) => (
@@ -141,6 +165,7 @@ export default function PulseImpactView({ output = null }) {
               file={file}
               overview={overviewByName.get(file.filename)}
               churn
+              rcaMode={rcaMode}
             />
           ))
         : findingsFiles.map((file) => (
@@ -149,6 +174,7 @@ export default function PulseImpactView({ output = null }) {
               file={{ filename: file.filename }}
               overview={file.overview}
               churn={false}
+              rcaMode={rcaMode}
             />
           ))}
 

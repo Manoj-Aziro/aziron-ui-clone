@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
+  ArrowRight,
   Check,
   Cpu,
   Flame,
@@ -31,6 +32,14 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
+import {
+  SERVER_TEST_RUN_DEFAULTS,
+  rolloutDetail,
+  rolloutLabel,
+  runtimeStatusLabel,
+  selectionPreviewLabel,
+  testRunDefaults,
+} from '@/lib/pulse/runDefaults';
 import { pulseApi } from '@/services/pulseApiService';
 
 const SOURCES = [
@@ -81,12 +90,17 @@ const SELECTION_MODES = [
 ];
 
 const RISK_BUDGETS = [
-  { key: 'aggressive', label: 'Aggressive', selected: '~6 / 325' },
-  { key: 'balanced', label: 'Balanced', selected: '~2 / 325' },
-  { key: 'safe', label: 'Safe', selected: '~11 / 325' },
+  { key: 'aggressive', label: 'Aggressive' },
+  { key: 'balanced', label: 'Balanced' },
+  { key: 'safe', label: 'Safe' },
 ];
 
-const RUNTIME_POOLS = ['k8s-pr-pipelines', 'pulse-fleet-ut', 'pulse-fleet-e2e'];
+const WIZARD_STEPS = [
+  { label: 'Source', detail: 'what to test' },
+  { label: 'Scope', detail: 'which suites' },
+  { label: 'Runtime', detail: 'where it runs' },
+  { label: 'Review', detail: 'confirm & run' },
+];
 
 function parsePRURL(value) {
   try {
@@ -193,7 +207,57 @@ function RuntimeTile({ icon: Icon, label, value, note }) {
   );
 }
 
-function PulseStartRunForm({ embedded = false, onCreated }) {
+function PreviewRow({ label, value }) {
+  return (
+    <div className="flex items-start justify-between gap-3 border-b py-2.5 text-xs last:border-0">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="max-w-[11rem] break-words text-right font-semibold">{value}</span>
+    </div>
+  );
+}
+
+function WizardStepRail({ step }) {
+  return (
+    <nav aria-label="Start run progress" className="hidden border-r bg-muted/25 px-4 py-5 lg:block">
+      <ol>
+        {WIZARD_STEPS.map((item, index) => {
+          const isActive = step === index;
+          const isComplete = step > index;
+          return (
+            <li key={item.label} className="relative flex gap-3 pb-7 last:pb-0">
+              {index < WIZARD_STEPS.length - 1 ? (
+                <span
+                  className={cn(
+                    'absolute left-3 top-7 h-[calc(100%-1.5rem)] w-px bg-border',
+                    isComplete && 'bg-emerald-400'
+                  )}
+                />
+              ) : null}
+              <span
+                className={cn(
+                  'relative z-10 grid h-7 w-7 shrink-0 place-items-center rounded-full border bg-background text-xs font-bold text-muted-foreground',
+                  isActive &&
+                    'border-primary bg-primary text-primary-foreground ring-4 ring-primary/15',
+                  isComplete && 'border-emerald-600 bg-emerald-600 text-white'
+                )}
+              >
+                {isComplete ? <Check className="h-4 w-4" /> : index + 1}
+              </span>
+              <span className="pt-0.5">
+                <span className={cn('block text-xs font-bold', isActive && 'text-primary')}>
+                  {item.label}
+                </span>
+                <span className="mt-1 block text-[11px] text-muted-foreground">{item.detail}</span>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}
+
+function PulseStartRunForm({ embedded = false, onCancel, onCreated }) {
   const navigate = useNavigate();
   const [source, setSource] = useState('pr');
   const [prUrl, setPrUrl] = useState('');
@@ -201,19 +265,36 @@ function PulseStartRunForm({ embedded = false, onCreated }) {
   const [connections, setConnections] = useState([]);
   const [scope, setScope] = useState({ unit: true, e2e: false });
   const [selectionMode, setSelectionMode] = useState('pulse_selected');
-  const [riskBudget, setRiskBudget] = useState('balanced');
-  const [includeQuarantined, setIncludeQuarantined] = useState(false);
-  const [runtimePool, setRuntimePool] = useState('k8s-pr-pipelines');
-  const [runnerCount, setRunnerCount] = useState(4);
+  const [riskBudget, setRiskBudget] = useState(SERVER_TEST_RUN_DEFAULTS.riskBudget);
+  const [includeQuarantined, setIncludeQuarantined] = useState(
+    SERVER_TEST_RUN_DEFAULTS.includeQuarantined
+  );
+  const [runtimePool, setRuntimePool] = useState(SERVER_TEST_RUN_DEFAULTS.runtimePool);
+  const [runnerCount, setRunnerCount] = useState(SERVER_TEST_RUN_DEFAULTS.runnerCount);
+  const [testSettings, setTestSettings] = useState({});
+  const [fleet, setFleet] = useState(null);
   const [creating, setCreating] = useState(false);
   const [loadingConnections, setLoadingConnections] = useState(true);
+  const [step, setStep] = useState(0);
 
   useEffect(() => {
     let alive = true;
-    pulseApi
-      .gitConnections()
-      .then((data) => {
-        if (alive) setConnections(data?.connections || []);
+    Promise.all([
+      pulseApi.gitConnections(),
+      pulseApi.testControlSettings().catch(() => null),
+      pulseApi.fleet().catch(() => null),
+    ])
+      .then(([data, settingsRes, fleetRes]) => {
+        if (!alive) return;
+        const settings = settingsRes?.settings || {};
+        const defaults = testRunDefaults({ settings, fleet: fleetRes });
+        setConnections(data?.connections || []);
+        setTestSettings(settings);
+        setFleet(fleetRes);
+        setRiskBudget(defaults.riskBudget);
+        setIncludeQuarantined(defaults.includeQuarantined);
+        setRuntimePool(defaults.runtimePool);
+        setRunnerCount(defaults.runnerCount);
       })
       .catch((error) => toast.error(error.message || 'Failed to load connected repos'))
       .finally(() => alive && setLoadingConnections(false));
@@ -232,7 +313,18 @@ function PulseStartRunForm({ embedded = false, onCreated }) {
       )
     : null;
   const effectiveConnection = selectedConnection || matchedConnection;
-  const selectedBudget = RISK_BUDGETS.find((item) => item.key === riskBudget) || RISK_BUDGETS[1];
+  const defaults = useMemo(
+    () =>
+      testRunDefaults({
+        settings: testSettings,
+        fleet,
+        repoFullName: effectiveConnection?.repo_full_name || pr?.repo,
+      }),
+    [effectiveConnection?.repo_full_name, fleet, pr?.repo, testSettings]
+  );
+  const selectedWillRun = selectionPreviewLabel(selectionMode);
+  const rolloutMode = rolloutLabel(defaults.rolloutMode);
+  const runtimeStatus = runtimeStatusLabel(fleet);
   const scopeText = [scope.unit && 'unit', scope.e2e && 'e2e'].filter(Boolean).join(' + ');
   const canCreate = source === 'pr' && Boolean(pr) && (scope.unit || scope.e2e) && !creating;
 
@@ -264,11 +356,10 @@ function PulseStartRunForm({ embedded = false, onCreated }) {
         includeQuarantined,
         runtime: {
           pool: runtimePool,
-          runnerCount: Number(runnerCount) || 4,
+          runnerCount: Number(runnerCount) || defaults.runnerCount,
         },
         metadata: {
           entryPoint: 'pulse_start_run_page',
-          uiModel: 'test_control_v26',
           repoFullName: effectiveConnection?.repo_full_name || pr.repo,
         },
       });
@@ -282,6 +373,289 @@ function PulseStartRunForm({ embedded = false, onCreated }) {
       setCreating(false);
     }
   };
+
+  const handleContinue = () => {
+    if (step === 0 && !pr) {
+      toast.error('Enter a valid GitHub PR URL before continuing');
+      return;
+    }
+    if (step < WIZARD_STEPS.length - 1) {
+      setStep((current) => current + 1);
+      return;
+    }
+    createRun();
+  };
+
+  if (embedded) {
+    const previewRows = [
+      ['Source', pr ? `PR #${pr.prNumber}` : 'Pull request'],
+      ['Repo', effectiveConnection?.repo_full_name || pr?.repo || 'Auto-match'],
+      ['Scope', scopeText || 'unit'],
+      ['Selection', selectionMode === 'full_suite' ? 'full suite' : `Pulse · ${riskBudget}`],
+      ['Will run', selectedWillRun],
+      ['Runtime', `${runtimePool} · ${runnerCount || defaults.runnerCount}`],
+      ['Rollout', rolloutMode.toLowerCase()],
+    ];
+
+    return (
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto] lg:grid-cols-[10.75rem_minmax(0,1fr)_18.5rem] lg:grid-rows-1">
+          <WizardStepRail step={step} />
+
+          <div className="min-h-0 overflow-y-auto px-5 py-5 sm:px-7">
+            <div className="mb-5 flex gap-1 lg:hidden" aria-label={`Step ${step + 1} of 4`}>
+              {WIZARD_STEPS.map((item, index) => (
+                <span
+                  key={item.label}
+                  className={cn('h-1 flex-1 rounded-full bg-muted', index <= step && 'bg-primary')}
+                />
+              ))}
+            </div>
+
+            {step === 0 ? (
+              <section aria-labelledby="start-run-source-title">
+                <h2 id="start-run-source-title" className="text-base font-extrabold">
+                  Trigger source
+                </h2>
+                <p className="mb-5 mt-1 text-xs text-muted-foreground">
+                  What change should Pulse test?
+                </p>
+                <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                  {SOURCES.map((item) => (
+                    <SourceCard
+                      key={item.key}
+                      source={item}
+                      active={source === item.key}
+                      onSelect={setSource}
+                    />
+                  ))}
+                </div>
+                <div className="mt-4 space-y-3">
+                  <label className="grid gap-1.5">
+                    <span className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+                      GitHub / Gerrit change URL
+                    </span>
+                    <Input
+                      autoFocus
+                      value={prUrl}
+                      onChange={(event) => setPrUrl(event.target.value)}
+                      placeholder="https://github.com/org/repo/pull/123"
+                      aria-invalid={Boolean(prUrl) && !pr}
+                    />
+                  </label>
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <Link2 className="h-3.5 w-3.5" />
+                    {pr
+                      ? `Matched PR #${pr.prNumber} to ${effectiveConnection?.repo_full_name || pr.repo}`
+                      : 'Pulse matches the URL to a connected repo.'}
+                  </div>
+                  <label className="grid gap-1.5">
+                    <span className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+                      Connected repo
+                    </span>
+                    <select
+                      value={repoId}
+                      onChange={(event) => setRepoId(event.target.value)}
+                      className="h-10 rounded-md border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
+                    >
+                      <option value="">
+                        {loadingConnections
+                          ? 'Loading connected repos...'
+                          : 'Auto-match from PR URL'}
+                      </option>
+                      {connections.map((connection) => (
+                        <option key={connection.id} value={connection.id}>
+                          {connection.repo_full_name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              </section>
+            ) : null}
+
+            {step === 1 ? (
+              <section aria-labelledby="start-run-scope-title">
+                <h2 id="start-run-scope-title" className="text-base font-extrabold">
+                  Test scope
+                </h2>
+                <p className="mb-5 mt-1 text-xs text-muted-foreground">
+                  Which suites are in play, and how aggressively should Pulse select?
+                </p>
+                <div className="rounded-xl border bg-card p-4">
+                  <div className="text-xs font-bold">Suites</div>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <ToggleChip active={scope.unit} onClick={() => setScopeValue('unit')}>
+                      <TestTube2 className="h-3.5 w-3.5" /> Unit tests
+                    </ToggleChip>
+                    <ToggleChip active={scope.e2e} onClick={() => setScopeValue('e2e')}>
+                      <Globe2 className="h-3.5 w-3.5" /> e2e tests
+                    </ToggleChip>
+                  </div>
+                </div>
+                <div className="mt-3 space-y-5 rounded-xl border bg-card p-4">
+                  <div>
+                    <div className="mb-2 text-xs font-bold">Selection</div>
+                    <Segmented
+                      options={SELECTION_MODES}
+                      value={selectionMode}
+                      onChange={setSelectionMode}
+                    />
+                  </div>
+                  <div>
+                    <div className="mb-2 text-xs font-bold">Risk budget</div>
+                    <Segmented options={RISK_BUDGETS} value={riskBudget} onChange={setRiskBudget} />
+                  </div>
+                  <label className="flex items-center gap-2 border-t pt-4 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={includeQuarantined}
+                      onChange={(event) => setIncludeQuarantined(event.target.checked)}
+                      className="h-4 w-4 rounded border"
+                    />
+                    Include quarantined flakes
+                  </label>
+                </div>
+              </section>
+            ) : null}
+
+            {step === 2 ? (
+              <section aria-labelledby="start-run-runtime-title">
+                <h2 id="start-run-runtime-title" className="text-base font-extrabold">
+                  Runtime
+                </h2>
+                <p className="mb-5 mt-1 text-xs text-muted-foreground">
+                  Where the selected tests execute.
+                </p>
+                <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_9rem]">
+                  <label className="grid gap-1.5">
+                    <span className="text-xs font-semibold text-muted-foreground">Runner pool</span>
+                    <select
+                      value={runtimePool}
+                      onChange={(event) => setRuntimePool(event.target.value)}
+                      className="h-10 rounded-md border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
+                    >
+                      {defaults.runtimePools.map((pool) => (
+                        <option key={pool} value={pool}>
+                          {pool}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="grid gap-1.5">
+                    <span className="text-xs font-semibold text-muted-foreground">Runners</span>
+                    <Input
+                      type="number"
+                      min="1"
+                      max={defaults.maxRunnerCount}
+                      value={runnerCount}
+                      onChange={(event) => setRunnerCount(event.target.value)}
+                    />
+                  </label>
+                </div>
+                <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                  <RuntimeTile
+                    icon={Flame}
+                    label="Pool"
+                    value={runtimeStatus.value}
+                    note={runtimeStatus.note}
+                  />
+                  <RuntimeTile
+                    icon={Cpu}
+                    label="Runners"
+                    value={`${runnerCount || defaults.runnerCount} parallel`}
+                    note={`max ${defaults.maxRunnerCount}`}
+                  />
+                  <RuntimeTile
+                    icon={Package}
+                    label="Artifacts"
+                    value="run-provided"
+                    note="available after execution"
+                  />
+                </div>
+              </section>
+            ) : null}
+
+            {step === 3 ? (
+              <section aria-labelledby="start-run-review-title">
+                <h2 id="start-run-review-title" className="text-base font-extrabold">
+                  Review &amp; run
+                </h2>
+                <p className="mb-5 mt-1 text-xs text-muted-foreground">
+                  Confirm the resolved configuration. Nothing runs until you press Start.
+                </p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {previewRows.map(([label, value]) => (
+                    <div key={label} className="rounded-lg border bg-muted/20 p-3">
+                      <div className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+                        {label}
+                      </div>
+                      <div className="mt-1 break-words text-sm font-semibold">{value}</div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+          </div>
+
+          <aside className="max-h-48 min-h-0 overflow-y-auto border-t bg-muted/25 p-5 lg:max-h-none lg:border-l lg:border-t-0">
+            <h2 className="mb-3 flex items-center gap-2 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+              <span className="h-2 w-2 rounded-full bg-emerald-600 ring-4 ring-emerald-500/15" />
+              Run preview
+            </h2>
+            {previewRows.map(([label, value]) => (
+              <PreviewRow key={label} label={label} value={value} />
+            ))}
+            <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
+              {selectionMode === 'full_suite'
+                ? 'Full-suite run: no cut-line. Coverage and flake verdicts re-baseline this repository.'
+                : `Pulse symbol-impact plus predicted P(fail) at the ${riskBudget} budget. The exact selection resolves after the backend evaluates the change.`}
+            </p>
+            <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
+              <b>{rolloutMode} mode</b> — {rolloutDetail(rolloutMode)}.
+            </div>
+          </aside>
+        </div>
+
+        <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t bg-card px-4 py-3 sm:px-6">
+          <Button variant="ghost" onClick={onCancel}>
+            Cancel
+          </Button>
+          <div className="flex gap-1.5" aria-hidden="true">
+            {WIZARD_STEPS.map((item, index) => (
+              <span
+                key={item.label}
+                className={cn('h-2 w-2 rounded-full bg-muted', index === step && 'w-5 bg-primary')}
+              />
+            ))}
+          </div>
+          <div className="ml-auto flex items-center gap-2">
+            <Button
+              variant="ghost"
+              disabled={step === 0 || creating}
+              onClick={() => setStep((current) => Math.max(0, current - 1))}
+            >
+              <ArrowLeft className="h-4 w-4" /> Back
+            </Button>
+            <Button variant="outline" disabled={!canCreate} onClick={() => createRun('dry_run')}>
+              <ShieldCheck className="h-4 w-4" />
+              <span className="hidden sm:inline">Dry-run selection</span>
+              <span className="sm:hidden">Dry run</span>
+            </Button>
+            <Button disabled={step === 0 ? !pr : !canCreate} onClick={handleContinue}>
+              {creating ? (
+                <RefreshCw className="h-4 w-4 animate-spin" />
+              ) : step === 3 ? (
+                <Play className="h-4 w-4" />
+              ) : null}
+              {step === 3 ? 'Start run' : 'Continue'}
+              {step < 3 ? <ArrowRight className="h-4 w-4" /> : null}
+            </Button>
+          </div>
+        </footer>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -416,8 +790,13 @@ function PulseStartRunForm({ embedded = false, onCreated }) {
               </span>
               <h2 className="text-sm font-semibold">Runtime</h2>
               <span className="ml-auto inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                k8s - PR_Pipelines pool
+                <span
+                  className={cn(
+                    'h-1.5 w-1.5 rounded-full',
+                    runtimeStatus.live ? 'bg-emerald-500' : 'bg-amber-500'
+                  )}
+                />
+                {runtimePool} pool
               </span>
             </div>
             <div className="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_9rem]">
@@ -428,7 +807,7 @@ function PulseStartRunForm({ embedded = false, onCreated }) {
                   onChange={(event) => setRuntimePool(event.target.value)}
                   className="h-10 rounded-md border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
                 >
-                  {RUNTIME_POOLS.map((pool) => (
+                  {defaults.runtimePools.map((pool) => (
                     <option key={pool} value={pool}>
                       {pool}
                     </option>
@@ -440,25 +819,30 @@ function PulseStartRunForm({ embedded = false, onCreated }) {
                 <Input
                   type="number"
                   min="1"
-                  max="64"
+                  max={defaults.maxRunnerCount}
                   value={runnerCount}
                   onChange={(event) => setRunnerCount(event.target.value)}
                 />
               </label>
             </div>
             <div className="grid gap-3 border-t p-4 sm:grid-cols-3">
-              <RuntimeTile icon={Flame} label="Pool" value="warm - 6 ready" note="lease in ~3s" />
+              <RuntimeTile
+                icon={Flame}
+                label="Pool"
+                value={runtimeStatus.value}
+                note={runtimeStatus.note}
+              />
               <RuntimeTile
                 icon={Cpu}
                 label="Runners"
-                value={`${runnerCount || 4} parallel`}
-                note="framework shards"
+                value={`${runnerCount || defaults.runnerCount} parallel`}
+                note={`max ${defaults.maxRunnerCount}`}
               />
               <RuntimeTile
                 icon={Package}
                 label="Artifacts"
-                value="JUnit - cov - traces"
-                note="captured + signed"
+                value="run-provided"
+                note="available after execution"
               />
             </div>
           </section>
@@ -478,13 +862,10 @@ function PulseStartRunForm({ embedded = false, onCreated }) {
                   'Selection',
                   selectionMode === 'full_suite' ? 'full suite' : `Pulse selection - ${riskBudget}`,
                 ],
-                [
-                  'Will run',
-                  selectionMode === 'full_suite' ? 'full requested suite' : selectedBudget.selected,
-                ],
+                ['Will run', selectedWillRun],
                 ['Quarantined', includeQuarantined ? 'included' : 'excluded'],
-                ['Runtime', `${runtimePool} - ${runnerCount || 4} runners`],
-                ['Rollout', 'shadow (observe only)'],
+                ['Runtime', `${runtimePool} - ${runnerCount || defaults.runnerCount} runners`],
+                ['Rollout', `${rolloutMode} (${rolloutDetail(rolloutMode)})`],
               ].map(([label, value]) => (
                 <div key={label} className="flex items-center justify-between gap-3">
                   <span className="text-muted-foreground">{label}</span>
@@ -495,7 +876,7 @@ function PulseStartRunForm({ embedded = false, onCreated }) {
             <div className="border-t px-4 py-2.5 text-xs leading-relaxed text-muted-foreground">
               {selectionMode === 'full_suite'
                 ? 'Full-suite run: no cut-line. Coverage and flake verdicts re-baseline the risk model for this repo.'
-                : `Pulse symbol impact plus predicted P(fail) at the ${riskBudget} budget selects ${selectedBudget.selected}; the rest reuse cache where possible.`}
+                : `Pulse symbol impact plus predicted P(fail) at the ${riskBudget} budget. Selection preview appears after the backend evaluates the PR.`}
             </div>
             <div className="space-y-2 border-t p-4">
               <Button className="w-full" disabled={!canCreate} onClick={() => createRun()}>
@@ -524,8 +905,8 @@ function PulseStartRunForm({ embedded = false, onCreated }) {
               <span className="font-semibold">
                 {effectiveConnection?.repo_full_name || 'Selected repo'}
               </span>{' '}
-              starts in <span className="font-mono">shadow</span> mode. This run observes and
-              reports until Settings promotes the repo to enforce.
+              starts in <span className="font-mono">{rolloutMode}</span> mode.{' '}
+              {rolloutDetail(rolloutMode)}.
             </div>
           </div>
         </aside>
@@ -537,16 +918,22 @@ function PulseStartRunForm({ embedded = false, onCreated }) {
 export function PulseStartRunDialog({ open, onOpenChange, onCreated }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[1180px] p-0 lg:w-[86%]" bodyClassName="flex flex-col">
+      <DialogContent
+        className="h-[min(94svh,680px)] max-w-[1000px] overflow-hidden p-0 sm:h-[min(86svh,680px)] lg:w-[88%]"
+        bodyClassName="flex min-h-0 flex-col overflow-hidden"
+      >
         <DialogHeader className="shrink-0 border-b bg-background px-6 py-4 pr-12">
-          <DialogTitle>Start a test run</DialogTitle>
+          <DialogTitle className="flex items-center gap-3">
+            <span className="grid h-9 w-9 place-items-center rounded-lg bg-primary/10 text-primary">
+              <Play className="h-4 w-4 fill-current" />
+            </span>
+            Start a test run
+          </DialogTitle>
           <DialogDescription>
             Pick the source and scope, then let Pulse select affected tests and lease runtime.
           </DialogDescription>
         </DialogHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto p-6">
-          <PulseStartRunForm embedded onCreated={onCreated} />
-        </div>
+        <PulseStartRunForm embedded onCancel={() => onOpenChange(false)} onCreated={onCreated} />
       </DialogContent>
     </Dialog>
   );

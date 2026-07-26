@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { ChevronRight, MessageCircle } from 'lucide-react';
+import PropTypes from 'prop-types';
 
 import PolicyAssistantChat from './PolicyAssistantChat';
 import {
@@ -60,10 +61,15 @@ function InsuranceAssistantView({ policyAgentId, onBack }) {
   );
 }
 
+InsuranceAssistantView.propTypes = {
+  policyAgentId: PropTypes.string,
+  onBack: PropTypes.func.isRequired,
+};
+
 function InsuranceOverviewView({ onShowPolicyAssistant, policyName }) {
   return (
     <>
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-5 sm:gap-6">
         <div
           className="inline-flex w-fit items-center gap-2 rounded-full border px-3 py-1.5"
           style={{
@@ -81,7 +87,7 @@ function InsuranceOverviewView({ onShowPolicyAssistant, policyName }) {
             <br />
             Group Mediclaim Policy
           </h2>
-          <p className="mt-3 text-sm leading-relaxed text-white/95 sm:mt-4 sm:text-base sm:leading-6">
+          <p className="mt-3 max-w-xl text-sm leading-relaxed text-white/95 sm:mt-4 sm:text-base sm:leading-6 lg:max-w-none">
             Comprehensive healthcare coverage designed for you and your family with cashless access
             at 10,000+ hospitals.
           </p>
@@ -110,7 +116,7 @@ function InsuranceOverviewView({ onShowPolicyAssistant, policyName }) {
       <button
         type="button"
         onClick={onShowPolicyAssistant}
-        className="inline-flex h-auto w-full items-center justify-start gap-2.5 rounded-2xl border px-4 py-3 text-left text-white transition-colors hover:bg-white/20"
+        className="inline-flex h-auto w-full items-center justify-start gap-2.5 rounded-2xl border px-4 py-3 text-left text-white transition-colors hover:bg-white/20 sm:max-w-md lg:max-w-none"
         style={{
           borderColor: GLASS_BORDER,
           background: GLASS_BG,
@@ -131,6 +137,11 @@ function InsuranceOverviewView({ onShowPolicyAssistant, policyName }) {
   );
 }
 
+InsuranceOverviewView.propTypes = {
+  onShowPolicyAssistant: PropTypes.func.isRequired,
+  policyName: PropTypes.string,
+};
+
 export default function InsuranceHeroCard({
   showPolicyAssistant,
   setShowPolicyAssistant,
@@ -139,7 +150,7 @@ export default function InsuranceHeroCard({
 }) {
   return (
     <div
-      className="relative flex flex-col overflow-hidden rounded-2xl border p-5 shadow-lg lg:w-1/3"
+      className="relative flex min-h-[360px] flex-col overflow-hidden rounded-2xl border p-4 shadow-lg sm:min-h-[420px] sm:p-5 lg:h-full lg:min-h-0 lg:w-[38%] lg:min-w-[380px] xl:w-1/3 xl:min-w-0"
       style={{
         background: INSURANCE_HERO_GRADIENT,
         borderColor: GLASS_BORDER,
@@ -164,3 +175,10 @@ export default function InsuranceHeroCard({
     </div>
   );
 }
+
+InsuranceHeroCard.propTypes = {
+  showPolicyAssistant: PropTypes.bool,
+  setShowPolicyAssistant: PropTypes.func.isRequired,
+  policyName: PropTypes.string,
+  policyAgentId: PropTypes.string,
+};

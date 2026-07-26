@@ -1,9 +1,50 @@
 import * as React from 'react';
+import PropTypes from 'prop-types';
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from 'lucide-react';
 import { DayPicker, getDefaultClassNames } from 'react-day-picker';
 
 import { cn } from '@/lib/utils';
 import { Button, buttonVariants } from '@/components/ui/button';
+
+function CalendarRoot({ className, rootRef, ...props }) {
+  return <div data-slot="calendar" ref={rootRef} className={cn(className)} {...props} />;
+}
+
+CalendarRoot.propTypes = {
+  className: PropTypes.string,
+  rootRef: PropTypes.oneOfType([PropTypes.func, PropTypes.shape({ current: PropTypes.any })]),
+};
+
+function CalendarChevron({ className, orientation, ...props }) {
+  if (orientation === 'left') {
+    return <ChevronLeftIcon className={cn('size-4', className)} {...props} />;
+  }
+
+  if (orientation === 'right') {
+    return <ChevronRightIcon className={cn('size-4', className)} {...props} />;
+  }
+
+  return <ChevronDownIcon className={cn('size-4', className)} {...props} />;
+}
+
+CalendarChevron.propTypes = {
+  className: PropTypes.string,
+  orientation: PropTypes.string,
+};
+
+function CalendarWeekNumber({ children, ...props }) {
+  return (
+    <td {...props}>
+      <div className="flex size-[--cell-size] items-center justify-center text-center">
+        {children}
+      </div>
+    </td>
+  );
+}
+
+CalendarWeekNumber.propTypes = {
+  children: PropTypes.node,
+};
 
 function Calendar({
   className,
@@ -101,36 +142,26 @@ function Calendar({
         ...classNames,
       }}
       components={{
-        Root: ({ className, rootRef, ...props }) => {
-          return <div data-slot="calendar" ref={rootRef} className={cn(className)} {...props} />;
-        },
-        Chevron: ({ className, orientation, ...props }) => {
-          if (orientation === 'left') {
-            return <ChevronLeftIcon className={cn('size-4', className)} {...props} />;
-          }
-
-          if (orientation === 'right') {
-            return <ChevronRightIcon className={cn('size-4', className)} {...props} />;
-          }
-
-          return <ChevronDownIcon className={cn('size-4', className)} {...props} />;
-        },
+        Root: CalendarRoot,
+        Chevron: CalendarChevron,
         DayButton: CalendarDayButton,
-        WeekNumber: ({ children, ...props }) => {
-          return (
-            <td {...props}>
-              <div className="flex size-[--cell-size] items-center justify-center text-center">
-                {children}
-              </div>
-            </td>
-          );
-        },
+        WeekNumber: CalendarWeekNumber,
         ...components,
       }}
       {...props}
     />
   );
 }
+
+Calendar.propTypes = {
+  className: PropTypes.string,
+  classNames: PropTypes.object,
+  showOutsideDays: PropTypes.bool,
+  captionLayout: PropTypes.string,
+  buttonVariant: PropTypes.string,
+  formatters: PropTypes.object,
+  components: PropTypes.object,
+};
 
 function CalendarDayButton({ className, day, modifiers, ...props }) {
   const defaultClassNames = getDefaultClassNames();
@@ -164,5 +195,19 @@ function CalendarDayButton({ className, day, modifiers, ...props }) {
     />
   );
 }
+
+CalendarDayButton.propTypes = {
+  className: PropTypes.string,
+  day: PropTypes.shape({
+    date: PropTypes.instanceOf(Date).isRequired,
+  }).isRequired,
+  modifiers: PropTypes.shape({
+    focused: PropTypes.bool,
+    selected: PropTypes.bool,
+    range_start: PropTypes.bool,
+    range_end: PropTypes.bool,
+    range_middle: PropTypes.bool,
+  }).isRequired,
+};
 
 export { Calendar, CalendarDayButton };

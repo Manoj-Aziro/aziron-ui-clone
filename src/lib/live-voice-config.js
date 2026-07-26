@@ -77,7 +77,7 @@ const normalizeLocaleCandidate = (value) => {
     return '';
   }
 
-  return candidate.replace(/_/g, '-');
+  return candidate.replaceAll('_', '-');
 };
 
 export const resolveLiveVoiceLocale = () => {

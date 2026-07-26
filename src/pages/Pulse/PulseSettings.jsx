@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams, Link } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   Archive,
@@ -37,9 +38,9 @@ import {
   UserPlus,
   Users,
   Webhook,
-  Workflow,
 } from 'lucide-react';
 
+import { FlowTileIcon } from '@/components/icons/flow-tile-icon';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -55,17 +56,20 @@ import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import { startGitHubConnection } from '@/lib/appConnections';
 import { pulseApi } from '@/services/pulseApiService';
+import { PULSE_QUERY_KEYS } from '@/components/pulse/dashboard/pulseDashboardData';
 import { usePulseRepos } from '@/components/pulse/usePulseRepos';
 import PulseRepositoriesPanel from '@/components/pulse/PulseRepositoriesPanel';
+import GitHubAppCard from '@/components/setting/GitHubAppCard';
+import GerritConfigCard from '@/components/setting/GerritConfigCard';
+import { isAdminUser, useAuthUser } from '@/hooks/use-auth';
 
 const TABS = [
   { id: 'connections', label: 'Connections', icon: Plug },
   { id: 'repositories', label: 'Repositories', icon: GitBranch },
-  { id: 'projects', label: 'Projects', icon: FolderGit2 },
   { id: 'risk', label: 'Risk budget', icon: SlidersHorizontal },
   { id: 'rollout', label: 'Rollout mode', icon: ToggleRight },
   { id: 'runtime', label: 'Runtime', icon: ServerCog },
-  { id: 'pipeline', label: 'Pipeline', icon: Workflow },
+  { id: 'pipeline', label: 'Pipeline', icon: FlowTileIcon },
   { id: 'notifications', label: 'Notifications', icon: Bell },
   { id: 'governance', label: 'Governance', icon: ShieldCheck },
   { id: 'team', label: 'Team & access', icon: KeyRound },
@@ -120,6 +124,12 @@ const ROLE_TONE = {
   consumer: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
   leaf: 'bg-slate-500/15 text-slate-600 dark:text-slate-300',
 };
+
+const PULSE_TABLE_SCROLL = 'max-h-[min(56vh,34rem)] overflow-auto';
+const PULSE_TABLE_HEAD =
+  'sticky top-0 z-10 bg-muted/70 text-left text-xs uppercase text-muted-foreground shadow-[0_1px_0_hsl(var(--border)),0_8px_18px_-18px_hsl(var(--foreground))] backdrop-blur supports-[backdrop-filter]:bg-muted/80';
+const CONNECTION_ROW_GRID =
+  'md:grid md:grid-cols-[16rem_minmax(22rem,1fr)_8.5rem] md:items-stretch';
 
 function ToneBadge({ tone = 'slate', children }) {
   return (
@@ -178,7 +188,7 @@ function DataTileSkeleton() {
 
 function ConnectionRowSkeleton() {
   return (
-    <div className="md:grid md:grid-cols-[minmax(220px,0.85fr)_minmax(0,1.4fr)_auto] md:items-stretch">
+    <div className={CONNECTION_ROW_GRID}>
       <div className="bg-muted/25 px-4 py-3 md:flex md:items-center md:bg-transparent md:pr-3">
         <div className="flex min-w-0 items-start gap-3">
           <Skeleton className="h-10 w-10 rounded-lg" />
@@ -292,10 +302,17 @@ function DisabledAction({ children, variant = 'outline', size = 'sm', title, cla
 
 function ConnectionsPanel() {
   const navigate = useNavigate();
-  const { githubAccounts, counts, loading } = usePulseRepos();
   const [connecting, setConnecting] = useState(false);
+
+  // usePulseRepos is the same GitHub App/OAuth/Gerrit merge-and-dedupe path the repo picker
+  // (PulseRepositoriesPanel) uses, so this summary's counts can never drift from what the picker
+  // actually shows.
+  const { loading, githubAccounts, counts } = usePulseRepos();
   const githubConnected = githubAccounts.length > 0;
   const githubAccount = githubAccounts[0];
+
+  // GitHub App management is admin-only; non-admins never see the org-wide app panel.
+  const isAdmin = isAdminUser(useAuthUser());
 
   const connectGitHub = async () => {
     setConnecting(true);
@@ -319,7 +336,7 @@ function ConnectionsPanel() {
         ? `${counts.linked} repo${counts.linked === 1 ? '' : 's'} linked · ${counts.indexed} indexed · ${counts.available} available`
         : 'Connect a GitHub account via App Connect to link repositories',
       meta: githubConnected
-        ? `${githubAccount?.account_email || 'github'} · App Connect connected-app · no PAT · OAuth auto-refresh`
+        ? `${githubAccount?.account_email || 'github'} · App Connect OAuth · per-user repo access`
         : 'optional · org source of truth',
       action: githubConnected ? 'manage' : 'connect',
     },
@@ -332,19 +349,22 @@ function ConnectionsPanel() {
         icon={Plug}
         title="Connections"
         action={
-          <Button
-            size="sm"
-            onClick={connectGitHub}
-            disabled={connecting}
-            className="h-8 px-2.5 text-xs"
-          >
-            {connecting ? (
-              <RefreshCw className="h-4 w-4 animate-spin" />
-            ) : (
-              <Plus className="h-4 w-4" />
-            )}
-            Add connection
-          </Button>
+          // Admins connect repositories via the GitHub App (below), not the per-user OAuth flow.
+          !isAdmin ? (
+            <Button
+              size="sm"
+              onClick={connectGitHub}
+              disabled={connecting}
+              className="h-8 px-2.5 text-xs"
+            >
+              {connecting ? (
+                <RefreshCw className="h-4 w-4 animate-spin" />
+              ) : (
+                <Plus className="h-4 w-4" />
+              )}
+              Add connection
+            </Button>
+          ) : null
         }
       >
         <div className="border-b px-4 py-3 text-xs leading-relaxed text-muted-foreground">
@@ -372,7 +392,7 @@ function ConnectionsPanel() {
                     >
                       Manage repos
                     </Button>
-                  ) : (
+                  ) : !isAdmin ? (
                     <Button
                       variant="outline"
                       size="sm"
@@ -382,6 +402,8 @@ function ConnectionsPanel() {
                     >
                       Connect
                     </Button>
+                  ) : (
+                    <span className="text-[11px] text-muted-foreground">via GitHub App</span>
                   )
                 ) : (
                   <DisabledAction
@@ -395,7 +417,7 @@ function ConnectionsPanel() {
               return (
                 <div
                   key={connection.name}
-                  className="transition-colors md:grid md:grid-cols-[minmax(220px,0.85fr)_minmax(0,1.4fr)_auto] md:items-stretch md:hover:bg-muted/25"
+                  className={cn(CONNECTION_ROW_GRID, 'transition-colors md:hover:bg-muted/25')}
                 >
                   <div className="bg-muted/25 px-4 py-3 md:flex md:items-center md:bg-transparent md:pr-3">
                     <div className="flex min-w-0 items-start gap-3">
@@ -418,15 +440,17 @@ function ConnectionsPanel() {
                       </div>
                     </div>
                   </div>
-                  <div className="space-y-1 px-4 py-3 md:flex md:min-w-0 md:flex-col md:justify-center md:border-l md:pl-4">
-                    <div className="text-xs leading-relaxed text-muted-foreground">
-                      {connection.detail}
-                    </div>
-                    <div className="text-[11px] leading-relaxed text-muted-foreground/75">
-                      {connection.meta}
+                  <div className="px-4 py-3 md:flex md:min-w-0 md:flex-col md:justify-center md:border-l md:pl-4">
+                    <div className="max-w-3xl space-y-1">
+                      <div className="text-xs leading-relaxed text-muted-foreground">
+                        {connection.detail}
+                      </div>
+                      <div className="text-[11px] leading-relaxed text-muted-foreground/75">
+                        {connection.meta}
+                      </div>
                     </div>
                   </div>
-                  <div className="flex justify-end bg-muted/15 px-4 py-2.5 md:items-center md:bg-transparent md:pl-3">
+                  <div className="flex justify-end bg-muted/15 px-4 py-2.5 md:items-center md:bg-transparent md:pl-3 md:pr-4">
                     {actionNode}
                   </div>
                 </div>
@@ -435,6 +459,49 @@ function ConnectionsPanel() {
           )}
         </div>
       </PanelCard>
+
+      {/* GitHub App (org-wide, installation-token) management — admin-only. Self-contained:
+          create/install/remove apps and list their repos. The per-user OAuth flow above is
+          untouched and remains available to everyone. */}
+      {isAdmin ? (
+        <PanelCard
+          icon={Github}
+          title="GitHub App"
+          action={
+            <Badge variant="outline" className="gap-1 text-[10px]">
+              installation token
+            </Badge>
+          }
+        >
+          <div className="border-b px-4 py-3 text-xs leading-relaxed text-muted-foreground">
+            Connect an organization-wide GitHub App for webhooks, PR reviews and installation-token
+            automation — no per-user PAT or OAuth login required. This is independent of the
+            per-user GitHub App Connect above; you can use either or both.
+          </div>
+          <div className="p-4">
+            <GitHubAppCard />
+          </div>
+        </PanelCard>
+      ) : null}
+
+      {isAdmin ? (
+        <PanelCard
+          icon={Server}
+          title="Gerrit"
+          action={
+            <Badge variant="outline" className="gap-1 text-[10px]">
+              bot account
+            </Badge>
+          }
+        >
+          <div className="border-b px-4 py-3 text-xs leading-relaxed text-muted-foreground">
+            Connect a Gerrit server with a bot account for change reviews, webhooks and automation.
+          </div>
+          <div className="p-4">
+            <GerritConfigCard />
+          </div>
+        </PanelCard>
+      ) : null}
 
       <PanelCard
         icon={GitCompare}
@@ -549,249 +616,17 @@ function ProjectRepoCard({ repo }) {
   );
 }
 
-function ProjectsPanel() {
-  const [query, setQuery] = useState('');
-  const [fleet, setFleet] = useState(null);
-  const [loadingFleet, setLoadingFleet] = useState(true);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      setLoadingFleet(true);
-      try {
-        const res = await pulseApi.fleet();
-        if (!cancelled) setFleet(res);
-      } catch {
-        if (!cancelled) setFleet(null);
-      } finally {
-        if (!cancelled) setLoadingFleet(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  // Live path: render the real per-repo index posture from the fleet API. Fall back to the labelled
-  // sample model only when the API is unavailable, so projects never read as fabricated live config.
-  const live = !!fleet;
-  const liveRepos = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return (fleet?.repos || []).filter(
-      (r) =>
-        !q || `${r.repo} ${r.branch || ''} ${r.cross_repo?.role || ''}`.toLowerCase().includes(q)
-    );
-  }, [fleet, query]);
-
-  return (
-    <div className="space-y-4">
-      <PanelCard
-        icon={FolderGit2}
-        title="Projects"
-        action={
-          <div className="flex w-full items-center gap-2 sm:w-auto">
-            <div className="relative hidden sm:block">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Filter projects"
-                className="h-9 w-56 pl-8"
-              />
-            </div>
-            <DisabledAction
-              variant="default"
-              className="h-8 w-full px-2.5 text-xs sm:w-auto"
-              title="Project onboarding is pending the Pulse project configuration API."
-            >
-              <Plus className="h-4 w-4" />
-              Add project
-            </DisabledAction>
-          </div>
-        }
-      >
-        {loadingFleet ? (
-          <>
-            <div className="space-y-3 border-b px-4 py-3">
-              <div className="flex items-start gap-2">
-                <Skeleton className="mt-0.5 h-4 w-4 rounded" />
-                <div className="min-w-0 flex-1 space-y-2">
-                  <Skeleton className="h-3 w-full" />
-                  <Skeleton className="h-3 w-2/3" />
-                </div>
-                <Skeleton className="h-5 w-28 rounded-md" />
-              </div>
-              <Skeleton className="h-9 w-full sm:hidden" />
-            </div>
-            <div className="divide-y">
-              {Array.from({ length: 4 }).map((_, index) => (
-                <ProjectRepoSkeleton key={index} />
-              ))}
-            </div>
-            <div className="border-t px-4 py-3">
-              <Skeleton className="h-3 w-48" />
-            </div>
-          </>
-        ) : live ? (
-          <>
-            <div className="space-y-3 border-b px-4 py-3">
-              <div className="flex flex-wrap items-start gap-2 text-xs text-muted-foreground">
-                <Layers className="mt-0.5 h-4 w-4 shrink-0" />
-                <span className="min-w-0 flex-1">
-                  Live index posture from the Pulse fleet. Files, symbols, and cross-repo role read
-                  from each repo&apos;s AST snapshot.
-                </span>
-                <Badge variant="secondary" className="rounded-md text-[10px]">
-                  {fleet.repos_indexed} indexed · {fleet.repos_total} linked
-                </Badge>
-              </div>
-              <div className="relative sm:hidden">
-                <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                <Input
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Filter projects"
-                  className="h-9 pl-8"
-                />
-              </div>
-            </div>
-            <div className="divide-y md:hidden">
-              {liveRepos.map((repo, i) => (
-                <ProjectRepoCard key={`${repo.repo}-${i}`} repo={repo} />
-              ))}
-            </div>
-            <div className="hidden overflow-x-auto md:block">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b text-left text-xs uppercase text-muted-foreground">
-                    <th className="px-4 py-2">Repository</th>
-                    <th className="px-4 py-2">Index</th>
-                    <th className="px-4 py-2 text-right">Files</th>
-                    <th className="px-4 py-2 text-right">Symbols</th>
-                    <th className="px-4 py-2">Cross-repo role</th>
-                    <th className="px-4 py-2 text-right" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {liveRepos.map((repo, i) => {
-                    const cr = repo.cross_repo || {};
-                    return (
-                      <tr
-                        key={`${repo.repo}-${i}`}
-                        className="border-b last:border-0 hover:bg-muted/40"
-                      >
-                        <td className="px-4 py-3">
-                          <div className="font-semibold">{shortRepo(repo.repo)}</div>
-                          <div className="text-xs text-muted-foreground">{repo.branch}</div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className="inline-flex items-center gap-1.5 text-xs">
-                            <span
-                              className={cn(
-                                'h-1.5 w-1.5 rounded-full',
-                                repo.status === 'ready'
-                                  ? 'bg-emerald-500'
-                                  : repo.status === 'failed'
-                                    ? 'bg-red-500'
-                                    : 'bg-muted-foreground/40'
-                              )}
-                            />
-                            {repo.status}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-right tabular-nums">{repo.files}</td>
-                        <td className="px-4 py-3 text-right tabular-nums">{repo.symbols}</td>
-                        <td className="px-4 py-3">
-                          {cr.role ? (
-                            <span
-                              className={cn(
-                                'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold',
-                                ROLE_TONE[cr.role] || ROLE_TONE.leaf
-                              )}
-                            >
-                              <GitFork className="h-3 w-3" />
-                              {cr.role}
-                            </span>
-                          ) : (
-                            <span className="text-xs text-muted-foreground">—</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <DisabledAction title="Per-project rollout configuration is read-only until the project settings API lands.">
-                            Configure
-                          </DisabledAction>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            {liveRepos.length === 0 ? (
-              <div className="p-8 text-center text-sm text-muted-foreground">
-                No repositories match this filter.
-              </div>
-            ) : null}
-            <div className="border-t px-4 py-3 text-xs text-muted-foreground">
-              {fleet.repos_indexed} of {fleet.repos_total} linked repositories indexed
-            </div>
-          </>
-        ) : (
-          <div className="px-6 py-12 text-center">
-            <p className="text-sm font-medium">Live fleet unavailable</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Per-repo index posture loads from the fleet API — no sample data is shown.
-            </p>
-          </div>
-        )}
-      </PanelCard>
-
-      <PanelCard icon={Plus} title="Add project">
-        <div className="grid gap-4 p-4 md:grid-cols-3">
-          {[
-            ['1 - Repository', 'aziron-keka', '11 repos not yet onboarded'],
-            ['2 - CI job', 'Aziron/PR_Pipelines/...', 'Auto-discovered from Jenkins on save'],
-            ['3 - Initial mode', 'shadow (observe only)', 'Recommended: start in shadow'],
-          ].map(([label, value, help]) => (
-            <label key={label} className="grid gap-1.5">
-              <span className="text-xs font-semibold uppercase text-muted-foreground">{label}</span>
-              <Input value={value} readOnly />
-              <span className="text-xs text-muted-foreground">{help}</span>
-            </label>
-          ))}
-        </div>
-        <div className="flex flex-col justify-end gap-2 border-t bg-muted/15 px-4 py-3 sm:flex-row">
-          <DisabledAction
-            className="h-8 px-2.5 text-xs"
-            title="No draft project form is active in the integrated UI yet."
-          >
-            Cancel
-          </DisabledAction>
-          <DisabledAction
-            variant="default"
-            className="h-8 px-2.5 text-xs"
-            title="Project onboarding is pending the Pulse project configuration API."
-          >
-            <Check className="h-4 w-4" />
-            Onboard project
-          </DisabledAction>
-        </div>
-      </PanelCard>
-    </div>
-  );
-}
-
+const profiles = [
+  ['merge-gate', '0.08', '90s', '~3% of suite', 'on', '2 files'],
+  ['main', '0.04', '240s', '~8% of suite', 'on', '9 files'],
+  ['release', '0.00', 'full', '100%', 'n/a', '325 files'],
+];
 function RiskPanel({ settings, onPatch }) {
   const cut = settings?.risk_budget?.cut_line ?? 8;
   const setCut = (v) => onPatch?.('risk_budget', { ...(settings?.risk_budget || {}), cut_line: v });
   const selected = Math.max(1, Math.round(8 - (cut / 100) * 14));
   const tia = Math.max(4, Math.round(28 - (cut / 100) * 40));
   const skipped = Math.max(0, 100 - selected - tia);
-  const profiles = [
-    ['merge-gate', '0.08', '90s', '~3% of suite', 'on', '2 files'],
-    ['main', '0.04', '240s', '~8% of suite', 'on', '9 files'],
-    ['release', '0.00', 'full', '100%', 'n/a', '325 files'],
-  ];
   const budgetMix = [
     ['Selected', `${selected}%`, 'bg-primary'],
     ['File-TIA reach', `${tia}%`, 'bg-blue-500'],
@@ -844,10 +679,15 @@ function RiskPanel({ settings, onPatch }) {
             </div>
           ))}
         </div>
-        <div className="hidden overflow-x-auto pointer-events-none select-none opacity-60 md:block">
+        <div
+          className={cn(
+            'pointer-events-none hidden select-none opacity-60 md:block',
+            PULSE_TABLE_SCROLL
+          )}
+        >
           <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b text-left text-xs uppercase text-muted-foreground">
+            <thead className={PULSE_TABLE_HEAD}>
+              <tr className="border-b">
                 <th className="px-4 py-2">Branch class</th>
                 <th className="px-4 py-2">Cut-line</th>
                 <th className="px-4 py-2">Time budget</th>
@@ -965,7 +805,7 @@ function RolloutPanel({ settings, onPatch }) {
             Pulse selection the build source of truth.
           </p>
         </div>
-        <div className="divide-y">
+        <div className="divide-y md:hidden">
           {rows.map(([repo, note]) => (
             <div key={repo}>
               <div className="border-b bg-muted/25 px-4 py-3">
@@ -1007,6 +847,56 @@ function RolloutPanel({ settings, onPatch }) {
             </div>
           ))}
         </div>
+        <div className={cn('hidden md:block', PULSE_TABLE_SCROLL)}>
+          <table className="w-full text-sm">
+            <thead className={PULSE_TABLE_HEAD}>
+              <tr className="border-b">
+                <th className="px-4 py-2">Repository</th>
+                <th className="px-4 py-2">Current mode</th>
+                <th className="px-4 py-2">Behavior</th>
+                <th className="px-4 py-2 text-right">Set mode</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(([repo, note]) => (
+                <tr key={repo} className="border-b last:border-0 hover:bg-muted/40">
+                  <td className="px-4 py-3 font-semibold">{repo}</td>
+                  <td className="px-4 py-3">
+                    <span
+                      className={cn(
+                        'inline-flex rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase',
+                        modeTone[modes[repo]] || modeTone.shadow
+                      )}
+                    >
+                      {modes[repo] || 'shadow'}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-xs text-muted-foreground">{note}</td>
+                  <td className="px-4 py-3">
+                    <div className="ml-auto grid w-72 grid-cols-3 rounded-lg border bg-background p-1">
+                      {['shadow', 'advisory', 'enforce'].map((mode) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => setMode(repo, mode)}
+                          title={`Set ${repo} rollout mode to ${mode}`}
+                          className={cn(
+                            'rounded-md px-2 py-1.5 text-xs font-semibold transition',
+                            modes[repo] === mode
+                              ? modeTone[mode] || modeTone.shadow
+                              : 'text-muted-foreground/60 hover:bg-muted hover:text-foreground'
+                          )}
+                        >
+                          {mode}
+                        </button>
+                      ))}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </PanelCard>
 
       <PanelCard
@@ -1020,7 +910,7 @@ function RolloutPanel({ settings, onPatch }) {
             not wired yet, so these render as a static rubric rather than checked-off state.
           </p>
         </div>
-        <div className="divide-y pointer-events-none select-none opacity-60">
+        <div className="divide-y pointer-events-none select-none opacity-60 md:hidden">
           {checklist.map(([title, detail]) => (
             <div key={title}>
               <div className="bg-muted/25 px-4 py-3">
@@ -1039,32 +929,33 @@ function RolloutPanel({ settings, onPatch }) {
             </div>
           ))}
         </div>
+        <div className="pointer-events-none hidden select-none grid-cols-2 gap-px bg-border opacity-60 md:grid">
+          {checklist.map(([title, detail]) => (
+            <div key={title} className="bg-card p-4">
+              <div className="flex items-start gap-3">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border bg-background text-muted-foreground">
+                  <CircleDashed className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold leading-5">{title}</div>
+                  <div className="mt-1 text-xs leading-relaxed text-muted-foreground">{detail}</div>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
       </PanelCard>
     </div>
   );
 }
 
 function RuntimePanel() {
-  const [fleet, setFleet] = useState(null);
-  const [loadingFleet, setLoadingFleet] = useState(true);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      setLoadingFleet(true);
-      try {
-        const res = await pulseApi.fleet();
-        if (!cancelled) setFleet(res);
-      } catch {
-        if (!cancelled) setFleet(null);
-      } finally {
-        if (!cancelled) setLoadingFleet(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const fleetQuery = useQuery({
+    queryKey: PULSE_QUERY_KEYS.fleet,
+    queryFn: () => pulseApi.fleet(),
+  });
+  const fleet = fleetQuery.data ?? null;
+  const loadingFleet = fleetQuery.isPending;
 
   // Live warm-pool posture + real lease config, all from the fleet API. `jobs` per runner is the
   // AUTHORITATIVE busy count (running sessions claimed by the runner), not the runner's self-reported
@@ -1201,7 +1092,7 @@ function RuntimePanel() {
           <span className="text-xs text-muted-foreground">optional - Pulse still owns the run</span>
         }
       >
-        <div className="divide-y">
+        <div className="divide-y md:hidden">
           {loadingFleet
             ? Array.from({ length: 2 }).map((_, index) => <BridgeRowSkeleton key={index} />)
             : (bridges.length
@@ -1233,6 +1124,61 @@ function RuntimePanel() {
                       </div>
                     </div>
                     <div className="flex justify-end bg-muted/15 px-4 py-2.5">
+                      <ToneBadge tone={b.configured ? 'emerald' : 'slate'}>
+                        {b.status || (b.configured ? 'connected' : 'not configured')}
+                      </ToneBadge>
+                    </div>
+                  </div>
+                );
+              })}
+        </div>
+        <div className="hidden divide-y md:block">
+          {loadingFleet
+            ? Array.from({ length: 2 }).map((_, index) => (
+                <div
+                  key={index}
+                  className="grid grid-cols-[minmax(16rem,0.65fr)_minmax(0,1fr)_10rem] items-center"
+                >
+                  <div className="flex items-center gap-3 px-4 py-3">
+                    <Skeleton className="h-9 w-9 rounded-lg" />
+                    <Skeleton className="h-4 w-28" />
+                  </div>
+                  <div className="border-l px-4 py-3">
+                    <Skeleton className="h-3 w-full" />
+                  </div>
+                  <div className="flex justify-end px-4 py-3">
+                    <Skeleton className="h-5 w-24 rounded-full" />
+                  </div>
+                </div>
+              ))
+            : (bridges.length
+                ? bridges
+                : [
+                    {
+                      key: 'github',
+                      name: 'GitHub',
+                      status: loadingFleet ? 'checking…' : 'unknown',
+                      configured: false,
+                      detail: 'fleet API unreachable',
+                    },
+                  ]
+              ).map((b) => {
+                const Icon = b.key === 'jenkins' ? Server : Github;
+                return (
+                  <div
+                    key={b.key || b.name}
+                    className="grid grid-cols-[minmax(16rem,0.65fr)_minmax(0,1fr)_10rem] items-center hover:bg-muted/40"
+                  >
+                    <div className="flex min-w-0 items-center gap-3 px-4 py-3">
+                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border bg-background text-muted-foreground">
+                        <Icon className="h-4 w-4" />
+                      </span>
+                      <div className="truncate text-sm font-semibold leading-5">{b.name}</div>
+                    </div>
+                    <div className="min-w-0 border-l px-4 py-3 text-xs leading-relaxed text-muted-foreground">
+                      {b.detail}
+                    </div>
+                    <div className="flex justify-end px-4 py-3">
                       <ToneBadge tone={b.configured ? 'emerald' : 'slate'}>
                         {b.status || (b.configured ? 'connected' : 'not configured')}
                       </ToneBadge>
@@ -1353,7 +1299,7 @@ function PipelinePanel({ settings, onPatch }) {
   return (
     <div className="space-y-4">
       <PanelCard
-        icon={Workflow}
+        icon={FlowTileIcon}
         title="SignalChain"
         action={<span className="text-xs text-muted-foreground">5-agent selection pipeline</span>}
       >
@@ -1378,15 +1324,14 @@ function PipelinePanel({ settings, onPatch }) {
             />
           ))}
         </div>
-        <div className="hidden overflow-x-auto md:block">
+        <div className={cn('hidden md:block', PULSE_TABLE_SCROLL)}>
           <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b text-left text-xs uppercase text-muted-foreground">
+            <thead className={PULSE_TABLE_HEAD}>
+              <tr className="border-b">
                 <th className="px-4 py-2">#</th>
                 <th className="px-4 py-2">Stage</th>
                 <th className="px-4 py-2">Role</th>
                 <th className="px-4 py-2">Model</th>
-                <th className="px-4 py-2 text-right" />
               </tr>
             </thead>
             <tbody>
@@ -1406,13 +1351,7 @@ function PipelinePanel({ settings, onPatch }) {
                         options={options}
                         onValueChange={(model) => setModel(key, model)}
                         label={`${stage} model`}
-                        className="w-56"
                       />
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <span className="text-xs text-muted-foreground">
-                        {custom ? 'custom' : 'default'}
-                      </span>
                     </td>
                   </tr>
                 );
@@ -1473,7 +1412,7 @@ function NotificationsPanel({ settings, onPatch }) {
           <span className="text-xs text-muted-foreground">inbound builds - outbound status</span>
         }
       >
-        <div className="divide-y">
+        <div className="divide-y md:hidden">
           {[
             [
               Webhook,
@@ -1509,6 +1448,43 @@ function NotificationsPanel({ settings, onPatch }) {
             </div>
           ))}
         </div>
+        <div className="hidden divide-y md:block">
+          {[
+            [
+              Webhook,
+              'Jenkins -> Pulse',
+              'POST /api/v1/pulse/webhooks/jenkins - Generic Webhook Trigger',
+              'receiving',
+            ],
+            [Github, 'GitHub checks', 'selection summary posted as a PR check', 'shadow'],
+          ].map(([Icon, title, detail, status]) => (
+            <div
+              key={title}
+              className="grid grid-cols-[minmax(16rem,0.65fr)_minmax(0,1fr)_9rem_8rem] items-center hover:bg-muted/40"
+            >
+              <div className="flex min-w-0 items-center gap-3 px-4 py-3">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border bg-background text-muted-foreground">
+                  <Icon className="h-4 w-4" />
+                </span>
+                <div className="truncate text-sm font-semibold leading-5">{title}</div>
+              </div>
+              <div className="min-w-0 border-l px-4 py-3 text-xs leading-relaxed text-muted-foreground">
+                {detail}
+              </div>
+              <div className="px-4 py-3">
+                <ToneBadge tone={status === 'receiving' ? 'emerald' : 'amber'}>{status}</ToneBadge>
+              </div>
+              <div className="flex justify-end px-4 py-3">
+                <DisabledAction
+                  className="h-8 px-2.5 text-xs"
+                  title="Webhook bridge configuration needs backend settings persistence."
+                >
+                  Configure
+                </DisabledAction>
+              </div>
+            </div>
+          ))}
+        </div>
       </PanelCard>
 
       <PanelCard
@@ -1520,7 +1496,7 @@ function NotificationsPanel({ settings, onPatch }) {
           </span>
         }
       >
-        <div className="divide-y">
+        <div className="divide-y md:hidden">
           {notifications.map(([event, channel, enabled]) => (
             <div key={event}>
               <div className="border-b bg-muted/25 px-4 py-3">
@@ -1538,6 +1514,32 @@ function NotificationsPanel({ settings, onPatch }) {
                 <span className="text-xs text-muted-foreground">
                   {enabled ? 'Enabled' : 'Disabled'}
                 </span>
+                <Switch
+                  checked={enabled}
+                  title={`Toggle "${event}" notification`}
+                  onCheckedChange={(checked) => setNotification(event, checked)}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="hidden divide-y md:block">
+          {notifications.map(([event, channel, enabled]) => (
+            <div
+              key={event}
+              className="grid grid-cols-[minmax(18rem,0.8fr)_minmax(0,1fr)_8rem_4rem] items-center hover:bg-muted/40"
+            >
+              <div className="flex min-w-0 items-center gap-3 px-4 py-3">
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary/70" />
+                <div className="truncate text-sm font-semibold leading-5">{event}</div>
+              </div>
+              <div className="min-w-0 border-l px-4 py-3 text-xs leading-relaxed text-muted-foreground">
+                {channel}
+              </div>
+              <div className="px-4 py-3 text-xs text-muted-foreground">
+                {enabled ? 'Enabled' : 'Disabled'}
+              </div>
+              <div className="flex justify-end px-4 py-3">
                 <Switch
                   checked={enabled}
                   title={`Toggle "${event}" notification`}
@@ -1724,10 +1726,10 @@ function TeamPanel() {
             </div>
           ))}
         </div>
-        <div className="hidden overflow-x-auto md:block">
+        <div className={cn('hidden md:block', PULSE_TABLE_SCROLL)}>
           <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b text-left text-xs uppercase text-muted-foreground">
+            <thead className={PULSE_TABLE_HEAD}>
+              <tr className="border-b">
                 <th className="px-4 py-2">Member</th>
                 <th className="px-4 py-2">Email</th>
                 <th className="px-4 py-2">Role</th>
@@ -1757,8 +1759,6 @@ function CurrentPanel({ active, settings, onPatch, loadingSettings }) {
   }
 
   switch (active) {
-    case 'projects':
-      return <ProjectsPanel />;
     case 'risk':
       return <RiskPanel settings={settings} onPatch={onPatch} />;
     case 'rollout':
@@ -1786,26 +1786,25 @@ export default function PulseSettings() {
   const active = TABS.some((tab) => tab.id === section) ? section : 'connections';
   const tabRefs = useRef({});
 
+  const queryClient = useQueryClient();
+  const settingsQuery = useQuery({
+    queryKey: PULSE_QUERY_KEYS.testControlSettings,
+    queryFn: () => pulseApi.testControlSettings(),
+  });
   const [settings, setSettings] = useState({});
   const [savedSettings, setSavedSettings] = useState({});
   const [saving, setSaving] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const loading = settingsQuery.isPending;
 
-  const loadSettings = async () => {
-    setLoading(true);
-    try {
-      const res = await pulseApi.testControlSettings();
-      setSettings(res?.settings || {});
-      setSavedSettings(res?.settings || {});
-    } catch {
-      // leave defaults; the panels fall back to their built-in values
-    } finally {
-      setLoading(false);
-    }
-  };
+  // Seeds the editable draft from the fetched settings. The panels below patch `settings` locally
+  // (dirty-tracked against `savedSettings`) until Save persists and updates the shared query cache —
+  // leave defaults on fetch failure; the panels fall back to their built-in values.
   useEffect(() => {
-    loadSettings();
-  }, []);
+    if (settingsQuery.data) {
+      setSettings(settingsQuery.data.settings || {});
+      setSavedSettings(settingsQuery.data.settings || {});
+    }
+  }, [settingsQuery.data]);
 
   useEffect(() => {
     const activeTab = tabRefs.current[active];
@@ -1823,7 +1822,9 @@ export default function PulseSettings() {
     setSaving(true);
     try {
       const res = await pulseApi.saveTestControlSettings(settings);
-      setSavedSettings(res?.settings || settings);
+      const nextSettings = res?.settings || settings;
+      setSavedSettings(nextSettings);
+      queryClient.setQueryData(PULSE_QUERY_KEYS.testControlSettings, { settings: nextSettings });
       toast.success('Settings saved');
     } catch (error) {
       toast.error(error.message || 'Failed to save settings');
@@ -1855,11 +1856,11 @@ export default function PulseSettings() {
           <Button
             variant="outline"
             size="sm"
-            onClick={loadSettings}
+            onClick={() => settingsQuery.refetch()}
             disabled={loading || saving}
             className="h-8 px-2.5 text-xs"
           >
-            <RefreshCw className={cn('h-4 w-4', loading && 'animate-spin')} />
+            <RefreshCw className={cn('h-4 w-4', settingsQuery.isFetching && 'animate-spin')} />
             Re-sync
           </Button>
           <Button

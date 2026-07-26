@@ -14,6 +14,21 @@ vi.mock('@/services/pulseApiService', () => ({
   },
 }));
 
+// jsdom has no real layout, so let the virtualizer render every row unconditionally —
+// matches the same workaround used by VaultTable's tests.
+vi.mock('@tanstack/react-virtual', () => ({
+  useVirtualizer: ({ count, getScrollElement, estimateSize }) => {
+    getScrollElement?.();
+    estimateSize?.();
+    return {
+      getTotalSize: () => count * 56,
+      getVirtualItems: () =>
+        Array.from({ length: count }, (_, index) => ({ index, start: index * 56 })),
+      measureElement: vi.fn(),
+    };
+  },
+}));
+
 // Lucide icons -> tiny name-keyed stubs so we don't depend on real SVGs.
 vi.mock('lucide-react', () => {
   const make = (name) => (props) => <svg data-icon={name} {...props} />;

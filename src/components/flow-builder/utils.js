@@ -1,8 +1,10 @@
-import { MarkerType } from '@xyflow/react';
+import { MarkerType, Position } from '@xyflow/react';
 import { NODE_LIBRARY_MAP } from './node-library';
-import { IconTool, IconLock, IconDatabase } from '@tabler/icons-react';
 
 import {
+  IconTool,
+  IconLock,
+  IconDatabase,
   IconBook2,
   IconBrain,
   IconBox,
@@ -32,7 +34,6 @@ import {
   IconHammer,
   IconDeviceFloppy,
 } from '@tabler/icons-react';
-import { Position } from '@xyflow/react';
 import {
   AUTO_SOURCE_HANDLES,
   AUTO_TARGET_HANDLES,
@@ -99,48 +100,49 @@ export const getRawDynamicIcon = (name, type) => {
   return null;
 };
 
-export const getUniqueDynamicIcon = (currentId, name, type, allNodes) => {
-  // 1. Determine the "ideal" icon for THIS node
-  let idealIcon = getRawDynamicIcon(name, type);
+const getLibraryIcon = (type) =>
+  type && NODE_LIBRARY_MAP[type] ? NODE_LIBRARY_MAP[type].icon : null;
 
-  if (!idealIcon && type && NODE_LIBRARY_MAP[type]) {
-    idealIcon = NODE_LIBRARY_MAP[type].icon;
+const getIdealDynamicIcon = (name, type) => getRawDynamicIcon(name, type) || getLibraryIcon(type);
+
+const addNodeIconToSet = (usedIcons, node) => {
+  if (node.data?.icon) {
+    usedIcons.add(node.data.icon);
+    return;
   }
 
+  const idealIcon = getIdealDynamicIcon(node.data?.label, node.data?.nodeType);
+  if (idealIcon) {
+    usedIcons.add(idealIcon);
+  }
+};
+
+const getUsedDynamicIcons = (currentId, allNodes) => {
   const usedIcons = new Set();
+  if (!Array.isArray(allNodes)) {
+    return usedIcons;
+  }
 
-  if (allNodes && Array.isArray(allNodes)) {
-    for (const node of allNodes) {
-      if (node.id === currentId) continue;
-
-      if (node.data?.icon) {
-        usedIcons.add(node.data.icon);
-        continue;
-      }
-
-      let otherIdeal = getRawDynamicIcon(node.data?.label, node.data?.nodeType);
-      if (!otherIdeal && node.data?.nodeType && NODE_LIBRARY_MAP[node.data.nodeType]) {
-        otherIdeal = NODE_LIBRARY_MAP[node.data.nodeType].icon;
-      }
-      if (otherIdeal) {
-        usedIcons.add(otherIdeal);
-      }
+  for (const node of allNodes) {
+    if (node.id !== currentId) {
+      addNodeIconToSet(usedIcons, node);
     }
   }
 
-  // 2. If we have an ideal icon and it's NOT used, return it!
-  if (idealIcon && !usedIcons.has(idealIcon)) {
-    return idealIcon;
-  }
+  return usedIcons;
+};
 
-  // 3. Find a FALLBACK_ICON that isn't used
+const getFallbackIconStartIndex = (currentId) => {
   const hash = currentId
     ? String(currentId)
         .split('')
-        .reduce((acc, char) => acc + char.charCodeAt(0), 0)
+        .reduce((acc, char) => acc + char.codePointAt(0), 0)
     : 0;
-  const startIndex = Math.abs(hash) % FALLBACK_ICONS.length;
 
+  return Math.abs(hash) % FALLBACK_ICONS.length;
+};
+
+const getAvailableFallbackIcon = (usedIcons, startIndex) => {
   for (let i = 0; i < FALLBACK_ICONS.length; i++) {
     const fallback = FALLBACK_ICONS[(startIndex + i) % FALLBACK_ICONS.length];
     if (!usedIcons.has(fallback)) {
@@ -148,8 +150,21 @@ export const getUniqueDynamicIcon = (currentId, name, type, allNodes) => {
     }
   }
 
-  // 4. Ultimate fallback if everything is used
-  return idealIcon || FALLBACK_ICONS[startIndex];
+  return null;
+};
+
+export const getUniqueDynamicIcon = (currentId, name, type, allNodes) => {
+  const idealIcon = getIdealDynamicIcon(name, type);
+  const usedIcons = getUsedDynamicIcons(currentId, allNodes);
+
+  if (idealIcon && !usedIcons.has(idealIcon)) {
+    return idealIcon;
+  }
+
+  const startIndex = getFallbackIconStartIndex(currentId);
+  const fallbackIcon = getAvailableFallbackIcon(usedIcons, startIndex);
+
+  return fallbackIcon || idealIcon || FALLBACK_ICONS[startIndex];
 };
 
 /**
@@ -268,6 +283,18 @@ const getBranchHandleFromNodes = (sourceNode, targetNode) => {
   return deltaY >= verticalThreshold ? branchConfig.bottom : branchConfig.right;
 };
 
+const getTargetHandleForSide = (side) => {
+  const targetHandleBySide = {
+    bottom: 'target-top',
+    top: 'target-bottom',
+    left: 'target-right',
+  };
+
+  return targetHandleBySide[side] || 'target';
+};
+
+const getSourceHandleForSide = (side) => (side === 'left' ? 'source-left' : 'source');
+
 export function resolveConnectionHandles(connection, nodeLookup) {
   const sourceHandle = normalizeHandlePort(
     connection?.sourceHandle || connection?.source_port,
@@ -332,14 +359,7 @@ export function resolveRenderableEdgeHandles({
   if (isBranchSourceHandle) {
     return {
       sourceHandle: normalizedSourceHandle,
-      targetHandle:
-        preferredSide === 'bottom'
-          ? 'target-top'
-          : preferredSide === 'top'
-            ? 'target-bottom'
-            : preferredSide === 'left'
-              ? 'target-right'
-              : 'target',
+      targetHandle: getTargetHandleForSide(preferredSide),
     };
   }
 
@@ -358,8 +378,8 @@ export function resolveRenderableEdgeHandles({
   }
 
   return {
-    sourceHandle: preferredSide === 'left' ? 'source-left' : 'source',
-    targetHandle: preferredSide === 'left' ? 'target-right' : 'target',
+    sourceHandle: getSourceHandleForSide(preferredSide),
+    targetHandle: getTargetHandleForSide(preferredSide),
   };
 }
 
@@ -442,14 +462,13 @@ export const normalizeFlowVariableTypeLabel = (type) => {
 
 const variableDescriptionImpliesArray = (description) => {
   const text = String(description || '').toLowerCase();
-  return (
-    text.includes('comma-separated') || /\(\s*array\b/.test(text) || /\barray or\b/.test(text)
-  );
+  return text.includes('comma-separated') || /\(\s*array\b/.test(text) || /\barray or\b/.test(text);
 };
 
 export const reconcileFlowVariableType = (variable) => {
   const value = variable?.value ?? variable?.default_value ?? variable?.defaultValue;
-  const declaredType = normalizeFlowVariableTypeLabel(variable?.type) || normalizeVariableType(value);
+  const declaredType =
+    normalizeFlowVariableTypeLabel(variable?.type) || normalizeVariableType(value);
 
   if (declaredType === 'object') {
     if (Array.isArray(value)) {
@@ -508,15 +527,15 @@ export const getFlowVariableEffectiveValueFromEntry = (variable) => {
     return undefined;
   }
 
-  if (Object.prototype.hasOwnProperty.call(variable, 'value') && variable.value !== undefined) {
+  if (Object.hasOwn(variable, 'value') && variable.value !== undefined) {
     return variable.value;
   }
 
-  if (Object.prototype.hasOwnProperty.call(variable, 'default_value')) {
+  if (Object.hasOwn(variable, 'default_value')) {
     return variable.default_value;
   }
 
-  if (Object.prototype.hasOwnProperty.call(variable, 'defaultValue')) {
+  if (Object.hasOwn(variable, 'defaultValue')) {
     return variable.defaultValue;
   }
 
@@ -695,10 +714,10 @@ export const syncScheduleConfigFromVariables = (payload) => {
 
   if (Array.isArray(next.triggers)) {
     next.triggers = next.triggers.map((trigger) => {
-      if (!trigger || trigger.type !== 'schedule') {
+      if (trigger?.type !== 'schedule') {
         return trigger;
       }
-      const config = { ...(trigger.config || {}) };
+      const config = { ...trigger.config };
       if (cronExpression) {
         config.cron_expression = cronExpression;
       }
@@ -711,10 +730,10 @@ export const syncScheduleConfigFromVariables = (payload) => {
 
   if (Array.isArray(next.nodes)) {
     next.nodes = next.nodes.map((node) => {
-      if (!node || node.type !== 'cron') {
+      if (node?.type !== 'cron') {
         return node;
       }
-      const config = { ...(node.config || {}) };
+      const config = { ...node.config };
       if (cronExpression) {
         config.cron_expression = cronExpression;
       }
@@ -899,7 +918,7 @@ export function buildBackendFlowPayload({ nodes, edges, flowMetadata = {}, sourc
     nodes: serializedNodes,
     connections: serializedConnections,
     variables:
-      flowMetadata && Object.prototype.hasOwnProperty.call(flowMetadata, 'variables')
+      flowMetadata && Object.hasOwn(flowMetadata, 'variables')
         ? flowMetadata.variables
         : sourceFlowClone?.variables,
   };
@@ -1690,7 +1709,7 @@ export function evaluateFormulaExpression(expression) {
 
     const parsedNumber = Number(token);
     if (!Number.isFinite(parsedNumber)) {
-      throw new Error(`Invalid numeric token "${token}"`);
+      throw new TypeError(`Invalid numeric token "${token}"`);
     }
 
     consume();
@@ -1702,7 +1721,7 @@ export function evaluateFormulaExpression(expression) {
     throw new Error(`Unexpected token "${tokens[cursor]}"`);
   }
   if (!Number.isFinite(result)) {
-    throw new Error('Formula result is not a finite number');
+    throw new TypeError('Formula result is not a finite number');
   }
 
   return result;
@@ -2097,7 +2116,7 @@ export const getHashedIconIndex = (str) => {
 
   let hash = 5381; // Use DJB2 hash algorithm for better distribution
   for (let i = 0; i < str.length; i++) {
-    const char = str.charCodeAt(i);
+    const char = str[i].codePointAt(0);
     hash = (hash << 5) + hash + char; // hash * 33 + char
   }
 
@@ -2113,7 +2132,7 @@ export const getHashedAccentIndex = (str) => {
 
   let hash = 0;
   for (let i = 0; i < str.length; i++) {
-    const char = str.charCodeAt(i);
+    const char = str[i].codePointAt(0);
     hash = Math.trunc(((hash << 3) - hash + char) * 7); // force 32-bit signed int for consistent hashing
   }
 
@@ -2231,7 +2250,7 @@ export const formatDurationLabel = (durationMs) => {
 };
 
 export const getTimeAgo = (date) => {
-  const diff = new Date() - new Date(date);
+  const diff = Date.now() - new Date(date);
   const seconds = Math.floor(diff / 1000);
 
   if (seconds < 60) {

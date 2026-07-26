@@ -1,7 +1,6 @@
 import { WebTracerProvider } from '@opentelemetry/sdk-trace-web';
 import { registerInstrumentations } from '@opentelemetry/instrumentation';
 import { FetchInstrumentation } from '@opentelemetry/instrumentation-fetch';
-// import { XMLHttpRequestInstrumentation } from '@opentelemetry/instrumentation-xml-http-request';
 import { DocumentLoadInstrumentation } from '@opentelemetry/instrumentation-document-load';
 import { BatchSpanProcessor } from '@opentelemetry/sdk-trace-base';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
@@ -13,20 +12,12 @@ import {
   W3CBaggagePropagator,
   W3CTraceContextPropagator,
 } from '@opentelemetry/core';
-// import {
-//   ConsoleLogRecordExporter,
-//   LoggerProvider,
-//   SimpleLogRecordProcessor,
-// } from '@opentelemetry/sdk-logs';
-// import { logs } from '@opentelemetry/api-logs';
-// import { MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
-// import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
 
 const getNormalizedUrl = (url) =>
   String(url || '')
     .trim()
     .replace(/\/+$/, '');
-const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 const getTraceExportUrl = (otelUrl) => {
   const normalizedUrl = getNormalizedUrl(otelUrl);
   if (!normalizedUrl) {
@@ -110,77 +101,6 @@ export const setupTelemetry = async () => {
         // Add custom headers to your outgoing requests
         propagateTraceHeaderCorsUrls: traceHeaderCorsUrls,
       }),
-      //! Do not delete - this automatically instruments api/xmlhttprequest calls
-      // new XMLHttpRequestInstrumentation({
-      //   propagateTraceHeaderCorsUrls: [
-      //     /.+/g, // Propagate to all URLs, for demo purposes
-      //   ],
-      // }),
     ],
   });
-
-  // const meterProvider = new MeterProvider({
-  //   resource,
-  //   readers: [
-  //     new PeriodicExportingMetricReader({
-  //       exporter: new OTLPMetricExporter({
-  //         url: 'http://localhost:8080/otlp-http/v1/metrics', // Update with your collector endpoint
-  //       }),
-  //       exportIntervalMillis: 6000, // Adjust the interval as needed
-  //     }),
-  //   ],
-  // });
-
-  // const meter = meterProvider.getMeter('client-mem');
-
-  // if (performance.memory) {
-  //   meter
-  //     .createObservableGauge('browser.memory.heap.used', {
-  //       description: 'Used JS heap size in bytes',
-  //       unit: 'bytes',
-  //     })
-  //     .addCallback((observableResult) => {
-  //       observableResult.observe(performance.memory.usedJSHeapSize);
-  //     });
-
-  //   meter
-  //     .createObservableGauge('browser.memory.heap.total', {
-  //       description: 'Total JS heap size in bytes',
-  //       unit: 'bytes',
-  //     })
-  //     .addCallback((observableResult) => {
-  //       observableResult.observe(performance.memory.totalJSHeapSize);
-  //     });
-
-  //   meter
-  //     .createObservableGauge('browser.memory.heap.limit', {
-  //       description: 'JS heap size limit in bytes',
-  //       unit: 'bytes',
-  //     })
-  //     .addCallback((observableResult) => {
-  //       observableResult.observe(performance.memory.jsHeapSizeLimit);
-  //     });
-  // }
-
-  // // Track DOM node count (memory leak indicator)
-  // meter
-  //   .createObservableGauge('browser.dom.node_count', {
-  //     description: 'Number of DOM nodes',
-  //     unit: 'nodes',
-  //   })
-  //   .addCallback((observableResult) => {
-  //     observableResult.observe(document.querySelectorAll('*').length);
-  //   });
 };
-
-// const loggerProvider = new LoggerProvider({
-//   processors: [new SimpleLogRecordProcessor(new ConsoleLogRecordExporter())],
-// });
-
-//  To create a log record, you first need to get a Logger instance
-// const logger = loggerProvider.getLogger('default');
-
-// You can also use global singleton
-// logs.setGlobalLoggerProvider(loggerProvider);
-
-// export const logger = logs.getLogger('default');

@@ -186,36 +186,58 @@ const getGroup = (eventType, event) => {
   return 'other';
 };
 
+const hasPayloadProperty = (payload, key) => Object.hasOwn(payload, key);
+
+const resolvePayloadNodeOutput = (payload) => {
+  if (hasPayloadProperty(payload, 'node_output')) {
+    return { found: true, value: payload.node_output };
+  }
+  if (hasPayloadProperty(payload, 'output')) {
+    return { found: true, value: payload.output };
+  }
+  return { found: false, value: undefined };
+};
+
+const resolveNodeErrorOutput = (payload) => {
+  const errorValue = payload.node_error || payload.error || payload.message;
+  if (errorValue === undefined) {
+    return undefined;
+  }
+
+  return {
+    error: errorValue,
+    ...(payload.result !== undefined ? { result: payload.result } : {}),
+  };
+};
+
+const resolveFlowErrorOutput = (payload, event) => ({
+  error: payload.message || payload.error || event?.message?.content || 'Flow execution failed',
+});
+
 const resolveExecutionPayloads = ({ eventType, event }) => {
   const payload = getEventPayload(event);
   const executionPayloads = {};
+  const nodeOutput = resolvePayloadNodeOutput(payload);
 
-  if (Object.prototype.hasOwnProperty.call(payload, 'node_input')) {
+  if (hasPayloadProperty(payload, 'node_input')) {
     executionPayloads.nodeInput = payload.node_input;
   }
-  if (Object.prototype.hasOwnProperty.call(payload, 'node_output')) {
-    executionPayloads.nodeOutput = payload.node_output;
-  } else if (Object.prototype.hasOwnProperty.call(payload, 'output')) {
-    executionPayloads.nodeOutput = payload.output;
+  if (nodeOutput.found) {
+    executionPayloads.nodeOutput = nodeOutput.value;
   }
 
   if (eventType === 'node_failed' || eventType === 'node_error') {
     if (executionPayloads.nodeOutput === undefined) {
-      const errorValue = payload.node_error || payload.error || payload.message;
-      if (errorValue !== undefined) {
-        executionPayloads.nodeOutput = {
-          error: errorValue,
-          ...(payload.result !== undefined ? { result: payload.result } : {}),
-        };
+      const errorOutput = resolveNodeErrorOutput(payload);
+      if (errorOutput !== undefined) {
+        executionPayloads.nodeOutput = errorOutput;
       }
     }
   }
 
   if (eventType === 'flow_failed' || eventType === 'flow_error') {
     if (executionPayloads.nodeOutput === undefined) {
-      const errorValue =
-        payload.message || payload.error || event?.message?.content || 'Flow execution failed';
-      executionPayloads.nodeOutput = { error: errorValue };
+      executionPayloads.nodeOutput = resolveFlowErrorOutput(payload, event);
     }
   }
 
@@ -266,7 +288,11 @@ const resolveContent = ({ eventType, event }) => {
   }
   if (eventType === 'node_failed' || eventType === 'node_error') {
     return stringifyContent(
-      payload.node_output || payload.output || payload.node_error || payload.error || payload.message
+      payload.node_output ||
+        payload.output ||
+        payload.node_error ||
+        payload.error ||
+        payload.message
     );
   }
   if (eventType === 'flow_failed' || eventType === 'flow_error') {

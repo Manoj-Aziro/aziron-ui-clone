@@ -72,6 +72,11 @@ vi.mock('@/components/invoice/InvoicePageHeader', () => ({
 
 import ReceivablesReport from '../ReceivablesReport';
 
+const getFilterTriggers = () => [
+  screen.getByRole('button', { name: 'receivables.allBillingBooks' }),
+  screen.getByRole('button', { name: 'receivables.allCustomers' }),
+];
+
 describe('ReceivablesReport page', () => {
   beforeEach(() => {
     mocks.dispatch.mockClear();
@@ -142,9 +147,9 @@ describe('ReceivablesReport page', () => {
 
   it('opens a multi-select billing book filter', () => {
     render(<ReceivablesReport />);
-    const combos = screen.getAllByRole('combobox');
-    fireEvent.click(combos[0]);
-    expect(combos.length).toBeGreaterThan(0);
+    const filterTriggers = getFilterTriggers();
+    fireEvent.click(filterTriggers[0]);
+    expect(filterTriggers.length).toBeGreaterThan(0);
   });
 
   it('changes currency via selector', () => {
@@ -185,9 +190,7 @@ describe('ReceivablesReport page', () => {
         },
       ],
     };
-    mocks.state.invoice.invoices = [
-      { id: 'inv-1', invoice_number: 'INV-1', invoice_no: 'INV-1' },
-    ];
+    mocks.state.invoice.invoices = [{ id: 'inv-1', invoice_number: 'INV-1', invoice_no: 'INV-1' }];
     render(<ReceivablesReport />);
     const trigger = screen.getByText('Acme');
     fireEvent.click(trigger);
@@ -243,9 +246,8 @@ describe('ReceivablesReport page', () => {
       { id: 'c2', name: 'Beta', billing_book: 'BookB' },
     ];
     render(<ReceivablesReport />);
-    const combos = screen.getAllByRole('combobox');
-    // open billing-book filter (first combobox)
-    fireEvent.click(combos[0]);
+    const filterTriggers = getFilterTriggers();
+    fireEvent.click(filterTriggers[0]);
     // search input inside popover
     const searchInputs = document.querySelectorAll('input:not([type="date"])');
     const search = Array.from(searchInputs).find(
@@ -267,7 +269,7 @@ describe('ReceivablesReport page', () => {
       fireEvent.click(checkboxes[1]);
       fireEvent.click(checkboxes[1]);
     }
-    expect(combos.length).toBeGreaterThan(0);
+    expect(filterTriggers.length).toBeGreaterThan(0);
   });
 
   it('drives the customer multi-select filter toggle', () => {
@@ -276,9 +278,8 @@ describe('ReceivablesReport page', () => {
       { id: 'c2', name: 'Beta', billing_book: 'BookB' },
     ];
     render(<ReceivablesReport />);
-    const combos = screen.getAllByRole('combobox');
-    // second combobox is the customer filter
-    fireEvent.click(combos[1]);
+    const filterTriggers = getFilterTriggers();
+    fireEvent.click(filterTriggers[1]);
     const checkboxes = document.querySelectorAll('button[role="checkbox"]');
     if (checkboxes.length > 1) {
       fireEvent.click(checkboxes[1]);
@@ -290,13 +291,10 @@ describe('ReceivablesReport page', () => {
 
   it('shows filtered empty description after applying a customer filter with no data', () => {
     mocks.state.report.receivables = { currency: 'USD', data: [] };
-    mocks.state.customer.allCustomers = [
-      { id: 'c1', name: 'Acme', billing_book: 'BookA' },
-    ];
+    mocks.state.customer.allCustomers = [{ id: 'c1', name: 'Acme', billing_book: 'BookA' }];
     render(<ReceivablesReport />);
-    // open customer multiselect and pick a customer
-    const combos = screen.getAllByRole('combobox');
-    fireEvent.click(combos[1]);
+    const filterTriggers = getFilterTriggers();
+    fireEvent.click(filterTriggers[1]);
     const checkboxes = document.querySelectorAll('button[role="checkbox"]');
     if (checkboxes.length > 1) {
       fireEvent.click(checkboxes[1]);

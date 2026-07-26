@@ -116,7 +116,7 @@ const normalizeMonthKey = (value) => {
     return normalizedValue;
   }
 
-  const longMonthMatch = toTrimmedText(value).match(MONTH_NAME_YEAR_PATTERN);
+  const longMonthMatch = MONTH_NAME_YEAR_PATTERN.exec(toTrimmedText(value));
   if (!longMonthMatch) {
     return '';
   }
@@ -247,7 +247,7 @@ const formatMonthLabel = (value) => {
     });
   }
 
-  const longMonthMatch = toTrimmedText(value).match(MONTH_NAME_YEAR_PATTERN);
+  const longMonthMatch = MONTH_NAME_YEAR_PATTERN.exec(toTrimmedText(value));
   if (longMonthMatch) {
     const [, monthName, year] = longMonthMatch;
     return new Date(`${monthName} 1, ${year}`).toLocaleDateString('en-US', {
@@ -573,6 +573,200 @@ MultiSelectFilter.defaultProps = {
   searchPlaceholder: 'Search...',
 };
 
+const buildCustomerMatrixRows = (reportRows, monthColumns) => {
+  const buckets = new Map();
+
+  reportRows.forEach((row) => {
+    const customerId = normalizeEntityId(row?.customer_id) || '__unknown_customer__';
+    const customerName = toTrimmedText(row?.customer) || 'Unknown Customer';
+    const billingBook = toTrimmedText(row?.billing_book) || '-';
+    const monthlyRevenueLookup = createMonthlyRevenueLookup(row?.monthly_revenue || {});
+
+    if (!buckets.has(customerId)) {
+      buckets.set(customerId, {
+        id: customerId,
+        customerId,
+        customerName,
+        billingBook,
+        totalRevenue: 0,
+        monthTotals: createMonthTotals(monthColumns),
+      });
+    }
+
+    const bucket = buckets.get(customerId);
+    bucket.totalRevenue += toFiniteNumber(row?.total_revenue);
+    monthColumns.forEach((month) => {
+      bucket.monthTotals[month] += resolveMonthlyRevenueAmount(monthlyRevenueLookup, month);
+    });
+  });
+
+  return Array.from(buckets.values()).sort((left, right) => {
+    if (right.totalRevenue !== left.totalRevenue) {
+      return right.totalRevenue - left.totalRevenue;
+    }
+
+    return left.customerName.localeCompare(right.customerName);
+  });
+};
+
+const buildProjectMatrixRows = (reportRows, monthColumns, isPendingVariant) =>
+  reportRows
+    .map((row, index) => {
+      const customerId = normalizeEntityId(row?.customer_id) || '__unknown_customer__';
+      const projectId = normalizeEntityId(row?.project_id) || `__unknown_project__${index}`;
+      const missingMonthsLookup = createMissingMonthsLookup(row?.missing_months);
+      const hasTotalMissing =
+        row?.total_missing !== undefined &&
+        row?.total_missing !== null &&
+        toTrimmedText(row?.total_missing) !== '';
+      const totalMissingMonths = hasTotalMissing
+        ? toFiniteNumber(row?.total_missing)
+        : countMissingMonths(row?.missing_months);
+      const monthlyData = isPendingVariant
+        ? row?.monthly_outstanding || {}
+        : row?.monthly_revenue || {};
+      const monthlyRevenueLookup = createMonthlyRevenueLookup(monthlyData);
+
+      return {
+        id: `${customerId}::${projectId}`,
+        customerId,
+        projectId,
+        customerName: toTrimmedText(row?.customer) || 'Unknown Customer',
+        billingBook: toTrimmedText(row?.billing_book) || '-',
+        projectName: toTrimmedText(row?.project) || 'Unknown Project',
+        totalRevenue: isPendingVariant ? totalMissingMonths : toFiniteNumber(row?.total_revenue),
+        totalMissingMonths,
+        monthStatus: Object.fromEntries(
+          monthColumns.map((month) => [month, isMonthPending(missingMonthsLookup, month)])
+        ),
+        monthTotals: Object.fromEntries(
+          monthColumns.map((month) => [
+            month,
+            resolveMonthlyRevenueAmount(monthlyRevenueLookup, month),
+          ])
+        ),
+      };
+    })
+    .sort((left, right) => {
+      if (isPendingVariant && right.totalMissingMonths !== left.totalMissingMonths) {
+        return right.totalMissingMonths - left.totalMissingMonths;
+      }
+
+      if (!isPendingVariant && right.totalRevenue !== left.totalRevenue) {
+        return right.totalRevenue - left.totalRevenue;
+      }
+
+      if (left.customerName !== right.customerName) {
+        return left.customerName.localeCompare(right.customerName);
+      }
+
+      return left.projectName.localeCompare(right.projectName);
+    });
+
+function PendingStatusCell({ row, month, t }) {
+  const isPending = row.monthStatus?.[month];
+  const Icon = isPending ? AlertCircle : CheckCircle2;
+  const toneClass = isPending ? 'text-amber-600' : 'text-emerald-600';
+  const label = isPending ? t('monthlyMatrix.statusPending') : t('monthlyMatrix.statusCompleted');
+
+  return (
+    <TableCell className="text-center">
+      <span className={`inline-flex items-center gap-1.5 ${toneClass}`}>
+        <Icon className="h-4 w-4" aria-hidden="true" />
+        <span className="text-xs font-medium">{label}</span>
+      </span>
+    </TableCell>
+  );
+}
+
+PendingStatusCell.propTypes = {
+  row: PropTypes.shape({
+    monthStatus: PropTypes.object,
+  }).isRequired,
+  month: PropTypes.string.isRequired,
+  t: PropTypes.func.isRequired,
+};
+
+function MonthlyMatrixTableRow({
+  row,
+  monthColumns,
+  includeProjectFilter,
+  isPendingVariant,
+  reportCurrency,
+  detailDialogOpen,
+  detailRowKey,
+  handleRowClick,
+  t,
+}) {
+  return (
+    <TableRow
+      key={row.id}
+      onClick={isPendingVariant ? undefined : () => handleRowClick(row)}
+      role={isPendingVariant ? undefined : 'button'}
+      tabIndex={isPendingVariant ? undefined : 0}
+      className={isPendingVariant ? undefined : 'cursor-pointer hover:bg-muted/60'}
+    >
+      <TableCell className="font-medium">
+        <div className="min-w-0">
+          <p className="truncate font-medium text-foreground">{row.customerName}</p>
+          {!isPendingVariant ? (
+            <p className="text-xs text-muted-foreground">Tap to view invoices</p>
+          ) : null}
+        </div>
+      </TableCell>
+      <TableCell>{row.billingBook || '-'}</TableCell>
+      {includeProjectFilter ? (
+        <TableCell className="font-medium">{row.projectName}</TableCell>
+      ) : null}
+      {monthColumns.map((month) =>
+        isPendingVariant ? (
+          <PendingStatusCell key={`${row.id}-${month}`} row={row} month={month} t={t} />
+        ) : (
+          <TableCell key={`${row.id}-${month}`} className="text-right">
+            <RevenueValue amount={row.monthTotals[month] || 0} currency={reportCurrency} />
+          </TableCell>
+        )
+      )}
+      {!isPendingVariant ? (
+        <TableCell className="text-right">
+          <div className="flex items-center justify-end gap-2">
+            <RevenueValue amount={row.totalRevenue} currency={reportCurrency} />
+            <ChevronDown
+              className={`h-4 w-4 text-muted-foreground transition-transform ${
+                detailDialogOpen && detailRowKey === row.id ? 'rotate-180' : ''
+              }`}
+              aria-hidden="true"
+            />
+          </div>
+        </TableCell>
+      ) : null}
+    </TableRow>
+  );
+}
+
+MonthlyMatrixTableRow.propTypes = {
+  row: PropTypes.shape({
+    id: PropTypes.string.isRequired,
+    customerName: PropTypes.string.isRequired,
+    billingBook: PropTypes.string,
+    projectName: PropTypes.string,
+    monthTotals: PropTypes.object,
+    totalRevenue: PropTypes.number,
+  }).isRequired,
+  monthColumns: PropTypes.arrayOf(PropTypes.string).isRequired,
+  includeProjectFilter: PropTypes.bool.isRequired,
+  isPendingVariant: PropTypes.bool.isRequired,
+  reportCurrency: PropTypes.string.isRequired,
+  detailDialogOpen: PropTypes.bool.isRequired,
+  detailRowKey: PropTypes.string,
+  handleRowClick: PropTypes.func.isRequired,
+  t: PropTypes.func.isRequired,
+};
+
+MonthlyMatrixTableRow.defaultProps = {
+  detailRowKey: null,
+};
+
 export function MonthlyRevenueMatrixReport({
   mode,
   title,
@@ -808,94 +1002,10 @@ export function MonthlyRevenueMatrixReport({
 
   const rows = useMemo(() => {
     if (mode === 'customer') {
-      const buckets = new Map();
-
-      reportRows.forEach((row) => {
-        const customerId = normalizeEntityId(row?.customer_id) || '__unknown_customer__';
-        const customerName = toTrimmedText(row?.customer) || 'Unknown Customer';
-        const billingBook = toTrimmedText(row?.billing_book) || '-';
-        const monthlyRevenue = row?.monthly_revenue || {};
-        const monthlyRevenueLookup = createMonthlyRevenueLookup(monthlyRevenue);
-
-        if (!buckets.has(customerId)) {
-          buckets.set(customerId, {
-            id: customerId,
-            customerId,
-            customerName,
-            billingBook,
-            totalRevenue: 0,
-            monthTotals: createMonthTotals(monthColumns),
-          });
-        }
-
-        const bucket = buckets.get(customerId);
-        bucket.totalRevenue += toFiniteNumber(row?.total_revenue);
-        monthColumns.forEach((month) => {
-          bucket.monthTotals[month] += resolveMonthlyRevenueAmount(monthlyRevenueLookup, month);
-        });
-      });
-
-      return Array.from(buckets.values()).sort((left, right) => {
-        if (right.totalRevenue !== left.totalRevenue) {
-          return right.totalRevenue - left.totalRevenue;
-        }
-
-        return left.customerName.localeCompare(right.customerName);
-      });
+      return buildCustomerMatrixRows(reportRows, monthColumns);
     }
 
-    return reportRows
-      .map((row, index) => {
-        const customerId = normalizeEntityId(row?.customer_id) || '__unknown_customer__';
-        const projectId = normalizeEntityId(row?.project_id) || `__unknown_project__${index}`;
-        const missingMonthsLookup = createMissingMonthsLookup(row?.missing_months);
-        const hasTotalMissing =
-          row?.total_missing !== undefined &&
-          row?.total_missing !== null &&
-          toTrimmedText(row?.total_missing) !== '';
-        const totalMissingMonths = hasTotalMissing
-          ? toFiniteNumber(row?.total_missing)
-          : countMissingMonths(row?.missing_months);
-        const monthlyData = isPendingVariant
-          ? row?.monthly_outstanding || {}
-          : row?.monthly_revenue || {};
-        const monthlyRevenueLookup = createMonthlyRevenueLookup(monthlyData);
-
-        return {
-          id: `${customerId}::${projectId}`,
-          customerId,
-          projectId,
-          customerName: toTrimmedText(row?.customer) || 'Unknown Customer',
-          billingBook: toTrimmedText(row?.billing_book) || '-',
-          projectName: toTrimmedText(row?.project) || 'Unknown Project',
-          totalRevenue: isPendingVariant ? totalMissingMonths : toFiniteNumber(row?.total_revenue),
-          totalMissingMonths,
-          monthStatus: Object.fromEntries(
-            monthColumns.map((month) => [month, isMonthPending(missingMonthsLookup, month)])
-          ),
-          monthTotals: Object.fromEntries(
-            monthColumns.map((month) => [
-              month,
-              resolveMonthlyRevenueAmount(monthlyRevenueLookup, month),
-            ])
-          ),
-        };
-      })
-      .sort((left, right) => {
-        if (isPendingVariant) {
-          if (right.totalMissingMonths !== left.totalMissingMonths) {
-            return right.totalMissingMonths - left.totalMissingMonths;
-          }
-        } else if (right.totalRevenue !== left.totalRevenue) {
-          return right.totalRevenue - left.totalRevenue;
-        }
-
-        if (left.customerName !== right.customerName) {
-          return left.customerName.localeCompare(right.customerName);
-        }
-
-        return left.projectName.localeCompare(right.projectName);
-      });
+    return buildProjectMatrixRows(reportRows, monthColumns, isPendingVariant);
   }, [isPendingVariant, mode, monthColumns, reportRows]);
 
   const totalRevenue = rows.reduce((sum, row) => sum + row.totalRevenue, 0);
@@ -978,23 +1088,24 @@ export function MonthlyRevenueMatrixReport({
       });
     }
 
-    items.push({
-      label: includeProjectFilter
-        ? t('monthlyMatrix.projectsShown')
-        : t('monthlyMatrix.customersShown'),
-      value: rows.length,
-      helperText: t('monthlyMatrix.rowsIncluded', { count: reportRows.length }),
-    });
-
-    items.push({
-      label: t('monthlyMatrix.monthRange'),
-      value:
-        monthColumns.length > 0
-          ? `${formatMonthLabel(monthColumns[0])} - ${formatMonthLabel(
-              monthColumns[monthColumns.length - 1]
-            )}`
-          : '-',
-    });
+    items.push(
+      {
+        label: includeProjectFilter
+          ? t('monthlyMatrix.projectsShown')
+          : t('monthlyMatrix.customersShown'),
+        value: rows.length,
+        helperText: t('monthlyMatrix.rowsIncluded', { count: reportRows.length }),
+      },
+      {
+        label: t('monthlyMatrix.monthRange'),
+        value:
+          monthColumns.length > 0
+            ? `${formatMonthLabel(monthColumns[0])} - ${formatMonthLabel(
+                monthColumns[monthColumns.length - 1]
+              )}`
+            : '-',
+      }
+    );
 
     return items;
   }, [
@@ -1236,6 +1347,17 @@ export function MonthlyRevenueMatrixReport({
     });
   }, [rows, monthColumns, includeProjectFilter, isPendingVariant, t]);
 
+  const excelCurrencyColumns = useMemo(() => {
+    if (isPendingVariant) {
+      return [];
+    }
+
+    return [
+      ...monthColumns.map((month) => formatMonthLabel(month)),
+      t('monthlyMatrix.totalRevenueLabel'),
+    ];
+  }, [isPendingVariant, monthColumns, t]);
+
   const detailPagination = useMemo(() => {
     const pageSize = detailPageSize || DEFAULT_DETAIL_PAGE_SIZE;
     const totalPages = detailPaginationMeta.totalPages || 1;
@@ -1300,6 +1422,8 @@ export function MonthlyRevenueMatrixReport({
                   ? 'pending_invoice_report.csv'
                   : `${mode}_monthly_revenue_matrix_report.csv`
               }
+              currency={reportCurrency}
+              excelOptions={{ currencyColumns: excelCurrencyColumns }}
             />
           </div>
         }
@@ -1455,67 +1579,18 @@ export function MonthlyRevenueMatrixReport({
               </TableHeader>
               <TableBody>
                 {mainTablePagination.paginatedRows.map((row) => (
-                  <TableRow
+                  <MonthlyMatrixTableRow
                     key={row.id}
-                    onClick={isPendingVariant ? undefined : () => handleRowClick(row)}
-                    role={isPendingVariant ? undefined : 'button'}
-                    tabIndex={isPendingVariant ? undefined : 0}
-                    className={isPendingVariant ? undefined : 'cursor-pointer hover:bg-muted/60'}
-                  >
-                    <TableCell className="font-medium">
-                      <div className="min-w-0">
-                        <p className="truncate font-medium text-foreground">{row.customerName}</p>
-                        {!isPendingVariant ? (
-                          <p className="text-xs text-muted-foreground">Tap to view invoices</p>
-                        ) : null}
-                      </div>
-                    </TableCell>
-                    <TableCell>{row.billingBook || '-'}</TableCell>
-                    {includeProjectFilter ? (
-                      <TableCell className="font-medium">{row.projectName}</TableCell>
-                    ) : null}
-                    {monthColumns.map((month) =>
-                      isPendingVariant ? (
-                        <TableCell key={`${row.id}-${month}`} className="text-center">
-                          {row.monthStatus?.[month] ? (
-                            <span className="inline-flex items-center gap-1.5 text-amber-600">
-                              <AlertCircle className="h-4 w-4" aria-hidden="true" />
-                              <span className="text-xs font-medium">
-                                {t('monthlyMatrix.statusPending')}
-                              </span>
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1.5 text-emerald-600">
-                              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                              <span className="text-xs font-medium">
-                                {t('monthlyMatrix.statusCompleted')}
-                              </span>
-                            </span>
-                          )}
-                        </TableCell>
-                      ) : (
-                        <TableCell key={`${row.id}-${month}`} className="text-right">
-                          <RevenueValue
-                            amount={row.monthTotals[month] || 0}
-                            currency={reportCurrency}
-                          />
-                        </TableCell>
-                      )
-                    )}
-                    {!isPendingVariant ? (
-                      <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          <RevenueValue amount={row.totalRevenue} currency={reportCurrency} />
-                          <ChevronDown
-                            className={`h-4 w-4 text-muted-foreground transition-transform ${
-                              detailDialogOpen && detailRowKey === row.id ? 'rotate-180' : ''
-                            }`}
-                            aria-hidden="true"
-                          />
-                        </div>
-                      </TableCell>
-                    ) : null}
-                  </TableRow>
+                    row={row}
+                    monthColumns={monthColumns}
+                    includeProjectFilter={includeProjectFilter}
+                    isPendingVariant={isPendingVariant}
+                    reportCurrency={reportCurrency}
+                    detailDialogOpen={detailDialogOpen}
+                    detailRowKey={detailRowKey}
+                    handleRowClick={handleRowClick}
+                    t={t}
+                  />
                 ))}
               </TableBody>
             </Table>

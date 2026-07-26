@@ -1,3 +1,4 @@
+import PropTypes from 'prop-types';
 import { useState, useRef, useLayoutEffect } from 'react';
 import { Check, Edit2, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -7,6 +8,7 @@ export default function PremiumCell({ value, readOnly, onSave, ariaLabel }) {
   const [isEditing, setIsEditing] = useState(false);
   const [text, setText] = useState('');
   const inputRef = useRef(null);
+  const isEditable = readOnly ? false : true;
 
   const handleStartEdit = () => {
     if (readOnly) return;
@@ -83,14 +85,14 @@ export default function PremiumCell({ value, readOnly, onSave, ariaLabel }) {
     <div
       className={cn(
         'flex items-center justify-end gap-1',
-        !readOnly && 'cursor-pointer hover:bg-muted/20 rounded-md px-1 -mx-1 py-0.5 -my-0.5'
+        isEditable && 'cursor-pointer hover:bg-muted/20 rounded-md px-1 -mx-1 py-0.5 -my-0.5'
       )}
-      onDoubleClick={!readOnly ? handleStartEdit : undefined}
+      onDoubleClick={isEditable ? handleStartEdit : undefined}
     >
       <span className="text-xs text-right tabular-nums text-foreground pr-1">
         {formatMatrixPremiumInr(value) || '—'}
       </span>
-      {!readOnly && (
+      {isEditable && (
         <button
           type="button"
           onClick={(e) => {
@@ -106,3 +108,10 @@ export default function PremiumCell({ value, readOnly, onSave, ariaLabel }) {
     </div>
   );
 }
+
+PremiumCell.propTypes = {
+  ariaLabel: PropTypes.string,
+  onSave: PropTypes.func,
+  readOnly: PropTypes.bool,
+  value: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+};

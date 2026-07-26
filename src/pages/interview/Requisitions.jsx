@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { Plus, Search, Loader2, Briefcase, Check, ChevronsUpDown, UploadCloud } from 'lucide-react';
+import PropTypes from 'prop-types';
 import { toast } from 'sonner';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
@@ -39,8 +40,23 @@ const STATUS_COLORS = {
   on_hold: 'bg-yellow-100 text-yellow-800',
 };
 
-const INTERVIEWED_STAGES = ['interviewed', 'scorecard_ready', 'reviewed'];
-const SCORECARD_READY_STAGES = ['scorecard_ready', 'reviewed'];
+const INTERVIEWED_STAGES = new Set(['interviewed', 'scorecard_ready', 'reviewed']);
+const SCORECARD_READY_STAGES = new Set(['scorecard_ready', 'reviewed']);
+const LOADING_ROWS = [
+  'requisition-loading-row-1',
+  'requisition-loading-row-2',
+  'requisition-loading-row-3',
+  'requisition-loading-row-4',
+  'requisition-loading-row-5',
+];
+const LOADING_CELLS = [
+  'title',
+  'department',
+  'location',
+  'screening-pipeline',
+  'status',
+  'actions',
+];
 
 const isMNHRequisition = (req) => req?.external_source === 'mynexthire';
 
@@ -66,6 +82,14 @@ function PipelineChips({ stats }) {
     </div>
   );
 }
+
+PipelineChips.propTypes = {
+  stats: PropTypes.shape({
+    total: PropTypes.number,
+    interviewed: PropTypes.number,
+    scorecardReady: PropTypes.number,
+  }),
+};
 
 const SEED_DEPARTMENTS = [
   'Engineering',
@@ -168,6 +192,14 @@ function CreatableCombobox({
   );
 }
 
+CreatableCombobox.propTypes = {
+  value: PropTypes.string,
+  onChange: PropTypes.func.isRequired,
+  options: PropTypes.arrayOf(PropTypes.string),
+  placeholder: PropTypes.string,
+  disabled: PropTypes.bool,
+};
+
 // ── Requisition Form ──────────────────────────────────────────────────────────
 function RequisitionForm({ initial, onSave, onCancel, saving, allRequisitions = [] }) {
   const [form, setForm] = useState(
@@ -223,6 +255,40 @@ function RequisitionForm({ initial, onSave, onCancel, saving, allRequisitions = 
     const isNew = !SEED_DEPARTMENTS.includes(v) && !allRequisitions.some((r) => r.department === v);
     if (isNew) setCustomDepts((prev) => [...new Set([...prev, v])]);
     set('department', v);
+  };
+
+  const renderDescriptionContent = () => {
+    if (jdUploading) {
+      return <Skeleton className="h-36 w-full" />;
+    }
+
+    if (descMode === 'edit') {
+      return (
+        <div className="min-h-[9rem] rounded-md border border-input overflow-hidden">
+          <CellEditor
+            value={form.description}
+            onChange={(v) => set('description', v)}
+            language="markdown"
+          />
+        </div>
+      );
+    }
+
+    return (
+      <div className="min-h-[9rem] rounded-md border border-input px-3 py-2 prose prose-sm dark:prose-invert max-w-none overflow-auto">
+        {form.description ? (
+          <div
+            dangerouslySetInnerHTML={{
+              __html: DOMPurify.sanitize(marked.parse(form.description)),
+            }}
+          />
+        ) : (
+          <p className="text-muted-foreground text-sm italic m-0">
+            No description — switch to Edit to add content.
+          </p>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -317,31 +383,7 @@ function RequisitionForm({ initial, onSave, onCancel, saving, allRequisitions = 
           </div>
         </div>
 
-        {jdUploading ? (
-          <Skeleton className="h-36 w-full" />
-        ) : descMode === 'edit' ? (
-          <div className="min-h-[9rem] rounded-md border border-input overflow-hidden">
-            <CellEditor
-              value={form.description}
-              onChange={(v) => set('description', v)}
-              language="markdown"
-            />
-          </div>
-        ) : (
-          <div className="min-h-[9rem] rounded-md border border-input px-3 py-2 prose prose-sm dark:prose-invert max-w-none overflow-auto">
-            {form.description ? (
-              <div
-                dangerouslySetInnerHTML={{
-                  __html: DOMPurify.sanitize(marked.parse(form.description)),
-                }}
-              />
-            ) : (
-              <p className="text-muted-foreground text-sm italic m-0">
-                No description — switch to Edit to add content.
-              </p>
-            )}
-          </div>
-        )}
+        {renderDescriptionContent()}
       </div>
 
       <DialogFooter>
@@ -356,6 +398,25 @@ function RequisitionForm({ initial, onSave, onCancel, saving, allRequisitions = 
     </div>
   );
 }
+
+const requisitionShape = PropTypes.shape({
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  title: PropTypes.string,
+  department: PropTypes.string,
+  location: PropTypes.string,
+  description: PropTypes.string,
+  status: PropTypes.string,
+  external_id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  external_source: PropTypes.string,
+});
+
+RequisitionForm.propTypes = {
+  initial: requisitionShape,
+  onSave: PropTypes.func.isRequired,
+  onCancel: PropTypes.func.isRequired,
+  saving: PropTypes.bool.isRequired,
+  allRequisitions: PropTypes.arrayOf(requisitionShape),
+};
 
 // ── Page ──────────────────────────────────────────────────────────────────────
 function Requisitions() {
@@ -392,8 +453,8 @@ function Requisitions() {
           });
           stats.total += 1;
           const stage = app.stage || app.status;
-          if (INTERVIEWED_STAGES.includes(stage)) stats.interviewed += 1;
-          if (SCORECARD_READY_STAGES.includes(stage)) stats.scorecardReady += 1;
+          if (INTERVIEWED_STAGES.has(stage)) stats.interviewed += 1;
+          if (SCORECARD_READY_STAGES.has(stage)) stats.scorecardReady += 1;
         });
         if (!cancelled) setPipelineByReq(grouped);
       } catch {
@@ -454,7 +515,7 @@ function Requisitions() {
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm('Delete this requisition?')) return;
+    if (!globalThis.window.confirm('Delete this requisition?')) return;
     try {
       await interviewApiClient.delete(API_ENDPOINTS.INTERVIEW.REQUISITION(id));
       toast.success('Deleted');
@@ -462,6 +523,28 @@ function Requisitions() {
     } catch (error) {
       toast.error(apiErrorMessage(error, 'Failed to delete'));
     }
+  };
+
+  const renderRequisitionActions = (req, mnh) => {
+    if (mnh) {
+      return <span className="text-xs text-muted-foreground">Read-only</span>;
+    }
+
+    return (
+      <>
+        <Button size="sm" variant="ghost" onClick={() => openEdit(req)}>
+          Edit
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="text-destructive"
+          onClick={() => handleDelete(req.id)}
+        >
+          Delete
+        </Button>
+      </>
+    );
   };
 
   return (
@@ -545,23 +628,25 @@ function Requisitions() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {loading ? (
-              Array.from({ length: 5 }).map((_, i) => (
-                <TableRow key={i}>
-                  {Array.from({ length: 6 }).map((__, j) => (
-                    <TableCell key={j}>
+            {loading &&
+              LOADING_ROWS.map((rowKey) => (
+                <TableRow key={rowKey}>
+                  {LOADING_CELLS.map((cellKey) => (
+                    <TableCell key={cellKey}>
                       <Skeleton className="h-4 w-full" />
                     </TableCell>
                   ))}
                 </TableRow>
-              ))
-            ) : requisitions.length === 0 ? (
+              ))}
+            {!loading && requisitions.length === 0 && (
               <TableRow>
                 <TableCell colSpan={6} className="text-center py-12 text-muted-foreground">
                   No requisitions found.
                 </TableCell>
               </TableRow>
-            ) : (
+            )}
+            {!loading &&
+              requisitions.length !== 0 &&
               requisitions.map((req) => {
                 const mnh = isMNHRequisition(req);
                 return (
@@ -602,28 +687,11 @@ function Requisitions() {
                       <Button asChild size="sm" variant="ghost">
                         <Link to={`/interview/requisitions/${req.id}`}>View</Link>
                       </Button>
-                      {mnh ? (
-                        <span className="text-xs text-muted-foreground">Read-only</span>
-                      ) : (
-                        <>
-                          <Button size="sm" variant="ghost" onClick={() => openEdit(req)}>
-                            Edit
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="text-destructive"
-                            onClick={() => handleDelete(req.id)}
-                          >
-                            Delete
-                          </Button>
-                        </>
-                      )}
+                      {renderRequisitionActions(req, mnh)}
                     </TableCell>
                   </TableRow>
                 );
-              })
-            )}
+              })}
           </TableBody>
         </Table>
         <PaginationFooter meta={meta} onPageChange={setPage} label="requisitions" />

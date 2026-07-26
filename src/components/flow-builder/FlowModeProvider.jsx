@@ -101,9 +101,7 @@ export function FlowModeProvider({ children, mode = FLOW_BUILDER_MODES.EDIT }) {
 
   const generatedFlowId = useAppSelector((state) => {
     if (!isCreateMode || !flowCreatorAgent) return null;
-    return (
-      state.flowChat?.chats?.[String(flowCreatorAgent.id)]?.flowExecution?.generatedFlowId ?? null
-    );
+    return state.flowExecution?.createdFlowId ?? null;
   });
 
   const generatedFlowExecuteAgent = useMemo(() => {
@@ -147,9 +145,7 @@ export function FlowModeProvider({ children, mode = FLOW_BUILDER_MODES.EDIT }) {
     let initialPageMode = 'view';
     if (isCreateMode) {
       initialPageMode = 'edit';
-    } else if (isExecuteOnlyMode) {
-      initialPageMode = 'view';
-    } else {
+    } else if (!isExecuteOnlyMode) {
       initialPageMode = location.state?.pageMode || 'view';
     }
 

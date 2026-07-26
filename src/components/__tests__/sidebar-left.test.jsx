@@ -1,12 +1,13 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SidebarLeft } from '../sidebar-left';
 
 const navigateMock = vi.fn();
 const logoutMock = vi.fn();
 const toastSuccessMock = vi.fn();
+const originalLocation = window.location;
 
 const roleFlags = {
   isAdmin: false,
@@ -15,6 +16,8 @@ const roleFlags = {
   isArAdmin: false,
   isInterviewAdmin: false,
   isPulse: false,
+  isSignal: false,
+  isSignalAdmin: false,
 };
 
 const apiGetMock = vi.fn(() => Promise.resolve({ data: { data: [] } }));
@@ -48,6 +51,8 @@ vi.mock('@/hooks/use-auth', () => ({
   isArAdmin: () => roleFlags.isArAdmin,
   isInterviewAdminUser: () => roleFlags.isInterviewAdmin,
   isPulseUser: () => roleFlags.isPulse,
+  isSignalUser: () => roleFlags.isSignal,
+  isSignalAdmin: () => roleFlags.isSignalAdmin,
 }));
 
 vi.mock('@/lib/apiClient', () => ({
@@ -55,10 +60,18 @@ vi.mock('@/lib/apiClient', () => ({
 }));
 
 vi.mock('@/components/ui/sidebar', () => ({
-  Sidebar: ({ children }) => <aside>{children}</aside>,
-  SidebarContent: ({ children }) => <div>{children}</div>,
+  Sidebar: ({ children, className }) => (
+    <aside data-testid="sidebar-shell" className={className}>
+      {children}
+    </aside>
+  ),
+  SidebarContent: ({ children, ...props }) => (
+    <div data-testid="sidebar-content" {...props}>
+      {children}
+    </div>
+  ),
   SidebarFooter: ({ children }) => <footer>{children}</footer>,
-  SidebarHeader: ({ children }) => <header>{children}</header>,
+  SidebarHeader: ({ children, className }) => <header className={className}>{children}</header>,
   SidebarMenu: ({ children }) => <div>{children}</div>,
   SidebarMenuItem: ({ children }) => <div>{children}</div>,
   SidebarMenuButton: ({ children }) => <button type="button">{children}</button>,
@@ -133,7 +146,7 @@ vi.mock('sonner', () => ({
 describe('SidebarLeft', () => {
   beforeEach(() => {
     navigateMock.mockClear();
-    logoutMock.mockClear();
+    logoutMock.mockReset();
     toastSuccessMock.mockClear();
     sidebarContext.setOpen.mockClear();
     sidebarContext.setOpenMobile.mockClear();
@@ -145,8 +158,21 @@ describe('SidebarLeft', () => {
     roleFlags.isArAdmin = false;
     roleFlags.isInterviewAdmin = false;
     roleFlags.isPulse = false;
+    roleFlags.isSignal = false;
+    roleFlags.isSignalAdmin = false;
     apiGetMock.mockReset();
     apiGetMock.mockResolvedValue({ data: { data: [] } });
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { ...originalLocation, assign: vi.fn() },
+    });
+  });
+
+  afterEach(() => {
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: originalLocation,
+    });
   });
 
   it('renders user details in the footer', () => {
@@ -168,6 +194,20 @@ describe('SidebarLeft', () => {
     expect(logoutMock).toHaveBeenCalledTimes(1);
     expect(toastSuccessMock).toHaveBeenCalled();
     expect(navigateMock).toHaveBeenCalledWith('/login', { replace: true });
+  });
+
+  it('sends visitor staff to the visitor kiosk landing page after logout', async () => {
+    const user = userEvent.setup();
+    logoutMock.mockReturnValue('http://172.30.62.31:8888/');
+    render(<SidebarLeft />);
+
+    await user.click(screen.getByRole('button', { name: /sign out/i }));
+    await user.click(screen.getByRole('button', { name: 'Confirm Logout' }));
+
+    expect(logoutMock).toHaveBeenCalledTimes(1);
+    expect(toastSuccessMock).toHaveBeenCalled();
+    expect(window.location.assign).toHaveBeenCalledWith('http://172.30.62.31:8888/');
+    expect(navigateMock).not.toHaveBeenCalledWith('/login', { replace: true });
   });
 
   it('navigates to the profile page from the menu', async () => {
@@ -221,6 +261,26 @@ describe('SidebarLeft', () => {
     expect(screen.getByText('ADMIN')).toBeInTheDocument();
   });
 
+  it('reserves a stable scrollbar gutter on the content area', () => {
+    render(<SidebarLeft />);
+
+    expect(screen.getByTestId('sidebar-content')).toHaveStyle({
+      scrollbarGutter: 'stable',
+    });
+  });
+
+  it('keeps the outer sidebar shell free of layout padding', () => {
+    render(<SidebarLeft />);
+
+    expect(screen.getByTestId('sidebar-shell')).not.toHaveClass('p-2');
+  });
+
+  it('moves content spacing inside the scroll container', () => {
+    render(<SidebarLeft />);
+
+    expect(screen.getByTestId('sidebar-content')).toHaveClass('px-2', 'pb-2');
+  });
+
   it('shows finance/invoice items for finance users', () => {
     roleFlags.isFinance = true;
     render(<SidebarLeft />);
@@ -245,11 +305,11 @@ describe('SidebarLeft', () => {
     expect(screen.getByText('Invoice Management')).toBeInTheDocument();
   });
 
-  it('shows talent acquisition items for interview admins', () => {
+  it('keeps hidden talent acquisition items out of the sidebar for interview admins', () => {
     roleFlags.isInterviewAdmin = true;
     render(<SidebarLeft />);
 
-    expect(screen.getByText('Talent Assurance')).toBeInTheDocument();
+    expect(screen.queryByText('Talent Assurance')).not.toBeInTheDocument();
   });
 
   it('shows pulse and canvas when an active pulse app is registered for all users', async () => {
@@ -265,6 +325,19 @@ describe('SidebarLeft', () => {
     expect(screen.getByText('Canvas')).toBeInTheDocument();
   });
 
+  it('includes PR Review in the Pulse sidebar navigation', async () => {
+    apiGetMock.mockResolvedValue({
+      data: {
+        data: [{ status: 'active', slug: 'pulse-service', access_mode: 'all_users' }],
+      },
+    });
+
+    render(<SidebarLeft />);
+
+    expect(await screen.findByText('Pulse')).toBeInTheDocument();
+    expect(screen.getByText('PR Review')).toBeInTheDocument();
+  });
+
   it('shows pulse for pulse users when the app is restricted', async () => {
     roleFlags.isPulse = true;
     apiGetMock.mockResolvedValue({
@@ -276,6 +349,22 @@ describe('SidebarLeft', () => {
     render(<SidebarLeft />);
 
     expect(await screen.findByText('Pulse')).toBeInTheDocument();
+  });
+
+  it('shows Integrations to a non-admin Signal user while hiding admin-only tools', async () => {
+    roleFlags.isSignal = true;
+    apiGetMock.mockResolvedValue({
+      data: {
+        data: [{ status: 'active', route_prefix: '/signal', access_mode: 'groups_only' }],
+      },
+    });
+
+    render(<SidebarLeft />);
+
+    expect(await screen.findByText('Signal · AIOps')).toBeInTheDocument();
+    expect(screen.getByText('Integrations')).toBeInTheDocument();
+    expect(screen.queryByText('Correlation admin')).not.toBeInTheDocument();
+    expect(screen.queryByText('Demo lab')).not.toBeInTheDocument();
   });
 
   it('handles the apps request failing gracefully', async () => {

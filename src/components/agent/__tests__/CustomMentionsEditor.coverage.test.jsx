@@ -416,7 +416,7 @@ describe('CustomMentionsEditor - coverage', () => {
   it('uses default triggers when none provided', () => {
     renderEditor();
     const items = JSON.parse(screen.getByTestId('mentions-plugin').getAttribute('data-items'));
-    expect(Object.keys(items)).toEqual(['/', '{{']);
+    expect(Object.keys(items)).toEqual(['{{']);
   });
 
   it('produces empty mention items when mentionData is empty', () => {
@@ -552,6 +552,7 @@ describe('CustomValueSyncPlugin', () => {
         value="pre {{KEY1}} mid /KEY1 end"
         onChange={vi.fn()}
         mentionData={[{ id: 'k1', value: 'KEY1', display: 'KEY1' }]}
+        mentionTriggers={['/', '{{']}
       />
     );
     rootText = 'different';

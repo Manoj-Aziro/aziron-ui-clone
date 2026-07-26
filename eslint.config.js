@@ -35,6 +35,7 @@ const browserGlobals = {
   Node: 'readonly',
   NodeFilter: 'readonly',
   PointerEvent: 'readonly',
+  PopStateEvent: 'readonly',
   Response: 'readonly',
   TextDecoder: 'readonly',
   TextEncoder: 'readonly',
@@ -72,6 +73,7 @@ const browserGlobals = {
   self: 'readonly',
   localStorage: 'readonly',
   sessionStorage: 'readonly',
+  caches: 'readonly',
 };
 
 const nodeGlobals = {

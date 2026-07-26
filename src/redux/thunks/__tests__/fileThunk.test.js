@@ -45,19 +45,17 @@ describe('fileThunk', () => {
     const action = await convertFilesToBase64({ agentId: 'ag', fileMetadataIds: ['m1'] })(
       vi.fn(),
       () => ({
-        agentChat: {
-          chats: {
-            ag: {
-              uploadedFiles: [
-                {
-                  fileRefId: 'r1',
-                  fileMetadataId: 'm1',
-                  name: 'a.txt',
-                  size: 3,
-                  type: 'text/plain',
-                },
-              ],
-            },
+        chat: {
+          chat: {
+            uploadedFiles: [
+              {
+                fileRefId: 'r1',
+                fileMetadataId: 'm1',
+                name: 'a.txt',
+                size: 3,
+                type: 'text/plain',
+              },
+            ],
           },
         },
       }),
@@ -79,11 +77,9 @@ describe('fileThunk', () => {
 
     const dispatch = vi.fn();
     const getState = vi.fn(() => ({
-      agentChat: {
-        chats: {
-          ag: {
-            uploadedFiles: [{ id: 'u1', status: 'uploading' }],
-          },
+      chat: {
+        chat: {
+          uploadedFiles: [{ id: 'u1', status: 'uploading' }],
         },
       },
     }));
@@ -104,7 +100,7 @@ describe('fileThunk', () => {
   it('uploadAgentFiles returns rejected value when agent state missing', async () => {
     const action = await uploadAgentFiles({ agentId: 'missing', files: [] })(
       vi.fn(),
-      () => ({ agentChat: { chats: {} }, flowChat: { chats: {} } }),
+      () => ({ chat: {} }),
       undefined
     );
 

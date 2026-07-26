@@ -1,0 +1,268 @@
+pipeline {
+    agent {
+        label "${params.AGENT_LABEL}"
+    }
+
+    options {
+        buildDiscarder(logRotator(numToKeepStr: '30'))
+        disableConcurrentBuilds()
+        skipDefaultCheckout(true)
+        timeout(time: 45, unit: 'MINUTES')
+        timestamps()
+    }
+
+    parameters {
+        string(
+            name: 'AGENT_LABEL',
+            defaultValue: 'built-in',
+            description: 'Jenkins agent used for the Docker build and stg02 deployment.'
+        )
+        string(
+            name: 'GIT_REF',
+            defaultValue: 'develop',
+            description: 'Branch, tag, or commit to build and deploy.'
+        )
+        booleanParam(
+            name: 'DEPLOY_TO_STG02',
+            defaultValue: true,
+            description: 'Deploy the built image to the stg02 UI host on port 82.'
+        )
+        booleanParam(
+            name: 'RUN_UT',
+            defaultValue: true,
+            description: 'Run the stg02/aziron-ui/aziron-ui-ut downstream pipeline after deployment.'
+        )
+        text(
+            name: 'UT_TEST_FILES',
+            defaultValue: '',
+            description: 'Optional comma/newline-separated unit-test files passed to the UT pipeline.'
+        )
+        string(
+            name: 'UT_TEST_NAME_PATTERN',
+            defaultValue: '',
+            description: 'Optional Vitest test-name regex passed to the UT pipeline.'
+        )
+    }
+
+    environment {
+        GIT_REPOSITORY = 'https://github.com/MsysTechnologiesllc/aziron-ui.git'
+        GIT_CREDENTIALS_ID = 'github-user_token'
+        IMAGE_NAME = 'aziron-ui'
+        STG02_HOST = '172.30.62.31'
+        STG02_USER = 'jenkins'
+        STG02_SSH_CREDENTIALS_ID = 'QA_SSH_CREDENTIAL'
+        STG02_DEPLOY_DIR = '/opt/aziron/deployments/aziron-ui'
+        STG02_CONTAINER = 'aziron-ui-stg02'
+        STG02_PORT = '82'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                script {
+                    def requestedRef = params.GIT_REF.trim()
+                    if (!requestedRef) {
+                        error('GIT_REF must not be empty.')
+                    }
+
+                    deleteDir()
+                    def scmVars = checkout([
+                        $class: 'GitSCM',
+                        branches: [[name: requestedRef]],
+                        doGenerateSubmoduleConfigurations: false,
+                        extensions: [[$class: 'CleanBeforeCheckout']],
+                        userRemoteConfigs: [[
+                            credentialsId: env.GIT_CREDENTIALS_ID,
+                            url: env.GIT_REPOSITORY
+                        ]]
+                    ])
+
+                    env.CHECKED_OUT_SHA = scmVars.GIT_COMMIT
+                    env.SHORT_SHA = scmVars.GIT_COMMIT.take(12)
+                    env.IMAGE_TAG = "stg02-${env.BUILD_NUMBER}-${env.SHORT_SHA}"
+                    currentBuild.displayName = "#${env.BUILD_NUMBER} ${env.SHORT_SHA}"
+                    currentBuild.description = "aziron-ui ${requestedRef} @ ${env.SHORT_SHA}"
+                }
+            }
+        }
+
+        stage('Validate Build Agent') {
+            steps {
+                sh '''#!/usr/bin/env bash
+set -euo pipefail
+docker version
+docker compose version
+git --version
+'''
+            }
+        }
+
+        stage('Build Image') {
+            steps {
+                sh '''#!/usr/bin/env bash
+set -euo pipefail
+docker build --pull --tag "${IMAGE_NAME}:${IMAGE_TAG}" .
+docker image inspect "${IMAGE_NAME}:${IMAGE_TAG}" >/dev/null
+'''
+            }
+        }
+
+        stage('Package Deployment') {
+            when {
+                expression { params.DEPLOY_TO_STG02 }
+            }
+            steps {
+                script {
+                    sh '''#!/usr/bin/env bash
+set -euo pipefail
+rm -rf .stg02-deploy
+mkdir -p .stg02-deploy
+docker save "${IMAGE_NAME}:${IMAGE_TAG}" | gzip -1 > .stg02-deploy/aziron-ui-image.tar.gz
+'''
+
+                    writeFile(
+                        file: '.stg02-deploy/docker-compose.yml',
+                        text: """services:
+  aziron-ui:
+    image: ${env.IMAGE_NAME}:${env.IMAGE_TAG}
+    container_name: ${env.STG02_CONTAINER}
+    restart: unless-stopped
+    ports:
+      - "${env.STG02_PORT}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+"""
+                    )
+
+                    writeFile(
+                        file: '.stg02-deploy/build-metadata.txt',
+                        text: """build_url=${env.BUILD_URL}
+git_ref=${params.GIT_REF.trim()}
+git_commit=${env.CHECKED_OUT_SHA}
+image=${env.IMAGE_NAME}:${env.IMAGE_TAG}
+"""
+                    )
+                }
+            }
+        }
+
+        stage('Deploy to stg02') {
+            when {
+                expression { params.DEPLOY_TO_STG02 }
+            }
+            steps {
+                sshagent(credentials: [env.STG02_SSH_CREDENTIALS_ID]) {
+                    sh '''#!/usr/bin/env bash
+set -euo pipefail
+SSH_OPTIONS="-o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15"
+REMOTE="${STG02_USER}@${STG02_HOST}"
+
+ssh ${SSH_OPTIONS} "${REMOTE}" \
+  "sudo mkdir -p '${STG02_DEPLOY_DIR}' && sudo chown '${STG02_USER}' '${STG02_DEPLOY_DIR}'"
+
+scp ${SSH_OPTIONS} \
+  .stg02-deploy/aziron-ui-image.tar.gz \
+  .stg02-deploy/docker-compose.yml \
+  .stg02-deploy/build-metadata.txt \
+  "${REMOTE}:${STG02_DEPLOY_DIR}/"
+
+ssh ${SSH_OPTIONS} "${REMOTE}" \
+  "set -eu; cd '${STG02_DEPLOY_DIR}'; gzip -dc aziron-ui-image.tar.gz | sudo docker load; sudo docker compose -f docker-compose.yml up -d --force-recreate --remove-orphans; rm -f aziron-ui-image.tar.gz"
+'''
+                }
+            }
+        }
+
+        stage('Verify Deployment') {
+            when {
+                expression { params.DEPLOY_TO_STG02 }
+            }
+            steps {
+                sshagent(credentials: [env.STG02_SSH_CREDENTIALS_ID]) {
+                    sh '''#!/usr/bin/env bash
+set -euo pipefail
+SSH_OPTIONS="-o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15"
+REMOTE="${STG02_USER}@${STG02_HOST}"
+
+for attempt in $(seq 1 30); do
+  health="$(ssh ${SSH_OPTIONS} "${REMOTE}" \
+    "sudo docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' '${STG02_CONTAINER}'" \
+    2>/dev/null || true)"
+
+  if [[ "${health}" == "healthy" ]]; then
+    ssh ${SSH_OPTIONS} "${REMOTE}" \
+      "wget -qO- 'http://127.0.0.1:${STG02_PORT}/' >/dev/null"
+    echo "Deployment is healthy at http://${STG02_HOST}:${STG02_PORT}/"
+    exit 0
+  fi
+
+  if [[ "${health}" == "unhealthy" ]]; then
+    echo "Container became unhealthy."
+    ssh ${SSH_OPTIONS} "${REMOTE}" \
+      "sudo docker logs --tail 100 '${STG02_CONTAINER}'" || true
+    exit 1
+  fi
+
+  echo "Waiting for container health (${attempt}/30): ${health:-not-created}"
+  sleep 2
+done
+
+echo "Timed out waiting for ${STG02_CONTAINER} to become healthy."
+ssh ${SSH_OPTIONS} "${REMOTE}" \
+  "sudo docker ps -a --filter name='${STG02_CONTAINER}'; sudo docker logs --tail 100 '${STG02_CONTAINER}'" || true
+exit 1
+'''
+                }
+            }
+        }
+
+        stage('Unit Tests') {
+            when {
+                expression { params.RUN_UT }
+            }
+            steps {
+                script {
+                    def unitBuild = build(
+                        job: 'stg02/aziron-ui/aziron-ui-ut',
+                        wait: true,
+                        propagate: true,
+                        parameters: [
+                            string(name: 'GIT_REF', value: env.CHECKED_OUT_SHA),
+                            text(name: 'TEST_FILES', value: params.UT_TEST_FILES),
+                            string(name: 'TEST_NAME_PATTERN', value: params.UT_TEST_NAME_PATTERN),
+                            booleanParam(name: 'RUN_COVERAGE', value: false),
+                            string(name: 'SOURCE_BUILD_URL', value: env.BUILD_URL)
+                        ]
+                    )
+                    currentBuild.description =
+                        "${currentBuild.description}; UT ${unitBuild.fullDisplayName}"
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            archiveArtifacts(
+                artifacts: '.stg02-deploy/build-metadata.txt',
+                allowEmptyArchive: true
+            )
+            script {
+                if (env.IMAGE_TAG?.trim()) {
+                    sh(
+                        label: 'Remove local release image',
+                        script: 'docker image rm "${IMAGE_NAME}:${IMAGE_TAG}" >/dev/null 2>&1 || true'
+                    )
+                }
+            }
+            cleanWs(deleteDirs: true, notFailBuild: true)
+        }
+        success {
+            echo "aziron-ui ${env.SHORT_SHA} completed successfully."
+        }
+    }
+}

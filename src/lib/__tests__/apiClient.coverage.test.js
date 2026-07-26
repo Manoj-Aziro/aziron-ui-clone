@@ -37,6 +37,8 @@ vi.mock('axios', () => ({
 
 vi.mock('@/lib/backendUrl', () => ({
   getBackendBaseUrl: () => 'http://example.test',
+  getCoreBackendBaseUrl: () => 'http://example.test',
+  getSignalBackendBaseUrl: () => 'http://signal-gateway.test',
   joinBackendUrl: (path) => `http://example.test${path}`,
 }));
 
@@ -484,6 +486,29 @@ describe('apiClient -- token + interceptor branch coverage', () => {
     await expect(responseInterceptors[0].onRejected(error)).rejects.toBe(error);
     expect(apiClientInstance).not.toHaveBeenCalled();
     expect(store.dispatch).toHaveBeenCalledWith(logout());
+  });
+
+  it('does not log out for a skipped optional 401 after retry was already attempted', async () => {
+    const store = makeStore({ refreshToken: 'rt' });
+    const { setApiClientStore } = await loadModule();
+    const { logout } = await import('@/redux/slices/authSlice');
+    setApiClientStore(store);
+
+    const error = {
+      message: 'Unauthorized',
+      response: { status: 401, data: {} },
+      config: {
+        url: '/api/v1/pulse/sessions/s1/pr-review',
+        method: 'get',
+        _retry: true,
+        skipUnauthorizedLogout: true,
+      },
+    };
+
+    await expect(responseInterceptors[0].onRejected(error)).rejects.toBe(error);
+    expect(apiClientInstance).not.toHaveBeenCalled();
+    expect(store.dispatch).not.toHaveBeenCalledWith(logout());
+    expect(window.location.replace).not.toHaveBeenCalled();
   });
 
   it('rethrows the original error when the retry refresh itself fails', async () => {

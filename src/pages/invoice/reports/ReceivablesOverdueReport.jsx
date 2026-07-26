@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import PropTypes from 'prop-types';
 import { useDispatch, useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { ChevronsUpDown, Download, Loader2, Search } from 'lucide-react';
+import { ChevronsUpDown, Download, Loader2, Search, FileSpreadsheet } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   createColumnHelper,
@@ -40,7 +41,7 @@ import { DateDisplay } from '@/components/invoice/DateDisplay';
 import { InvoicePageHeader } from '@/components/invoice/InvoicePageHeader';
 import { getReceivablesOverdueReport } from '@/services/invoiceApiService';
 import { DataTablePagination } from '@/components/ui/pagination';
-import { downloadCsv, generateCsv } from '@/utils/csvHelper';
+import { downloadCsv, downloadExcel, generateCsv } from '@/utils/csvHelper';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 import { resolveInvoiceId } from '../shared/invoiceIdentity';
 import { isFinanceUser, useAuth } from '@/hooks/use-auth';
@@ -152,6 +153,142 @@ const parsePositiveNumber = (value) => {
 
 const columnHelper = createColumnHelper();
 
+const selectValuePropType = PropTypes.oneOfType([PropTypes.number, PropTypes.string]);
+
+const getMultiSelectLabelClassName = (displayAll, selectedCount) => {
+  const toneClassName =
+    displayAll || selectedCount > 0 ? 'text-foreground' : 'text-muted-foreground';
+  return `truncate text-left ${toneClassName}`;
+};
+
+const resolveOverdueInvoiceRows = (response) => {
+  if (Array.isArray(response?.data?.overdue_invoices)) {
+    return response.data.overdue_invoices;
+  }
+
+  if (Array.isArray(response?.data)) {
+    return response.data;
+  }
+
+  return [];
+};
+
+const getOverdueRowCurrency = (row) =>
+  row.currency || row.currency_code || row.currencyCode || 'USD';
+
+const renderInvoiceNumberCell = ({ row }, navigate, user) => {
+  const invoiceId = resolveInvoiceId(row.original);
+  const label = row.original.invoice_no || row.original.invoice_number || '-';
+
+  if (invoiceId && isFinanceUser(user)) {
+    return (
+      <button
+        type="button"
+        onClick={() => navigate(`/invoices/${invoiceId}`)}
+        className="font-medium text-az-primary hover:underline"
+      >
+        {label}
+      </button>
+    );
+  }
+
+  return <span className="font-medium">{label}</span>;
+};
+
+const renderInvoiceDateCell = ({ row }) => {
+  const value = row.original.invoice_date || row.original.invoiceDate;
+  return value ? <DateDisplay date={value} /> : '-';
+};
+
+const renderCustomerCell = ({ row }) => (
+  <span className="text-muted-foreground">
+    {row.original.customer || row.original.customer_name || row.original.customerName || '-'}
+  </span>
+);
+
+const renderProjectCell = ({ row }) => (
+  <span className="text-muted-foreground">
+    {row.original.project || row.original.project_name || row.original.project_title || '-'}
+  </span>
+);
+
+const renderAmountCell = ({ row }) => (
+  <CurrencyDisplay
+    amount={Number(row.original.amount ?? row.original.total_amount ?? 0)}
+    currency={getOverdueRowCurrency(row.original)}
+  />
+);
+
+const renderOutstandingCell = ({ row }) => (
+  <CurrencyDisplay
+    amount={Number(row.original.outstanding ?? row.original.outstanding_amount ?? 0)}
+    currency={getOverdueRowCurrency(row.original)}
+  />
+);
+
+const renderCreditPeriodCell = ({ row }) =>
+  row.original.credit_period ?? row.original.credit_days ?? '-';
+
+const renderDueDateCell = ({ row }) => {
+  const due = row.original.due_date || row.original.dueDate;
+  return due ? <DateDisplay date={due} /> : '-';
+};
+
+const renderDaysOverdueCell = ({ row }) =>
+  row.original.overdue_by ?? row.original.overdue_days ?? row.original.days_overdue ?? 0;
+
+const createReceivablesOverdueColumns = ({ navigate, user }) => [
+  columnHelper.display({
+    id: 'invoice_no',
+    header: 'Invoice #',
+    cell: (context) => renderInvoiceNumberCell(context, navigate, user),
+  }),
+  columnHelper.display({
+    id: 'invoiceDate',
+    header: 'Invoice Date',
+    cell: renderInvoiceDateCell,
+  }),
+  columnHelper.display({
+    id: 'customer',
+    header: 'Customer',
+    cell: renderCustomerCell,
+  }),
+  columnHelper.display({
+    id: 'project',
+    header: 'Project',
+    cell: renderProjectCell,
+  }),
+  columnHelper.display({
+    id: 'amount',
+    header: 'Amount',
+    meta: { headerClassName: 'text-right', cellClassName: 'text-right' },
+    cell: renderAmountCell,
+  }),
+  columnHelper.display({
+    id: 'outstanding',
+    header: 'Outstanding',
+    meta: { headerClassName: 'text-right', cellClassName: 'text-right' },
+    cell: renderOutstandingCell,
+  }),
+  columnHelper.display({
+    id: 'creditPeriod',
+    header: 'Credit Period',
+    meta: { headerClassName: 'text-right', cellClassName: 'text-right' },
+    cell: renderCreditPeriodCell,
+  }),
+  columnHelper.display({
+    id: 'dueDate',
+    header: 'Due Date',
+    cell: renderDueDateCell,
+  }),
+  columnHelper.display({
+    id: 'daysOverdue',
+    header: 'Overdue By',
+    meta: { headerClassName: 'text-right', cellClassName: 'text-right' },
+    cell: renderDaysOverdueCell,
+  }),
+];
+
 function MultiSelectFilter({
   label,
   placeholder,
@@ -240,17 +377,10 @@ function MultiSelectFilter({
         <PopoverTrigger asChild>
           <button
             type="button"
-            role="combobox"
             aria-expanded={open}
             className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
-            <span
-              className={`truncate text-left ${
-                displayAll || selectedValues.length > 0
-                  ? 'text-foreground'
-                  : 'text-muted-foreground'
-              }`}
-            >
+            <span className={getMultiSelectLabelClassName(displayAll, selectedValues.length)}>
               {selectedLabel}
             </span>
             <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
@@ -302,6 +432,22 @@ function MultiSelectFilter({
   );
 }
 
+MultiSelectFilter.propTypes = {
+  emptyText: PropTypes.string,
+  label: PropTypes.string.isRequired,
+  onChange: PropTypes.func.isRequired,
+  options: PropTypes.arrayOf(
+    PropTypes.shape({
+      keywords: PropTypes.arrayOf(PropTypes.string),
+      label: PropTypes.string.isRequired,
+      value: selectValuePropType.isRequired,
+    })
+  ).isRequired,
+  placeholder: PropTypes.string.isRequired,
+  searchPlaceholder: PropTypes.string,
+  selectedValues: PropTypes.arrayOf(selectValuePropType).isRequired,
+};
+
 export default function ReceivablesOverdueReport() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -315,6 +461,7 @@ export default function ReceivablesOverdueReport() {
   const [fetchError, setFetchError] = useState('');
   const [pagination, setPagination] = useState(DEFAULT_PAGINATION_STATE);
   const [exportCsvLoading, setExportCsvLoading] = useState(false);
+  const [exportExcelLoading, setExportExcelLoading] = useState(false);
 
   useEffect(() => {
     if (!allCustomers?.length) {
@@ -335,11 +482,7 @@ export default function ReceivablesOverdueReport() {
         const response = await getReceivablesOverdueReport(
           buildReceivablesQueryParams(filters, page, limit)
         );
-        const payload = Array.isArray(response?.data?.overdue_invoices)
-          ? response.data.overdue_invoices
-          : Array.isArray(response?.data)
-            ? response.data
-            : [];
+        const payload = resolveOverdueInvoiceRows(response);
         setData(payload);
 
         setPagination((current) => {
@@ -413,11 +556,7 @@ export default function ReceivablesOverdueReport() {
       const exportResponse = await getReceivablesOverdueReport(
         buildReceivablesQueryParams(appliedFilters)
       );
-      const exportRows = Array.isArray(exportResponse?.data?.overdue_invoices)
-        ? exportResponse.data.overdue_invoices
-        : Array.isArray(exportResponse?.data)
-          ? exportResponse.data
-          : [];
+      const exportRows = resolveOverdueInvoiceRows(exportResponse);
 
       if (!exportRows.length) {
         toast.info('No receivables found for export with the current filters.');
@@ -430,6 +569,31 @@ export default function ReceivablesOverdueReport() {
       toast.error(getErrorMessage(error, 'Failed to export receivables report'));
     } finally {
       setExportCsvLoading(false);
+    }
+  }, [appliedFilters]);
+
+  const handleExportExcel = useCallback(async () => {
+    setExportExcelLoading(true);
+    try {
+      const exportResponse = await getReceivablesOverdueReport(
+        buildReceivablesQueryParams(appliedFilters)
+      );
+      const exportRows = Array.isArray(exportResponse?.data?.overdue_invoices)
+        ? exportResponse.data.overdue_invoices
+        : Array.isArray(exportResponse?.data)
+          ? exportResponse.data
+          : [];
+
+      if (!exportRows.length) {
+        toast.info('No receivables found for export with the current filters.');
+        return;
+      }
+
+      await downloadExcel(csvData(exportRows), 'receivables.xlsx');
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Failed to export receivables report'));
+    } finally {
+      setExportExcelLoading(false);
     }
   }, [appliedFilters]);
 
@@ -495,109 +659,7 @@ export default function ReceivablesOverdueReport() {
     [overdueRows]
   );
   const tableColumns = useMemo(
-    () => [
-      columnHelper.display({
-        id: 'invoice_no',
-        header: 'Invoice #',
-        cell: ({ row }) => {
-          const invoiceId = resolveInvoiceId(row.original);
-          const label = row.original.invoice_no || row.original.invoice_number || '-';
-          return invoiceId && isFinanceUser(user) ? (
-            <button
-              type="button"
-              onClick={() => navigate(`/invoices/${invoiceId}`)}
-              className="font-medium text-az-primary hover:underline"
-            >
-              {label}
-            </button>
-          ) : (
-            <span className="font-medium">{label}</span>
-          );
-        },
-      }),
-      columnHelper.display({
-        id: 'invoiceDate',
-        header: 'Invoice Date',
-        cell: ({ row }) => {
-          const value = row.original.invoice_date || row.original.invoiceDate;
-          return value ? <DateDisplay date={value} /> : '-';
-        },
-      }),
-      columnHelper.display({
-        id: 'customer',
-        header: 'Customer',
-        cell: ({ row }) => (
-          <span className="text-muted-foreground">
-            {row.original.customer ||
-              row.original.customer_name ||
-              row.original.customerName ||
-              '-'}
-          </span>
-        ),
-      }),
-      columnHelper.display({
-        id: 'project',
-        header: 'Project',
-        cell: ({ row }) => (
-          <span className="text-muted-foreground">
-            {row.original.project || row.original.project_name || row.original.project_title || '-'}
-          </span>
-        ),
-      }),
-      columnHelper.display({
-        id: 'amount',
-        header: 'Amount',
-        meta: { headerClassName: 'text-right', cellClassName: 'text-right' },
-        cell: ({ row }) => (
-          <CurrencyDisplay
-            amount={Number(row.original.amount ?? row.original.total_amount ?? 0)}
-            currency={
-              row.original.currency ||
-              row.original.currency_code ||
-              row.original.currencyCode ||
-              'USD'
-            }
-          />
-        ),
-      }),
-      columnHelper.display({
-        id: 'outstanding',
-        header: 'Outstanding',
-        meta: { headerClassName: 'text-right', cellClassName: 'text-right' },
-        cell: ({ row }) => (
-          <CurrencyDisplay
-            amount={Number(row.original.outstanding ?? row.original.outstanding_amount ?? 0)}
-            currency={
-              row.original.currency ||
-              row.original.currency_code ||
-              row.original.currencyCode ||
-              'USD'
-            }
-          />
-        ),
-      }),
-      columnHelper.display({
-        id: 'creditPeriod',
-        header: 'Credit Period',
-        meta: { headerClassName: 'text-right', cellClassName: 'text-right' },
-        cell: ({ row }) => row.original.credit_period ?? row.original.credit_days ?? '-',
-      }),
-      columnHelper.display({
-        id: 'dueDate',
-        header: 'Due Date',
-        cell: ({ row }) => {
-          const due = row.original.due_date || row.original.dueDate;
-          return due ? <DateDisplay date={due} /> : '-';
-        },
-      }),
-      columnHelper.display({
-        id: 'daysOverdue',
-        header: 'Overdue By',
-        meta: { headerClassName: 'text-right', cellClassName: 'text-right' },
-        cell: ({ row }) =>
-          row.original.overdue_by ?? row.original.overdue_days ?? row.original.days_overdue ?? 0,
-      }),
-    ],
+    () => createReceivablesOverdueColumns({ navigate, user }),
     [navigate, user]
   );
   const tablePageIndex = Math.max(pagination.page - 1, 0);
@@ -637,16 +699,6 @@ export default function ReceivablesOverdueReport() {
     },
   });
 
-  //   if (loading) {
-  //     return (
-  //       <section className="space-y-6 px-4 py-6 lg:px-8">
-  //         <Skeleton className="h-12 w-64" />
-  //         <Skeleton className="h-32 w-full" />
-  //         <Skeleton className="h-96 w-full" />
-  //       </section>
-  //     );
-  //   }
-
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
       <InvoicePageHeader
@@ -666,6 +718,19 @@ export default function ReceivablesOverdueReport() {
                 <>
                   <Download className="h-4 w-4 mr-2" />
                   Export CSV
+                </>
+              )}
+            </Button>
+            <Button variant="outline" onClick={handleExportExcel} disabled={exportExcelLoading}>
+              {exportExcelLoading ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Preparing Excel
+                </>
+              ) : (
+                <>
+                  <FileSpreadsheet className="h-4 w-4 mr-2" />
+                  Export Excel
                 </>
               )}
             </Button>
@@ -771,7 +836,6 @@ export default function ReceivablesOverdueReport() {
       ) : null}
       {fetchError ? <p className="text-sm text-destructive">{fetchError}</p> : null}
 
-      {/* Receivables Table */}
       {overdueRows.length === 0 ? (
         <Empty className="border border-dashed border-border/70 bg-card/50">
           <EmptyHeader>

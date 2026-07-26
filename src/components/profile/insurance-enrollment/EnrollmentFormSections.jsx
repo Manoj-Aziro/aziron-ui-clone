@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import PropTypes from 'prop-types';
 
 import {
   Calendar,
@@ -21,6 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 
 import {
   FAMILY_MEMBER_TYPES,
@@ -31,6 +33,46 @@ import {
 import { SummaryRows } from './common';
 import { calculatePremiumFromApi } from '@/services/insuranceGmiService';
 import { formatCreatedDate } from '@/utils/agent-util.js';
+
+const PREMIUM_CALC_DEBOUNCE_MS = 300;
+
+const userDataPropType = PropTypes.shape({
+  employee_number: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  designation: PropTypes.string,
+  role: PropTypes.string,
+  email: PropTypes.string,
+  department: PropTypes.string,
+  location: PropTypes.string,
+  date_of_joining: PropTypes.oneOfType([PropTypes.string, PropTypes.instanceOf(Date)]),
+});
+
+const selfDetailsPropType = PropTypes.shape({
+  name: PropTypes.string,
+  mobile: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  dob: PropTypes.oneOfType([PropTypes.string, PropTypes.instanceOf(Date)]),
+  age: PropTypes.number,
+  premium: PropTypes.number,
+});
+
+const familyMemberPropType = PropTypes.shape({
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  relation: PropTypes.string,
+  dependentType: PropTypes.string,
+  name: PropTypes.string,
+  dob: PropTypes.oneOfType([PropTypes.string, PropTypes.instanceOf(Date)]),
+  age: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  premium: PropTypes.number,
+});
+
+const coverageOptionPropType = PropTypes.shape({
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  name: PropTypes.string,
+  description: PropTypes.string,
+  amount: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+});
+
+// SummaryRows renders `[label, value]` tuples, not objects.
+const summaryRowPropType = PropTypes.arrayOf(PropTypes.node);
 
 const formatUserDate = (value) => {
   if (!value) {
@@ -51,7 +93,7 @@ export const formatDobDisplay = (value) => {
   }
 
   // If already in yyyy-mm-dd format, convert to dd-mm-yyyy
-  const isoMatch = String(value).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value));
   if (isoMatch) {
     return `${isoMatch[3]}-${isoMatch[2]}-${isoMatch[1]}`;
   }
@@ -115,6 +157,11 @@ export function EnrollmentHeader({ userData, mobile }) {
   );
 }
 
+EnrollmentHeader.propTypes = {
+  userData: userDataPropType,
+  mobile: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+};
+
 export const formatDeadlineDate = (value) => {
   if (!value) {
     return '-';
@@ -162,7 +209,7 @@ export function EnrollmentDeadline({
 
   const formatBatchLabel = (raw) => {
     if (!raw) return 'Batch 1';
-    const cleaned = String(raw).replace(/_/g, ' ').trim();
+    const cleaned = String(raw).replaceAll('_', ' ').trim();
     return cleaned.replace(/\b\w/g, (c) => c.toUpperCase());
   };
 
@@ -174,9 +221,8 @@ export function EnrollmentDeadline({
   };
 
   return (
-    <div
+    <section
       className="flex flex-col gap-3 rounded-2xl border border-border bg-muted/50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-      role="region"
       aria-label="Enrollment deadline"
     >
       <div className="min-w-0 flex items-start gap-2">
@@ -199,9 +245,17 @@ export function EnrollmentDeadline({
       <span className="self-start rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-bold tabular-nums text-foreground sm:self-center">
         {daysLeftLabel}
       </span>
-    </div>
+    </section>
   );
 }
+
+EnrollmentDeadline.propTypes = {
+  enrollmentDeadline: PropTypes.oneOfType([PropTypes.string, PropTypes.instanceOf(Date)]),
+  batchName: PropTypes.string,
+  batchMonth: PropTypes.oneOfType([PropTypes.string, PropTypes.instanceOf(Date)]),
+  policyStartDate: PropTypes.oneOfType([PropTypes.string, PropTypes.instanceOf(Date)]),
+  policyEndDate: PropTypes.oneOfType([PropTypes.string, PropTypes.instanceOf(Date)]),
+};
 
 export function SelfInsuranceSection({ selfDetails }) {
   const [isExpanded, setIsExpanded] = useState(true);
@@ -307,6 +361,10 @@ export function SelfInsuranceSection({ selfDetails }) {
   );
 }
 
+SelfInsuranceSection.propTypes = {
+  selfDetails: selfDetailsPropType,
+};
+
 export const normalizeRelation = (r) =>
   String(r || '')
     .trim()
@@ -374,9 +432,9 @@ export function FamilySection({
     dob: '',
     age: '',
   });
-  const [memberPremium, setMemberPremium] = useState(null);
-  const [isCalculatingMemberPremium, setIsCalculatingMemberPremium] = useState(false);
-  const [memberPremiumError, setMemberPremiumError] = useState('');
+  // Holds the last settled premium along with the draft it was calculated for, so a result
+  // can never be shown against inputs it does not belong to.
+  const [premiumResult, setPremiumResult] = useState({ key: '', premium: null, error: '' });
   const [draftError, setDraftError] = useState('');
   const [isSavingDraft, setIsSavingDraft] = useState(false);
 
@@ -406,19 +464,35 @@ export function FamilySection({
   const isDraftValid = familyDraft.fullName.trim() && familyDraft.dob;
   const canCalculatePremium = isDraftValid && selectedCoverage && enrollmentId;
 
-  const calculateMemberPremium = async () => {
+  // Identifies the exact draft a premium belongs to. Empty while the draft cannot be priced.
+  const premiumKey = canCalculatePremium
+    ? JSON.stringify([
+        selectedRelation,
+        selectedCoverage,
+        enrollmentId,
+        familyDraft.fullName.trim(),
+        familyDraft.dob,
+      ])
+    : '';
+
+  // Everything shown for the premium is derived from `premiumKey`, so a result for an older
+  // draft is never displayed or saved: it is simply no longer current.
+  const hasCurrentPremium = Boolean(premiumKey) && premiumResult.key === premiumKey;
+  const memberPremium = hasCurrentPremium ? premiumResult.premium : null;
+  const memberPremiumError = hasCurrentPremium ? premiumResult.error : '';
+  const isCalculatingMemberPremium = Boolean(canCalculatePremium) && !hasCurrentPremium;
+
+  // The premium depends on every field in the request payload, so it is recalculated whenever
+  // any of them changes rather than on a single field's blur. Debounced because `fullName`
+  // changes on each keystroke; the cleanup drops responses whose inputs are already stale.
+  useEffect(() => {
     if (!canCalculatePremium) {
-      setMemberPremium(null);
-      setMemberPremiumError('');
-      return;
+      return undefined;
     }
 
-    const isCancelled = false;
+    let isCancelled = false;
 
-    try {
-      setIsCalculatingMemberPremium(true);
-      setMemberPremiumError('');
-
+    const timerId = setTimeout(async () => {
       const memberType = FAMILY_MEMBER_TYPES.find(
         (t) => normalizeRelation(t.label) === normalizeRelation(selectedRelation)
       );
@@ -436,44 +510,51 @@ export function FamilySection({
         ],
       };
 
-      const response = await calculatePremiumFromApi(payload);
-      const data = response?.data || response || null;
+      try {
+        const response = await calculatePremiumFromApi(payload);
+        if (isCancelled) {
+          return;
+        }
 
-      if (!isCancelled) {
+        const data = response?.data || response || null;
         const dependents = Array.isArray(data) ? data : data?.dependents || [];
-        const firstDependent = dependents[0];
-        const rawPremium = Number(firstDependent?.premium);
-        const premium = Number.isFinite(rawPremium) ? Math.round(rawPremium) : null;
-        setMemberPremium(premium);
-      }
-    } catch {
-      if (!isCancelled) {
-        setMemberPremium(null);
-        setMemberPremiumError('Unable to calculate premium.');
-      }
-    } finally {
-      if (!isCancelled) {
-        setIsCalculatingMemberPremium(false);
-      }
-    }
-  };
+        const rawPremium = Number(dependents[0]?.premium);
 
-  useEffect(() => {
-    if (!canCalculatePremium) {
-      setMemberPremium(null);
-      setMemberPremiumError('');
-      return;
-    }
+        setPremiumResult({
+          key: premiumKey,
+          premium: Number.isFinite(rawPremium) ? Math.round(rawPremium) : null,
+          error: '',
+        });
+      } catch {
+        if (isCancelled) {
+          return;
+        }
 
-    calculateMemberPremium();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedRelation, selectedCoverage, enrollmentId]);
+        setPremiumResult({
+          key: premiumKey,
+          premium: null,
+          error: 'Unable to calculate premium.',
+        });
+      }
+    }, PREMIUM_CALC_DEBOUNCE_MS);
+
+    return () => {
+      isCancelled = true;
+      clearTimeout(timerId);
+    };
+  }, [
+    canCalculatePremium,
+    premiumKey,
+    selectedRelation,
+    selectedCoverage,
+    enrollmentId,
+    familyDraft.fullName,
+    familyDraft.dob,
+  ]);
 
   const handleSelectRelation = (relation) => {
     setShowFamilyMenu(false);
     setValidationAttempted(false);
-    setMemberPremium(null);
-    setMemberPremiumError('');
     setDraftError('');
     setSelectedRelation(relation);
     setFamilyDraft({
@@ -487,8 +568,6 @@ export function FamilySection({
     setValidationAttempted(false);
     setEditingMemberId('');
     setSelectedRelation('');
-    setMemberPremium(null);
-    setMemberPremiumError('');
     setDraftError('');
     setIsSavingDraft(false);
     setFamilyDraft({
@@ -538,7 +617,7 @@ export function FamilySection({
 
   const handleSaveFamilyMember = async () => {
     setValidationAttempted(true);
-    if (!isDraftValid) {
+    if (!isDraftValid || isCalculatingMemberPremium) {
       return;
     }
 
@@ -588,8 +667,6 @@ export function FamilySection({
     setValidationAttempted(false);
     setEditingMemberId(member?.id || '');
     setSelectedRelation(member?.relation || '');
-    setMemberPremium(member?.premium ?? null);
-    setMemberPremiumError('');
     setDraftError('');
     setFamilyDraft({
       fullName: member?.name || '',
@@ -619,13 +696,40 @@ export function FamilySection({
     return getDisplayRelation(member.relation);
   };
 
+  const renderPremiumPreview = () => {
+    if (isCalculatingMemberPremium) {
+      return <Loader className="size-4 animate-spin text-primary" aria-hidden="true" />;
+    }
+
+    if (memberPremiumError) {
+      return <span className="text-destructive">{memberPremiumError}</span>;
+    }
+
+    if (Number.isFinite(memberPremium)) {
+      return (
+        <>
+          <IndianRupee className="size-3.5 text-foreground" aria-hidden="true" />
+          <span className="font-medium text-foreground">
+            {memberPremium.toLocaleString('en-IN')}
+          </span>
+        </>
+      );
+    }
+
+    return '-';
+  };
+
   const renderFamilyForm = () => (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <div className="space-y-1.5">
-        <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <label
+          htmlFor="family-member-full-name"
+          className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+        >
           Name <span className="text-destructive">*</span>
         </label>
         <input
+          id="family-member-full-name"
           type="text"
           value={familyDraft.fullName}
           onChange={(event) =>
@@ -644,10 +748,14 @@ export function FamilySection({
       </div>
 
       <div className="space-y-1.5">
-        <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <label
+          htmlFor="family-member-dob"
+          className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+        >
           Date of Birth <span className="text-destructive">*</span>
         </label>
         <input
+          id="family-member-dob"
           type="date"
           value={familyDraft.dob}
           disabled={!familyDraft.fullName.trim()}
@@ -659,7 +767,6 @@ export function FamilySection({
               age: getAgeFromDob(dob),
             }));
           }}
-          onBlur={calculateMemberPremium}
           className={`h-12 w-full rounded-xl border bg-background px-4 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/10 disabled:cursor-not-allowed disabled:opacity-50 ${
             validationAttempted && !familyDraft.dob ? 'border-destructive/70' : 'border-border'
           }`}
@@ -667,10 +774,14 @@ export function FamilySection({
       </div>
 
       <div className="space-y-1.5">
-        <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <label
+          htmlFor="family-member-age"
+          className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+        >
           Age (auto-calculated)
         </label>
         <input
+          id="family-member-age"
           type="text"
           readOnly
           value={familyDraft.age || '-'}
@@ -679,28 +790,15 @@ export function FamilySection({
       </div>
 
       <div className="space-y-1.5">
-        <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
           Premium
-        </label>
+        </span>
         <div
           className={`flex h-12 w-full items-center gap-1.5 rounded-xl border bg-muted/50 px-4 text-sm text-muted-foreground outline-none ${
             memberPremiumError ? 'border-destructive/50' : 'border-border'
           }`}
         >
-          {isCalculatingMemberPremium ? (
-            <Loader className="size-4 animate-spin text-primary" aria-hidden="true" />
-          ) : memberPremiumError ? (
-            <span className="text-destructive">{memberPremiumError}</span>
-          ) : Number.isFinite(memberPremium) ? (
-            <>
-              <IndianRupee className="size-3.5 text-foreground" aria-hidden="true" />
-              <span className="font-medium text-foreground">
-                {memberPremium.toLocaleString('en-IN')}
-              </span>
-            </>
-          ) : (
-            '-'
-          )}
+          {renderPremiumPreview()}
         </div>
       </div>
     </div>
@@ -737,7 +835,7 @@ export function FamilySection({
               <button
                 type="button"
                 onClick={handleSaveFamilyMember}
-                disabled={!isDraftValid || isSavingDraft}
+                disabled={!isDraftValid || isSavingDraft || isCalculatingMemberPremium}
                 className="mt-5 inline-flex h-12 min-w-[220px] items-center justify-center rounded-2xl bg-primary px-6 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isSavingDraft ? (
@@ -772,8 +870,8 @@ export function FamilySection({
                   </button>
                 </div>
               </div>
-              <dl className="grid grid-cols-1 gap-3 sm:grid-cols-[2fr_1fr_1fr_1fr_1fr]">
-                <div className="min-w-0">
+              <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-[2fr_1fr_1fr_1fr_1fr]">
+                <div className="min-w-0 col-span-2 sm:col-span-3 lg:col-span-1">
                   <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                     Name
                   </dt>
@@ -781,21 +879,21 @@ export function FamilySection({
                     {member.name}
                   </dd>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                     Date of Birth
                   </dt>
-                  <dd className="mt-1 text-sm font-medium text-foreground">
+                  <dd className="mt-1 break-words text-sm font-medium text-foreground">
                     {formatDobDisplay(member.dob)}
                   </dd>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                     Age
                   </dt>
                   <dd className="mt-1 text-sm font-medium text-foreground">{member.age || '-'}</dd>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                     Premium
                   </dt>
@@ -810,11 +908,11 @@ export function FamilySection({
                     )}
                   </dd>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                     Relationship
                   </dt>
-                  <dd className="mt-1 text-sm font-medium text-foreground">
+                  <dd className="mt-1 break-words text-sm font-medium text-foreground">
                     {getDisplayRelation(member.relation)}
                   </dd>
                 </div>
@@ -845,7 +943,7 @@ export function FamilySection({
           <button
             type="button"
             onClick={handleSaveFamilyMember}
-            disabled={!isDraftValid || isSavingDraft}
+            disabled={!isDraftValid || isSavingDraft || isCalculatingMemberPremium}
             className="mt-5 inline-flex h-12 min-w-[220px] items-center justify-center rounded-2xl bg-primary px-6 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isSavingDraft ? (
@@ -906,6 +1004,14 @@ export function FamilySection({
   );
 }
 
+FamilySection.propTypes = {
+  onFamilyMembersChange: PropTypes.func,
+  initialFamilyMembers: PropTypes.arrayOf(familyMemberPropType),
+  selectedCoverage: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  enrollmentId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  onSaveDraft: PropTypes.func,
+};
+
 export function CoverageSection({
   coverageOptions = [],
   isLoading,
@@ -952,7 +1058,7 @@ export function CoverageSection({
           Insurance coverage selection
         </h2>
         <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-          Choose the floater sum insured for{' '}
+          Please choose the sum insured amount for{' '}
           <strong className="font-medium text-muted-foreground">{policyName}</strong>. The same
           limit covers{' '}
           <strong className="font-medium text-muted-foreground">you and every dependent</strong> you
@@ -961,9 +1067,9 @@ export function CoverageSection({
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Coverage amount<span className="ml-0.5 text-destructive">*</span>
-        </label>
+        <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          Select Coverage Amount<span className="ml-0.5 text-destructive">*</span>
+        </span>
         <Select
           value={selectedCoverage}
           onValueChange={onCoverageChange}
@@ -994,6 +1100,14 @@ export function CoverageSection({
   );
 }
 
+CoverageSection.propTypes = {
+  coverageOptions: PropTypes.arrayOf(coverageOptionPropType),
+  isLoading: PropTypes.bool,
+  selectedCoverage: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  onCoverageChange: PropTypes.func,
+  policyName: PropTypes.string,
+};
+
 export function ConsentAndActions({ policyName, policyYear, onSubmit }) {
   return (
     <>
@@ -1004,7 +1118,7 @@ export function ConsentAndActions({ policyName, policyYear, onSubmit }) {
           <strong>
             {policyName} {policyYear}
           </strong>{' '}
-          under Aziron&apos;s corporate benefits program.
+          under Aziro insurance benefits program.
         </p>
       </div>
 
@@ -1033,17 +1147,25 @@ export function ConsentAndActions({ policyName, policyYear, onSubmit }) {
   );
 }
 
-export function StickySummary({
-  selectedCoverage,
+ConsentAndActions.propTypes = {
+  policyName: PropTypes.string,
+  policyYear: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  onSubmit: PropTypes.func,
+};
+
+function SummaryPanelBody({
   familyMembers: rawFamilyMembers,
   selfSummaryRows = SELF_SUMMARY_ROWS,
   totalPremium: apiTotalPremium,
   selectedCoverageAmount,
+  // `fill` sizes the panel to its container and scrolls internally (desktop sticky rail).
+  // The bottom sheet instead lets the panel grow to its natural height and scrolls the sheet.
+  fill = true,
 }) {
+  const hasFamilyMembers = rawFamilyMembers?.length > 0;
   const [openSections, setOpenSections] = useState({
     self: false,
     family: false,
-    coverage: true,
   });
 
   const toggleSection = (key) => {
@@ -1100,216 +1222,213 @@ export function StickySummary({
   };
 
   return (
-    <aside className="hidden lg:sticky lg:top-4 lg:block lg:min-h-0 lg:self-start overflow-y-hidden lg:pr-1 [scrollbar-gutter:stable] max-h-[100cqh]">
-      <div className="flex flex-col gap-3 rounded-2xl border border-border/90 bg-gradient-to-b from-card to-muted/50 p-4 shadow-xl shadow-border/25">
-        {/* Premium Summary */}
-        <div
-          className="rounded-xl border border-primary/20 px-4 py-3"
-          style={{
-            background:
-              'linear-gradient(135deg, color-mix(in srgb, var(--primary) 6%, var(--card)) 0%, color-mix(in srgb, var(--primary) 12%, var(--card)) 100%)',
-          }}
-        >
-          <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-primary/70">
-            Total premium
-          </p>
-          <div className="flex items-end justify-between gap-2">
-            <div className="flex items-baseline gap-0.5">
-              <IndianRupee className="mb-0.5 size-[18px] text-primary" strokeWidth={2.5} />
-              <span className="text-2xl font-bold leading-none tabular-nums text-primary">
-                {totalPremium.toLocaleString()}
-              </span>
-            </div>
-          </div>
-
-          <div className="mt-2.5 border-t border-primary/10 pt-2.5">
-            <p className="mt-1 text-[10px] text-primary/50">
-              {rawFamilyMembers?.length || 0} member{rawFamilyMembers?.length !== 1 ? 's' : ''}
-            </p>
+    <div
+      className={`flex min-h-0 flex-col gap-3 rounded-2xl border border-border/90 bg-gradient-to-b from-card to-muted/50 p-4 shadow-xl shadow-border/25 ${
+        fill ? 'h-full' : ''
+      }`}
+    >
+      {/* Premium Summary */}
+      <div
+        className="rounded-xl border border-primary/20 px-4 py-3"
+        style={{
+          background:
+            'linear-gradient(135deg, color-mix(in srgb, var(--primary) 6%, var(--card)) 0%, color-mix(in srgb, var(--primary) 12%, var(--card)) 100%)',
+        }}
+      >
+        <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-primary/70">
+          Total premium
+        </p>
+        <div className="flex items-end justify-between gap-2">
+          <div className="flex items-baseline gap-0.5">
+            <IndianRupee className="mb-0.5 size-[18px] text-primary" strokeWidth={2.5} />
+            <span className="text-2xl font-bold leading-none tabular-nums text-primary">
+              {totalPremium.toLocaleString()}
+            </span>
           </div>
         </div>
 
-        <div className="rounded-xl border border-primary/25 bg-primary/5 shadow-sm transition-all duration-200">
+        <div className="mt-2.5 flex items-center justify-between border-t border-primary/10 pt-2.5 text-primary/90">
+          <p className="text-[10px]">
+            {rawFamilyMembers?.length || 0} member{rawFamilyMembers?.length !== 1 ? 's' : ''}
+          </p>
+          <p className="text-[10px] font-extrabold">
+            Sum Insured:{' '}
+            {Number.isFinite(Number(selectedCoverageAmount))
+              ? `₹${(Number(selectedCoverageAmount) / 100000).toFixed(1)}L`
+              : '-'}
+          </p>
+        </div>
+      </div>
+
+      <div
+        className={`flex min-h-0 flex-col gap-3 pr-1 ${
+          fill ? 'flex-1 overflow-y-auto [scrollbar-gutter:stable]' : ''
+        }`}
+      >
+        <div className="rounded-xl border border-border/80 bg-muted/30 transition-all duration-200">
           <button
             type="button"
-            onClick={() => toggleSection('coverage')}
-            aria-expanded={openSections.coverage}
+            onClick={() => toggleSection('self')}
+            aria-expanded={openSections.self}
             className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left"
           >
             <div className="flex min-w-0 items-center gap-2">
               <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground">
-                <Shield className="size-[15px]" aria-hidden="true" />
+                <Stethoscope className="size-[15px]" aria-hidden="true" />
               </div>
               <span className="truncate text-xs font-bold uppercase tracking-wide text-foreground/80">
-                Coverage
+                Self insurance
               </span>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
               <CircleCheck className="size-[14px] text-success" aria-hidden="true" />
               <ChevronDown
                 className={`size-[14px] text-muted-foreground transition-transform ${
-                  openSections.coverage ? 'rotate-180' : ''
+                  openSections.self ? 'rotate-180' : ''
                 }`}
                 aria-hidden="true"
               />
             </div>
           </button>
-          {openSections.coverage ? (
+          {openSections.self ? (
             <div className="border-t border-border/60 px-3 pb-3 pt-1">
-              {selectedCoverage ? (
-                <div className="space-y-1.5 text-[11px]">
-                  <div className="flex items-center justify-between rounded bg-muted/50 px-2 py-1.5">
-                    <span className="text-muted-foreground">Sum Insured</span>
-                    <span className="font-semibold text-foreground">
-                      {Number.isFinite(Number(selectedCoverageAmount))
-                        ? `₹${(Number(selectedCoverageAmount) / 100000).toFixed(1)}L`
-                        : '-'}
-                    </span>
-                  </div>
-                  <div className="hidden flex items-center justify-between rounded bg-muted/50 px-2 py-1.5">
-                    <span className="text-muted-foreground">Coverage Type</span>
-                    <span className="font-semibold text-foreground">Floater</span>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex items-center justify-center px-2 py-2 text-[11px] text-muted-foreground">
-                  Select a coverage to view details
-                </div>
-              )}
+              <SummaryRows rows={selfSummaryRows} />
             </div>
           ) : null}
         </div>
 
-        <div className="overflow-auto max-h-[70cqh] flex flex-col gap-3">
+        {/* Family Members Section */}
+        {hasFamilyMembers ? (
           <div className="rounded-xl border border-border/80 bg-muted/30 transition-all duration-200">
             <button
               type="button"
-              onClick={() => toggleSection('self')}
-              aria-expanded={openSections.self}
+              onClick={() => toggleSection('family')}
+              aria-expanded={openSections.family}
               className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left"
             >
               <div className="flex min-w-0 items-center gap-2">
                 <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground">
-                  <Stethoscope className="size-[15px]" aria-hidden="true" />
+                  <Shield className="size-[15px]" aria-hidden="true" />
                 </div>
                 <span className="truncate text-xs font-bold uppercase tracking-wide text-foreground/80">
-                  Self insurance
+                  Family Members ({rawFamilyMembers.length})
                 </span>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
                 <CircleCheck className="size-[14px] text-success" aria-hidden="true" />
                 <ChevronDown
                   className={`size-[14px] text-muted-foreground transition-transform ${
-                    openSections.self ? 'rotate-180' : ''
+                    openSections.family ? 'rotate-180' : ''
                   }`}
                   aria-hidden="true"
                 />
               </div>
             </button>
-            {openSections.self ? (
+            {openSections.family ? (
               <div className="border-t border-border/60 px-3 pb-3 pt-1">
-                <SummaryRows rows={selfSummaryRows} />
+                <div className="space-y-2">
+                  {rawFamilyMembers.map((member, index) => (
+                    <div
+                      key={member.id || `${member.relation}-${index}`}
+                      className="rounded-lg border border-border/70 bg-card/50 px-3 py-2"
+                    >
+                      <p className="text-[11px] font-bold uppercase tracking-wide text-foreground/80">
+                        {getDisplayRelation(member.relation)}
+                      </p>
+
+                      <div className="mt-2 divide-y divide-border/40 text-[11px]">
+                        <div className="flex items-center justify-between py-1.5">
+                          <span className="font-semibold text-muted-foreground">Name</span>
+                          <span className="font-semibold text-foreground">
+                            {member.name || '-'}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between py-1.5">
+                          <span className="font-semibold text-muted-foreground">DOB</span>
+                          <span className="font-semibold text-foreground">
+                            {formatSummaryDob(member.dob)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between py-1.5">
+                          <span className="font-semibold text-muted-foreground">Age</span>
+                          <span className="font-semibold text-foreground">
+                            {getSummaryAge(member)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between py-1.5">
+                          <span className="font-semibold text-muted-foreground">Premium</span>
+                          <span className="flex items-center gap-1 font-semibold text-foreground">
+                            {Number.isFinite(member.premium) ? (
+                              <>
+                                <IndianRupee
+                                  className="size-3 text-foreground"
+                                  aria-hidden="true"
+                                />
+                                {member.premium.toLocaleString('en-IN')}
+                              </>
+                            ) : (
+                              '-'
+                            )}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             ) : null}
           </div>
-
-          {/* Family Members Section */}
-          {rawFamilyMembers && rawFamilyMembers.length > 0 && (
-            <div className="rounded-xl border border-border/80 bg-muted/30 transition-all duration-200">
-              <button
-                type="button"
-                onClick={() => toggleSection('family')}
-                aria-expanded={openSections.family}
-                className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left"
-              >
-                <div className="flex min-w-0 items-center gap-2">
-                  <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground">
-                    <Shield className="size-[15px]" aria-hidden="true" />
-                  </div>
-                  <span className="truncate text-xs font-bold uppercase tracking-wide text-foreground/80">
-                    Family Members ({rawFamilyMembers.length})
-                  </span>
-                </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <CircleCheck className="size-[14px] text-success" aria-hidden="true" />
-                  <ChevronDown
-                    className={`size-[14px] text-muted-foreground transition-transform ${
-                      openSections.family ? 'rotate-180' : ''
-                    }`}
-                    aria-hidden="true"
-                  />
-                </div>
-              </button>
-              {openSections.family ? (
-                <div className="border-t border-border/60 px-3 pb-3 pt-1">
-                  <div className="space-y-2">
-                    {rawFamilyMembers.map((member, index) => (
-                      <div
-                        key={member.id || `${member.relation}-${index}`}
-                        className="rounded-lg border border-border/70 bg-card/50 px-3 py-2"
-                      >
-                        <p className="text-[11px] font-bold uppercase tracking-wide text-foreground/80">
-                          {getDisplayRelation(member.relation)}
-                        </p>
-
-                        <div className="mt-2 divide-y divide-border/40 text-[11px]">
-                          <div className="flex items-center justify-between py-1.5">
-                            <span className="font-semibold text-muted-foreground">Name</span>
-                            <span className="font-semibold text-foreground">
-                              {member.name || '-'}
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between py-1.5">
-                            <span className="font-semibold text-muted-foreground">DOB</span>
-                            <span className="font-semibold text-foreground">
-                              {formatSummaryDob(member.dob)}
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between py-1.5">
-                            <span className="font-semibold text-muted-foreground">Age</span>
-                            <span className="font-semibold text-foreground">
-                              {getSummaryAge(member)}
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between py-1.5">
-                            <span className="font-semibold text-muted-foreground">Premium</span>
-                            <span className="flex items-center gap-1 font-semibold text-foreground">
-                              {Number.isFinite(member.premium) ? (
-                                <>
-                                  <IndianRupee
-                                    className="size-3 text-foreground"
-                                    aria-hidden="true"
-                                  />
-                                  {member.premium.toLocaleString('en-IN')}
-                                </>
-                              ) : (
-                                '-'
-                              )}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-            </div>
-          )}
-        </div>
+        ) : null}
       </div>
+    </div>
+  );
+}
+
+const summaryPanelPropTypes = {
+  familyMembers: PropTypes.arrayOf(familyMemberPropType),
+  selfSummaryRows: PropTypes.arrayOf(summaryRowPropType),
+  totalPremium: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  selectedCoverageAmount: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+};
+
+SummaryPanelBody.propTypes = {
+  ...summaryPanelPropTypes,
+  fill: PropTypes.bool,
+};
+
+export function StickySummary(props) {
+  return (
+    <aside className="hidden lg:sticky lg:top-4 lg:flex lg:flex-col lg:min-h-0 lg:self-start overflow-hidden max-h-[calc(100dvh-2rem)]">
+      <SummaryPanelBody {...props} />
     </aside>
   );
 }
 
-export function MobileSummaryButton() {
+StickySummary.propTypes = summaryPanelPropTypes;
+
+export function MobileSummaryButton(props) {
   return (
-    <button
-      type="button"
-      className="fixed left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-border/30 bg-foreground px-5 py-3 text-sm font-semibold text-background shadow-lg shadow-foreground/25 transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background lg:hidden"
-      style={{ bottom: '16.3334px' }}
-    >
-      <PanelRightOpen className="size-4" aria-hidden="true" />
-      View live summary
-    </button>
+    <Sheet>
+      <SheetTrigger asChild>
+        <button
+          type="button"
+          className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-border/30 bg-foreground px-5 py-3 text-sm font-semibold text-background shadow-lg shadow-foreground/25 transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background lg:hidden"
+        >
+          <PanelRightOpen className="size-4" aria-hidden="true" />
+          View live summary
+        </button>
+      </SheetTrigger>
+      <SheetContent
+        side="bottom"
+        className="flex max-h-[85dvh] flex-col gap-3 overflow-y-auto overscroll-contain rounded-t-2xl border-border bg-background p-4 lg:hidden"
+      >
+        <SheetHeader className="text-left">
+          <SheetTitle className="text-base">Live summary</SheetTitle>
+        </SheetHeader>
+        <SummaryPanelBody {...props} fill={false} />
+      </SheetContent>
+    </Sheet>
   );
 }
+
+MobileSummaryButton.propTypes = summaryPanelPropTypes;

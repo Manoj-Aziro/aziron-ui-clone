@@ -4,9 +4,10 @@ import { Button } from '@/components/ui/button';
 import { joinBackendUrl } from '@/lib/backendUrl';
 import { clearViewerFile } from '@/redux/slices/kHubSlice';
 import { sendAgentMessage } from '@/redux/thunks/agentMessageThunk';
-import { setCurrentQuery } from '@/redux/slices/agentChatSlice';
+import { setCurrentQuery } from '@/redux/slices/chatSlice';
 import { renderAsync } from 'docx-preview';
 import mammoth from 'mammoth';
+import { sanitizeHTML } from '@/utils';
 import { ArrowLeft, Copy, Download, FileText, Loader2, Search, Send } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Document, Page, pdfjs } from 'react-pdf';
@@ -61,6 +62,38 @@ const IMAGE_MIME = {
   webp: 'image/webp',
 };
 
+function createViewerFileState(buffer, ext) {
+  if (ext === 'pdf') {
+    return {
+      blobUrl: URL.createObjectURL(new Blob([buffer], { type: 'application/pdf' })),
+      arrayBuffer: null,
+      textContent: '',
+    };
+  }
+
+  if (IMAGE_EXTS.includes(ext)) {
+    return {
+      blobUrl: URL.createObjectURL(new Blob([buffer], { type: IMAGE_MIME[ext] })),
+      arrayBuffer: null,
+      textContent: '',
+    };
+  }
+
+  if (['docx', 'doc'].includes(ext)) {
+    return {
+      blobUrl: null,
+      arrayBuffer: buffer,
+      textContent: '',
+    };
+  }
+
+  return {
+    blobUrl: null,
+    arrayBuffer: null,
+    textContent: new TextDecoder().decode(buffer),
+  };
+}
+
 // ── PDF viewer ───────────────────────────────────────────────────────────────
 function FullPdfViewer({ blobUrl }) {
   const [numPages, setNumPages] = useState(null);
@@ -108,7 +141,10 @@ function FullDocxViewer({ arrayBuffer }) {
   useEffect(() => {
     if (!arrayBuffer || !containerRef.current) return;
     let cancelled = false;
-    renderAsync(arrayBuffer, containerRef.current, undefined, {
+    // Render into a detached element first so any library-generated markup is
+    // passed through our HTML sanitizer before it reaches the live DOM.
+    const scratch = document.createElement('div');
+    renderAsync(arrayBuffer, scratch, undefined, {
       className: 'docx-wrapper',
       inWrapper: false,
       breakPages: true,
@@ -118,6 +154,44 @@ function FullDocxViewer({ arrayBuffer }) {
       renderFooters: true,
     })
       .then(() => {
+        if (!cancelled && containerRef.current) {
+          containerRef.current.innerHTML = sanitizeHTML(scratch.innerHTML, {
+            ALLOWED_TAGS: [
+              'div',
+              'span',
+              'p',
+              'h1',
+              'h2',
+              'h3',
+              'h4',
+              'h5',
+              'h6',
+              'ul',
+              'ol',
+              'li',
+              'strong',
+              'em',
+              'b',
+              'i',
+              'u',
+              'table',
+              'thead',
+              'tbody',
+              'tr',
+              'td',
+              'th',
+              'img',
+              'a',
+              'br',
+              'hr',
+              'section',
+              'article',
+              'header',
+              'footer',
+              'style',
+            ],
+          });
+        }
         if (!cancelled) setLoading(false);
       })
       .catch((err) => {
@@ -154,7 +228,7 @@ function FullDocViewer({ arrayBuffer, fileName, onDownload }) {
       .convertToHtml({ arrayBuffer })
       .then(({ value: html }) => {
         if (!cancelled && containerRef.current) {
-          containerRef.current.innerHTML = html;
+          containerRef.current.innerHTML = sanitizeHTML(html);
           setLoading(false);
         }
       })
@@ -318,17 +392,11 @@ export default function KHubDocViewer() {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const buf = await res.arrayBuffer();
         if (cancelled) return;
-        if (['pdf'].includes(ext)) {
-          objectUrl = URL.createObjectURL(new Blob([buf], { type: 'application/pdf' }));
-          setBlobUrl(objectUrl);
-        } else if (IMAGE_EXTS.includes(ext)) {
-          objectUrl = URL.createObjectURL(new Blob([buf], { type: IMAGE_MIME[ext] }));
-          setBlobUrl(objectUrl);
-        } else if (['docx', 'doc'].includes(ext)) {
-          setArrayBuffer(buf);
-        } else {
-          setTextContent(new TextDecoder().decode(buf));
-        }
+        const viewerState = createViewerFileState(buf, ext);
+        objectUrl = viewerState.blobUrl;
+        setBlobUrl(viewerState.blobUrl);
+        setArrayBuffer(viewerState.arrayBuffer);
+        setTextContent(viewerState.textContent);
         setLoadingFile(false);
       })
       .catch((err) => {
@@ -402,7 +470,7 @@ export default function KHubDocViewer() {
   const handleSendToChat = () => {
     setSelectionPos(null);
     if (!selectedText || !vectorDbId) return;
-    dispatch(setCurrentQuery({ agentId: vectorDbId, query: selectedText }));
+    dispatch(setCurrentQuery(selectedText));
   };
 
   const handleDownload = useCallback(() => {

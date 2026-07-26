@@ -8,7 +8,9 @@ const mocks = vi.hoisted(() => ({
   getReceivablesOverdueReport: vi.fn(),
   generateCsv: vi.fn(() => 'CSV_CONTENT'),
   downloadCsv: vi.fn(),
+  downloadExcel: vi.fn(),
   getErrorMessage: vi.fn((error, fallback) => fallback),
+  t: vi.fn((key, options) => options?.defaultValue || key),
   toastInfo: vi.fn(),
   toastError: vi.fn(),
   isFinanceUser: vi.fn(() => false),
@@ -17,7 +19,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (k, o) => o?.defaultValue || k }),
+  useTranslation: () => ({ t: mocks.t }),
 }));
 
 vi.mock('react-redux', () => ({
@@ -44,6 +46,7 @@ vi.mock('@/services/invoiceApiService', () => ({
 vi.mock('@/utils/csvHelper', () => ({
   generateCsv: (...args) => mocks.generateCsv(...args),
   downloadCsv: (...args) => mocks.downloadCsv(...args),
+  downloadExcel: (...args) => mocks.downloadExcel(...args),
 }));
 
 vi.mock('@/lib/getErrorMessage', () => ({
@@ -88,7 +91,10 @@ vi.mock('@/components/invoice/InvoicePageHeader', () => ({
 vi.mock('@/components/ui/pagination', () => ({
   DataTablePagination: ({ table }) => (
     <div data-testid="pagination">
-      <button type="button" onClick={() => table.nextPage()}>
+      <button
+        type="button"
+        onClick={() => table.setPageIndex(table.getState().pagination.pageIndex + 1)}
+      >
         next-page
       </button>
     </div>
@@ -108,6 +114,12 @@ const getOpenPopover = async (searchPlaceholder) => {
   // Walk up to the PopoverContent container that holds the options list.
   return input.closest('[role="dialog"]') || input.parentElement.parentElement.parentElement;
 };
+
+const getBillingBookFilterTrigger = () =>
+  screen.getByRole('button', { name: /receivables\.allBillingBooks/ });
+
+const getCustomerFilterTrigger = () =>
+  screen.getByRole('button', { name: /receivables\.(allCustomers|customer)/ });
 
 const makeResponse = (rows, pagination) => ({
   data: { overdue_invoices: rows },
@@ -301,10 +313,7 @@ describe('ReceivablesOverdueReport', () => {
     // No single customer selected yet -> no summary card titles.
     expect(screen.queryByText('receivables.totalRevenue')).not.toBeInTheDocument();
 
-    // Select a single customer via the customer popover.
-    // Open the customer filter (second combobox).
-    const comboboxes = screen.getAllByRole('combobox');
-    fireEvent.click(comboboxes[1]);
+    fireEvent.click(getCustomerFilterTrigger());
 
     const popover = await getOpenPopover('receivables.searchCustomers');
     // Initial state is implicit-all; clear it first then pick a single customer.
@@ -350,8 +359,7 @@ describe('ReceivablesOverdueReport', () => {
     await flushEffects();
     await screen.findByText('F-1');
 
-    const comboboxes = screen.getAllByRole('combobox');
-    fireEvent.click(comboboxes[1]);
+    fireEvent.click(getCustomerFilterTrigger());
     const popover = await getOpenPopover('receivables.searchCustomers');
     fireEvent.click(within(popover).getByLabelText('Select all options'));
     fireEvent.click(within(popover).getByText('Acme'));
@@ -370,9 +378,7 @@ describe('ReceivablesOverdueReport', () => {
     render(<ReceivablesOverdueReport />);
     await flushEffects();
 
-    // Open billing book filter (first combobox) and pick "Aziro US".
-    const comboboxes = screen.getAllByRole('combobox');
-    fireEvent.click(comboboxes[0]);
+    fireEvent.click(getBillingBookFilterTrigger());
     const popover = await getOpenPopover('receivables.searchBillingBooks');
     fireEvent.click(within(popover).getByLabelText('Select all options'));
     fireEvent.click(within(popover).getByText('Aziro US'));
@@ -395,8 +401,7 @@ describe('ReceivablesOverdueReport', () => {
     render(<ReceivablesOverdueReport />);
     await flushEffects();
 
-    const comboboxes = screen.getAllByRole('combobox');
-    fireEvent.click(comboboxes[0]);
+    fireEvent.click(getBillingBookFilterTrigger());
     const bbOption = await screen.findByText('Aziro US');
     fireEvent.click(bbOption);
     fireEvent.click(screen.getByRole('button', { name: 'common.applyFilter' }));
@@ -514,8 +519,10 @@ describe('ReceivablesOverdueReport', () => {
         currency: 'USD',
       },
     ];
-    mocks.getReceivablesOverdueReport.mockResolvedValue(
-      makeResponse(rows, { page: 1, limit: 25, total: 100, totalPages: 4 })
+    mocks.getReceivablesOverdueReport.mockImplementation((params) =>
+      Promise.resolve(
+        makeResponse(rows, { page: params?.page ?? 1, limit: 25, total: 100, totalPages: 4 })
+      )
     );
 
     render(<ReceivablesOverdueReport />);
@@ -567,8 +574,7 @@ describe('ReceivablesOverdueReport', () => {
     render(<ReceivablesOverdueReport />);
     await flushEffects();
 
-    const comboboxes = screen.getAllByRole('combobox');
-    fireEvent.click(comboboxes[1]);
+    fireEvent.click(getCustomerFilterTrigger());
 
     // Both customers visible initially.
     expect(await screen.findByText('Acme')).toBeInTheDocument();
@@ -590,8 +596,7 @@ describe('ReceivablesOverdueReport', () => {
     render(<ReceivablesOverdueReport />);
     await flushEffects();
 
-    const comboboxes = screen.getAllByRole('combobox');
-    fireEvent.click(comboboxes[1]);
+    fireEvent.click(getCustomerFilterTrigger());
     const searchInput = await screen.findByPlaceholderText('receivables.searchCustomers');
     fireEvent.change(searchInput, { target: { value: 'zzzzz' } });
 
@@ -608,8 +613,7 @@ describe('ReceivablesOverdueReport', () => {
     render(<ReceivablesOverdueReport />);
     await flushEffects();
 
-    const comboboxes = screen.getAllByRole('combobox');
-    fireEvent.click(comboboxes[1]);
+    fireEvent.click(getCustomerFilterTrigger());
 
     const selectAll = await screen.findByLabelText('Select all options');
     // Initially implicit-all (checked). Click to clear -> deselect all.

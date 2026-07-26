@@ -1,4 +1,45 @@
+import PropTypes from 'prop-types';
+
 import { arr, propsOf, str } from './helpers';
+
+const metricValuePropType = PropTypes.oneOfType([
+  PropTypes.string,
+  PropTypes.number,
+  PropTypes.bool,
+]);
+
+const metricItemPropType = PropTypes.shape({
+  label: metricValuePropType,
+  value: metricValuePropType,
+  unit: metricValuePropType,
+  title: metricValuePropType,
+  trend: metricValuePropType,
+});
+
+const metricsElementPropType = PropTypes.shape({
+  props: PropTypes.shape({
+    title: metricValuePropType,
+    metrics: PropTypes.arrayOf(metricItemPropType),
+  }),
+});
+
+const metricElementPropType = PropTypes.shape({
+  props: metricItemPropType,
+});
+
+const progressElementPropType = PropTypes.shape({
+  props: PropTypes.shape({
+    label: metricValuePropType,
+    value: metricValuePropType,
+  }),
+});
+
+const skeletonElementPropType = PropTypes.shape({
+  props: PropTypes.shape({
+    width: metricValuePropType,
+    height: metricValuePropType,
+  }),
+});
 
 export function MetricsRenderer({ element }) {
   const props = propsOf(element);
@@ -78,3 +119,23 @@ export function SkeletonRenderer({ element }) {
     />
   );
 }
+
+MetricsRenderer.propTypes = {
+  element: metricsElementPropType,
+};
+
+MetricRenderer.propTypes = {
+  element: metricElementPropType,
+};
+
+StatRenderer.propTypes = {
+  element: metricElementPropType,
+};
+
+ProgressRenderer.propTypes = {
+  element: progressElementPropType,
+};
+
+SkeletonRenderer.propTypes = {
+  element: skeletonElementPropType,
+};

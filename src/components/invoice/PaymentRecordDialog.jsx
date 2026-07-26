@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import PropTypes from 'prop-types';
 import { useDispatch } from 'react-redux';
 import { useForm } from 'react-hook-form';
 import { DollarSign, Calendar, AlertCircle } from 'lucide-react';
@@ -45,7 +46,7 @@ const DEFAULT_PAYMENT_METHOD = 'Wire Transfer';
 const PAYMENT_METHODS = ['Wire Transfer', 'Check', 'ACH', 'Credit Card', 'Cash'];
 const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
 
-const stripGroupingSeparators = (value) => String(value ?? '').replace(/,/g, '');
+const stripGroupingSeparators = (value) => String(value ?? '').replaceAll(',', '');
 
 const formatWesternIntegerGrouping = (value) =>
   value ? value.replace(/\B(?=(\d{3})+(?!\d))/g, ',') : '';
@@ -72,7 +73,7 @@ const sanitizeMoneyInput = (value, currency = 'USD') => {
       ? normalizedValue
       : `${normalizedValue.slice(0, firstDecimalIndex + 1)}${normalizedValue
           .slice(firstDecimalIndex + 1)
-          .replace(/\./g, '')}`;
+          .replaceAll('.', '')}`;
 
   if (!withSingleDecimal) {
     return '';
@@ -103,6 +104,112 @@ const getDefaultPaymentFormValues = () => ({
   notes: '',
 });
 
+const buildPaymentFormValues = (initialPayment) => ({
+  payment_date: initialPayment.payment_date
+    ? initialPayment.payment_date.split('T')[0]
+    : new Date().toISOString().split('T')[0],
+  payment_amount: String(initialPayment.payment_amount ?? ''),
+  payment_method: initialPayment.payment_method || DEFAULT_PAYMENT_METHOD,
+  reference_number: initialPayment.reference_number || '',
+  notes: initialPayment.remarks || '',
+});
+
+const validatePaymentDateForInvoice = (value, invoice) => {
+  if (!invoice) return null;
+
+  const paymentDate = new Date(value);
+  const invoiceDate = new Date(invoice.invoice_date);
+  const today = new Date();
+
+  paymentDate.setHours(0, 0, 0, 0);
+  invoiceDate.setHours(0, 0, 0, 0);
+  today.setHours(0, 0, 0, 0);
+
+  if (paymentDate < invoiceDate) {
+    return 'Payment date cannot be before invoice date';
+  }
+  if (paymentDate > today) {
+    return 'Payment date cannot be in the future';
+  }
+  return null;
+};
+
+const validatePaymentAmountForBalance = (value, invoice, effectiveOutstanding) => {
+  if (!invoice) return true;
+
+  const amount = parseMoneyInput(value);
+  if (Number.isNaN(amount) || amount <= 0) {
+    return 'Amount must be greater than 0';
+  }
+  if (amount > effectiveOutstanding) {
+    return `Amount cannot exceed available balance (${effectiveOutstanding.toFixed(2)})`;
+  }
+  return true;
+};
+
+const buildPaymentPayload = ({ data, invoice, isEditMode }) => {
+  const invoiceFields = isEditMode
+    ? {}
+    : {
+        invoice_id: invoice.id,
+        customer_id: invoice.customer_id,
+      };
+
+  return {
+    ...invoiceFields,
+    payment_date: data.payment_date,
+    payment_amount: parseMoneyInput(data.payment_amount),
+    payment_method: data.payment_method,
+    reference_number: isEditMode ? data.reference_number || '' : data.reference_number || null,
+    remarks: isEditMode ? data.notes || '' : data.notes || null,
+  };
+};
+
+const getPaymentDialogLabels = (isEditMode) => {
+  if (isEditMode) {
+    return {
+      balanceLabel: 'Available Balance:',
+      remainingLabel: 'Remaining Available Balance:',
+      settledMessage: 'This update will fully use the available balance',
+    };
+  }
+
+  return {
+    balanceLabel: 'Current Outstanding:',
+    remainingLabel: 'Remaining Outstanding:',
+    settledMessage: 'This payment will fully settle the invoice',
+  };
+};
+
+const getEffectiveOutstanding = (invoice, initialPayment, isEditMode) => {
+  const outstandingAmount = invoice?.outstanding_amount || 0;
+  if (isEditMode) {
+    return outstandingAmount + (initialPayment?.payment_amount || 0);
+  }
+
+  return outstandingAmount;
+};
+
+const getBalancePreviewClassName = (remainingOutstanding) => {
+  if (remainingOutstanding < 0) return 'border-destructive bg-destructive/10';
+  if (remainingOutstanding === 0) return 'border-green-500 bg-green-50';
+  return '';
+};
+
+const getBalanceAmountClassName = (remainingOutstanding) => {
+  if (remainingOutstanding < 0) return 'text-destructive';
+  if (remainingOutstanding === 0) return 'text-green-600';
+  return '';
+};
+
+const getPaymentSubmitLabel = (isSubmitting, isEditMode) => {
+  if (isSubmitting) {
+    return isEditMode ? 'Saving...' : 'Recording...';
+  }
+
+  return isEditMode ? 'Save Changes' : 'Record Payment';
+};
+
 export function PaymentRecordDialog({
   invoice,
   open,
@@ -116,11 +223,7 @@ export function PaymentRecordDialog({
   const userIsArAdmin = isArAdmin(authUser);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isEditMode = !!initialPayment;
-  const balanceLabel = isEditMode ? 'Available Balance:' : 'Current Outstanding:';
-  const remainingLabel = isEditMode ? 'Remaining Available Balance:' : 'Remaining Outstanding:';
-  const settledMessage = isEditMode
-    ? 'This update will fully use the available balance'
-    : 'This payment will fully settle the invoice';
+  const { balanceLabel, remainingLabel, settledMessage } = getPaymentDialogLabels(isEditMode);
 
   const form = useForm({
     mode: 'onChange',
@@ -130,24 +233,14 @@ export function PaymentRecordDialog({
   // Populate form from initialPayment in edit mode
   useEffect(() => {
     if (open && isEditMode && initialPayment) {
-      form.reset({
-        payment_date: initialPayment.payment_date
-          ? initialPayment.payment_date.split('T')[0]
-          : new Date().toISOString().split('T')[0],
-        payment_amount: String(initialPayment.payment_amount ?? ''),
-        payment_method: initialPayment.payment_method || DEFAULT_PAYMENT_METHOD,
-        reference_number: initialPayment.reference_number || '',
-        notes: initialPayment.remarks || '',
-      });
+      form.reset(buildPaymentFormValues(initialPayment));
     } else if (open && !isEditMode) {
       form.reset(getDefaultPaymentFormValues());
     }
   }, [form, initialPayment, isEditMode, open]);
 
   // In edit mode, outstanding includes the original payment amount (since we're replacing it)
-  const effectiveOutstanding = isEditMode
-    ? (invoice?.outstanding_amount || 0) + (initialPayment?.payment_amount || 0)
-    : invoice?.outstanding_amount || 0;
+  const effectiveOutstanding = getEffectiveOutstanding(invoice, initialPayment, isEditMode);
 
   const watchedAmount = form.watch('payment_amount');
   const parsedAmount = parseMoneyInput(watchedAmount);
@@ -155,40 +248,11 @@ export function PaymentRecordDialog({
   const remainingOutstanding = effectiveOutstanding - (hasAmountPreview ? parsedAmount : 0);
 
   // Validation: Payment date cannot be before invoice date
-  const validatePaymentDate = (value) => {
-    if (!invoice) return true;
-
-    const paymentDate = new Date(value);
-    const invoiceDate = new Date(invoice.invoice_date);
-    const today = new Date();
-
-    // Reset time parts for comparison
-    paymentDate.setHours(0, 0, 0, 0);
-    invoiceDate.setHours(0, 0, 0, 0);
-    today.setHours(0, 0, 0, 0);
-
-    if (paymentDate < invoiceDate) {
-      return 'Payment date cannot be before invoice date';
-    }
-    if (paymentDate > today) {
-      return 'Payment date cannot be in the future';
-    }
-    return true;
-  };
+  const validatePaymentDate = (value) => validatePaymentDateForInvoice(value, invoice) ?? true;
 
   // Validation: Amount must be positive and not exceed outstanding
-  const validateAmount = (value) => {
-    if (!invoice) return true;
-
-    const amount = parseMoneyInput(value);
-    if (Number.isNaN(amount) || amount <= 0) {
-      return 'Amount must be greater than 0';
-    }
-    if (amount > effectiveOutstanding) {
-      return `Amount cannot exceed available balance (${effectiveOutstanding.toFixed(2)})`;
-    }
-    return true;
-  };
+  const validateAmount = (value) =>
+    validatePaymentAmountForBalance(value, invoice, effectiveOutstanding);
 
   const onSubmit = async (data) => {
     if (!userIsArAdmin) {
@@ -197,26 +261,12 @@ export function PaymentRecordDialog({
     }
     setIsSubmitting(true);
     try {
+      const payload = buildPaymentPayload({ data, invoice, isEditMode });
+
       if (isEditMode) {
-        const payload = {
-          payment_date: data.payment_date,
-          payment_amount: parseMoneyInput(data.payment_amount),
-          payment_method: data.payment_method,
-          reference_number: data.reference_number || '',
-          remarks: data.notes || '',
-        };
         await dispatch(updatePayment({ id: initialPayment.id, data: payload })).unwrap();
         toast.success('Payment updated successfully');
       } else {
-        const payload = {
-          invoice_id: invoice.id,
-          customer_id: invoice.customer_id,
-          payment_date: data.payment_date,
-          payment_amount: parseMoneyInput(data.payment_amount),
-          payment_method: data.payment_method,
-          reference_number: data.reference_number || null,
-          remarks: data.notes || null,
-        };
         await dispatch(recordPayment(payload)).unwrap();
         toast.success('Payment recorded successfully');
       }
@@ -385,15 +435,7 @@ export function PaymentRecordDialog({
 
             {/* Remaining Outstanding Preview */}
             {hasAmountPreview && (
-              <Alert
-                className={
-                  remainingOutstanding < 0
-                    ? 'border-destructive bg-destructive/10'
-                    : remainingOutstanding === 0
-                      ? 'border-green-500 bg-green-50'
-                      : ''
-                }
-              >
+              <Alert className={getBalancePreviewClassName(remainingOutstanding)}>
                 <AlertCircle
                   className={`h-4 w-4 ${remainingOutstanding < 0 ? 'text-destructive' : ''}`}
                 />
@@ -401,13 +443,7 @@ export function PaymentRecordDialog({
                   <div className="flex items-center justify-between">
                     <span>{remainingLabel}</span>
                     <span
-                      className={`font-semibold ${
-                        remainingOutstanding < 0
-                          ? 'text-destructive'
-                          : remainingOutstanding === 0
-                            ? 'text-green-600'
-                            : ''
-                      }`}
+                      className={`font-semibold ${getBalanceAmountClassName(remainingOutstanding)}`}
                     >
                       <CurrencyDisplay amount={remainingOutstanding} currency={invoice.currency} />
                     </span>
@@ -434,13 +470,7 @@ export function PaymentRecordDialog({
                 Cancel
               </Button>
               <Button type="submit" disabled={isSubmitting}>
-                {isSubmitting
-                  ? isEditMode
-                    ? 'Saving...'
-                    : 'Recording...'
-                  : isEditMode
-                    ? 'Save Changes'
-                    : 'Record Payment'}
+                {getPaymentSubmitLabel(isSubmitting, isEditMode)}
               </Button>
             </DialogFooter>
           </form>
@@ -449,3 +479,25 @@ export function PaymentRecordDialog({
     </Dialog>
   );
 }
+
+PaymentRecordDialog.propTypes = {
+  initialPayment: PropTypes.shape({
+    id: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+    payment_amount: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+    payment_date: PropTypes.string,
+    payment_method: PropTypes.string,
+    reference_number: PropTypes.string,
+    remarks: PropTypes.string,
+  }),
+  invoice: PropTypes.shape({
+    currency: PropTypes.string,
+    customer_id: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+    id: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+    invoice_date: PropTypes.string,
+    invoice_number: PropTypes.string,
+    outstanding_amount: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+  }),
+  onOpenChange: PropTypes.func,
+  onSuccess: PropTypes.func,
+  open: PropTypes.bool,
+};

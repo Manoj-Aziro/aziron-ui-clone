@@ -10,6 +10,7 @@ import jaAgentWizardSummary from '../locales/ja/agent/agent-wizard-summary.json'
 import jaAgentValidation from '../locales/ja/agent/agent-validation.json';
 import jaAgentChat from '../locales/ja/agent/agent-chat.json';
 import jaFlows from '../locales/ja/flows.json';
+import jaSkills from '../locales/ja/skills.json';
 import jaKnowledgeHub from '../locales/ja/features/knowledgeHub.json';
 import jaNotifications from '../locales/ja/features/notifications.json';
 import jaMarketplace from '../locales/ja/marketplace.json';
@@ -44,6 +45,7 @@ const jaResources = {
   'agent-validation': jaAgentValidation,
   'agent-chat': jaAgentChat,
   flows: jaFlows,
+  skills: jaSkills,
   knowledgeHub: jaKnowledgeHub,
   notifications: jaNotifications,
   marketplace: jaMarketplace,

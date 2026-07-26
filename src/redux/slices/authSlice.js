@@ -3,7 +3,7 @@ import axios from 'axios';
 import { jwtDecode } from 'jwt-decode';
 
 import { API_ENDPOINTS, THEME_STORAGE_KEY } from '@/constants';
-import { joinBackendUrl } from '@/lib/backendUrl';
+import { getCoreBackendBaseUrl, joinBackendUrl } from '@/lib/backendUrl';
 import { clearVaultCache } from '@/utils/vault-cache';
 
 export const initialAuthState = {
@@ -19,13 +19,43 @@ export const initialAuthState = {
 
 const TOKEN_REFRESH_BUFFER_MS = 60 * 1000;
 
+const isObject = (value) => value !== null && typeof value === 'object';
+
+export const normalizeAuthSessionPayload = (payload, fallback = {}) => {
+  const nestedPayload = isObject(payload?.data) ? payload.data : null;
+  const session = nestedPayload ?? payload ?? {};
+
+  return {
+    user: session.user ?? payload?.user ?? fallback.user ?? null,
+    token: session.token ?? session.access_token ?? payload?.token ?? payload?.access_token ?? null,
+    refresh_token:
+      session.refresh_token ??
+      session.refreshToken ??
+      payload?.refresh_token ??
+      payload?.refreshToken ??
+      fallback.refreshToken ??
+      fallback.refresh_token ??
+      null,
+    expires_at:
+      session.expires_at ??
+      session.expiresAt ??
+      payload?.expires_at ??
+      payload?.expiresAt ??
+      fallback.expiresAt ??
+      fallback.expires_at ??
+      null,
+  };
+};
+
 const applyAuthenticatedState = (state, payload) => {
+  const session = normalizeAuthSessionPayload(payload, state);
+
   state.status = 'success';
-  state.user = payload?.user ?? null;
-  state.token = payload?.token ?? null;
-  state.refreshToken = payload?.refresh_token ?? null;
-  state.expiresAt = payload?.expires_at ?? null;
-  state.isAuthenticated = Boolean(payload?.token);
+  state.user = session.user;
+  state.token = session.token;
+  state.refreshToken = session.refresh_token;
+  state.expiresAt = session.expires_at;
+  state.isAuthenticated = Boolean(session.token);
   state.error = null;
   state.loading = false;
 };
@@ -85,7 +115,7 @@ export const clearLocalStoragePreservingTheme = () => {
 const refreshAccessTokenForLogout = async ({ token, refreshToken, expiresAt }) => {
   if ((!token || shouldRefreshToken(token, expiresAt)) && refreshToken) {
     const response = await axios.post(
-      joinBackendUrl(API_ENDPOINTS.AUTH.REFRESH),
+      joinBackendUrl(API_ENDPOINTS.AUTH.REFRESH, getCoreBackendBaseUrl()),
       { refresh_token: refreshToken },
       {
         headers: {
@@ -95,7 +125,13 @@ const refreshAccessTokenForLogout = async ({ token, refreshToken, expiresAt }) =
       }
     );
 
-    return response?.data?.token ?? token;
+    return (
+      response?.data?.token ??
+      response?.data?.access_token ??
+      response?.data?.data?.token ??
+      response?.data?.data?.access_token ??
+      token
+    );
   }
 
   return token;
@@ -112,13 +148,13 @@ export const login = createAsyncThunk(
       };
 
       const response = await axios.post(
-        joinBackendUrl(API_ENDPOINTS.AUTH.LOGIN),
+        joinBackendUrl(API_ENDPOINTS.AUTH.LOGIN, getCoreBackendBaseUrl()),
         { username, password },
         config
       );
       return response.data;
     } catch (error) {
-      if (error.response && error.response.data && error.response.data.error) {
+      if (error.response?.data?.error) {
         return rejectWithValue(error.response.data.error);
       } else {
         return rejectWithValue(error.message);
@@ -164,11 +200,15 @@ export const ssoLogin = createAsyncThunk('auth/ssoLogin', async (code, { rejectW
       },
     };
 
-    const response = await axios.post(joinBackendUrl(API_ENDPOINTS.AUTH.LOGIN), ssoPayload, config);
+    const response = await axios.post(
+      joinBackendUrl(API_ENDPOINTS.AUTH.LOGIN, getCoreBackendBaseUrl()),
+      ssoPayload,
+      config
+    );
 
     return response.data;
   } catch (error) {
-    if (error.response && error.response.data) {
+    if (error.response?.data) {
       return rejectWithValue(error.response.data);
     } else {
       return rejectWithValue(error.message);
@@ -190,7 +230,7 @@ export const logoutSession = createAsyncThunk(
 
       if (accessToken && normalizedUserId) {
         await axios.post(
-          joinBackendUrl(API_ENDPOINTS.AUTH.LOGOUT),
+          joinBackendUrl(API_ENDPOINTS.AUTH.LOGOUT, getCoreBackendBaseUrl()),
           { user_id: normalizedUserId },
           {
             headers: {

@@ -2,6 +2,8 @@
 import PropTypes from 'prop-types';
 import { useState, useEffect, useRef } from 'react';
 import { useTheme } from 'next-themes';
+
+import { eventBus } from '@/lib/eventBus';
 import {
   Activity,
   Bell,
@@ -30,7 +32,6 @@ import {
   ShieldAlert,
   Sparkles,
   Terminal,
-  Workflow,
   Wrench,
   XCircle,
 } from 'lucide-react';
@@ -53,6 +54,7 @@ import {
   PulseThoughtList,
 } from '@/components/pulse/PulseToolCard';
 import { FlowExecutionPayloadSections } from '@/components/flow/FlowExecutionPayloadSections';
+import { FlowTileIcon } from '@/components/icons/flow-tile-icon';
 import { resolveExecutionPayloadSections } from '@/utils/flow-execution-payload';
 import gearGif from '@/assets/gif/gear.gif';
 import botGif from '@/assets/gif/bot.gif';
@@ -407,7 +409,7 @@ function FlowStepMarker({ step, isRunning, isOpen, getConfig }) {
         <Icon
           className={`relative z-10 h-3.5 w-3.5${config.iconClassName ? ` ${config.iconClassName}` : ''}`}
           style={{
-            ...(config.iconStyle || {}),
+            ...config.iconStyle,
             ...(isRunning && config.iconAnimation
               ? { animation: config.iconAnimation }
               : undefined),
@@ -544,7 +546,7 @@ function ReasoningRow({ row, isLast, isStreaming, isRowExpanded, onToggle }) {
                       WebkitBoxOrient: 'vertical',
                       overflow: 'hidden',
                     }
-                  : {}
+                  : undefined
               }
             >
               <SmoothText content={row.content} isStreaming={isStreaming && isLast} />
@@ -1026,7 +1028,7 @@ function FlowProgressBlock({
     progress && Number.isFinite(Number(progress.percentage))
       ? `${Math.round(Number(progress.percentage))}%`
       : `${completedCount}/${steps.length}`;
-  const statusLabel = effectiveFlowStatus ? effectiveFlowStatus.replace(/_/g, ' ') : 'active';
+  const statusLabel = effectiveFlowStatus ? effectiveFlowStatus.replaceAll('_', ' ') : 'active';
   const isFlowComplete = ['completed', 'failed', 'cancelled'].includes(effectiveFlowStatus);
   const showHeaderStatus = Boolean(effectiveFlowStatus) && effectiveFlowStatus !== 'running';
 
@@ -1057,8 +1059,12 @@ function FlowProgressBlock({
       if (isOpening) {
         next.add(id);
         const nodeId = String(step?.nodeId || '').trim();
-        if (nodeId && typeof onFlowStepOpen === 'function') {
-          onFlowStepOpen(nodeId, step);
+        if (nodeId) {
+          if (typeof onFlowStepOpen === 'function') {
+            onFlowStepOpen(nodeId, step);
+          } else {
+            eventBus.emit('flow:inspectNode', { nodeId, step });
+          }
         }
       } else {
         next.delete(id);
@@ -1076,9 +1082,8 @@ function FlowProgressBlock({
         className="flex items-center gap-2 py-2 px-2 -ml-2.5 mb-1 rounded-md w-full text-left
           cursor-pointer tl-hover transition-colors"
       >
-        <Workflow
-          size={16}
-          className="text-primary flex-shrink-0"
+        <FlowTileIcon
+          className="h-4 w-4 flex-shrink-0 text-primary"
           style={isStreaming ? { animation: 'rmPulse 1.8s ease-in-out infinite' } : undefined}
         />
         <span className="text-xs font-medium text-foreground">
@@ -1213,10 +1218,10 @@ function FlowProgressBlock({
                         transform: 'translateX(-50%)',
                         ...(isLatestVisibleConnector && isActiveStep
                           ? { animation: 'tlConnectorFlowDown .95s linear infinite' }
-                          : {}),
+                          : undefined),
                         ...(isLatestVisibleConnector && latestConnectorColor
                           ? { '--tl-connector-color': latestConnectorColor }
-                          : {}),
+                          : undefined),
                       }}
                     />
                   )}
@@ -1549,7 +1554,7 @@ const isPulseProvisionStep = (step) =>
 const pulseRunnerName = (steps) => {
   const claimed = steps.find((s) => String(s?.pulseIcon || '') === 'cpu');
   const text = `${claimed?.content || ''} ${claimed?.title || ''}`;
-  const m = text.match(/[\w./-]*runner[\w./-]*/i);
+  const m = /[\w./-]*runner[\w./-]*/i.exec(text);
   return m ? m[0].trim() : '';
 };
 
@@ -1657,7 +1662,7 @@ function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' 
   ).length;
   const progressLabel = `${terminalCount}/${steps.length}`;
   const normalizedPulseStatus = String(pulseStatus || '').trim() || (isStreaming ? 'running' : '');
-  const statusLabel = normalizedPulseStatus ? normalizedPulseStatus.replace(/_/g, ' ') : 'active';
+  const statusLabel = normalizedPulseStatus ? normalizedPulseStatus.replaceAll('_', ' ') : 'active';
   const isPulseComplete = ['completed', 'failed', 'cancelled'].includes(
     normalizedPulseStatus.toLowerCase()
   );
@@ -1728,6 +1733,12 @@ function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' 
             const pulseTime = typeof step.pulseTime === 'string' ? step.pulseTime : '';
             const pulseTodos = Array.isArray(step.pulseTodos) ? step.pulseTodos : [];
             const hasTodoContent = pulseTodos.length > 0;
+            // Repeated-event group (same event type + title back-to-back): ×N badge on the
+            // row, expand shows each occurrence's own timestamp + message.
+            const pulseRepeat = Number(step.pulseRepeat) || 0;
+            const pulseOccurrences = Array.isArray(step.pulseOccurrences)
+              ? step.pulseOccurrences
+              : [];
             const isLatestVisibleConnector = i === Math.min(visibleCount, workCount) - 2;
             const connectorAnimated = isLatestVisibleConnector && isStreaming;
             const statusText = normalizeLabel(step.status);
@@ -1744,7 +1755,8 @@ function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' 
               : latestConnectorColor;
             const lineCount = stepContent ? stepContent.split('\n').length : 0;
             const isCollapsible = lineCount > JSON_LINE_THRESHOLD + 2;
-            const hasExpandableContent = Boolean(stepContent) || hasTodoContent;
+            const hasExpandableContent =
+              Boolean(stepContent) || hasTodoContent || pulseOccurrences.length > 0;
             const showConnector = !isLast;
 
             const triggerRow = (
@@ -1765,6 +1777,15 @@ function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' 
                   >
                     {title}
                   </span>
+                  {pulseRepeat > 1 && (
+                    <span
+                      data-testid={`chat-status-pulse-step-repeat-${i}`}
+                      title={`Repeated ${pulseRepeat} times`}
+                      className="inline-flex flex-shrink-0 items-center rounded-full bg-muted px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted-foreground"
+                    >
+                      ×{pulseRepeat}
+                    </span>
+                  )}
                   {showStatusChip && (
                     <span
                       className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-mono capitalize ${
@@ -1835,10 +1856,10 @@ function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' 
                         zIndex: 0,
                         ...(connectorAnimated
                           ? { animation: 'tlConnectorFlowDown .95s linear infinite' }
-                          : {}),
+                          : undefined),
                         ...(isLatestVisibleConnector && connectorColor
                           ? { '--tl-connector-color': connectorColor }
-                          : {}),
+                          : undefined),
                       }}
                     />
                   )}
@@ -1893,6 +1914,13 @@ function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' 
                       <PulseThoughtList thoughts={step.pulseThoughts} />
                     )
                   ) : null}
+
+                  {/* Repeated-event group: each occurrence's own timestamp + message. */}
+                  {isOpen && pulseOccurrences.length > 0 && (
+                    <div data-testid={`chat-status-pulse-step-occurrences-${i}`}>
+                      <PulseThoughtList thoughts={pulseOccurrences} />
+                    </div>
+                  )}
 
                   {isOpen && stepContent && (
                     <div data-testid={`chat-status-pulse-step-content-${i}`}>

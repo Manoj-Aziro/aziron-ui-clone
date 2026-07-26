@@ -17,6 +17,82 @@ import SummaryCard from './SummaryCard';
 import LocationOverviewPanel from './LocationOverviewPanel';
 import DependentDonutChart from './dependent-donut-chart/DependentDonutChar';
 
+const EMPTY_DEPENDENT_CHART_DATA = [
+  { name: 'Spouse', value: 0, color: DEP_COLORS.spouse },
+  { name: 'Father', value: 0, color: DEP_COLORS.father },
+  { name: 'Mother', value: 0, color: DEP_COLORS.mother },
+  { name: 'Children', value: 0, color: DEP_COLORS.children },
+];
+
+const buildDependentChartData = ({ employeeDependents, filteredEmps }) => {
+  if (!employeeDependents || !filteredEmps.length) {
+    return EMPTY_DEPENDENT_CHART_DATA;
+  }
+
+  const aggregate = { spouse: 0, father: 0, mother: 0, children: 0 };
+  filteredEmps.forEach((employee) => {
+    const dependents = employeeDependents[employee.id];
+    if (dependents) {
+      aggregate.spouse += dependents.spouse;
+      aggregate.father += dependents.father;
+      aggregate.mother += dependents.mother;
+      aggregate.children += dependents.children;
+    }
+  });
+
+  return [
+    { name: 'Spouse', value: aggregate.spouse, color: DEP_COLORS.spouse },
+    { name: 'Father', value: aggregate.father, color: DEP_COLORS.father },
+    { name: 'Mother', value: aggregate.mother, color: DEP_COLORS.mother },
+    { name: 'Children', value: aggregate.children, color: DEP_COLORS.children },
+  ];
+};
+
+const buildOverviewMetrics = ({ batchEnrollmentClosed, filteredEmps, filterMode }) => {
+  const metrics = { total: filteredEmps.length, completed: 0, pending: 0, missed: 0 };
+
+  filteredEmps.forEach((employee) => {
+    const enrollmentClosed =
+      filterMode === 'batch' ? batchEnrollmentClosed : isEnrollmentClosed(employee, null);
+    const rollup = getOverviewStatus(employee.status, enrollmentClosed);
+    if (rollup === 'completed') {
+      metrics.completed += 1;
+    } else if (rollup === 'missed') {
+      metrics.missed += 1;
+    } else {
+      metrics.pending += 1;
+    }
+  });
+
+  return metrics;
+};
+
+const buildLocationOverview = ({ batchInfo, filteredEmps, filterMode }) =>
+  filteredEmps.length > 0
+    ? buildLocationOverviewData(filteredEmps, { batch: batchInfo, filterMode })
+    : [];
+
+const getLocationSubtitle = ({ batchInfo, filterMode, fromDate, toDate }) =>
+  filterMode === 'batch'
+    ? `Enrollment status and premium by location · ${batchInfo?.label ?? 'Batch'}`
+    : `Enrollment status and premium by location · ${fromDate} – ${toDate}`;
+
+const shouldShowPendingMetric = ({ batchInfo, filterMode, metrics }) =>
+  filterMode === 'range'
+    ? metrics.pending > 0
+    : batchInfo?.status === 'active' || metrics.pending > 0;
+
+const shouldShowMissedMetric = ({ batchEnrollmentClosed, filterMode, metrics }) =>
+  filterMode === 'range' ? metrics.missed > 0 : Boolean(batchEnrollmentClosed);
+
+const getMetricGridClassName = (metricColCount) => {
+  if (metricColCount >= 4) {
+    return 'grid-cols-2 sm:grid-cols-4';
+  }
+
+  return metricColCount === 3 ? 'grid-cols-3' : 'grid-cols-2';
+};
+
 export default function OverviewComp({ filterMode, activeBatch, selectedMonth, fromDate, toDate }) {
   const [statusFilter, setStatusFilter] = useState(null);
 
@@ -77,23 +153,12 @@ export default function OverviewComp({ filterMode, activeBatch, selectedMonth, f
     return batchSummary?.batchInfo || null;
   }, [filterMode, batchSummary]);
 
-  const batchEnrollmentClosed = batchInfo && batchInfo.status === 'completed';
+  const batchEnrollmentClosed = batchInfo?.status === 'completed';
 
-  const metrics = useMemo(() => {
-    const total = filteredEmps.length;
-    let completed = 0;
-    let missed = 0;
-    let pending = 0;
-    filteredEmps.forEach((e) => {
-      const enrollmentClosed =
-        filterMode === 'batch' ? batchEnrollmentClosed : isEnrollmentClosed(e, null);
-      const rollup = getOverviewStatus(e.status, enrollmentClosed);
-      if (rollup === 'completed') completed += 1;
-      else if (rollup === 'missed') missed += 1;
-      else pending += 1;
-    });
-    return { total, completed, pending, missed };
-  }, [filteredEmps, filterMode, batchEnrollmentClosed]);
+  const metrics = useMemo(
+    () => buildOverviewMetrics({ batchEnrollmentClosed, filteredEmps, filterMode }),
+    [filteredEmps, filterMode, batchEnrollmentClosed]
+  );
 
   const tableEmps = useMemo(() => {
     if (!statusFilter) return filteredEmps;
@@ -110,59 +175,29 @@ export default function OverviewComp({ filterMode, activeBatch, selectedMonth, f
   );
 
   const locationOverview = useMemo(
-    () =>
-      filteredEmps.length > 0
-        ? buildLocationOverviewData(filteredEmps, { batch: batchInfo, filterMode })
-        : [],
+    () => buildLocationOverview({ batchInfo, filteredEmps, filterMode }),
     [filteredEmps, batchInfo, filterMode]
   );
 
-  const locationSubtitle =
-    filterMode === 'batch'
-      ? `Enrollment status and premium by location · ${batchInfo?.label ?? 'Batch'}`
-      : `Enrollment status and premium by location · ${fromDate} – ${toDate}`;
+  const locationSubtitle = getLocationSubtitle({ batchInfo, filterMode, fromDate, toDate });
 
   const perfPct = metrics.total > 0 ? Math.round((metrics.completed / metrics.total) * 100) : 0;
 
-  const showPendingMetric =
-    filterMode === 'range'
-      ? metrics.pending > 0
-      : batchInfo?.status === 'active' || metrics.pending > 0;
+  const showPendingMetric = shouldShowPendingMetric({ batchInfo, filterMode, metrics });
 
-  const showMissedMetric =
-    filterMode === 'range' ? metrics.missed > 0 : Boolean(batchEnrollmentClosed);
+  const showMissedMetric = shouldShowMissedMetric({
+    batchEnrollmentClosed,
+    filterMode,
+    metrics,
+  });
 
   const metricColCount = 1 + (showPendingMetric ? 1 : 0) + 1 + (showMissedMetric ? 1 : 0);
 
   // Compute dependent chart data from employee dependents
-  const depChartData = useMemo(() => {
-    if (!employeeDependents || !filteredEmps.length) {
-      return [
-        { name: 'Spouse', value: 0, color: DEP_COLORS.spouse },
-        { name: 'Father', value: 0, color: DEP_COLORS.father },
-        { name: 'Mother', value: 0, color: DEP_COLORS.mother },
-        { name: 'Children', value: 0, color: DEP_COLORS.children },
-      ];
-    }
-
-    const agg = { spouse: 0, father: 0, mother: 0, children: 0 };
-    filteredEmps.forEach((emp) => {
-      const d = employeeDependents[emp.id];
-      if (d) {
-        agg.spouse += d.spouse;
-        agg.father += d.father;
-        agg.mother += d.mother;
-        agg.children += d.children;
-      }
-    });
-
-    return [
-      { name: 'Spouse', value: agg.spouse, color: DEP_COLORS.spouse },
-      { name: 'Father', value: agg.father, color: DEP_COLORS.father },
-      { name: 'Mother', value: agg.mother, color: DEP_COLORS.mother },
-      { name: 'Children', value: agg.children, color: DEP_COLORS.children },
-    ];
-  }, [employeeDependents, filteredEmps]);
+  const depChartData = useMemo(
+    () => buildDependentChartData({ employeeDependents, filteredEmps }),
+    [employeeDependents, filteredEmps]
+  );
 
   if (isLoading) {
     return (
@@ -209,16 +244,7 @@ export default function OverviewComp({ filterMode, activeBatch, selectedMonth, f
     <div className="space-y-5">
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
         <div className="lg:col-span-2 space-y-5">
-          <div
-            className={cn(
-              'grid gap-3',
-              metricColCount >= 4
-                ? 'grid-cols-2 sm:grid-cols-4'
-                : metricColCount === 3
-                  ? 'grid-cols-3'
-                  : 'grid-cols-2'
-            )}
-          >
+          <div className={cn('grid gap-3', getMetricGridClassName(metricColCount))}>
             <MetricCard
               icon={Users}
               label="Total employees"

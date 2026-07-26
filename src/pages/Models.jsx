@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
+import PropTypes from 'prop-types';
 import { toast } from 'sonner';
-import { Database, ChevronDown, ChevronRight } from 'lucide-react';
+import { Database } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -30,6 +31,28 @@ const STAGE_STYLES = {
 
 const STAGES = ['dev', 'staging', 'production'];
 
+const modelPropType = PropTypes.shape({
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  name: PropTypes.string,
+  stage: PropTypes.string,
+  version: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  artifact_path: PropTypes.string,
+  created_by: PropTypes.string,
+  notebook_run: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  updated_at: PropTypes.string,
+  promoted_at: PropTypes.string,
+  created_at: PropTypes.string,
+});
+
+const versionPropType = PropTypes.shape({
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  version: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  stage: PropTypes.string,
+  framework: PropTypes.string,
+  created_by: PropTypes.string,
+  created_at: PropTypes.string,
+});
+
 function StageBadge({ stage }) {
   const cls = STAGE_STYLES[stage] ?? 'bg-gray-100 text-gray-700';
   return (
@@ -38,6 +61,56 @@ function StageBadge({ stage }) {
     </span>
   );
 }
+
+StageBadge.propTypes = {
+  stage: PropTypes.string,
+};
+
+function VersionHistoryContent({ loading, versions }) {
+  if (loading) {
+    return <p className="text-sm text-muted-foreground py-4">Loading&hellip;</p>;
+  }
+
+  if (versions.length === 0) {
+    return <p className="text-sm text-muted-foreground py-4">No versions found.</p>;
+  }
+
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-b text-left text-muted-foreground">
+            <th className="py-2 pr-4">Version</th>
+            <th className="py-2 pr-4">Stage</th>
+            <th className="py-2 pr-4">Framework</th>
+            <th className="py-2 pr-4">Created by</th>
+            <th className="py-2">Created at</th>
+          </tr>
+        </thead>
+        <tbody>
+          {versions.map((v) => (
+            <tr key={v.id} className="border-b last:border-0 hover:bg-muted/40">
+              <td className="py-2 pr-4 font-mono">{v.version}</td>
+              <td className="py-2 pr-4">
+                <StageBadge stage={v.stage} />
+              </td>
+              <td className="py-2 pr-4">{v.framework || '—'}</td>
+              <td className="py-2 pr-4">{v.created_by || '—'}</td>
+              <td className="py-2">
+                {v.created_at ? new Date(v.created_at).toLocaleString() : '—'}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+VersionHistoryContent.propTypes = {
+  loading: PropTypes.bool,
+  versions: PropTypes.arrayOf(versionPropType),
+};
 
 function VersionHistoryRow({ name, onClose }) {
   const [versions, setVersions] = useState([]);
@@ -56,40 +129,7 @@ function VersionHistoryRow({ name, onClose }) {
         <DialogHeader>
           <DialogTitle>Version history — {name}</DialogTitle>
         </DialogHeader>
-        {loading ? (
-          <p className="text-sm text-muted-foreground py-4">Loading…</p>
-        ) : versions.length === 0 ? (
-          <p className="text-sm text-muted-foreground py-4">No versions found.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b text-left text-muted-foreground">
-                  <th className="py-2 pr-4">Version</th>
-                  <th className="py-2 pr-4">Stage</th>
-                  <th className="py-2 pr-4">Framework</th>
-                  <th className="py-2 pr-4">Created by</th>
-                  <th className="py-2">Created at</th>
-                </tr>
-              </thead>
-              <tbody>
-                {versions.map((v) => (
-                  <tr key={v.id} className="border-b last:border-0 hover:bg-muted/40">
-                    <td className="py-2 pr-4 font-mono">{v.version}</td>
-                    <td className="py-2 pr-4">
-                      <StageBadge stage={v.stage} />
-                    </td>
-                    <td className="py-2 pr-4">{v.framework || '—'}</td>
-                    <td className="py-2 pr-4">{v.created_by || '—'}</td>
-                    <td className="py-2">
-                      {v.created_at ? new Date(v.created_at).toLocaleString() : '—'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <VersionHistoryContent loading={loading} versions={versions} />
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             Close
@@ -99,6 +139,11 @@ function VersionHistoryRow({ name, onClose }) {
     </Dialog>
   );
 }
+
+VersionHistoryRow.propTypes = {
+  name: PropTypes.string,
+  onClose: PropTypes.func,
+};
 
 function PredictDialog({ model, onClose }) {
   const [inputType, setInputType] = useState('text');
@@ -140,8 +185,11 @@ function PredictDialog({ model, onClose }) {
         <div className="flex flex-col gap-3">
           <div className="flex gap-3">
             <div className="flex-1">
-              <label className="text-sm font-medium">Input type</label>
+              <label htmlFor="model-predict-input-type" className="text-sm font-medium">
+                Input type
+              </label>
               <select
+                id="model-predict-input-type"
                 className="mt-1 w-full rounded border border-input bg-background px-3 py-1.5 text-sm"
                 value={inputType}
                 onChange={(e) => setInputType(e.target.value)}
@@ -153,8 +201,11 @@ function PredictDialog({ model, onClose }) {
               </select>
             </div>
             <div className="flex-1">
-              <label className="text-sm font-medium">Stage</label>
+              <label htmlFor="model-predict-stage" className="text-sm font-medium">
+                Stage
+              </label>
               <select
+                id="model-predict-stage"
                 className="mt-1 w-full rounded border border-input bg-background px-3 py-1.5 text-sm"
                 value={stage}
                 onChange={(e) => setStage(e.target.value)}
@@ -168,8 +219,11 @@ function PredictDialog({ model, onClose }) {
             </div>
           </div>
           <div>
-            <label className="text-sm font-medium">Input</label>
+            <label htmlFor="model-predict-input" className="text-sm font-medium">
+              Input
+            </label>
             <textarea
+              id="model-predict-input"
               className="mt-1 w-full rounded border border-input bg-background px-3 py-1.5 text-sm font-mono"
               rows={4}
               placeholder={inputType === 'text' ? 'Enter text…' : 'Paste JSON…'}
@@ -216,6 +270,11 @@ function PredictDialog({ model, onClose }) {
   );
 }
 
+PredictDialog.propTypes = {
+  model: modelPropType,
+  onClose: PropTypes.func,
+};
+
 function DeleteConfirmDialog({ model, onClose, onSuccess }) {
   const [loading, setLoading] = useState(false);
 
@@ -255,6 +314,12 @@ function DeleteConfirmDialog({ model, onClose, onSuccess }) {
   );
 }
 
+DeleteConfirmDialog.propTypes = {
+  model: modelPropType,
+  onClose: PropTypes.func,
+  onSuccess: PropTypes.func,
+};
+
 function PromoteDialog({ model, onClose, onSuccess }) {
   const nextStage = STAGES[STAGES.indexOf(model.stage) + 1] ?? null;
   const [toStage, setToStage] = useState(nextStage ?? 'staging');
@@ -284,8 +349,11 @@ function PromoteDialog({ model, onClose, onSuccess }) {
             Current stage: <StageBadge stage={model.stage} />
           </p>
           <div>
-            <label className="text-sm font-medium">Promote to stage</label>
+            <label htmlFor="model-promote-stage" className="text-sm font-medium">
+              Promote to stage
+            </label>
             <select
+              id="model-promote-stage"
               className="mt-1 block w-full rounded border border-input bg-background px-3 py-1.5 text-sm"
               value={toStage}
               onChange={(e) => setToStage(e.target.value)}
@@ -310,6 +378,12 @@ function PromoteDialog({ model, onClose, onSuccess }) {
     </Dialog>
   );
 }
+
+PromoteDialog.propTypes = {
+  model: modelPropType,
+  onClose: PropTypes.func,
+  onSuccess: PropTypes.func,
+};
 
 const EMPTY_REGISTER_FORM = { name: '', artifact_path: '', notebook_run: '' };
 
@@ -549,6 +623,41 @@ function RegisterDialog({ onClose, onSuccess }) {
   );
 }
 
+RegisterDialog.propTypes = {
+  onClose: PropTypes.func,
+  onSuccess: PropTypes.func,
+};
+
+function getModelTimestamp(model) {
+  const updatedAt = model.updated_at || model.promoted_at || model.created_at;
+  return updatedAt ? Date.parse(updatedAt) : 0;
+}
+
+function isNewerModelVersion(candidate, current) {
+  if (!current) return true;
+
+  const currentVersion = Number(current.version ?? 0);
+  const nextVersion = Number(candidate.version ?? 0);
+  if (nextVersion !== currentVersion) {
+    return nextVersion > currentVersion;
+  }
+
+  return getModelTimestamp(candidate) > getModelTimestamp(current);
+}
+
+function getLatestModels(models) {
+  const byName = new Map();
+
+  for (const model of models) {
+    const current = byName.get(model.name);
+    if (isNewerModelVersion(model, current)) {
+      byName.set(model.name, model);
+    }
+  }
+
+  return Array.from(byName.values()).sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export default function Models() {
   const [models, setModels] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -572,36 +681,91 @@ export default function Models() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stageFilter]);
 
-  const latestModels = useMemo(() => {
-    const byName = new Map();
+  const latestModels = useMemo(() => getLatestModels(models), [models]);
+  let modelsTableContent = (
+    <table className="w-full text-sm">
+      <thead className="bg-muted/50">
+        <tr className="border-b text-left text-muted-foreground">
+          <th className="px-4 py-3">Name</th>
+          <th className="px-4 py-3">Version</th>
+          <th className="px-4 py-3">Stage</th>
+          <th className="px-4 py-3">Artifact path</th>
+          <th className="px-4 py-3">User</th>
+          <th className="px-4 py-3">Notebook ID</th>
+          <th className="px-4 py-3">Updated at</th>
+          <th className="px-4 py-3">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {latestModels.map((m) => (
+          <tr key={m.id} className="border-b last:border-0 hover:bg-muted/40">
+            <td className="px-4 py-3 font-medium">{m.name}</td>
+            <td className="px-4 py-3 font-mono">{m.version}</td>
+            <td className="px-4 py-3">
+              <StageBadge stage={m.stage} />
+            </td>
+            <td className="px-4 py-3 max-w-[200px] truncate text-xs text-muted-foreground">
+              {m.artifact_path || '—'}
+            </td>
+            <td className="px-4 py-3 max-w-[220px] truncate text-xs font-mono text-muted-foreground">
+              {m.created_by || '—'}
+            </td>
+            <td className="px-4 py-3 max-w-[220px] truncate text-xs font-mono text-muted-foreground">
+              {m.notebook_run ? (
+                <a
+                  href={`/notebooks/${encodeURIComponent(m.notebook_run)}`}
+                  className="text-primary hover:underline"
+                  title={m.notebook_run}
+                >
+                  {String(m.notebook_run).slice(-6)}
+                </a>
+              ) : (
+                '—'
+              )}
+            </td>
+            <td className="px-4 py-3 whitespace-nowrap">
+              {m.updated_at || m.promoted_at || m.created_at
+                ? new Date(m.updated_at || m.promoted_at || m.created_at).toLocaleString()
+                : '—'}
+            </td>
+            <td className="px-4 py-3">
+              <div className="flex gap-2">
+                {STAGES.indexOf(m.stage) < STAGES.length - 1 && (
+                  <Button size="sm" variant="outline" onClick={() => setPromoteTarget(m)}>
+                    Promote
+                  </Button>
+                )}
+                {(m.stage === 'staging' || m.stage === 'production') && (
+                  <Button size="sm" variant="secondary" onClick={() => setPredictTarget(m)}>
+                    Predict
+                  </Button>
+                )}
+                <Button size="sm" variant="ghost" onClick={() => setHistoryTarget(m.name)}>
+                  History
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-destructive hover:text-destructive"
+                  onClick={() => setDeleteTarget(m)}
+                >
+                  Delete
+                </Button>
+              </div>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
 
-    for (const model of models) {
-      const current = byName.get(model.name);
-      if (!current) {
-        byName.set(model.name, model);
-        continue;
-      }
-
-      const currentVersion = Number(current.version ?? 0);
-      const nextVersion = Number(model.version ?? 0);
-      if (nextVersion > currentVersion) {
-        byName.set(model.name, model);
-        continue;
-      }
-
-      if (nextVersion === currentVersion) {
-        const currentUpdatedAt = current.updated_at || current.promoted_at || current.created_at;
-        const nextUpdatedAt = model.updated_at || model.promoted_at || model.created_at;
-        const currentTs = currentUpdatedAt ? Date.parse(currentUpdatedAt) : 0;
-        const nextTs = nextUpdatedAt ? Date.parse(nextUpdatedAt) : 0;
-        if (nextTs > currentTs) {
-          byName.set(model.name, model);
-        }
-      }
-    }
-
-    return Array.from(byName.values()).sort((a, b) => a.name.localeCompare(b.name));
-  }, [models]);
+  if (loading) {
+    modelsTableContent = <p className="p-6 text-sm text-muted-foreground">Loading&hellip;</p>;
+  } else if (latestModels.length === 0) {
+    modelsTableContent = (
+      <p className="p-6 text-sm text-muted-foreground">No models registered yet.</p>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-4 p-6">
@@ -631,88 +795,7 @@ export default function Models() {
       </div>
 
       {/* Table */}
-      <div className="overflow-x-auto rounded-lg border">
-        {loading ? (
-          <p className="p-6 text-sm text-muted-foreground">Loading…</p>
-        ) : latestModels.length === 0 ? (
-          <p className="p-6 text-sm text-muted-foreground">No models registered yet.</p>
-        ) : (
-          <table className="w-full text-sm">
-            <thead className="bg-muted/50">
-              <tr className="border-b text-left text-muted-foreground">
-                <th className="px-4 py-3">Name</th>
-                <th className="px-4 py-3">Version</th>
-                <th className="px-4 py-3">Stage</th>
-                <th className="px-4 py-3">Artifact path</th>
-                <th className="px-4 py-3">User</th>
-                <th className="px-4 py-3">Notebook ID</th>
-                <th className="px-4 py-3">Updated at</th>
-                <th className="px-4 py-3">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {latestModels.map((m) => (
-                <tr key={m.id} className="border-b last:border-0 hover:bg-muted/40">
-                  <td className="px-4 py-3 font-medium">{m.name}</td>
-                  <td className="px-4 py-3 font-mono">{m.version}</td>
-                  <td className="px-4 py-3">
-                    <StageBadge stage={m.stage} />
-                  </td>
-                  <td className="px-4 py-3 max-w-[200px] truncate text-xs text-muted-foreground">
-                    {m.artifact_path || '—'}
-                  </td>
-                  <td className="px-4 py-3 max-w-[220px] truncate text-xs font-mono text-muted-foreground">
-                    {m.created_by || '—'}
-                  </td>
-                  <td className="px-4 py-3 max-w-[220px] truncate text-xs font-mono text-muted-foreground">
-                    {m.notebook_run ? (
-                      <a
-                        href={`/notebooks/${encodeURIComponent(m.notebook_run)}`}
-                        className="text-primary hover:underline"
-                        title={m.notebook_run}
-                      >
-                        {String(m.notebook_run).slice(-6)}
-                      </a>
-                    ) : (
-                      '—'
-                    )}
-                  </td>
-                  <td className="px-4 py-3 whitespace-nowrap">
-                    {m.updated_at || m.promoted_at || m.created_at
-                      ? new Date(m.updated_at || m.promoted_at || m.created_at).toLocaleString()
-                      : '—'}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex gap-2">
-                      {STAGES.indexOf(m.stage) < STAGES.length - 1 && (
-                        <Button size="sm" variant="outline" onClick={() => setPromoteTarget(m)}>
-                          Promote
-                        </Button>
-                      )}
-                      {(m.stage === 'staging' || m.stage === 'production') && (
-                        <Button size="sm" variant="secondary" onClick={() => setPredictTarget(m)}>
-                          Predict
-                        </Button>
-                      )}
-                      <Button size="sm" variant="ghost" onClick={() => setHistoryTarget(m.name)}>
-                        History
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="text-destructive hover:text-destructive"
-                        onClick={() => setDeleteTarget(m)}
-                      >
-                        Delete
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      <div className="overflow-x-auto rounded-lg border">{modelsTableContent}</div>
 
       {/* Promote dialog */}
       {promoteTarget && (

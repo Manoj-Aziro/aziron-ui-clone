@@ -33,6 +33,8 @@ vi.mock('axios', () => ({
 
 vi.mock('@/lib/backendUrl', () => ({
   getBackendBaseUrl: () => 'http://example.test',
+  getCoreBackendBaseUrl: () => 'http://example.test',
+  getSignalBackendBaseUrl: () => 'http://signal-gateway.test',
   joinBackendUrl: (path) => `http://example.test${path}`,
 }));
 
@@ -126,7 +128,13 @@ describe('apiClient extra branches', () => {
   it('throws "Missing refresh token" when refresh attempted without a refresh token in store', async () => {
     // token expired (forces refresh path) but auth.refreshToken read inside requestTokenRefresh is undefined
     const states = [
-      { auth: { token: 'expired', refreshToken: 'present-for-guard', expiresAt: '2000-01-01T00:00:00.000Z' } },
+      {
+        auth: {
+          token: 'expired',
+          refreshToken: 'present-for-guard',
+          expiresAt: '2000-01-01T00:00:00.000Z',
+        },
+      },
       { auth: {} }, // requestTokenRefresh reads this -> no refresh token
     ];
     const store = {

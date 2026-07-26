@@ -11,7 +11,10 @@ vi.mock('@/constants', () => ({
   API_ENDPOINTS: { AUTH: { LOGIN: '/login', REFRESH: '/refresh', LOGOUT: '/logout' } },
   THEME_STORAGE_KEY: 'aziron-ui-theme',
 }));
-vi.mock('@/lib/backendUrl', () => ({ joinBackendUrl: (path) => `https://api.local${path}` }));
+vi.mock('@/lib/backendUrl', () => ({
+  getCoreBackendBaseUrl: () => 'https://core.local',
+  joinBackendUrl: (path, baseUrl = 'https://api.local') => `${baseUrl}${path}`,
+}));
 
 import reducer, { login, ssoLogin, setAuthSession } from '../authSlice';
 
@@ -32,7 +35,7 @@ describe('authSlice thunks', () => {
     expect(action.type).toBe('auth/login/fulfilled');
     expect(action.payload).toEqual({ token: 'tok', user: { id: 'u1' } });
     expect(axiosPost).toHaveBeenCalledWith(
-      'https://api.local/login',
+      'https://core.local/login',
       { username: 'u', password: 'p' },
       expect.objectContaining({ headers: { 'Content-Type': 'application/json' } })
     );

@@ -57,8 +57,16 @@ import { apiErrorMessage } from './interviewErrors';
 function openTeamsMeeting(joinUrl) {
   const url = String(joinUrl || '').trim();
   if (!url) return false;
-  window.open(url, '_blank', 'noopener,noreferrer');
+  globalThis.open(url, '_blank', 'noopener,noreferrer');
   return true;
+}
+
+function openExternalUrl(url) {
+  globalThis.open(url, '_blank', 'noopener,noreferrer');
+}
+
+function hasValue(value) {
+  return value !== null && value !== undefined;
 }
 
 // ISO timestamp → value usable by <input type="datetime-local"> in the browser's zone.
@@ -76,15 +84,265 @@ function formatRoomExpiry(iso) {
   if (Number.isNaN(date.getTime())) return '';
   const diffMs = date.getTime() - Date.now();
   const minutes = Math.max(1, Math.round(Math.abs(diffMs) / 60000));
-  const relative =
-    minutes < 60
-      ? `${minutes} min`
-      : minutes < 48 * 60
-        ? `${Math.round(minutes / 60)} h`
-        : `${Math.round(minutes / (60 * 24))} d`;
+  const relative = formatRelativeRoomExpiry(minutes);
   return diffMs >= 0
     ? `expires in ${relative} (${date.toLocaleString()})`
     : `expired ${relative} ago (${date.toLocaleString()})`;
+}
+
+function formatRelativeRoomExpiry(minutes) {
+  if (minutes < 60) {
+    return `${minutes} min`;
+  }
+
+  if (minutes < 48 * 60) {
+    return `${Math.round(minutes / 60)} h`;
+  }
+
+  return `${Math.round(minutes / (60 * 24))} d`;
+}
+
+function mergeLiveBotUpdate(current, updates) {
+  return current ? { ...current, ...updates } : updates;
+}
+
+function buildRoomInviteBody({ candidateName, requisitionTitle, roomUrl, when }) {
+  const titleSuffix = requisitionTitle ? ` for ${requisitionTitle}` : '';
+
+  return [
+    `Hi ${candidateName || 'there'},`,
+    '',
+    `Your interview${titleSuffix} is scheduled for ${when}.`,
+    '',
+    'Join your interview room here:',
+    roomUrl,
+    '',
+    'Please use desktop Chrome or Edge and allow webcam + entire-screen sharing.',
+  ].join('\n');
+}
+
+function buildRoomInviteMailto({ body, recipient, subject }) {
+  return `mailto:${encodeURIComponent(recipient)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
+function renderRoomStatusChip({ roomLinkActive, roomStatus }) {
+  if (roomLinkActive) {
+    return (
+      <Badge className="border-transparent bg-emerald-100 text-emerald-800 hover:bg-emerald-100">
+        Active
+      </Badge>
+    );
+  }
+
+  if (roomStatus === 'revoked') {
+    return (
+      <Badge className="border-transparent bg-red-100 text-red-700 hover:bg-red-100">Revoked</Badge>
+    );
+  }
+
+  if (roomStatus === 'none') {
+    return (
+      <Badge variant="secondary" className="text-muted-foreground">
+        Not generated
+      </Badge>
+    );
+  }
+
+  return <Badge variant="outline">{formatLabel(roomStatus)}</Badge>;
+}
+
+function getCandidateRoomProgress(session, roomStatus) {
+  if (
+    session.interview_room_question_index === null ||
+    session.interview_room_question_index === undefined ||
+    !['active', 'invited'].includes(roomStatus)
+  ) {
+    return '';
+  }
+
+  const lastSeen = session.interview_room_last_seen_at
+    ? `, last seen ${new Date(session.interview_room_last_seen_at).toLocaleString()}`
+    : '';
+
+  return `candidate at question ${Number(session.interview_room_question_index) + 1}${lastSeen}`;
+}
+
+function getSessionDetailTitle({ candidate, session }) {
+  const roundLabel = session.round ? ` · ${session.round}` : '';
+  return `${candidate?.name || 'Candidate'} · ${formatLabel(session.interview_type)}${roundLabel}`;
+}
+
+function renderRoomLinkDetails({
+  copyRoomLink,
+  downloadRoomInvite,
+  emailRoomInvite,
+  openRoomUrl,
+  roomLinkActive,
+  roomUrl,
+}) {
+  if (roomUrl) {
+    return (
+      <div className="rounded-md border border-dashed p-3">
+        <div className="mb-1 text-sm font-medium">Candidate interview room link</div>
+        <div className="mb-2 break-all rounded bg-muted px-2 py-1.5 font-mono text-xs">
+          {roomUrl}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={copyRoomLink}>
+            <Copy className="mr-2 h-4 w-4" /> Copy
+          </Button>
+          <Button variant="outline" size="sm" onClick={openRoomUrl}>
+            <ExternalLink className="mr-2 h-4 w-4" /> Open room
+          </Button>
+          <Button variant="outline" size="sm" onClick={emailRoomInvite}>
+            <Mail className="mr-2 h-4 w-4" /> Email invite
+          </Button>
+          <Button variant="outline" size="sm" onClick={downloadRoomInvite}>
+            <CalendarPlus className="mr-2 h-4 w-4" /> Download invite (.ics)
+          </Button>
+        </div>
+        <p className="mt-2 text-xs font-medium text-amber-700">
+          This link is shown only once — copy or send it now. Generating again invalidates it.
+        </p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          The candidate must use desktop Chrome or Edge and allow webcam + entire-screen sharing
+          before the interview can start.
+        </p>
+      </div>
+    );
+  }
+
+  if (roomLinkActive) {
+    return (
+      <div className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
+        An active link exists, but its URL cannot be shown again — only its hash is stored. If the
+        candidate lost it, generate a new link (this stops the old one from working).
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
+      No candidate link yet. Click <span className="font-medium">Generate candidate link</span> to
+      mint the candidate’s room link, then copy or send it immediately — it is shown only once.
+    </div>
+  );
+}
+
+function renderSessionActions({
+  actioning,
+  canEditSchedule,
+  completeInterview,
+  completeSession,
+  evaluations,
+  id,
+  navigate,
+  onOpenReinterview,
+  openReschedule,
+  session,
+  startSession,
+}) {
+  return (
+    <>
+      {['completed', 'cancelled'].includes(session.status) && (
+        <ActionButton
+          loading={actioning === 'reinterview'}
+          icon={RefreshCw}
+          onClick={onOpenReinterview}
+        >
+          Re-interview (next round)
+        </ActionButton>
+      )}
+      {session.status === 'scheduled' && (
+        <ActionButton
+          variant="outline"
+          loading={actioning === 'start'}
+          icon={Play}
+          onClick={startSession}
+        >
+          Start Session
+        </ActionButton>
+      )}
+      {session.status === 'in_progress' && (
+        <ActionButton
+          variant="outline"
+          icon={MonitorPlay}
+          onClick={() => navigate(`/interview/sessions/${id}/monitor`)}
+        >
+          Monitor live
+        </ActionButton>
+      )}
+      {session.status === 'in_progress' && (
+        <ActionButton
+          variant="outline"
+          loading={actioning === 'complete'}
+          icon={CheckCircle}
+          onClick={completeSession}
+        >
+          Complete Session
+        </ActionButton>
+      )}
+      {canEditSchedule && (
+        <ActionButton variant="outline" icon={Pencil} onClick={openReschedule}>
+          Edit schedule
+        </ActionButton>
+      )}
+      {session.status !== 'cancelled' && (
+        <ActionButton
+          loading={actioning === 'finish'}
+          icon={ClipboardCheck}
+          onClick={completeInterview}
+        >
+          Finish Interview
+        </ActionButton>
+      )}
+      {session.teams_join_url && (
+        <Button asChild variant="outline">
+          <a href={session.teams_join_url} target="_blank" rel="noreferrer">
+            Open Teams
+          </a>
+        </Button>
+      )}
+      <Button asChild variant="outline">
+        <Link to={`/interview/applications/${session.application_id}`}>Application</Link>
+      </Button>
+      {evaluations[0] && (
+        <Button asChild>
+          <Link to={`/interview/scorecards/${evaluations[0].id}`}>Scorecard</Link>
+        </Button>
+      )}
+    </>
+  );
+}
+
+async function loadSessionDetailData(id) {
+  const sessionRes = await interviewApiClient.get(API_ENDPOINTS.INTERVIEW.SESSION(id));
+  const nextSession = sessionRes.data;
+  const [appRes, evalRes] = await Promise.all([
+    interviewApiClient.get(API_ENDPOINTS.INTERVIEW.APPLICATION(nextSession.application_id)),
+    interviewApiClient.get(API_ENDPOINTS.INTERVIEW.EVALUATIONS),
+  ]);
+  const liveBotRes = await interviewApiClient
+    .get(API_ENDPOINTS.INTERVIEW.SESSION_LIVE_BOT_STATUS(id))
+    .catch(() => null);
+  const manifestRes = await interviewApiClient
+    .get(API_ENDPOINTS.INTERVIEW.SESSION_LIVE_BOT_MANIFEST(id))
+    .catch(() => null);
+  const app = appRes.data;
+  const [candidateRes, requisitionRes] = await Promise.all([
+    interviewApiClient.get(API_ENDPOINTS.INTERVIEW.CANDIDATE(app.candidate_id)),
+    interviewApiClient.get(API_ENDPOINTS.INTERVIEW.REQUISITION(app.requisition_id)),
+  ]);
+
+  return {
+    session: nextSession,
+    teamsJoinUrl: nextSession.teams_join_url || nextSession.join_url || '',
+    candidate: candidateRes.data,
+    requisition: requisitionRes.data,
+    evaluations: normalizeList(evalRes).filter((evaluation) => evaluation.session_id === id),
+    liveBot: liveBotRes?.data || null,
+    botManifest: manifestRes?.data || null,
+  };
 }
 
 function SessionDetail() {
@@ -121,30 +379,14 @@ function SessionDetail() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const sessionRes = await interviewApiClient.get(API_ENDPOINTS.INTERVIEW.SESSION(id));
-      const nextSession = sessionRes.data;
-      setSession(nextSession);
-      setTeamsJoinUrl(nextSession.teams_join_url || nextSession.join_url || '');
-      const [appRes, evalRes] = await Promise.all([
-        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.APPLICATION(nextSession.application_id)),
-        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.EVALUATIONS),
-      ]);
-      const liveBotRes = await interviewApiClient
-        .get(API_ENDPOINTS.INTERVIEW.SESSION_LIVE_BOT_STATUS(id))
-        .catch(() => null);
-      const manifestRes = await interviewApiClient
-        .get(API_ENDPOINTS.INTERVIEW.SESSION_LIVE_BOT_MANIFEST(id))
-        .catch(() => null);
-      const app = appRes.data;
-      const [candidateRes, requisitionRes] = await Promise.all([
-        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.CANDIDATE(app.candidate_id)),
-        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.REQUISITION(app.requisition_id)),
-      ]);
-      setCandidate(candidateRes.data);
-      setRequisition(requisitionRes.data);
-      setEvaluations(normalizeList(evalRes).filter((evaluation) => evaluation.session_id === id));
-      setLiveBot(liveBotRes?.data || null);
-      setBotManifest(manifestRes?.data || null);
+      const data = await loadSessionDetailData(id);
+      setSession(data.session);
+      setTeamsJoinUrl(data.teamsJoinUrl);
+      setCandidate(data.candidate);
+      setRequisition(data.requisition);
+      setEvaluations(data.evaluations);
+      setLiveBot(data.liveBot);
+      setBotManifest(data.botManifest);
     } catch (error) {
       toast.error(apiErrorMessage(error, 'Failed to load session'));
       setSession(null);
@@ -374,24 +616,21 @@ function SessionDetail() {
 
   const emailRoomInvite = () => {
     if (!roomUrl) return;
-    const subject = `Your Aziron interview — ${requisition?.title || 'Interview'}`;
+    const requisitionTitle = requisition?.title;
+    const subject = `Your Aziron interview — ${requisitionTitle || 'Interview'}`;
     const when = session?.scheduled_at
       ? new Date(session.scheduled_at).toLocaleString()
       : 'to be confirmed';
-    const body = [
-      `Hi ${candidate?.name || 'there'},`,
-      '',
-      `Your interview${requisition?.title ? ` for ${requisition.title}` : ''} is scheduled for ${when}.`,
-      '',
-      'Join your interview room here:',
+    const body = buildRoomInviteBody({
+      candidateName: candidate?.name,
+      requisitionTitle,
       roomUrl,
-      '',
-      'Please use desktop Chrome or Edge and allow webcam + entire-screen sharing.',
-    ].join('\n');
+      when,
+    });
     // Dev/test stacks set TA_INVITE_EMAIL_OVERRIDE so candidate emails never
     // leave the team — the backend exposes it on the session when active.
     const recipient = session?.invite_email_override || candidate?.email || '';
-    window.location.href = `mailto:${encodeURIComponent(recipient)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    globalThis.location.assign(buildRoomInviteMailto({ body, recipient, subject }));
   };
 
   const downloadRoomInvite = () => {
@@ -411,7 +650,7 @@ function SessionDetail() {
   const openReschedule = () => {
     setRescheduleForm({
       scheduled_at: toLocalInputValue(session?.scheduled_at),
-      duration_minutes: session?.duration_minutes != null ? String(session.duration_minutes) : '',
+      duration_minutes: hasValue(session?.duration_minutes) ? String(session.duration_minutes) : '',
       timezone: session?.timezone || '',
       notes: session?.notes || '',
     });
@@ -424,8 +663,9 @@ function SessionDetail() {
     if (rescheduleForm.scheduled_at && rescheduleForm.scheduled_at !== originalScheduled) {
       payload.scheduled_at = new Date(rescheduleForm.scheduled_at).toISOString();
     }
-    const originalDuration =
-      session?.duration_minutes != null ? String(session.duration_minutes) : '';
+    const originalDuration = hasValue(session?.duration_minutes)
+      ? String(session.duration_minutes)
+      : '';
     if (
       rescheduleForm.duration_minutes !== '' &&
       rescheduleForm.duration_minutes !== originalDuration
@@ -493,21 +733,23 @@ function SessionDetail() {
         API_ENDPOINTS.INTERVIEW.SESSION_LIVE_BOT_VALIDATE(id),
         {}
       );
-      setLiveBot((current) => ({
-        ...(current || {}),
-        validation: res.data,
-        status: res.data?.status || current?.status,
-      }));
+      setLiveBot((current) =>
+        mergeLiveBotUpdate(current, {
+          validation: res.data,
+          status: res.data?.status || current?.status,
+        })
+      );
       toast.success('Live bot validation passed');
       await refreshLiveBot();
     } catch (error) {
       const validation = error?.response?.data;
       if (validation?.checks) {
-        setLiveBot((current) => ({
-          ...(current || {}),
-          validation,
-          status: validation.status || current?.status,
-        }));
+        setLiveBot((current) =>
+          mergeLiveBotUpdate(current, {
+            validation,
+            status: validation.status || current?.status,
+          })
+        );
       }
       toast.error(apiErrorMessage(error, 'Live bot validation failed'));
     } finally {
@@ -531,11 +773,12 @@ function SessionDetail() {
     } catch (error) {
       const validation = error?.response?.data;
       if (validation?.checks) {
-        setLiveBot((current) => ({
-          ...(current || {}),
-          validation,
-          status: validation.status || current?.status,
-        }));
+        setLiveBot((current) =>
+          mergeLiveBotUpdate(current, {
+            validation,
+            status: validation.status || current?.status,
+          })
+        );
       }
       toast.error(apiErrorMessage(error, 'Failed to join live bot'));
     } finally {
@@ -654,7 +897,7 @@ function SessionDetail() {
     liveBot?.status === 'joined' ||
     Boolean(
       latestJoin &&
-        (!latestLeave || new Date(latestJoin.created_at) > new Date(latestLeave.created_at))
+      (!latestLeave || new Date(latestJoin.created_at) > new Date(latestLeave.created_at))
     );
   const botEnabled = Boolean(liveBot?.enabled);
   const botTranscriptSegments = Number(liveBot?.transcript_segments || 0);
@@ -664,108 +907,38 @@ function SessionDetail() {
   const roomLinkActive = Boolean(session.interview_room_link_active);
   const roomExpiresAt = session.interview_room_expires_at || roomLinkMeta?.expiresAt || null;
   const roomExpiry = formatRoomExpiry(roomExpiresAt);
-  const roomStatusChip = roomLinkActive ? (
-    <Badge className="border-transparent bg-emerald-100 text-emerald-800 hover:bg-emerald-100">
-      Active
-    </Badge>
-  ) : roomStatus === 'revoked' ? (
-    <Badge className="border-transparent bg-red-100 text-red-700 hover:bg-red-100">Revoked</Badge>
-  ) : roomStatus === 'none' ? (
-    <Badge variant="secondary" className="text-muted-foreground">
-      Not generated
-    </Badge>
-  ) : (
-    <Badge variant="outline">{formatLabel(roomStatus)}</Badge>
-  );
+  const roomStatusChip = renderRoomStatusChip({ roomLinkActive, roomStatus });
+  const candidateRoomProgress = getCandidateRoomProgress(session, roomStatus);
   const canEditSchedule = !['completed', 'cancelled'].includes(session.status);
+  const openReinterviewDialog = () => {
+    setReinterviewForm({
+      round: '',
+      interview_type: session.interview_type || 'technical',
+      scheduled_at: '',
+    });
+    setReinterviewOpen(true);
+  };
 
   return (
     <DetailShell
       backTo="/interview/sessions"
       backLabel="Sessions"
-      title={`${candidate?.name || 'Candidate'} · ${formatLabel(session.interview_type)}${
-        session.round ? ` · ${session.round}` : ''
-      }`}
+      title={getSessionDetailTitle({ candidate, session })}
       subtitle={requisition?.title}
       icon={CalendarClock}
-      actions={
-        <>
-          {['completed', 'cancelled'].includes(session.status) && (
-            <ActionButton
-              loading={actioning === 'reinterview'}
-              icon={RefreshCw}
-              onClick={() => {
-                setReinterviewForm({
-                  round: '',
-                  interview_type: session.interview_type || 'technical',
-                  scheduled_at: '',
-                });
-                setReinterviewOpen(true);
-              }}
-            >
-              Re-interview (next round)
-            </ActionButton>
-          )}
-          {session.status === 'scheduled' && (
-            <ActionButton
-              variant="outline"
-              loading={actioning === 'start'}
-              icon={Play}
-              onClick={startSession}
-            >
-              Start Session
-            </ActionButton>
-          )}
-          {session.status === 'in_progress' && (
-            <ActionButton
-              variant="outline"
-              icon={MonitorPlay}
-              onClick={() => navigate(`/interview/sessions/${id}/monitor`)}
-            >
-              Monitor live
-            </ActionButton>
-          )}
-          {session.status === 'in_progress' && (
-            <ActionButton
-              variant="outline"
-              loading={actioning === 'complete'}
-              icon={CheckCircle}
-              onClick={completeSession}
-            >
-              Complete Session
-            </ActionButton>
-          )}
-          {canEditSchedule && (
-            <ActionButton variant="outline" icon={Pencil} onClick={openReschedule}>
-              Edit schedule
-            </ActionButton>
-          )}
-          {session.status !== 'cancelled' && (
-            <ActionButton
-              loading={actioning === 'finish'}
-              icon={ClipboardCheck}
-              onClick={completeInterview}
-            >
-              Finish Interview
-            </ActionButton>
-          )}
-          {session.teams_join_url && (
-            <Button asChild variant="outline">
-              <a href={session.teams_join_url} target="_blank" rel="noreferrer">
-                Open Teams
-              </a>
-            </Button>
-          )}
-          <Button asChild variant="outline">
-            <Link to={`/interview/applications/${session.application_id}`}>Application</Link>
-          </Button>
-          {evaluations[0] && (
-            <Button asChild>
-              <Link to={`/interview/scorecards/${evaluations[0].id}`}>Scorecard</Link>
-            </Button>
-          )}
-        </>
-      }
+      actions={renderSessionActions({
+        actioning,
+        canEditSchedule,
+        completeInterview,
+        completeSession,
+        evaluations,
+        id,
+        navigate,
+        onOpenReinterview: openReinterviewDialog,
+        openReschedule,
+        session,
+        startSession,
+      })}
     >
       <InfoGrid
         items={[
@@ -808,15 +981,9 @@ function SessionDetail() {
           <div className="flex flex-wrap items-center gap-2 text-sm">
             {roomStatusChip}
             {roomExpiry && <span className="text-muted-foreground">{roomExpiry}</span>}
-            {session.interview_room_question_index != null &&
-              ['active', 'invited'].includes(roomStatus) && (
-                <span className="text-muted-foreground">
-                  · candidate at question {Number(session.interview_room_question_index) + 1}
-                  {session.interview_room_last_seen_at
-                    ? `, last seen ${new Date(session.interview_room_last_seen_at).toLocaleString()}`
-                    : ''}
-                </span>
-              )}
+            {candidateRoomProgress && (
+              <span className="text-muted-foreground">· {candidateRoomProgress}</span>
+            )}
           </div>
           <div className="flex flex-wrap gap-2">
             <ActionButton
@@ -859,50 +1026,14 @@ function SessionDetail() {
               will not receive emails from this environment.
             </div>
           ) : null}
-          {roomUrl ? (
-            <div className="rounded-md border border-dashed p-3">
-              <div className="mb-1 text-sm font-medium">Candidate interview room link</div>
-              <div className="mb-2 break-all rounded bg-muted px-2 py-1.5 font-mono text-xs">
-                {roomUrl}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button variant="outline" size="sm" onClick={copyRoomLink}>
-                  <Copy className="mr-2 h-4 w-4" /> Copy
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => window.open(roomUrl, '_blank', 'noopener,noreferrer')}
-                >
-                  <ExternalLink className="mr-2 h-4 w-4" /> Open room
-                </Button>
-                <Button variant="outline" size="sm" onClick={emailRoomInvite}>
-                  <Mail className="mr-2 h-4 w-4" /> Email invite
-                </Button>
-                <Button variant="outline" size="sm" onClick={downloadRoomInvite}>
-                  <CalendarPlus className="mr-2 h-4 w-4" /> Download invite (.ics)
-                </Button>
-              </div>
-              <p className="mt-2 text-xs font-medium text-amber-700">
-                This link is shown only once — copy or send it now. Generating again invalidates it.
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                The candidate must use desktop Chrome or Edge and allow webcam + entire-screen
-                sharing before the interview can start.
-              </p>
-            </div>
-          ) : roomLinkActive ? (
-            <div className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-              An active link exists, but its URL cannot be shown again — only its hash is stored. If
-              the candidate lost it, generate a new link (this stops the old one from working).
-            </div>
-          ) : (
-            <div className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-              No candidate link yet. Click{' '}
-              <span className="font-medium">Generate candidate link</span> to mint the candidate’s
-              room link, then copy or send it immediately — it is shown only once.
-            </div>
-          )}
+          {renderRoomLinkDetails({
+            copyRoomLink,
+            downloadRoomInvite,
+            emailRoomInvite,
+            openRoomUrl: () => openExternalUrl(roomUrl),
+            roomLinkActive,
+            roomUrl,
+          })}
           {botQuestions.length > 0 && (
             <div className="rounded-md border p-3">
               <div className="mb-2 text-sm font-medium">

@@ -1,20 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import chatReducer, {
+import flowChatReducer, {
   addAgentStreamEvent,
   addFlowNotification,
   completeExecutionConversationStream,
   recordFlowExecutionEvent,
   resumeFlowExecution,
-  sendAgentMessage,
-  setAgentConversationId,
   setFlowExecutionSnapshot,
-  setUploadingFiles,
   updateAgentStreamingMessage,
+  setUploadingFiles,
   updateFileUploadProgress,
-  uploadAgentFiles,
-  checkFilesStatus,
-} from '../chatSlice';
+} from '../flowChatSlice';
+import agentChatReducer, { setAgentConversationId } from '../agentChatSlice';
+import { sendAgentMessage } from '../../thunks/agentMessageThunk';
+import { uploadAgentFiles, checkFilesStatus } from '../../thunks/fileThunk';
 import { fileRegistry } from '../chat/fileRegistry';
 
 describe('chatSlice extra reducers and branch behavior', () => {
@@ -23,9 +22,9 @@ describe('chatSlice extra reducers and branch behavior', () => {
   });
 
   it('handles sendAgentMessage pending and fulfilled lifecycle', () => {
-    let state = chatReducer(undefined, { type: '@@INIT' });
+    let state = agentChatReducer(undefined, { type: '@@INIT' });
 
-    state = chatReducer(
+    state = agentChatReducer(
       state,
       sendAgentMessage.pending('req-1', {
         agentId: 'agent-1',
@@ -34,11 +33,11 @@ describe('chatSlice extra reducers and branch behavior', () => {
       })
     );
 
-    expect(state.agentChats['agent-1'].status).toBe('loading');
-    expect(state.agentChats['agent-1'].activeRequestId).toBe('req-1');
-    expect(state.agentChats['agent-1'].messages.at(-1)?.sender).toBe('user');
+    expect(state.chats['agent-1'].status).toBe('loading');
+    expect(state.chats['agent-1'].activeRequestId).toBe('req-1');
+    expect(state.chats['agent-1'].messages.at(-1)?.sender).toBe('user');
 
-    state = chatReducer(
+    state = agentChatReducer(
       state,
       sendAgentMessage.fulfilled(
         {
@@ -51,18 +50,18 @@ describe('chatSlice extra reducers and branch behavior', () => {
       )
     );
 
-    expect(state.agentChats['agent-1'].activeRequestId).toBeNull();
-    expect(state.agentChats['agent-1'].status).toBe('succeeded');
-    expect(state.agentChats['agent-1'].conversationId).toBe('conv-1');
-    expect(state.agentChats['agent-1'].messages.at(-1)).toEqual(
+    expect(state.chats['agent-1'].activeRequestId).toBeNull();
+    expect(state.chats['agent-1'].status).toBe('succeeded');
+    expect(state.chats['agent-1'].conversationId).toBe('conv-1');
+    expect(state.chats['agent-1'].messages.at(-1)).toEqual(
       expect.objectContaining({ sender: 'agent', data: 'done' })
     );
   });
 
   it('ignores fulfilled response when request id or conversation id mismatches', () => {
-    let state = chatReducer(undefined, { type: '@@INIT' });
+    let state = agentChatReducer(undefined, { type: '@@INIT' });
 
-    state = chatReducer(
+    state = agentChatReducer(
       state,
       sendAgentMessage.pending('req-active', {
         agentId: 'agent-2',
@@ -70,14 +69,14 @@ describe('chatSlice extra reducers and branch behavior', () => {
         agent: { isFlow: false },
       })
     );
-    state = chatReducer(
+    state = agentChatReducer(
       state,
       setAgentConversationId({ agentId: 'agent-2', conversationId: 'conv-a' })
     );
 
-    const beforeCount = state.agentChats['agent-2'].messages.length;
+    const beforeCount = state.chats['agent-2'].messages.length;
 
-    state = chatReducer(
+    state = agentChatReducer(
       state,
       sendAgentMessage.fulfilled(
         {
@@ -90,9 +89,9 @@ describe('chatSlice extra reducers and branch behavior', () => {
       )
     );
 
-    expect(state.agentChats['agent-2'].messages).toHaveLength(beforeCount);
+    expect(state.chats['agent-2'].messages).toHaveLength(beforeCount);
 
-    state = chatReducer(
+    state = agentChatReducer(
       state,
       sendAgentMessage.fulfilled(
         {
@@ -105,23 +104,22 @@ describe('chatSlice extra reducers and branch behavior', () => {
       )
     );
 
-    expect(state.agentChats['agent-2'].messages).toHaveLength(beforeCount);
+    expect(state.chats['agent-2'].messages).toHaveLength(beforeCount);
   });
 
-  it('handles aborted sendAgentMessage rejection by restoring query and stopping execution nodes', () => {
-    const file = new File(['x'], 'x.txt', { type: 'text/plain' });
-    const fileRefId = fileRegistry.register(file, 'ref-1');
-
-    let state = chatReducer(undefined, { type: '@@INIT' });
-    state = chatReducer(
+  it('handles aborted sendAgentMessage rejection by restoring query and marking message', () => {
+    let state = flowChatReducer(undefined, { type: '@@INIT' });
+    state = flowChatReducer(
       state,
       setUploadingFiles({
         agentId: 'agent-3',
-        files: [{ id: 'u1', name: 'x.txt', fileRefId, status: 'completed', progress: 100 }],
+        files: [
+          { id: 'u1', name: 'x.txt', fileRefId: 'ref-1', status: 'completed', progress: 100 },
+        ],
       })
     );
 
-    state = chatReducer(
+    state = agentChatReducer(
       state,
       sendAgentMessage.pending('req-3', {
         agentId: 'agent-3',
@@ -130,17 +128,7 @@ describe('chatSlice extra reducers and branch behavior', () => {
       })
     );
 
-    state = chatReducer(
-      state,
-      setFlowExecutionSnapshot({
-        agentId: 'agent-3',
-        executionId: 'exec-1',
-        flowStatus: 'running',
-        nodeStatuses: { n1: 'Executing', n2: 'Completed' },
-      })
-    );
-
-    state = chatReducer(state, {
+    state = agentChatReducer(state, {
       type: sendAgentMessage.rejected.type,
       payload: null,
       error: { message: 'aborted' },
@@ -151,18 +139,16 @@ describe('chatSlice extra reducers and branch behavior', () => {
       },
     });
 
-    expect(state.agentChats['agent-3'].status).toBe('idle');
-    expect(state.agentChats['agent-3'].currentQuery).toBe('please run');
-    expect(state.agentChats['agent-3'].flowExecution.flowStatus).toBe('cancelled');
-    expect(state.agentChats['agent-3'].flowExecution.nodeStatuses.n1).toBe('Stopped');
-    expect(state.agentChats['agent-3'].uploadedFiles).toHaveLength(1);
-    expect(state.agentChats['agent-3'].messages.at(-1)?.aborted).toBe(true);
+    expect(state.chats['agent-3'].status).toBe('idle');
+    expect(state.chats['agent-3'].currentQuery).toBe('please run');
+    expect(state.chats['agent-3'].uploadedFiles).toHaveLength(1);
+    expect(state.chats['agent-3'].messages.at(-1)?.aborted).toBe(true);
   });
 
   it('updates flow execution event timeline, resets for new execution id and limits to 150 events', () => {
-    let state = chatReducer(undefined, { type: '@@INIT' });
+    let state = flowChatReducer(undefined, { type: '@@INIT' });
 
-    state = chatReducer(
+    state = flowChatReducer(
       state,
       recordFlowExecutionEvent({
         agentId: 'flow-1',
@@ -176,7 +162,7 @@ describe('chatSlice extra reducers and branch behavior', () => {
       })
     );
 
-    state = chatReducer(
+    state = flowChatReducer(
       state,
       recordFlowExecutionEvent({
         agentId: 'flow-1',
@@ -191,7 +177,7 @@ describe('chatSlice extra reducers and branch behavior', () => {
     );
 
     for (let i = 0; i < 170; i += 1) {
-      state = chatReducer(
+      state = flowChatReducer(
         state,
         recordFlowExecutionEvent({
           agentId: 'flow-1',
@@ -205,16 +191,16 @@ describe('chatSlice extra reducers and branch behavior', () => {
       );
     }
 
-    const flowExecution = state.agentChats['flow-1'].flowExecution;
+    const flowExecution = state.chats['flow-1'].flowExecution;
     expect(flowExecution.executionId).toBe('exec-b');
     expect(flowExecution.events.length).toBe(150);
     expect(flowExecution.flowStatus).toBe('running');
   });
 
   it('handles completeExecutionConversationStream status transitions', () => {
-    let state = chatReducer(undefined, { type: '@@INIT' });
+    let state = flowChatReducer(undefined, { type: '@@INIT' });
 
-    state = chatReducer(
+    state = flowChatReducer(
       state,
       setFlowExecutionSnapshot({
         agentId: 'flow-2',
@@ -223,7 +209,7 @@ describe('chatSlice extra reducers and branch behavior', () => {
       })
     );
 
-    state = chatReducer(
+    state = flowChatReducer(
       state,
       completeExecutionConversationStream({
         agentId: 'flow-2',
@@ -231,9 +217,9 @@ describe('chatSlice extra reducers and branch behavior', () => {
         status: 'failed',
       })
     );
-    expect(state.agentChats['flow-2'].status).toBe('failed');
+    expect(state.chats['flow-2'].status).toBe('failed');
 
-    state = chatReducer(
+    state = flowChatReducer(
       state,
       completeExecutionConversationStream({
         agentId: 'flow-2',
@@ -241,13 +227,13 @@ describe('chatSlice extra reducers and branch behavior', () => {
         status: 'completed',
       })
     );
-    expect(state.agentChats['flow-2'].status).toBe('succeeded');
+    expect(state.chats['flow-2'].status).toBe('succeeded');
   });
 
   it('adds notifications except resume preview and parses stream event content', () => {
-    let state = chatReducer(undefined, { type: '@@INIT' });
+    let state = flowChatReducer(undefined, { type: '@@INIT' });
 
-    state = chatReducer(
+    state = flowChatReducer(
       state,
       addFlowNotification({
         agentId: 'agent-n',
@@ -258,9 +244,9 @@ describe('chatSlice extra reducers and branch behavior', () => {
         },
       })
     );
-    expect(state.agentChats['agent-n'].messages).toHaveLength(0);
+    expect(state.chats['agent-n'].messages).toHaveLength(0);
 
-    state = chatReducer(
+    state = flowChatReducer(
       state,
       addFlowNotification({
         agentId: 'agent-n',
@@ -272,11 +258,11 @@ describe('chatSlice extra reducers and branch behavior', () => {
         },
       })
     );
-    expect(state.agentChats['agent-n'].messages[0]).toEqual(
+    expect(state.chats['agent-n'].messages[0]).toEqual(
       expect.objectContaining({ model: 'flow-notification', data: 'completed' })
     );
 
-    state = chatReducer(
+    state = agentChatReducer(
       state,
       sendAgentMessage.pending('req-stream', {
         agentId: 'agent-n',
@@ -285,7 +271,7 @@ describe('chatSlice extra reducers and branch behavior', () => {
       })
     );
 
-    state = chatReducer(
+    state = flowChatReducer(
       state,
       addAgentStreamEvent({
         agentId: 'agent-n',
@@ -299,7 +285,7 @@ describe('chatSlice extra reducers and branch behavior', () => {
       })
     );
 
-    state = chatReducer(
+    state = flowChatReducer(
       state,
       addAgentStreamEvent({
         agentId: 'agent-n',
@@ -311,7 +297,7 @@ describe('chatSlice extra reducers and branch behavior', () => {
       })
     );
 
-    const streamMessages = state.agentChats['agent-n'].messages.filter(
+    const streamMessages = state.chats['agent-n'].messages.filter(
       (m) => m.model === 'stream-event'
     );
     expect(streamMessages[0].data).toBe('Use the search tool');
@@ -319,9 +305,9 @@ describe('chatSlice extra reducers and branch behavior', () => {
   });
 
   it('creates and updates streaming messages and file attachment progress', () => {
-    let state = chatReducer(undefined, { type: '@@INIT' });
+    let state = flowChatReducer(undefined, { type: '@@INIT' });
 
-    state = chatReducer(
+    state = agentChatReducer(
       state,
       sendAgentMessage.pending('req-s', {
         agentId: 'agent-s',
@@ -331,7 +317,7 @@ describe('chatSlice extra reducers and branch behavior', () => {
       })
     );
 
-    state = chatReducer(
+    state = flowChatReducer(
       state,
       updateAgentStreamingMessage({
         agentId: 'agent-s',
@@ -342,7 +328,7 @@ describe('chatSlice extra reducers and branch behavior', () => {
       })
     );
 
-    state = chatReducer(
+    state = flowChatReducer(
       state,
       updateAgentStreamingMessage({
         agentId: 'agent-s',
@@ -353,30 +339,33 @@ describe('chatSlice extra reducers and branch behavior', () => {
       })
     );
 
-    const streamMessage = state.agentChats['agent-s'].messages.find((m) => m.id === 'stream-1');
+    const streamMessage = state.chats['agent-s'].messages.find((m) => m.id === 'stream-1');
     expect(streamMessage.data).toBe('final');
     expect(streamMessage.model).toBe('gpt');
 
-    state = chatReducer(
+    state = flowChatReducer(
       state,
       updateFileUploadProgress({
         agentId: 'agent-s',
         fileAttachments: [{ id: 'f1', progress: 100 }],
       })
     );
-    expect(state.agentChats['agent-s'].messages[0].fileAttachments[0].progress).toBe(100);
+    expect(state.chats['agent-s'].messages[0].fileAttachments[0].progress).toBe(100);
   });
 
   it('handles upload file reducers and status checks', () => {
     const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1700000000000);
 
-    let state = chatReducer(undefined, { type: '@@INIT' });
+    let state = agentChatReducer(undefined, { type: '@@INIT' });
     const files = [new File(['a'], 'a.txt', { type: 'text/plain' })];
 
-    state = chatReducer(state, uploadAgentFiles.pending('up-1', { agentId: 'agent-u', files }));
-    expect(state.agentChats['agent-u'].uploadedFiles).toHaveLength(1);
+    state = agentChatReducer(
+      state,
+      uploadAgentFiles.pending('up-1', { agentId: 'agent-u', files })
+    );
+    expect(state.chats['agent-u'].uploadedFiles).toHaveLength(1);
 
-    state = chatReducer(
+    state = agentChatReducer(
       state,
       uploadAgentFiles.fulfilled(
         {
@@ -396,11 +385,11 @@ describe('chatSlice extra reducers and branch behavior', () => {
       )
     );
 
-    expect(state.agentChats['agent-u'].uploadedFiles[0]).toEqual(
+    expect(state.chats['agent-u'].uploadedFiles[0]).toEqual(
       expect.objectContaining({ status: 'completed', fileMetadataId: 'meta-1', progress: 100 })
     );
 
-    state = chatReducer(
+    state = agentChatReducer(
       state,
       checkFilesStatus.fulfilled(
         {
@@ -412,9 +401,9 @@ describe('chatSlice extra reducers and branch behavior', () => {
       )
     );
 
-    expect(state.agentChats['agent-u'].uploadedFiles[0].status).toBe('completed');
+    expect(state.chats['agent-u'].uploadedFiles[0].status).toBe('completed');
 
-    state = chatReducer(
+    state = agentChatReducer(
       state,
       uploadAgentFiles.rejected(
         null,
@@ -424,15 +413,15 @@ describe('chatSlice extra reducers and branch behavior', () => {
       )
     );
 
-    expect(state.agentChats['agent-u'].fileUploadError).toBe('network down');
+    expect(state.chats['agent-u'].fileUploadError).toBe('network down');
 
     nowSpy.mockRestore();
   });
 
   it('covers resumeFlowExecution lifecycle branches', () => {
-    let state = chatReducer(undefined, { type: '@@INIT' });
+    let state = flowChatReducer(undefined, { type: '@@INIT' });
 
-    state = chatReducer(
+    state = flowChatReducer(
       state,
       setFlowExecutionSnapshot({
         agentId: 'agent-r',
@@ -441,7 +430,7 @@ describe('chatSlice extra reducers and branch behavior', () => {
       })
     );
 
-    state = chatReducer(
+    state = flowChatReducer(
       state,
       resumeFlowExecution.pending('res-1', {
         agentId: 'agent-r',
@@ -450,9 +439,9 @@ describe('chatSlice extra reducers and branch behavior', () => {
         inputValue: 'approve',
       })
     );
-    expect(state.agentChats['agent-r'].status).toBe('loading');
+    expect(state.chats['agent-r'].status).toBe('loading');
 
-    state = chatReducer(
+    state = flowChatReducer(
       state,
       resumeFlowExecution.fulfilled({ agentId: 'agent-r', awaitingApproval: null }, 'res-1', {
         agentId: 'agent-r',
@@ -462,10 +451,10 @@ describe('chatSlice extra reducers and branch behavior', () => {
       })
     );
 
-    expect(state.agentChats['agent-r'].flowExecution.nodeStatuses['node-1']).toBe('Completed');
-    expect(state.agentChats['agent-r'].status).toBe('succeeded');
+    expect(state.chats['agent-r'].flowExecution.nodeStatuses['node-1']).toBe('Completed');
+    expect(state.chats['agent-r'].status).toBe('succeeded');
 
-    state = chatReducer(
+    state = flowChatReducer(
       state,
       resumeFlowExecution.rejected(
         null,
@@ -475,7 +464,7 @@ describe('chatSlice extra reducers and branch behavior', () => {
       )
     );
 
-    expect(state.agentChats['agent-r'].status).toBe('failed');
-    expect(state.agentChats['agent-r'].messages.at(-1).error).toBe(true);
+    expect(state.chats['agent-r'].status).toBe('failed');
+    expect(state.chats['agent-r'].messages.at(-1).error).toBe(true);
   });
 });

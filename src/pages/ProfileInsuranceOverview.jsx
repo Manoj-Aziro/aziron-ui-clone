@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { useOutletContext } from 'react-router-dom';
 
 import InsuranceHeroCard from '@/components/profile/insurance-tab/InsuranceHeroCard';
 import InsuranceDetailsCard from '@/components/profile/insurance-tab/InsuranceDetailsCard';
@@ -14,7 +13,6 @@ import { getDisplayName } from '@/utils/profile.utils';
 
 export default function ProfileInsuranceOverview() {
   const navigate = useNavigate();
-  const { setPolicyOpen } = useOutletContext();
   const authUser = useAuthUser();
   const { data: prefillData, isPending: isPrefillLoading } = useEnrollmentPrefill();
   const {
@@ -55,8 +53,8 @@ export default function ProfileInsuranceOverview() {
   const dependentCount = (prefillData?.existing_dependents || []).length;
 
   return (
-    <div className="m-0 bg-background/70 px-3 h-[stretch]">
-      <div className="relative z-10 flex w-full flex-col gap-4 rounded-2xl px-3 py-3 lg:flex-row lg:gap-4 h-[stretch] h-[-moz-available] h-[-webkit-fill-available]">
+    <div className="h-full overflow-y-auto bg-background/70 p-2 sm:p-3 lg:overflow-hidden lg:p-4">
+      <div className="relative z-10 mx-auto flex min-h-full w-full max-w-[1500px] flex-col gap-3 lg:h-full lg:min-h-0 lg:flex-row lg:items-stretch lg:gap-4">
         <InsuranceHeroCard
           showPolicyAssistant={showPolicyAssistant}
           setShowPolicyAssistant={setShowPolicyAssistant}
@@ -67,7 +65,6 @@ export default function ProfileInsuranceOverview() {
           displayName={displayName}
           showDeadlineInfo={showDeadlineInfo}
           setShowDeadlineInfo={setShowDeadlineInfo}
-          setPolicyOpen={setPolicyOpen}
           onContinueEnrollment={() => navigate('/profile/insurance/enrollment')}
           enrollmentDeadline={enrollmentDeadline}
           batchName={batchName}

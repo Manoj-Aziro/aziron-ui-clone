@@ -1,3 +1,5 @@
+import PropTypes from 'prop-types';
+
 export function TextInput({ value, onChange, placeholder, type = 'text', disabled }) {
   return (
     <input
@@ -10,3 +12,11 @@ export function TextInput({ value, onChange, placeholder, type = 'text', disable
     />
   );
 }
+
+TextInput.propTypes = {
+  value: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  onChange: PropTypes.func,
+  placeholder: PropTypes.string,
+  type: PropTypes.string,
+  disabled: PropTypes.bool,
+};

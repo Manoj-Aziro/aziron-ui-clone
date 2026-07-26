@@ -1,3 +1,5 @@
+import PropTypes from 'prop-types';
+
 export default function CycleMetricCard({ icon: Icon, label, value, subtitle, trend }) {
   return (
     <article className="rounded-2xl bg-card px-4 py-3 shadow-sm ring-1 ring-border">
@@ -19,3 +21,11 @@ export default function CycleMetricCard({ icon: Icon, label, value, subtitle, tr
     </article>
   );
 }
+
+CycleMetricCard.propTypes = {
+  icon: PropTypes.elementType.isRequired,
+  label: PropTypes.node.isRequired,
+  value: PropTypes.node.isRequired,
+  subtitle: PropTypes.node.isRequired,
+  trend: PropTypes.node,
+};

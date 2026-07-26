@@ -32,32 +32,25 @@ function TextPreviewInternal({ file, fileObj }) {
   const [readFailed, setReadFailed] = useState(false);
 
   useEffect(() => {
-    // External content available — no FileReader needed.
+    // External content available — no local blob read needed.
     // This also handles the race condition where fileObj.preview arrives (upload fulfilled)
-    // while a FileReader is still in flight: cleanup sets isActive=false so the old
-    // FileReader result is discarded, and externalContent is used directly.
+    // while a local blob read is still in flight: cleanup sets isActive=false so the old
+    // result is discarded, and externalContent is used directly.
     if (externalContent) return;
     if (!file) return;
 
     let isActive = true;
-    const reader = new FileReader();
 
-    reader.onload = (e) => {
-      if (!isActive) return;
-      try {
-        const text = e.target.result;
+    file
+      .text()
+      .then((text) => {
+        if (!isActive) return;
         setLocalContent(text.split('\n').slice(0, 15).join('\n'));
-      } catch {
+      })
+      .catch(() => {
+        if (!isActive) return;
         setReadFailed(true);
-      }
-    };
-
-    reader.onerror = () => {
-      if (!isActive) return;
-      setReadFailed(true);
-    };
-
-    reader.readAsText(file);
+      });
 
     return () => {
       isActive = false;
@@ -114,5 +107,15 @@ export const TextPreview = memo(function TextPreview({ file, fileObj }) {
 
   return <TextPreviewInternal key={key} file={file} fileObj={fileObj} />;
 });
+
+TextPreview.propTypes = {
+  file: PropTypes.instanceOf(File),
+  fileObj: PropTypes.shape({
+    data: PropTypes.string,
+    name: PropTypes.string,
+    preview: PropTypes.string,
+    type: PropTypes.string,
+  }),
+};
 
 export default TextPreview;

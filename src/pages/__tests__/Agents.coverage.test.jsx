@@ -40,6 +40,8 @@ vi.mock('react-router-dom', () => ({
 
 vi.mock('@/hooks/useRedux', () => ({
   useAppDispatch: () => mocks.dispatch,
+  useAppSelector: (selector) =>
+    selector?.({ documentPreview: { previewData: null, selectedFiles: [] } }),
 }));
 
 vi.mock('@/components/app-layout/useAgentSidebar', () => ({
@@ -105,7 +107,7 @@ vi.mock('@/lib/conv-hist-utils', () => ({
   resolveHistorySelection: (...args) => mocks.resolveHistorySelection(...args),
 }));
 
-vi.mock('@/redux/slices/agentChatSlice', () => ({
+vi.mock('@/redux/slices/chatSlice', () => ({
   setAgentConversationHistory: (payload) => mocks.setAgentConversationHistory(payload),
 }));
 
@@ -528,7 +530,10 @@ describe('Agents page - sidebar close & pending history edge cases', () => {
     await waitFor(() => {
       expect(mocks.resolveHistorySelection).toHaveBeenCalled();
     });
-    expect(mocks.dispatch).not.toHaveBeenCalled();
+    expect(mocks.setAgentConversationHistory).not.toHaveBeenCalled();
+    expect(mocks.dispatch).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'setHistory' })
+    );
   });
 
   it('uses fallback i18n key when pending history error has no message', async () => {

@@ -63,58 +63,57 @@ export default function AccountSection({ user }) {
   };
 
   return (
-    <>
-      <Card className="border-secondary bg-card hover:bg-card shadow-none hover:shadow-none md:min-h-[calc(100vh-100px)]">
-        <CardHeader className="py-4 border-b border-secondary space-y-0 hidden md:flex">
-          <CardTitle className="text-lg text-foreground font-medium">Profile Information</CardTitle>
-          <CardDescription className="text-secondary-foreground">
-            Update your profile details and public information.
-          </CardDescription>
-        </CardHeader>
+    <Card className="border-secondary bg-card hover:bg-card shadow-none hover:shadow-none md:min-h-[calc(100vh-100px)]">
+      <CardHeader className="py-4 border-b border-secondary space-y-0 hidden md:flex">
+        <CardTitle className="text-lg text-foreground font-medium">Profile Information</CardTitle>
+        <CardDescription className="text-secondary-foreground">
+          Update your profile details and public information.
+        </CardDescription>
+      </CardHeader>
 
-        <CardContent className="space-y-3 md:max-h-[calc(100vh-23vh)] overflow-y-auto pt-4">
-          {/* Avatar Upload Section */}
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div className="flex items-center gap-4">
-              <Avatar className="h-20 w-20">
-                {avatarPreview ? (
-                  <div
-                    className="h-full w-full bg-cover bg-center bg-no-repeat"
-                    style={{ backgroundImage: `url(${avatarPreview})` }}
+      <CardContent className="space-y-3 md:max-h-[calc(100vh-23vh)] overflow-y-auto pt-4">
+        {/* Avatar Upload Section */}
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex items-center gap-4">
+            <Avatar className="h-20 w-20">
+              {avatarPreview ? (
+                <div
+                  className="h-full w-full bg-cover bg-center bg-no-repeat"
+                  style={{ backgroundImage: `url(${avatarPreview})` }}
+                />
+              ) : (
+                <AvatarFallback className="text-base font-semibold">{initials}</AvatarFallback>
+              )}
+            </Avatar>
+            <div className="space-y-3">
+              <div className="text-sm font-medium">
+                <div className="flex items-center gap-2">
+                  <Input
+                    id="avatar-upload"
+                    type="file"
+                    accept=".jpg,.jpeg,.png,.gif"
+                    className="hidden"
+                    onChange={handleFileChange}
                   />
-                ) : (
-                  <AvatarFallback className="text-base font-semibold">{initials}</AvatarFallback>
-                )}
-              </Avatar>
-              <div className="space-y-3">
-                <div className="text-sm font-medium">
-                  <div className="flex items-center gap-2">
-                    <Input
-                      id="avatar-upload"
-                      type="file"
-                      accept=".jpg,.jpeg,.png,.gif"
-                      className="hidden"
-                      onChange={handleFileChange}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => document.getElementById('avatar-upload')?.click()}
-                      className="inline-flex items-center justify-center rounded-md border border-input bg-background px-4 py-1 text-sm font-medium shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                    >
-                      Change Avatar
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => document.getElementById('avatar-upload')?.click()}
+                    className="inline-flex items-center justify-center rounded-md border border-input bg-background px-4 py-1 text-sm font-medium shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  >
+                    Change Avatar
+                  </button>
                 </div>
-                {uploadError && <p className="text-xs text-red-500">{uploadError}</p>}
-                <p className="text-xs text-muted-foreground">JPG, GIF, or PNG. Max size of 800KB</p>
               </div>
+              {uploadError && <p className="text-xs text-red-500">{uploadError}</p>}
+              <p className="text-xs text-muted-foreground">JPG, GIF, or PNG. Max size of 800KB</p>
             </div>
           </div>
+        </div>
 
-          {/* Form Fields */}
-          <div className="space-y-2">
-            {/* First Name and Last Name */}
-            {/* <div className="grid gap-4 sm:grid-cols-2">
+        {/* Form Fields */}
+        <div className="space-y-2">
+          {/* First Name and Last Name */}
+          {/* <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="firstName">First Name</Label>
                 <Input
@@ -137,8 +136,8 @@ export default function AccountSection({ user }) {
               </div>
             </div> */}
 
-            {/* Email and Language */}
-            {/* <div className="grid gap-4 sm:grid-cols-2">
+          {/* Email and Language */}
+          {/* <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="email">Email</Label>
                 <Input
@@ -164,81 +163,80 @@ export default function AccountSection({ user }) {
               </div>
             </div> */}
 
-            {/* Account Details Section */}
-            <CardHeader className="px-0 py-2">
-              <CardTitle className="text-xl font-medium">Account Details</CardTitle>
-            </CardHeader>
-            <Card className="border-secondary bg-background hover:bg-background pt-4 px-0 shadow-none hover:shadow-none">
-              <CardContent>
-                <dl className="grid gap-4 md:grid-cols-2">
-                  <div className="space-y-1">
-                    <dt className="text-sm font-medium uppercase tracking-wide text-muted-foreground">
-                      Member Since
-                    </dt>
-                    <dd className="text-base font-medium text-foreground">{memberSince}</dd>
-                  </div>
-                  <div className="space-y-1">
-                    <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Time Zone
-                    </dt>
-                    <dd className="text-md font-medium">{timeZone}</dd>
-                  </div>
-                  <div className="space-y-1">
-                    <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Last Login
-                    </dt>
-                    <dd className="text-md font-medium">{lastLogin}</dd>
-                  </div>
-                  <div className="space-y-1">
-                    <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Active Sessions
-                    </dt>
-                    <dd className="text-md font-medium">
-                      {activeSessions} devices{' '}
-                      <button type="button" className="text-blue-600 hover:text-blue-700 text-xs">
-                        Manage
-                      </button>
-                    </dd>
-                  </div>
-                  <div className="space-y-1">
-                    <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Login Method
-                    </dt>
-                    <dd className="text-md font-medium">
-                      {loginMethod}{' '}
-                      <button type="button" className="text-blue-600 hover:text-blue-700 text-xs">
-                        2FA Enabled
-                      </button>
-                    </dd>
-                  </div>
-                  <div className="space-y-1">
-                    <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Data Region
-                    </dt>
-                    <dd className="text-md font-medium">{dataRegion}</dd>
-                  </div>
-                  <div className="space-y-1">
-                    <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Language Preference
-                    </dt>
-                    <dd className="text-md font-medium">{languagePreference}</dd>
-                  </div>
-                  <div className="space-y-1">
-                    <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Account Status
-                    </dt>
-                    <dd className="text-md font-medium">
-                      <button type="button" className="text-blue-600 hover:text-blue-700 text-xs">
-                        Active & Verified
-                      </button>
-                    </dd>
-                  </div>
-                </dl>
-              </CardContent>
-            </Card>
-          </div>
-        </CardContent>
-      </Card>
-    </>
+          {/* Account Details Section */}
+          <CardHeader className="px-0 py-2">
+            <CardTitle className="text-xl font-medium">Account Details</CardTitle>
+          </CardHeader>
+          <Card className="border-secondary bg-background hover:bg-background pt-4 px-0 shadow-none hover:shadow-none">
+            <CardContent>
+              <dl className="grid gap-4 md:grid-cols-2">
+                <div className="space-y-1">
+                  <dt className="text-sm font-medium uppercase tracking-wide text-muted-foreground">
+                    Member Since
+                  </dt>
+                  <dd className="text-base font-medium text-foreground">{memberSince}</dd>
+                </div>
+                <div className="space-y-1">
+                  <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    Time Zone
+                  </dt>
+                  <dd className="text-md font-medium">{timeZone}</dd>
+                </div>
+                <div className="space-y-1">
+                  <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    Last Login
+                  </dt>
+                  <dd className="text-md font-medium">{lastLogin}</dd>
+                </div>
+                <div className="space-y-1">
+                  <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    Active Sessions
+                  </dt>
+                  <dd className="text-md font-medium">
+                    {activeSessions} devices{' '}
+                    <button type="button" className="text-blue-600 hover:text-blue-700 text-xs">
+                      Manage
+                    </button>
+                  </dd>
+                </div>
+                <div className="space-y-1">
+                  <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    Login Method
+                  </dt>
+                  <dd className="text-md font-medium">
+                    {loginMethod}{' '}
+                    <button type="button" className="text-blue-600 hover:text-blue-700 text-xs">
+                      2FA Enabled
+                    </button>
+                  </dd>
+                </div>
+                <div className="space-y-1">
+                  <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    Data Region
+                  </dt>
+                  <dd className="text-md font-medium">{dataRegion}</dd>
+                </div>
+                <div className="space-y-1">
+                  <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    Language Preference
+                  </dt>
+                  <dd className="text-md font-medium">{languagePreference}</dd>
+                </div>
+                <div className="space-y-1">
+                  <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    Account Status
+                  </dt>
+                  <dd className="text-md font-medium">
+                    <button type="button" className="text-blue-600 hover:text-blue-700 text-xs">
+                      Active & Verified
+                    </button>
+                  </dd>
+                </div>
+              </dl>
+            </CardContent>
+          </Card>
+        </div>
+      </CardContent>
+    </Card>
   );
 }

@@ -80,4 +80,15 @@ export const ImagePreview = memo(function ImagePreview({ file, fileObj, alt }) {
   return <ImagePreviewInternal key={key} file={file} fileObj={fileObj} alt={alt} />;
 });
 
+ImagePreview.propTypes = {
+  alt: PropTypes.string,
+  file: PropTypes.instanceOf(File),
+  fileObj: PropTypes.shape({
+    data: PropTypes.string,
+    name: PropTypes.string,
+    preview: PropTypes.string,
+    type: PropTypes.string,
+  }),
+};
+
 export default ImagePreview;

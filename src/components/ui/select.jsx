@@ -12,15 +12,18 @@ export function Select({ value, defaultValue, onValueChange, children, disabled 
   const [triggerWidth, setTriggerWidth] = React.useState(undefined);
 
   const registerTrigger = React.useCallback((el) => {
-    if (!el || triggerRef.current === el) return;
+    if (triggerRef.current === el) return;
     triggerRef.current = el;
-    setTriggerWidth((current) => (current === el.offsetWidth ? current : el.offsetWidth));
+    const next = el ? el.offsetWidth : undefined;
+    setTriggerWidth((current) => (current === next ? current : next));
   }, []);
 
   React.useEffect(() => {
     const el = triggerRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setTriggerWidth(el.offsetWidth));
+    const ro = new ResizeObserver(() =>
+      setTriggerWidth((current) => (current === el.offsetWidth ? current : el.offsetWidth))
+    );
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -30,9 +33,9 @@ export function Select({ value, defaultValue, onValueChange, children, disabled 
 
   const setValue = React.useCallback(
     (val) => {
+      setOpen(false);
       if (!isControlled) setInternalValue(val);
       onValueChange?.(val);
-      setOpen(false);
     },
     [isControlled, onValueChange]
   );
@@ -100,7 +103,14 @@ export function SelectValue({ placeholder, children }) {
   return <span className={cn('truncate text-left')}>{resolvedValue}</span>;
 }
 
-export function SelectContent({ children, fixedContent, sideOffset = 4, ...props }) {
+export function SelectContent({
+  children,
+  fixedContent,
+  sideOffset = 4,
+  className,
+  style: contentStyle,
+  ...props
+}) {
   const scrollRef = React.useRef(null);
 
   const handleWheel = (e) => {
@@ -111,12 +121,12 @@ export function SelectContent({ children, fixedContent, sideOffset = 4, ...props
   };
 
   const ctx = React.useContext(SelectContext);
-  const style = { ...(props.style || {}) };
+  const style = { ...contentStyle };
   if (ctx?.triggerWidth) style['--trigger-width'] = `${ctx.triggerWidth}px`;
 
   return (
     <PopoverContent
-      className="!w-[var(--trigger-width,16rem)] p-0"
+      className={cn('w-[var(--trigger-width,16rem)] p-0', className)}
       align="start"
       sideOffset={sideOffset}
       style={{ zIndex: 400, ...style }}
@@ -139,7 +149,15 @@ export function SelectLabel({ children }) {
   return <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">{children}</div>;
 }
 
-export function SelectItem({ value, children, disabled }) {
+export function SelectItem({
+  value,
+  children,
+  disabled,
+  className,
+  contentClassName,
+  onClick,
+  ...props
+}) {
   const ctx = React.useContext(SelectContext);
   const selected = ctx.value === value;
   return (
@@ -149,11 +167,16 @@ export function SelectItem({ value, children, disabled }) {
       className={cn(
         'flex w-full items-center gap-3 px-3 py-2 text-sm cursor-pointer',
         selected ? 'bg-accent text-accent-foreground' : 'hover:bg-muted',
-        disabled ? 'opacity-50 cursor-not-allowed' : ''
+        disabled ? 'opacity-50 cursor-not-allowed' : '',
+        className
       )}
-      onClick={() => ctx.setValue(value)}
+      {...props}
+      onClick={(event) => {
+        onClick?.(event);
+        if (!event.defaultPrevented) ctx.setValue(value);
+      }}
     >
-      <span className="truncate">{children}</span>
+      <span className={cn('truncate', contentClassName)}>{children}</span>
     </button>
   );
 }

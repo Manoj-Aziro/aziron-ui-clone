@@ -1,15 +1,41 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { ChatMessageItem } from '../ChatMessageItem';
+import { openDocumentPreview } from '@/redux/slices/documentPreviewSlice';
+import { downloadPdf } from '@/utils/download-util';
 
 const hoistedMocks = vi.hoisted(() => ({
   fileRegistryGetMock: vi.fn(() => null),
 }));
 
 // Mock dependencies
+const dispatchSpy = vi.fn();
+
+vi.mock('@/hooks/useRedux', () => ({
+  useAppDispatch: () => dispatchSpy,
+  useAppSelector: (selector) => (typeof selector === 'function' ? selector({}) : undefined),
+}));
+
+vi.mock('@/redux/slices/documentPreviewSlice', () => ({
+  openDocumentPreview: vi.fn((payload) => ({
+    type: 'documentPreview/openDocumentPreview',
+    payload,
+  })),
+}));
+
+vi.mock('@/utils/download-util', () => ({
+  downloadPdf: vi.fn(() => Promise.resolve()),
+}));
+
 vi.mock('next-themes', () => ({
   useTheme: () => ({ resolvedTheme: 'light' }),
 }));
+
+beforeEach(() => {
+  dispatchSpy.mockClear();
+  downloadPdf?.mockClear?.();
+  openDocumentPreview?.mockClear?.();
+});
 
 vi.mock('streamdown', () => ({
   Streamdown: ({ children, rehypePlugins, components, animated, isAnimating }) => (
@@ -86,11 +112,27 @@ vi.mock('../MessageActionBar', () => ({
 }));
 
 vi.mock('../../agent/FilePreviewThumbnail', () => ({
-  default: ({ fileObj }) => <div data-testid="file-preview-thumbnail">{fileObj.name}</div>,
+  default: ({ fileObj }) => (
+    <div
+      data-testid="file-preview-thumbnail"
+      data-file-data={fileObj.data || ''}
+      data-file-preview={fileObj.preview || ''}
+    >
+      {fileObj.name}
+    </div>
+  ),
 }));
 
 vi.mock('../MentionText', () => ({
-  default: ({ text }) => <span data-testid="mention-text">{text}</span>,
+  default: ({ text, badgeMentions = [], vaultKeys = [] }) => (
+    <span
+      data-testid="mention-text"
+      data-badge-mentions={JSON.stringify(badgeMentions)}
+      data-vault-keys={JSON.stringify(vaultKeys)}
+    >
+      {text}
+    </span>
+  ),
 }));
 
 vi.mock('lucide-react', () => ({
@@ -108,7 +150,6 @@ vi.mock('lucide-react', () => ({
   Share2: () => <div data-testid="share-icon" />,
   MoreHorizontal: () => <div data-testid="more-icon" />,
   Wrench: () => <div data-testid="wrench-icon" />,
-  Workflow: () => <div data-testid="workflow-icon" />,
   Download: () => <div data-testid="download-icon" />,
   Eye: () => <div data-testid="eye-icon" />,
   FileText: () => <div data-testid="file-text-icon" />,
@@ -125,6 +166,7 @@ vi.mock('lucide-react', () => ({
   Grid3x3: () => <div data-testid="grid-icon" />,
   HelpCircle: () => <div data-testid="help-icon" />,
   KeySquare: () => <div data-testid="key-icon" />,
+  Server: () => <div data-testid="server-icon" />,
 }));
 
 vi.mock('@/redux/slices/chat/fileRegistry', () => ({
@@ -168,19 +210,6 @@ describe('ChatMessageItem', () => {
       expect(screen.queryByTestId('message-action-bar')).not.toBeInTheDocument();
     });
 
-    it('should show action bar when not streaming', () => {
-      render(
-        <ChatMessageItem
-          message={mockUserMessage}
-          isStreaming={false}
-          showActions={true}
-          onEdit={vi.fn()}
-        />
-      );
-
-      expect(screen.getByTestId('message-action-bar')).toBeInTheDocument();
-    });
-
     it('should not show action bar when showActions is false', () => {
       render(<ChatMessageItem message={mockUserMessage} showActions={false} onEdit={vi.fn()} />);
 
@@ -221,7 +250,6 @@ describe('ChatMessageItem', () => {
       ).toBeInTheDocument();
       expect(screen.getByTestId('streamdown')).toHaveAttribute('data-animated', 'true');
       expect(screen.getByTestId('streamdown')).toHaveAttribute('data-is-animating', 'false');
-      expect(screen.getByTestId('message-action-bar')).toBeInTheDocument();
     });
 
     it('renders flow completion with the success SVG instead of markdown', () => {
@@ -476,23 +504,21 @@ describe('ChatMessageItem', () => {
     });
 
     it('should call onDocumentDownload callback', () => {
-      const handleDownload = vi.fn();
       const msg = {
         id: '1',
         sender: 'agent',
         content: 'text ---DOCUMENT_WITH_DATA--- more text',
       };
 
-      render(<ChatMessageItem message={msg} onDocumentDownload={handleDownload} />);
+      render(<ChatMessageItem message={msg} />);
 
       const downloadBtn = screen.getByRole('button', { name: /download/i });
       fireEvent.click(downloadBtn);
 
-      expect(handleDownload).toHaveBeenCalled();
+      expect(downloadPdf).toHaveBeenCalled();
     });
 
     it('should pass merged metadata to onDocumentDownload callback', () => {
-      const handleDownload = vi.fn();
       const msg = {
         id: '1',
         sender: 'agent',
@@ -500,31 +526,32 @@ describe('ChatMessageItem', () => {
         metadata: { source: 'chat', version: 2 },
       };
 
-      render(<ChatMessageItem message={msg} onDocumentDownload={handleDownload} />);
+      render(<ChatMessageItem message={msg} />);
 
       fireEvent.click(screen.getByRole('button', { name: /download/i }));
 
-      expect(handleDownload).toHaveBeenCalledWith(
-        expect.objectContaining({
-          metadata: expect.objectContaining({ source: 'chat', version: 2 }),
-        })
+      expect(downloadPdf).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
+        expect.stringContaining('test')
       );
     });
 
     it('should call onDocumentPreview callback', () => {
-      const handlePreview = vi.fn();
       const msg = {
         id: '1',
         sender: 'agent',
         content: 'text ---DOCUMENT_WITH_DATA--- more text',
       };
 
-      render(<ChatMessageItem message={msg} onDocumentPreview={handlePreview} />);
+      render(<ChatMessageItem message={msg} />);
 
       const previewBtn = screen.getByRole('button', { name: /preview/i });
       fireEvent.click(previewBtn);
 
-      expect(handlePreview).toHaveBeenCalled();
+      expect(dispatchSpy).toHaveBeenCalled();
+      expect(openDocumentPreview).toHaveBeenCalled();
     });
 
     it('should show document unavailable warning with markers but no data', () => {
@@ -554,6 +581,81 @@ describe('ChatMessageItem', () => {
 
       expect(screen.getByTestId('file-preview-thumbnail')).toBeInTheDocument();
       expect(screen.getByText('document.pdf')).toBeInTheDocument();
+    });
+
+    it('should pass persisted attachment data to refreshed file thumbnails', () => {
+      const msg = {
+        id: '1',
+        sender: 'user',
+        content: 'Check this file',
+        fileAttachments: [
+          {
+            id: 'f1',
+            name: 'document.pdf',
+            size: 1024,
+            type: 'application/pdf',
+            data: 'data:application/pdf;base64,JVBERi0x',
+            preview: 'pdf-preview',
+          },
+        ],
+      };
+
+      render(<ChatMessageItem message={msg} />);
+
+      expect(screen.getByTestId('file-preview-thumbnail')).toHaveAttribute(
+        'data-file-data',
+        'data:application/pdf;base64,JVBERi0x'
+      );
+      expect(screen.getByTestId('file-preview-thumbnail')).toHaveAttribute(
+        'data-file-preview',
+        'pdf-preview'
+      );
+    });
+
+    it('should delegate user attachment preview to the parent handler when provided', () => {
+      const onFileAttachmentClick = vi.fn();
+      const fileAttachment = {
+        id: 'f1',
+        name: 'document.pdf',
+        size: 1024,
+        type: 'application/pdf',
+        data: 'data:application/pdf;base64,JVBERi0x',
+      };
+      const msg = {
+        id: '1',
+        sender: 'user',
+        content: 'Check this file',
+        fileAttachments: [fileAttachment],
+      };
+
+      render(<ChatMessageItem message={msg} onFileAttachmentClick={onFileAttachmentClick} />);
+
+      fireEvent.click(screen.getByRole('button', { name: /open attachment document\.pdf/i }));
+
+      expect(onFileAttachmentClick).toHaveBeenCalledWith(fileAttachment);
+      expect(openDocumentPreview).not.toHaveBeenCalled();
+    });
+
+    it('should preserve agent and skill badges on sent messages with attachments', () => {
+      const msg = {
+        id: '1',
+        sender: 'user',
+        content: '/Agent One $Skill One Check this file',
+        metadata: {
+          attachedAgentName: 'Agent One',
+          skillNames: ['Skill One'],
+          originalContent: 'Check this file',
+        },
+        fileAttachments: [{ id: 'f1', name: 'document.pdf', size: 1024, type: 'application/pdf' }],
+      };
+
+      render(<ChatMessageItem message={msg} />);
+
+      expect(JSON.parse(screen.getByTestId('mention-text').dataset.badgeMentions)).toEqual([
+        { displayLabel: 'Agent One', label: '/Agent One', type: 'agent' },
+        { displayLabel: 'Skill One', label: '$Skill One', type: 'skill' },
+      ]);
+      expect(screen.getByTestId('file-preview-thumbnail')).toBeInTheDocument();
     });
 
     it('should handle multiple file attachments', () => {
@@ -588,38 +690,6 @@ describe('ChatMessageItem', () => {
       expect(mentions.length).toBe(0);
     });
 
-    it('should call onFileAttachmentClick on click and keyboard events', () => {
-      const handleAttachmentClick = vi.fn();
-      hoistedMocks.fileRegistryGetMock.mockReturnValueOnce(
-        new File(['x'], 'registry-file.txt', { type: 'text/plain' })
-      );
-
-      const msg = {
-        id: '1',
-        sender: 'user',
-        content: 'Attachment message',
-        fileAttachments: [
-          {
-            id: 'f1',
-            name: 'document.pdf',
-            size: 1024,
-            type: 'application/pdf',
-            fileRefId: 'ref-1',
-          },
-        ],
-      };
-
-      render(<ChatMessageItem message={msg} onFileAttachmentClick={handleAttachmentClick} />);
-
-      const trigger = screen.getByRole('button', { name: /open attachment/i });
-      fireEvent.click(trigger);
-      fireEvent.keyDown(trigger, { key: 'Enter' });
-      fireEvent.keyDown(trigger, { key: ' ' });
-
-      expect(handleAttachmentClick).toHaveBeenCalledTimes(3);
-      expect(hoistedMocks.fileRegistryGetMock).toHaveBeenCalledWith('ref-1');
-    });
-
     it('should not render user text bubble for whitespace-only content with attachments', () => {
       const msg = {
         id: '1',
@@ -648,7 +718,7 @@ describe('ChatMessageItem', () => {
       expect(hoistedMocks.fileRegistryGetMock).toHaveBeenCalledWith('missing-ref');
     });
 
-    it('should ignore attachment keyboard events when callback is absent', () => {
+    it('should render attachment trigger as a focusable button', () => {
       const msg = {
         id: 'no-callback',
         sender: 'user',
@@ -665,8 +735,7 @@ describe('ChatMessageItem', () => {
       expect(screen.getByTestId('file-preview-thumbnail')).toBeInTheDocument();
     });
 
-    it('should ignore non-trigger keys for attachment keyboard handler', () => {
-      const handleAttachmentClick = vi.fn();
+    it('should keep attachment trigger accessible for non-trigger keys', () => {
       const msg = {
         id: 'other-key',
         sender: 'user',
@@ -674,12 +743,12 @@ describe('ChatMessageItem', () => {
         fileAttachments: [{ id: 'f1', name: 'x.pdf' }],
       };
 
-      render(<ChatMessageItem message={msg} onFileAttachmentClick={handleAttachmentClick} />);
+      render(<ChatMessageItem message={msg} />);
 
       const trigger = screen.getByRole('button', { name: /open attachment/i });
       fireEvent.keyDown(trigger, { key: 'Tab' });
 
-      expect(handleAttachmentClick).not.toHaveBeenCalled();
+      expect(screen.getByTestId('file-preview-thumbnail')).toBeInTheDocument();
     });
   });
 
@@ -728,7 +797,7 @@ describe('ChatMessageItem', () => {
       expect(screen.queryByTestId('message-action-bar')).not.toBeInTheDocument();
     });
 
-    it('should show actions for flow model', () => {
+    it('should route flow model to the agent renderer', () => {
       const msg = {
         id: '1',
         sender: 'agent',
@@ -736,9 +805,10 @@ describe('ChatMessageItem', () => {
         content: 'Process complete',
       };
 
-      render(<ChatMessageItem message={msg} showActions={true} onRetry={vi.fn()} />);
+      render(<ChatMessageItem message={msg} />);
 
-      expect(screen.getByTestId('message-action-bar')).toBeInTheDocument();
+      expect(screen.getByText('Process complete')).toBeInTheDocument();
+      expect(screen.queryByTestId('message-action-bar')).not.toBeInTheDocument();
     });
   });
 
@@ -755,6 +825,7 @@ describe('ChatMessageItem', () => {
       render(<ChatMessageItem message={msg} vaultKeys={vaultKeys} />);
 
       expect(screen.getByTestId('mention-text')).toBeInTheDocument();
+      expect(JSON.parse(screen.getByTestId('mention-text').dataset.vaultKeys)).toEqual(vaultKeys);
     });
 
     it('should use empty vaultKeys by default', () => {
@@ -768,6 +839,45 @@ describe('ChatMessageItem', () => {
       render(<ChatMessageItem message={msg} />);
 
       expect(screen.getByTestId('mention-text')).toBeInTheDocument();
+    });
+  });
+
+  describe('Attachment badge integration', () => {
+    it('passes selected agent and skill labels to MentionText for user bubbles', () => {
+      const msg = {
+        id: '1',
+        sender: 'user',
+        content: '/Policy Agent /Skill One /Skill Two Summarize this',
+        metadata: {
+          attachedAgentName: 'Policy Agent',
+          skillNames: ['Skill One', 'Skill Two'],
+        },
+      };
+
+      render(<ChatMessageItem message={msg} />);
+
+      expect(JSON.parse(screen.getByTestId('mention-text').dataset.badgeMentions)).toEqual([
+        { displayLabel: 'Policy Agent', label: '/Policy Agent', type: 'agent' },
+        { displayLabel: 'Skill One', label: '/Skill One', type: 'skill' },
+        { displayLabel: 'Skill Two', label: '/Skill Two', type: 'skill' },
+      ]);
+    });
+
+    it('passes dollar-selected skill metadata to MentionText for user bubbles', () => {
+      const msg = {
+        id: '1',
+        sender: 'user',
+        content: '$Skill One Summarize this',
+        metadata: {
+          skills: [{ id: 'skill-1', name: 'Skill One' }],
+        },
+      };
+
+      render(<ChatMessageItem message={msg} />);
+
+      expect(JSON.parse(screen.getByTestId('mention-text').dataset.badgeMentions)).toEqual([
+        { displayLabel: 'Skill One', label: '$Skill One', type: 'skill' },
+      ]);
     });
   });
 

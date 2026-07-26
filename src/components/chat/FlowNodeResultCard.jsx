@@ -63,6 +63,7 @@ const isImagePath = (path) => /\.(jpg|jpeg|png|gif|webp|bmp|svg)$/i.test(path ??
 // data:// URIs are opaque (no extension), so callers should fall back to
 // nodeOutput.media_type to decide between <video> and <img>.
 const isDataUri = (path) => typeof path === 'string' && path.startsWith('data://');
+const EMPTY_CAPTIONS_TRACK = 'data:text/vtt;charset=utf-8,WEBVTT%0A';
 
 // ── AdaptiveCardBlock ────────────────────────────────────────────────────────
 
@@ -155,159 +156,161 @@ StatCard.propTypes = {
 // Unrecognised types degrade to a labelled JSON dump so a typo doesn't silently
 // drop content.
 
-function PanelBlock({ panel, token }) {
-  if (!panel || typeof panel !== 'object') return null;
-  const { type, title } = panel;
-  const heading = title ? (
+const getPanelHeading = (title) =>
+  title ? (
     <p className="px-4 pt-3 pb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
       {title}
     </p>
   ) : null;
 
-  if (type === 'chart_image') {
-    // Prefer building from artifact_path so the URL carries the auth token —
-    // the backend's enrichArtifactURLs produces a token-less artifact_url
-    // (it can't see the user's JWT), and the auth-gated artifact endpoint
-    // 401s without &token=, which the browser surfaces as a broken image.
-    const src = panel.artifact_path
-      ? buildArtifactUrl(panel.artifact_path, token)
-      : panel.artifact_url || null;
-    if (!src) return null;
-    return (
-      <div className="border-t border-border/40 dark:border-zinc-800">
-        {heading}
-        <div className="px-4 pb-3">
-          <img
-            key={src}
-            src={src}
-            alt={title || 'chart'}
-            className="w-full rounded-xl border border-border/40 dark:border-zinc-700 object-contain bg-white"
-            style={{ maxHeight: '320px' }}
-          />
-        </div>
-      </div>
-    );
-  }
+const renderChartImagePanel = (panel, token, heading) => {
+  const src = panel.artifact_path
+    ? buildArtifactUrl(panel.artifact_path, token)
+    : panel.artifact_url || null;
+  if (!src) return null;
 
-  if (type === 'table') {
-    const rawColumns = Array.isArray(panel.columns) ? panel.columns : [];
-    const rawRows = Array.isArray(panel.rows) ? panel.rows : [];
-
-    const columns = rawColumns
-      .map((col, idx) => {
-        if (typeof col === 'string') {
-          return { key: `col_${idx}`, label: col };
-        }
-        if (col && typeof col === 'object') {
-          const key = col.key || col.label || `col_${idx}`;
-          return { key, label: col.label || col.key || `Column ${idx + 1}` };
-        }
-        return null;
-      })
-      .filter(Boolean);
-
-    const rows = rawRows.map((row) => {
-      if (Array.isArray(row)) {
-        const mapped = {};
-        columns.forEach((c, idx) => {
-          mapped[c.key] = row[idx];
-        });
-        return mapped;
-      }
-      return row && typeof row === 'object' ? row : {};
-    });
-
-    if (columns.length === 0 || rows.length === 0) return null;
-    return (
-      <div className="border-t border-border/40 dark:border-zinc-800">
-        {heading}
-        <div
-          className="mx-4 mb-3 overflow-auto rounded-xl border border-border/40 dark:border-zinc-700"
-          style={{ maxHeight: '300px' }}
-        >
-          <table className="w-full text-xs">
-            <thead className="sticky top-0 bg-muted/40 dark:bg-zinc-900/50 backdrop-blur">
-              <tr>
-                {columns.map((c) => (
-                  <th
-                    key={c.key}
-                    className="px-3 py-2 text-left font-semibold text-muted-foreground"
-                  >
-                    {c.label || c.key}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row, ri) => (
-                <tr key={ri} className="border-t border-border/30 dark:border-zinc-800">
-                  {columns.map((c) => (
-                    <td
-                      key={c.key}
-                      className="px-3 py-1.5 text-foreground tabular-nums whitespace-nowrap"
-                    >
-                      {row?.[c.key] === undefined || row?.[c.key] === null
-                        ? '—'
-                        : String(row[c.key])}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    );
-  }
-
-  if (type === 'metric_group') {
-    const entries =
-      panel.metrics && typeof panel.metrics === 'object' ? Object.entries(panel.metrics) : [];
-    if (entries.length === 0) return null;
-    return (
-      <div className="border-t border-border/40 dark:border-zinc-800">
-        {heading}
-        <div className="px-4 pb-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {entries.map(([label, m]) => {
-            const value = m && typeof m === 'object' ? m.value : m;
-            return (
-              <StatCard
-                key={label}
-                label={label}
-                value={value === undefined || value === null ? '—' : value}
-                unit={m?.unit}
-                highlight={!!m?.highlight}
-              />
-            );
-          })}
-        </div>
-      </div>
-    );
-  }
-
-  if (type === 'text') {
-    if (!panel.body) return null;
-    return (
-      <div className="border-t border-border/40 dark:border-zinc-800">
-        {heading}
-        <div className="px-4 pb-3">
-          <p className="text-sm text-foreground whitespace-pre-wrap leading-relaxed">
-            {panel.body}
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  // Unknown panel type — degrade gracefully so the user still sees something.
   return (
     <div className="border-t border-border/40 dark:border-zinc-800">
       {heading}
-      <pre className="px-4 pb-3 text-[10px] text-muted-foreground overflow-auto">
-        {JSON.stringify(panel, null, 2)}
-      </pre>
+      <div className="px-4 pb-3">
+        <img
+          key={src}
+          src={src}
+          alt={panel.title || 'chart'}
+          className="w-full rounded-xl border border-border/40 dark:border-zinc-700 object-contain bg-white"
+          style={{ maxHeight: '320px' }}
+        />
+      </div>
     </div>
   );
+};
+
+const normalizePanelColumns = (columns) =>
+  (Array.isArray(columns) ? columns : [])
+    .map((col, idx) => {
+      if (typeof col === 'string') {
+        return { key: `col_${idx}`, label: col };
+      }
+      if (col && typeof col === 'object') {
+        const key = col.key || col.label || `col_${idx}`;
+        return { key, label: col.label || col.key || `Column ${idx + 1}` };
+      }
+      return null;
+    })
+    .filter(Boolean);
+
+const normalizePanelRows = (rows, columns) =>
+  (Array.isArray(rows) ? rows : []).map((row) => {
+    if (Array.isArray(row)) {
+      const mapped = {};
+      columns.forEach((column, idx) => {
+        mapped[column.key] = row[idx];
+      });
+      return mapped;
+    }
+    return row && typeof row === 'object' ? row : {};
+  });
+
+const renderTablePanel = (panel, heading) => {
+  const columns = normalizePanelColumns(panel.columns);
+  const rows = normalizePanelRows(panel.rows, columns);
+  if (columns.length === 0 || rows.length === 0) return null;
+
+  return (
+    <div className="border-t border-border/40 dark:border-zinc-800">
+      {heading}
+      <div
+        className="mx-4 mb-3 overflow-auto rounded-xl border border-border/40 dark:border-zinc-700"
+        style={{ maxHeight: '300px' }}
+      >
+        <table className="w-full text-xs">
+          <thead className="sticky top-0 bg-muted/40 dark:bg-zinc-900/50 backdrop-blur">
+            <tr>
+              {columns.map((c) => (
+                <th key={c.key} className="px-3 py-2 text-left font-semibold text-muted-foreground">
+                  {c.label || c.key}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, ri) => (
+              <tr key={ri} className="border-t border-border/30 dark:border-zinc-800">
+                {columns.map((c) => (
+                  <td
+                    key={c.key}
+                    className="px-3 py-1.5 text-foreground tabular-nums whitespace-nowrap"
+                  >
+                    {row?.[c.key] === undefined || row?.[c.key] === null ? '—' : String(row[c.key])}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+};
+
+const renderMetricGroupPanel = (panel, heading) => {
+  const entries =
+    panel.metrics && typeof panel.metrics === 'object' ? Object.entries(panel.metrics) : [];
+  if (entries.length === 0) return null;
+
+  return (
+    <div className="border-t border-border/40 dark:border-zinc-800">
+      {heading}
+      <div className="px-4 pb-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {entries.map(([label, m]) => {
+          const value = m && typeof m === 'object' ? m.value : m;
+          return (
+            <StatCard
+              key={label}
+              label={label}
+              value={value === undefined || value === null ? '—' : value}
+              unit={m?.unit}
+              highlight={!!m?.highlight}
+            />
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+const renderTextPanel = (panel, heading) => {
+  if (!panel.body) return null;
+
+  return (
+    <div className="border-t border-border/40 dark:border-zinc-800">
+      {heading}
+      <div className="px-4 pb-3">
+        <p className="text-sm text-foreground whitespace-pre-wrap leading-relaxed">{panel.body}</p>
+      </div>
+    </div>
+  );
+};
+
+const renderUnknownPanel = (panel, heading) => (
+  <div className="border-t border-border/40 dark:border-zinc-800">
+    {heading}
+    <pre className="px-4 pb-3 text-[10px] text-muted-foreground overflow-auto">
+      {JSON.stringify(panel, null, 2)}
+    </pre>
+  </div>
+);
+
+function PanelBlock({ panel, token }) {
+  if (!panel || typeof panel !== 'object') return null;
+  const heading = getPanelHeading(panel.title);
+
+  if (panel.type === 'chart_image') return renderChartImagePanel(panel, token, heading);
+  if (panel.type === 'table') return renderTablePanel(panel, heading);
+  if (panel.type === 'metric_group') return renderMetricGroupPanel(panel, heading);
+  if (panel.type === 'text') return renderTextPanel(panel, heading);
+
+  return renderUnknownPanel(panel, heading);
 }
 
 PanelBlock.propTypes = {
@@ -316,6 +319,43 @@ PanelBlock.propTypes = {
 };
 
 // ── FlowNodeResultCard ────────────────────────────────────────────────────────
+
+const getFlowNodeMetadataRows = (nodeOutput) => {
+  const metadataConfig = [
+    ['uploaded_count', 'Uploaded Images', (value) => value !== undefined],
+    ['upload_summary', 'Upload Summary', Boolean],
+    ['batch_id', 'Batch ID', Boolean],
+    ['image_data_dir_relative', 'Image Path', Boolean],
+    ['image_data_dir', 'Image Path (Absolute)', Boolean],
+    ['inference_status', 'Inference Status', Boolean],
+  ];
+
+  return metadataConfig
+    .filter(([key, , shouldInclude]) => shouldInclude(nodeOutput?.[key]))
+    .map(([key, label]) => ({ label, value: nodeOutput[key] }));
+};
+
+const hasAdaptiveCardBody = (adaptiveCard) =>
+  !!adaptiveCard && Array.isArray(adaptiveCard.body) && adaptiveCard.body.length > 0;
+
+const getFlowNodeMediaState = ({ artifactPath, fallbackArtifactUrl, declaredMediaType, token }) => {
+  const artifactUrl = artifactPath
+    ? buildArtifactUrl(artifactPath, token)
+    : fallbackArtifactUrl || null;
+  const showVideo =
+    artifactUrl &&
+    (isVideoPath(artifactPath) || (isDataUri(artifactPath) && declaredMediaType === 'video'));
+  const showImage =
+    artifactUrl &&
+    (isImagePath(artifactPath) || (isDataUri(artifactPath) && declaredMediaType === 'image'));
+
+  return {
+    artifactUrl,
+    showVideo,
+    showImage,
+    hasMedia: showVideo || showImage,
+  };
+};
 
 export function FlowNodeResultCard({ nodeOutput, nodeName, nodeType, executionId }) {
   const [mediaExpanded, setMediaExpanded] = useState(true);
@@ -330,46 +370,23 @@ export function FlowNodeResultCard({ nodeOutput, nodeName, nodeType, executionId
   const isSuccess = nodeOutput?.success !== false && status !== 'error' && status !== 'failed';
   const adaptiveCard = nodeOutput?.adaptive_card || null;
 
-  const artifactUrl = artifactPath
-    ? buildArtifactUrl(artifactPath, token)
-    : fallbackArtifactUrl || null;
   // For data:// URIs the path has no extension, so fall back to nodeOutput.media_type
   // to decide between <video> and <img>. The display_media node always emits
   // a concrete media_type ("video" | "image" | "auto") for data:// inputs.
   const declaredMediaType = (nodeOutput?.media_type || '').toLowerCase();
-  const showVideo =
-    artifactUrl &&
-    (isVideoPath(artifactPath) || (isDataUri(artifactPath) && declaredMediaType === 'video'));
-  const showImage =
-    artifactUrl &&
-    (isImagePath(artifactPath) || (isDataUri(artifactPath) && declaredMediaType === 'image'));
-  const hasMedia = showVideo || showImage;
+  const { artifactUrl, showVideo, hasMedia } = getFlowNodeMediaState({
+    artifactPath,
+    fallbackArtifactUrl,
+    declaredMediaType,
+    token,
+  });
 
   const hasMetrics = Object.keys(metrics).length > 0;
-  const hasAdaptiveCard =
-    !!adaptiveCard && Array.isArray(adaptiveCard.body) && adaptiveCard.body.length > 0;
+  const hasAdaptiveCard = hasAdaptiveCardBody(adaptiveCard);
   const panels = Array.isArray(nodeOutput?.panels) ? nodeOutput.panels : [];
   const hasPanels = panels.length > 0;
 
-  const metadataRows = [];
-  if (nodeOutput?.uploaded_count !== undefined) {
-    metadataRows.push({ label: 'Uploaded Images', value: nodeOutput.uploaded_count });
-  }
-  if (nodeOutput?.upload_summary) {
-    metadataRows.push({ label: 'Upload Summary', value: nodeOutput.upload_summary });
-  }
-  if (nodeOutput?.batch_id) {
-    metadataRows.push({ label: 'Batch ID', value: nodeOutput.batch_id });
-  }
-  if (nodeOutput?.image_data_dir_relative) {
-    metadataRows.push({ label: 'Image Path', value: nodeOutput.image_data_dir_relative });
-  }
-  if (nodeOutput?.image_data_dir) {
-    metadataRows.push({ label: 'Image Path (Absolute)', value: nodeOutput.image_data_dir });
-  }
-  if (nodeOutput?.inference_status) {
-    metadataRows.push({ label: 'Inference Status', value: nodeOutput.inference_status });
-  }
+  const metadataRows = getFlowNodeMetadataRows(nodeOutput);
   const hasMetadataRows = metadataRows.length > 0;
 
   const violationRate = metrics.violation_rate_pct ?? null;
@@ -397,7 +414,7 @@ export function FlowNodeResultCard({ nodeOutput, nodeName, nodeType, executionId
           </p>
           {nodeType && (
             <p className="text-xs text-muted-foreground capitalize">
-              {nodeType.replace(/_/g, ' ')}
+              {nodeType.replaceAll('_', ' ')}
               {executionId && (
                 <span className="ml-2 font-mono opacity-50">#{executionId.slice(-6)}</span>
               )}
@@ -536,6 +553,7 @@ export function FlowNodeResultCard({ nodeOutput, nodeName, nodeType, executionId
                   style={{ maxHeight: '360px' }}
                 >
                   <source src={artifactUrl} type="video/mp4" />
+                  <track kind="captions" src={EMPTY_CAPTIONS_TRACK} srcLang="en" label="Captions" />
                   Your browser does not support the video element.
                 </video>
               ) : (

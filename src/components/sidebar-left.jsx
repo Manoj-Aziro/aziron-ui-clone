@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import PropTypes from 'prop-types';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -22,7 +23,9 @@ import {
   Database,
   BrainCircuit,
   Filter,
+  FlaskConical,
   GitFork,
+  GitPullRequest,
   History,
   Layers,
   Network,
@@ -30,9 +33,20 @@ import {
   SlidersHorizontal,
   Target,
   Tickets,
+  Wrench,
+  Activity,
+  AlertTriangle,
+  Bell,
+  KeyRound,
+  ListOrdered,
+  ShieldAlert,
+  ShieldCheck,
+  Plug,
+  PiggyBank,
+  Waypoints,
 } from 'lucide-react';
 
-import { ConnectorsIcon, StorageIcon, TextFileIcon } from '@/components/icons/sidebar-icons';
+import { StorageIcon } from '@/components/icons/sidebar-icons';
 import { FlowTileIcon } from '@/components/icons/flow-tile-icon';
 
 import { NavMain } from '@/components/nav-main';
@@ -64,6 +78,8 @@ import {
   isInterviewAdminUser,
   isArAdmin,
   isPulseUser,
+  isSignalAdmin,
+  isSignalUser,
   useAuthActions,
   useAuthUser,
 } from '@/hooks/use-auth';
@@ -82,6 +98,7 @@ const DEFAULT_DATA = {
 
 export function SidebarLeft({ data, ...props }) {
   const { t } = useTranslation(['navigation', 'common']);
+
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [registeredApps, setRegisteredApps] = useState([]);
   const authUser = useAuthUser();
@@ -110,6 +127,22 @@ export function SidebarLeft({ data, ...props }) {
   const canAccessPulse =
     pulseEnabledByEnv ||
     (Boolean(pulseApp) && (pulseApp.access_mode === 'all_users' || isPulseUser(user)));
+  const signalApp = registeredApps.find(
+    (app) =>
+      app?.status === 'active' &&
+      (app?.slug === 'signal-service' ||
+        app?.slug === 'aziron-signal' ||
+        app?.route_prefix === '/signal')
+  );
+  // VITE_ENABLE_SIGNAL=true force-enables the Signal nav item (local/dev override) even when
+  // the Signal app is not registered or the user lacks a Signal role. Signal is registered with
+  // access_mode='groups_only', so in production visibility relies on the az_signal_* groups
+  // (isSignalUser) — the all_users branch below never trips for Signal but mirrors Pulse.
+  const signalEnabledByEnv = import.meta.env.VITE_ENABLE_SIGNAL === 'true';
+  const canAccessSignal =
+    signalEnabledByEnv ||
+    (Boolean(signalApp) && (signalApp.access_mode === 'all_users' || isSignalUser(user)));
+  const canAdminSignal = isSignalAdmin(user);
 
   useEffect(() => {
     let mounted = true;
@@ -181,6 +214,15 @@ export function SidebarLeft({ data, ...props }) {
             ),
           },
           {
+            title: t('navigation:sidebar.items.skills.label', 'Skills'),
+            url: '/skills',
+            icon: Wrench,
+            description: t(
+              'navigation:sidebar.items.skills.description',
+              'Create and release reusable AI skill bundles.'
+            ),
+          },
+          {
             title: t('navigation:sidebar.items.marketplace.label', 'Marketplace'),
             url: '/marketplace',
             icon: Store,
@@ -249,6 +291,10 @@ export function SidebarLeft({ data, ...props }) {
             pulseOnly: true,
             items: [
               { title: 'Overview', url: '/pulse', icon: LayoutDashboard, exact: true },
+              // Draft-first consolidated dashboard (implementation-plan.md · Phase 3).
+              // Parallel to the live Overview; removed only via decommission-tracker.md.
+              { title: 'Overview [draft]', url: '/pulse/overview-draft', icon: FlaskConical },
+              { title: 'PR Review', url: '/pulse/pr-review', icon: GitPullRequest },
               { title: 'Runs', url: '/pulse/runs', icon: RadioTower },
               { title: 'SignalChain', url: '/pulse/signalchain', icon: GitFork },
               { title: 'Selection', url: '/pulse/selection', icon: Filter },
@@ -262,6 +308,72 @@ export function SidebarLeft({ data, ...props }) {
               { title: 'Settings', url: '/pulse/settings', icon: SlidersHorizontal },
               { title: 'Tickets', url: '/pulse/tickets', icon: Tickets },
               { title: 'Flows', url: '/pulse/flows', icon: FlowTileIcon },
+            ],
+          },
+          {
+            title: 'Security',
+            url: '/security',
+            icon: ShieldAlert,
+            description: 'Repository vulnerability scanning, triage, baselines, and fix sessions.',
+            pulseOnly: true,
+            items: [
+              { title: 'Overview', url: '/security', icon: LayoutDashboard, exact: true },
+              { title: 'Scans', url: '/security/scans', icon: History },
+            ],
+          },
+          {
+            title: 'Signal · AIOps',
+            url: '/signal',
+            icon: Activity,
+            description: 'Intelligent incident correlation, noise reduction, RCA, and runbooks.',
+            signalOnly: true,
+            items: [
+              { title: 'Overview', url: '/signal', icon: LayoutDashboard, exact: true },
+              { title: 'Incidents', url: '/signal/incidents', icon: AlertTriangle },
+              { title: 'Events', url: '/signal/events', icon: Bell },
+              { title: 'Service map', url: '/signal/topology', icon: Network },
+              { title: 'Alert quality', url: '/signal/hygiene', icon: ShieldCheck },
+              {
+                title: 'Integrations',
+                url: '/signal/integrations',
+                icon: Plug,
+              },
+              {
+                title: 'Correlation admin',
+                url: '/signal/correlation',
+                icon: GitFork,
+                signalAdminOnly: true,
+              },
+              {
+                title: 'Demo lab',
+                url: '/signal/lab',
+                icon: FlaskConical,
+                signalAdminOnly: true,
+              },
+              {
+                title: 'Settings',
+                url: '/signal/settings',
+                icon: SlidersHorizontal,
+                signalAdminOnly: true,
+              },
+            ],
+          },
+          {
+            title: 'Harness',
+            url: '/harness',
+            icon: Waypoints,
+            description: 'LLM gateway — virtual keys, fallback ladders, and a usage ledger.',
+            // Backend parity: /api/v1/harness/* is org-admin only (it manages
+            // provider credentials, caller keys and the spend ledger).
+            adminOnly: true,
+            items: [
+              { title: 'Overview', url: '/harness', icon: LayoutDashboard, exact: true },
+              { title: 'Requests', url: '/harness/requests', icon: History },
+              { title: 'Virtual keys', url: '/harness/keys', icon: KeyRound },
+              { title: 'Plans', url: '/harness/plans', icon: ListOrdered },
+              { title: 'Providers', url: '/harness/providers', icon: Plug },
+              { title: 'MCP tools', url: '/harness/mcp-tools', icon: Wrench },
+              { title: 'Savings', url: '/harness/savings', icon: PiggyBank },
             ],
           },
           {
@@ -480,8 +592,12 @@ export function SidebarLeft({ data, ...props }) {
 
   const handleLogout = () => {
     setShowLogoutConfirm(false);
-    logout();
+    const postLogoutRedirectUrl = logout();
     toast.success(t('common:messages.signedOut', 'Signed out successfully.'));
+    if (postLogoutRedirectUrl) {
+      window.location.assign(postLogoutRedirectUrl);
+      return;
+    }
     navigate('/login', { replace: true });
   };
 
@@ -515,6 +631,8 @@ export function SidebarLeft({ data, ...props }) {
     if (entry.invoiceAccessOnly) return canAccessInvoiceManagement;
     if (entry.interviewAccessOnly) return canAccessInterviewManagement;
     if (entry.pulseOnly) return canAccessPulse;
+    if (entry.signalOnly) return canAccessSignal;
+    if (entry.signalAdminOnly) return canAdminSignal;
     if (entry.canvasOnly) return canAccessPulse;
     return true;
   };
@@ -539,12 +657,12 @@ export function SidebarLeft({ data, ...props }) {
 
   return (
     <>
-      <Sidebar collapsible="icon" className="border-r-0 p-2 bg-sidebar z-29" {...props}>
-        <SidebarHeader className="px-0 py-0">
+      <Sidebar collapsible="icon" className="border-r-0 bg-sidebar z-29" {...props}>
+        <SidebarHeader>
           <TeamSwitcher />
         </SidebarHeader>
 
-        <SidebarContent style={{ scrollbarGutter: 'stable' }}>
+        <SidebarContent className="px-2 pb-2" style={{ scrollbarGutter: 'stable' }}>
           <NavMain items={filteredNavMain} />
         </SidebarContent>
 
@@ -553,7 +671,7 @@ export function SidebarLeft({ data, ...props }) {
             <SidebarMenuItem>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <SidebarMenuButton className="h-auto py-2 -ml-2 px-2">
+                  <SidebarMenuButton className="h-auto py-2 px-2 m-auto">
                     <User2 />
 
                     {(!isCollapsed || sidebar?.isMobile) && (
@@ -613,3 +731,14 @@ export function SidebarLeft({ data, ...props }) {
     </>
   );
 }
+
+SidebarLeft.propTypes = {
+  data: PropTypes.shape({
+    user: PropTypes.shape({
+      name: PropTypes.string,
+      email: PropTypes.string,
+      first_name: PropTypes.string,
+      last_name: PropTypes.string,
+    }),
+  }),
+};

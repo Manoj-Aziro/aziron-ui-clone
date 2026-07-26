@@ -19,6 +19,13 @@ const ROLE_HEADINGS = {
   canvas_datasource: '## Data — Catalog',
   canvas_data: '## Data — Contract',
   canvas_design: '## Design',
+  // UT fix flow stages (dispatched from a test run's "Fix failing tests" / "Raise coverage"):
+  // BOTH run as FusionX mode 'qa', so these are keyed by NODE id, not mode — the stage card
+  // resolves memory[node_id] first, then memory[mode]. Prefix-anchored like the canvas headings
+  // so the runner's fuller titles ('## QA Automation - Coverage Triage', '## QA - Coverage
+  // Verification (PASS/FAIL)') still resolve to the latest matching section.
+  qa_automation: '## QA Automation',
+  coverage_verify: '## QA - Coverage Verification',
 };
 
 // Return the body of the LAST markdown section whose heading line starts with `heading`, up to the

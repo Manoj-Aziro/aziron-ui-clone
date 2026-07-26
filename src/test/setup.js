@@ -10,6 +10,12 @@ afterEach(() => {
   cleanup();
 
   vi.clearAllMocks();
+
+  // Reset the controllable IntersectionObserver mock so observers from one test
+  // don't leak into the next.
+  if (window.global.IntersectionObserver?.clearInstances) {
+    window.global.IntersectionObserver.clearInstances();
+  }
 });
 
 // Mock window.matchMedia
@@ -37,10 +43,33 @@ Object.defineProperty(window, 'matchMedia', {
 });
 
 // Mock IntersectionObserver
+// Tests can call window.IntersectionObserver.triggerAll(true) to fire intersection
+// callbacks for every currently-observed element, which is useful for viewport-gated
+// components that defer mounting/fetching until they become visible.
 
 window.global.IntersectionObserver = class IntersectionObserver {
-  constructor() {
+  static instances = [];
+
+  static triggerAll(isIntersecting = true) {
+    for (const instance of IntersectionObserver.instances) {
+      const entries = Array.from(instance.observedElements).map((target) => ({
+        target,
+        isIntersecting,
+        intersectionRatio: isIntersecting ? 1 : 0,
+      }));
+      instance.callback(entries, instance);
+    }
+  }
+
+  static clearInstances() {
+    IntersectionObserver.instances = [];
+  }
+
+  constructor(callback, options) {
+    this.callback = callback;
+    this.options = options;
     this.observedElements = new Set();
+    IntersectionObserver.instances.push(this);
   }
 
   disconnect() {
@@ -83,46 +112,45 @@ window.global.ResizeObserver = class ResizeObserver {
 // Mock FileReader
 
 window.global.FileReader = class FileReader {
-  constructor() {
-    this.readAsDataURL = vi.fn();
+  readAsDataURL = vi.fn();
 
-    this.onload = null;
+  onload = null;
 
-    this.onerror = null;
+  onerror = null;
 
-    this.result = null;
-  }
+  result = null;
 };
 
 // Mock DOMMatrix (required by pdf.js / react-pdf at module evaluation time;
 // jsdom does not implement it). Minimal stub: enough to let pdf.js construct
 // `new DOMMatrix()` during module init without throwing in the jsdom env.
 
-if (typeof globalThis.DOMMatrix === 'undefined') {
+if (globalThis.DOMMatrix === undefined) {
   globalThis.DOMMatrix = class DOMMatrix {
+    a = 1;
+    b = 0;
+    c = 0;
+    d = 1;
+    e = 0;
+    f = 0;
+    m11 = 1;
+    m12 = 0;
+    m13 = 0;
+    m14 = 0;
+    m21 = 0;
+    m22 = 1;
+    m23 = 0;
+    m24 = 0;
+    m31 = 0;
+    m32 = 0;
+    m33 = 1;
+    m34 = 0;
+    m41 = 0;
+    m42 = 0;
+    m43 = 0;
+    m44 = 1;
+
     constructor(init) {
-      this.a = 1;
-      this.b = 0;
-      this.c = 0;
-      this.d = 1;
-      this.e = 0;
-      this.f = 0;
-      this.m11 = 1;
-      this.m12 = 0;
-      this.m13 = 0;
-      this.m14 = 0;
-      this.m21 = 0;
-      this.m22 = 1;
-      this.m23 = 0;
-      this.m24 = 0;
-      this.m31 = 0;
-      this.m32 = 0;
-      this.m33 = 1;
-      this.m34 = 0;
-      this.m41 = 0;
-      this.m42 = 0;
-      this.m43 = 0;
-      this.m44 = 1;
       this._init = init;
     }
 
@@ -146,7 +174,7 @@ if (typeof globalThis.DOMMatrix === 'undefined') {
 
 // Mock crypto.randomUUID
 
-if (typeof window.crypto === 'undefined') {
+if (window.crypto === undefined) {
   window.crypto = {
     randomUUID: () => Math.random().toString(36).substring(2, 15),
   };
@@ -186,7 +214,7 @@ const emptyRect = () => ({
   toJSON: () => ({}),
 });
 
-if (typeof globalThis.Range !== 'undefined') {
+if (globalThis.Range !== undefined) {
   globalThis.Range.prototype.getClientRects = () => ({
     length: 0,
     item: () => null,

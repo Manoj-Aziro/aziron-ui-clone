@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Check, MoreVertical, Database } from 'lucide-react';
+import PropTypes from 'prop-types';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import {
@@ -298,3 +299,15 @@ export function VectorDatabaseStep({ values, errors, showValidation, onFieldChan
     </div>
   );
 }
+
+VectorDatabaseStep.propTypes = {
+  values: PropTypes.shape({
+    vectorDbIds: PropTypes.arrayOf(PropTypes.oneOfType([PropTypes.string, PropTypes.number])),
+  }).isRequired,
+  errors: PropTypes.shape({
+    vectorDbIds: PropTypes.node,
+    collectionIds: PropTypes.node,
+  }).isRequired,
+  showValidation: PropTypes.bool.isRequired,
+  onFieldChange: PropTypes.func.isRequired,
+};

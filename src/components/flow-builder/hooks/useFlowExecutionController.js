@@ -3,6 +3,81 @@ import { toast } from 'sonner';
 
 import { analyzeDependencies, evaluateFormulaExpression, toFormulaNumber } from '../utils';
 
+const withNodeStatus = (node, status, extraData = {}) => ({
+  ...node,
+  data: {
+    ...node.data,
+    status,
+    ...extraData,
+  },
+});
+
+const getFormulaContext = (currentNode, currentNodes, resolvedInputs) => {
+  const context = { input: {}, nodes: {} };
+
+  Object.entries(currentNode.data.inputs || {}).forEach(([key, input]) => {
+    if (input.source === 'node' && input.sourceNode && input.sourceOutput) {
+      const sourceNode = currentNodes.find((node) => node.id === input.sourceNode);
+      const resolvedOutput = sourceNode?.data?.outputs?.[input.sourceOutput];
+      if (resolvedOutput) {
+        context.input[key] = resolvedOutput.value;
+        resolvedInputs[key] = { ...input, value: resolvedOutput.value };
+        return;
+      }
+    }
+
+    context.input[key] = input.value;
+  });
+
+  currentNodes.forEach((node) => {
+    if (node.id === currentNode.id || !node.data.outputs) {
+      return;
+    }
+
+    context.nodes[node.id] = { outputs: {} };
+    Object.entries(node.data.outputs).forEach(([key, output]) => {
+      context.nodes[node.id].outputs[key] = output.value;
+    });
+  });
+
+  return context;
+};
+
+const evaluateNodeFormula = (formula, context) => {
+  let evaluableFormula = formula;
+  evaluableFormula = evaluableFormula.replace(/\{\{\s*input\.(\w+)\s*\}\}/g, (_, key) =>
+    String(toFormulaNumber(context.input[key]))
+  );
+  evaluableFormula = evaluableFormula.replace(
+    /\{\{\s*nodes\.([^.]+)\.outputs\.(\w+)\s*\}\}/g,
+    (_, nodeId, outputKey) => String(toFormulaNumber(context.nodes[nodeId]?.outputs?.[outputKey]))
+  );
+
+  return evaluateFormulaExpression(evaluableFormula);
+};
+
+const resolveNodeExecutionData = (currentNode, currentNodes) => {
+  const calculatedOutputs = { ...currentNode.data.outputs };
+  const resolvedInputs = { ...currentNode.data.inputs };
+  const formula = currentNode.data.config?.formula;
+
+  if (!formula) {
+    return { calculatedOutputs, resolvedInputs };
+  }
+
+  const context = getFormulaContext(currentNode, currentNodes, resolvedInputs);
+  const result = evaluateNodeFormula(formula, context);
+  const firstOutputKey = Object.keys(calculatedOutputs)[0];
+  if (firstOutputKey) {
+    calculatedOutputs[firstOutputKey] = {
+      ...calculatedOutputs[firstOutputKey],
+      value: result,
+    };
+  }
+
+  return { calculatedOutputs, resolvedInputs };
+};
+
 export function useFlowExecutionController({
   isExecuting,
   onExecute,
@@ -64,125 +139,49 @@ export function useFlowExecutionController({
       const currentNode = currentNodes.find((n) => n.id === node.id) || node;
 
       setNodes((nds) =>
-        nds.map((n) =>
-          n.id === currentNode.id ? { ...n, data: { ...n.data, status: 'Executing' } } : n
-        )
+        nds.map((n) => (n.id === currentNode.id ? withNodeStatus(n, 'Executing') : n))
       );
 
-      setCurrentExecutingNode({
-        ...currentNode,
-        data: { ...currentNode.data, status: 'Executing' },
-      });
+      setCurrentExecutingNode(withNodeStatus(currentNode, 'Executing'));
 
       setSelectedNode((prev) => {
         if (prev?.id === currentNode.id) {
-          return { ...prev, data: { ...prev.data, status: 'Executing' } };
+          return withNodeStatus(prev, 'Executing');
         }
         return prev;
       });
 
       await new Promise((resolve) => setTimeout(resolve, 1500));
 
-      const calculatedOutputs = { ...currentNode.data.outputs };
-      const resolvedInputs = { ...currentNode.data.inputs };
-      const formula = currentNode.data.config?.formula;
-
-      if (formula) {
-        try {
-          const context = { input: {}, nodes: {} };
-
-          if (currentNode.data.inputs) {
-            Object.entries(currentNode.data.inputs).forEach(([key, input]) => {
-              if (input.source === 'node' && input.sourceNode && input.sourceOutput) {
-                const sourceNode = currentNodes.find((n) => n.id === input.sourceNode);
-                if (sourceNode?.data?.outputs?.[input.sourceOutput]) {
-                  const resolvedValue = sourceNode.data.outputs[input.sourceOutput].value;
-                  context.input[key] = resolvedValue;
-                  resolvedInputs[key] = { ...input, value: resolvedValue };
-                } else {
-                  context.input[key] = input.value;
-                }
-              } else {
-                context.input[key] = input.value;
-              }
-            });
-          }
-
-          currentNodes.forEach((n) => {
-            if (n.id !== currentNode.id && n.data.outputs) {
-              context.nodes[n.id] = { outputs: {} };
-              Object.entries(n.data.outputs).forEach(([key, output]) => {
-                context.nodes[n.id].outputs[key] = output.value;
-              });
-            }
-          });
-
-          let evaluableFormula = formula;
-          evaluableFormula = evaluableFormula.replace(/\{\{\s*input\.(\w+)\s*\}\}/g, (_, key) =>
-            String(toFormulaNumber(context.input[key]))
-          );
-          evaluableFormula = evaluableFormula.replace(
-            /\{\{\s*nodes\.([^.]+)\.outputs\.(\w+)\s*\}\}/g,
-            (_, nodeId, outputKey) =>
-              String(toFormulaNumber(context.nodes[nodeId]?.outputs?.[outputKey]))
-          );
-
-          const result = evaluateFormulaExpression(evaluableFormula);
-
-          const firstOutputKey = Object.keys(calculatedOutputs)[0];
-          if (firstOutputKey) {
-            calculatedOutputs[firstOutputKey] = {
-              ...calculatedOutputs[firstOutputKey],
-              value: result,
-            };
-          }
-        } catch (error) {
-          console.error('Formula evaluation error:', error);
-          toast.error(`Error in ${currentNode.data.label}: ${error.message}`);
-        }
+      let calculatedOutputs;
+      let resolvedInputs;
+      try {
+        ({ calculatedOutputs, resolvedInputs } = resolveNodeExecutionData(
+          currentNode,
+          currentNodes
+        ));
+      } catch (error) {
+        calculatedOutputs = { ...currentNode.data.outputs };
+        resolvedInputs = { ...currentNode.data.inputs };
+        console.error('Formula evaluation error:', error);
+        toast.error(`Error in ${currentNode.data.label}: ${error.message}`);
       }
+
+      const completedData = { outputs: calculatedOutputs, inputs: resolvedInputs };
 
       setNodes((nds) =>
         nds.map((n) =>
-          n.id === currentNode.id
-            ? {
-                ...n,
-                data: {
-                  ...n.data,
-                  status: 'Completed',
-                  outputs: calculatedOutputs,
-                  inputs: resolvedInputs,
-                },
-              }
-            : n
+          n.id === currentNode.id ? withNodeStatus(n, 'Completed', completedData) : n
         )
       );
 
       currentNodes = currentNodes.map((n) =>
-        n.id === currentNode.id
-          ? {
-              ...n,
-              data: {
-                ...n.data,
-                status: 'Completed',
-                outputs: calculatedOutputs,
-                inputs: resolvedInputs,
-              },
-            }
-          : n
+        n.id === currentNode.id ? withNodeStatus(n, 'Completed', completedData) : n
       );
 
       setSelectedNode((prev) => {
         if (prev?.id === currentNode.id) {
-          return {
-            ...prev,
-            data: {
-              ...prev.data,
-              status: 'Completed',
-              outputs: calculatedOutputs,
-              inputs: resolvedInputs,
-            },
-          };
+          return withNodeStatus(prev, 'Completed', completedData);
         }
         return prev;
       });
@@ -190,13 +189,7 @@ export function useFlowExecutionController({
       setExecutedNodes((prev) => [
         ...prev,
         {
-          ...currentNode,
-          data: {
-            ...currentNode.data,
-            status: 'Completed',
-            outputs: calculatedOutputs,
-            inputs: resolvedInputs,
-          },
+          ...withNodeStatus(currentNode, 'Completed', completedData),
         },
       ]);
     }

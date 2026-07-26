@@ -1,15 +1,22 @@
-## graphify
+## Code intelligence: Atlas FIRST
 
-This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
+This repo is indexed by Atlas (deterministic local code graph, answers cited to
+file:line) via the shared workspace index — exposed as the `atlas` MCP server.
+
+For ANY question about this repo's code — how something works, what calls what,
+where a symbol is defined, blast radius, which tests cover it — query Atlas BEFORE
+grep/find or reading files:
+
+- `code_query` (question, workspace=/Users/damirdarasu/workspace/Aziron/aziron-ui) — cited context.
+- `symbol` view=explain|snippet|callers|callees|refs — one symbol's body or graph edges.
+- `search` (mode=hybrid) — name/text lookup; `impact` scope=cross_repo, `routes` — blast radius.
+- Token control: detail=low, format=plain, max_tokens=N.
+
+Trust the hit: on `status: ok` with citations, the body_excerpts ARE the evidence —
+do not grep or re-read files Atlas already cited. Read a file only to EDIT it. Fall
+back to file search only on no_index / insufficient / empty citations, and say so.
 
 When the user types `/graphify`, invoke the `skill` tool with `skill: "graphify"` before doing anything else.
-
-Rules:
-- For codebase questions, first run `graphify query "<question>"` when graphify-out/graph.json exists. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.
-- Dirty graphify-out/ files are expected after hooks or incremental updates; dirty graph files are not a reason to skip graphify. Only skip graphify if the task is about stale or incorrect graph output, or the user explicitly says not to use it.
-- If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
-- Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
-- After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
 
 ## Codex Desktop issue-to-PR
 

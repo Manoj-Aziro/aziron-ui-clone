@@ -98,7 +98,7 @@ export function getPremiumMatrixStatus(matrix) {
 
 export function rupeesToLakh(rupees) {
   const n = Number(String(rupees ?? '').replace(/[₹,\s]/g, ''));
-  if (!n || Number.isNaN(n)) return NaN;
+  if (!n || Number.isNaN(n)) return Number.NaN;
   if (n >= 100000) return n / 100000;
   return n;
 }
@@ -181,7 +181,7 @@ export function premiumMatrixCsvTemplate(matrix) {
 
 function parseAgeBandCells(cell0, cell1) {
   const combined = String(cell0 ?? '').trim();
-  const rangeMatch = combined.match(/^(\d+)\s*[-–]\s*(\d+)$/);
+  const rangeMatch = /^(\d+)\s*[-–]\s*(\d+)$/.exec(combined);
   if (rangeMatch) {
     return { ageFrom: Number(rangeMatch[1]), ageTo: Number(rangeMatch[2]) };
   }
@@ -195,13 +195,75 @@ function parseCoverageHeaderToLakh(header) {
   const raw = String(header ?? '')
     .trim()
     .replace(/[₹,\s]/g, '');
-  if (!raw) return NaN;
-  const lakhSuffix = raw.match(/^(\d+(?:\.\d+)?)\s*l$/i);
+  if (!raw) return Number.NaN;
+  const lakhSuffix = /^(\d+(?:\.\d+)?)\s*l$/i.exec(raw);
   if (lakhSuffix) return Number(lakhSuffix[1]);
   const n = Number(raw);
-  if (Number.isNaN(n)) return NaN;
+  if (Number.isNaN(n)) return Number.NaN;
   if (n >= 100000) return n / 100000;
   return n;
+}
+
+function getCoverageStartIndex(header) {
+  const h0 = header[0].toLowerCase();
+  const h1 = (header[1] ?? '').toLowerCase();
+  const singleAgeColumn =
+    h0.includes('age') && !h1.includes('age') && !/^\d+$/.test(header[1] ?? '');
+  const dualAgeColumns = h0.includes('age') && h1.includes('age');
+
+  if (singleAgeColumn) return { coverageStartIdx: 1, singleAgeColumn };
+  if (dualAgeColumns) return { coverageStartIdx: 2, singleAgeColumn };
+
+  const firstNumeric = header.findIndex(
+    (h, i) => i > 0 && !Number.isNaN(parseCoverageHeaderToLakh(h))
+  );
+
+  if (firstNumeric > 0) {
+    return { coverageStartIdx: firstNumeric, singleAgeColumn };
+  }
+
+  return { error: 'Could not find coverage columns in the header row.' };
+}
+
+function buildPremiumsFromCells(cells, coverageColumns, coverageStartIdx) {
+  const premiums = {};
+  coverageColumns.forEach((col, idx) => {
+    const raw = cells[coverageStartIdx + idx];
+    const val = raw === '' || raw == null ? Number.NaN : Number(String(raw).replace(/[₹,\s]/g, ''));
+    premiums[col.id] = val;
+  });
+  return premiums;
+}
+
+function parsePremiumMatrixRows(
+  lines,
+  splitRow,
+  coverageStartIdx,
+  singleAgeColumn,
+  coverageColumns
+) {
+  const ageBands = [];
+
+  for (let i = 1; i < lines.length; i++) {
+    const cells = splitRow(lines[i]);
+    if (cells.length < coverageStartIdx + 1) continue;
+
+    const ageRange = singleAgeColumn
+      ? parseAgeBandCells(cells[0], null)
+      : parseAgeBandCells(cells[0], cells[1]);
+    if (!ageRange) {
+      return { error: `Row ${i + 1}: invalid age band (use 0-35 or separate From/To columns).` };
+    }
+
+    ageBands.push({
+      id: i,
+      ageFrom: ageRange.ageFrom,
+      ageTo: ageRange.ageTo,
+      premiums: buildPremiumsFromCells(cells, coverageColumns, coverageStartIdx),
+    });
+  }
+
+  return { ageBands };
 }
 
 export function parsePremiumMatrixCsv(text, existingColumnIds) {
@@ -220,22 +282,10 @@ export function parsePremiumMatrixCsv(text, existingColumnIds) {
     return { error: 'Header must include age band(s) and at least one coverage column.' };
   }
 
-  const h0 = header[0].toLowerCase();
-  const h1 = (header[1] ?? '').toLowerCase();
-  const singleAgeColumn =
-    h0.includes('age') && !h1.includes('age') && !/^\d+$/.test(header[1] ?? '');
-  const dualAgeColumns = h0.includes('age') && h1.includes('age');
+  const coverageStart = getCoverageStartIndex(header);
+  if (coverageStart.error) return { error: coverageStart.error };
 
-  let coverageStartIdx = 2;
-  if (singleAgeColumn) coverageStartIdx = 1;
-  else if (!dualAgeColumns && !singleAgeColumn) {
-    const firstNumeric = header.findIndex(
-      (h, i) => i > 0 && !Number.isNaN(parseCoverageHeaderToLakh(h))
-    );
-    if (firstNumeric > 0) coverageStartIdx = firstNumeric;
-    else return { error: 'Could not find coverage columns in the header row.' };
-  }
-
+  const { coverageStartIdx, singleAgeColumn } = coverageStart;
   const lakhHeaders = header.slice(coverageStartIdx).map((h) => parseCoverageHeaderToLakh(h));
 
   if (lakhHeaders.some((n) => !n || Number.isNaN(n))) {
@@ -247,35 +297,16 @@ export function parsePremiumMatrixCsv(text, existingColumnIds) {
   const nextColId = Math.max(0, ...(existingColumnIds ?? [])) + 1;
   let colId = nextColId;
   const coverageColumns = lakhHeaders.map((lakh) => ({ id: colId++, lakh }));
-  const ageBands = [];
+  const parsedRows = parsePremiumMatrixRows(
+    lines,
+    splitRow,
+    coverageStartIdx,
+    singleAgeColumn,
+    coverageColumns
+  );
+  if (parsedRows.error) return { error: parsedRows.error };
 
-  for (let i = 1; i < lines.length; i++) {
-    const cells = splitRow(lines[i]);
-    if (cells.length < coverageStartIdx + 1) continue;
-
-    let ageRange;
-    if (singleAgeColumn) {
-      ageRange = parseAgeBandCells(cells[0], null);
-    } else {
-      ageRange = parseAgeBandCells(cells[0], cells[1]);
-    }
-    if (!ageRange) {
-      return { error: `Row ${i + 1}: invalid age band (use 0-35 or separate From/To columns).` };
-    }
-
-    const premiums = {};
-    coverageColumns.forEach((col, idx) => {
-      const raw = cells[coverageStartIdx + idx];
-      const val = raw === '' || raw == null ? NaN : Number(String(raw).replace(/[₹,\s]/g, ''));
-      premiums[col.id] = val;
-    });
-    ageBands.push({
-      id: i,
-      ageFrom: ageRange.ageFrom,
-      ageTo: ageRange.ageTo,
-      premiums,
-    });
-  }
+  const { ageBands } = parsedRows;
 
   if (!ageBands.length) {
     return { error: 'No data rows found.' };

@@ -18,6 +18,16 @@ const DOM_RENDER_DELAY = 1000;
 const PREVIEW_PAGE_WIDTH = 900; // Increased from 595px
 const PREVIEW_PAGE_HEIGHT = Math.round(900 * (PAGE_HEIGHT / PAGE_WIDTH)); // Maintains aspect ratio (~1273px)
 
+const ConvertedDocumentLoadingState = () => (
+  <div className="flex flex-col items-center justify-center gap-3 px-6 text-center text-muted-foreground">
+    <Spinner variant="circle" className="h-7 w-7 text-primary" />
+    <div className="space-y-1">
+      <p className="text-sm font-semibold text-foreground">Opening your document...</p>
+      <p className="text-xs text-muted-foreground">Preparing a crisp preview for you.</p>
+    </div>
+  </div>
+);
+
 export default function ConvertedDocumentViewer({
   documentData,
   dataAttribute = null,
@@ -187,7 +197,7 @@ export default function ConvertedDocumentViewer({
 
         if (distance < minDistance) {
           minDistance = distance;
-          closestPage = parseInt(page.dataset.page, 10);
+          closestPage = Number.parseInt(page.dataset.page, 10);
         }
       });
 
@@ -279,16 +289,12 @@ export default function ConvertedDocumentViewer({
       >
         {isLoading && (
           <div
-            className="absolute inset-0 flex items-center justify-center bg-gray-100/80 z-10"
+            className="absolute inset-0 z-10 flex min-h-[280px] items-center justify-center bg-gray-100/80"
             role="status"
             aria-live="polite"
-            aria-label="Loading converted document"
+            aria-label="Opening your document"
           >
-            <div className="flex items-center gap-3">
-              <Spinner variant="circle" className="h-6 w-6 text-blue-600" />
-              <p className="text-sm text-gray-600 font-medium">Loading document...</p>
-            </div>
-            <span className="sr-only">Loading converted document, please wait...</span>
+            <ConvertedDocumentLoadingState />
           </div>
         )}
         <div

@@ -76,10 +76,55 @@ export async function removeGitHubApp(appId) {
   await apiClient.delete(`${GITHUB_APP_PATH}/${encodeURIComponent(appId)}`);
 }
 
-// Repos a SPECIFIC installed GitHub App can access (installation token) — no per-user OAuth needed.
+// The repositories the CURRENT user may link/index: the admin-selected installation repos across
+// every installed GitHub App, filtered server-side to the user's access. This is the ONLY repo
+// source the picker uses — repos not selected during app install never appear, and the app list is
+// never exposed. githubConnectionRequired=true means the user must connect GitHub first.
+export async function fetchAccessibleRepositories() {
+  const res = await apiClient.get(`${GITHUB_APP_PATH}/accessible-repositories`);
+  return {
+    repositories: Array.isArray(res.data?.repositories) ? res.data.repositories : [],
+    githubConnectionRequired: Boolean(res.data?.github_connection_required),
+  };
+}
+
+// Repos a SPECIFIC installed GitHub App can access, already filtered server-side to the CURRENT
+// user. Used by the admin-only GitHub App management card to show an app's accessible repos.
 export async function fetchGitHubAppRepositories(appId) {
   const res = await apiClient.get(`${GITHUB_APP_PATH}/${encodeURIComponent(appId)}/repositories`);
-  return Array.isArray(res.data?.repositories) ? res.data.repositories : [];
+  return {
+    repositories: Array.isArray(res.data?.repositories) ? res.data.repositories : [],
+    githubConnectionRequired: Boolean(res.data?.github_connection_required),
+  };
+}
+
+const GERRIT_CONFIG_PATH = '/api/v1/gerrit-config';
+
+// Returns the SINGLE Gerrit server config (or null when none is configured). Admin-only.
+export async function getGerritConfig() {
+  const res = await apiClient.get(`${GERRIT_CONFIG_PATH}/config`);
+  return res.data?.config ?? null;
+}
+
+export async function saveGerritConfig(payload) {
+  const res = await apiClient.post(`${GERRIT_CONFIG_PATH}/config`, payload);
+  return res.data?.config ?? null;
+}
+
+export async function removeGerritConfig() {
+  await apiClient.delete(`${GERRIT_CONFIG_PATH}/config`);
+}
+
+export async function testGerritConfig(payload) {
+  const res = await apiClient.post(`${GERRIT_CONFIG_PATH}/test`, payload);
+  return res.data;
+}
+
+// Installs the Gerrit "webhooks" plugin remote so the server posts patchset/comment events to Pulse.
+// Registers with the stored bot account (which must hold the Gerrit webhooks capability). Admin-only.
+export async function installGerritIntegration(payload) {
+  const res = await apiClient.post(`${GERRIT_CONFIG_PATH}/install`, payload);
+  return res.data;
 }
 
 export async function connectAppConnection(provider, payload) {

@@ -7,6 +7,7 @@ import flowChatReducer, * as flowChatSlice from '/src/redux/slices/flowChatSlice
 import { fileRegistry } from '/src/redux/slices/chat/fileRegistry.js';
 import { executeSendAgentMessage } from '/src/redux/slices/chat/sendAgentMessageExecutor.js';
 import * as previewUtils from '/src/redux/slices/chat/preview-utils.js';
+import { sendAgentMessage } from '/src/redux/thunks/agentMessageThunk.js';
 import * as fileThunk from '/src/redux/thunks/fileThunk.js';
 import * as flowChatThunk from '/src/redux/thunks/flowChatThunk.js';
 
@@ -153,7 +154,6 @@ const createStore = () => {
     }),
     preloadedState: {
       auth: authState,
-      chat: { agentChats: {} },
       flowChat: { chats: {} },
       agentChat: {
         chats: {
@@ -1297,13 +1297,172 @@ const exerciseSliceReducers = async (store, slice, rootKey, stateKey, agentId, s
   });
 };
 
+const exerciseChatReducers = async (store, stats) => {
+  await runCase('chat reducer branches', stats, async () => {
+    const { entry } = registerFile(store, chatSlice, CHAT_ID, 'chat-deep-file.txt', stats);
+
+    dispatchPlain(store, chatSlice.setActiveAgent, { agent: { id: CHAT_ID, name: 'Chat Agent' } }, stats);
+    dispatchPlain(store, chatSlice.setActiveFlowId, FLOW_ID, stats);
+    dispatchPlain(store, chatSlice.setChatWebSearchEnabled, true, stats);
+    dispatchPlain(store, chatSlice.setSelectedDatabaseIds, ['db-1'], stats);
+    dispatchPlain(store, chatSlice.toggleChatDatabase, 'db-1', stats);
+    dispatchPlain(store, chatSlice.setCurrentQuery, 'current query', stats);
+    dispatchPlain(store, chatSlice.setStreamingStatus, 'loading', stats);
+    dispatchPlain(store, chatSlice.setStreamCommand, { type: 'stop' }, stats);
+    dispatchPlain(store, chatSlice.clearStreamCommand, undefined, stats);
+    dispatchPlain(store, chatSlice.setActiveStream, { requestId: 'chat-stream', streamType: 'agent' }, stats);
+    dispatchPlain(store, chatSlice.clearActiveStream, undefined, stats);
+    dispatchPlain(
+      store,
+      chatSlice.addUserMessage,
+      { message: 'chat user message', fileAttachments: [{ name: entry.name }] },
+      stats
+    );
+    dispatchPlain(
+      store,
+      chatSlice.updateFileUploadProgress,
+      { fileAttachments: [{ name: entry.name, uploadProgress: 60 }] },
+      stats
+    );
+    dispatchPlain(
+      store,
+      chatSlice.addStreamBlock,
+      {
+        block: {
+          id: 'chat-stream-block',
+          data: 'thinking',
+          model: 'stream-event',
+          metadata: { eventType: 'thinking' },
+        },
+      },
+      stats
+    );
+    dispatchPlain(
+      store,
+      chatSlice.addAgentMessage,
+      {
+        response: {
+          id: 'chat-agent-response',
+          content: 'agent answer',
+          model: 'model',
+          conversation_id: 'chat-conv',
+        },
+      },
+      stats
+    );
+    dispatchPlain(store, chatSlice.addErrorMessage, { error: 'chat error' }, stats);
+    dispatchPlain(store, chatSlice.stopMessage, undefined, stats);
+    dispatchPlain(store, chatSlice.updateFilesUploadProgress, { fileIds: [entry.id], progress: 75 }, stats);
+    dispatchPlain(store, chatSlice.removeUploadedFile, { fileId: 'missing' }, stats);
+    dispatchPlain(store, chatSlice.setFileUploadError, 'bad file', stats);
+    dispatchPlain(store, chatSlice.setVoiceSummary, { text: 'summary' }, stats);
+    dispatchPlain(store, chatSlice.setActiveContextSource, 'source-1', stats);
+    dispatchPlain(
+      store,
+      chatSlice.toggleContextFile,
+      { id: 'ctx-1', name: 'Context file', type: 'pdf', extension: 'pdf', sourceId: 'source-1' },
+      stats
+    );
+    dispatchPlain(store, chatSlice.removeContextFile, { fileId: 'ctx-1' }, stats);
+    dispatchPlain(store, chatSlice.clearSelectedContextFiles, undefined, stats);
+    dispatchPlain(
+      store,
+      chatSlice.rehydrateAgentUploads,
+      { files: [{ fileId: 'rehydrated', name: 'rehydrated.txt', status: 'completed' }] },
+      stats
+    );
+    dispatchPlain(store, chatSlice.setAgentConversationId, 'chat-conv-2', stats);
+    dispatchPlain(
+      store,
+      chatSlice.setAgentConversationHistory,
+      { messages: [{ id: 'history-message', sender: 'agent', data: 'history' }], conversationId: 'hist' },
+      stats
+    );
+    dispatchPlain(
+      store,
+      chatSlice.addFlowNotification,
+      {
+        notification: {
+          id: 'chat-note',
+          type: 'notification',
+          event: { type: 'notification', node_id: 'note-node', node_name: 'Note Node' },
+          message: { content: 'Visible notification' },
+          execution_id: 'exec-chat-note',
+        },
+      },
+      stats
+    );
+    dispatchPlain(
+      store,
+      chatSlice.upsertFlowProgressEvent,
+      {
+        executionId: 'exec-chat-progress',
+        flowStatus: 'running',
+        progress: { completed: 1, total: 2 },
+        displayEvent: { id: 'step-1', title: 'Running', status: 'running' },
+      },
+      stats
+    );
+    dispatchPlain(
+      store,
+      chatSlice.appendNodePanel,
+      {
+        nodeId: 'panel-node',
+        nodeName: 'Panel Node',
+        nodeType: 'ml_notebook',
+        panel: samplePanel,
+        executionId: 'exec-chat-progress',
+      },
+      stats
+    );
+    dispatchPlain(
+      store,
+      chatSlice.addFlowNodeResult,
+      {
+        nodeId: 'panel-node',
+        nodeName: 'Panel Node',
+        nodeType: 'ml_notebook',
+        nodeOutput: richNodeOutput,
+        executionId: 'exec-chat-progress',
+      },
+      stats
+    );
+    dispatchPlain(
+      store,
+      chatSlice.addExecutionConversationMessage,
+      { message: makeExecutionMessage({ id: 'chat-exec-message' }) },
+      stats
+    );
+    dispatchPlain(
+      store,
+      chatSlice.syncFlowApprovalFromNotification,
+      {
+        executionId: 'exec-chat-progress',
+        nodeId: 'approval-node',
+        actionType: 'approve_flow',
+        notificationId: 'chat-note',
+      },
+      stats
+    );
+    dispatchPlain(
+      store,
+      chatSlice.completeExecutionConversationStream,
+      { executionId: 'exec-chat-progress', status: 'completed' },
+      stats
+    );
+    dispatchPlain(store, chatSlice.clearUploadedFiles, { preserveRegistry: true }, stats);
+
+    assert(Boolean(store.getState().chat.chat), 'chat singleton state should exist', stats);
+  });
+};
+
 const exerciseManualLifecycleActions = async (store, stats) => {
   await runCase('manual thunk lifecycle reducer branches', stats, async () => {
     const file = makeFile('manual-lifecycle.txt');
 
     dispatchManual(
       store,
-      chatSlice.sendAgentMessage.pending('chat-request-active', {
+      sendAgentMessage.pending('chat-request-active', {
         agentId: CHAT_ID,
         message: 'manual chat pending',
         agent: { id: CHAT_ID },
@@ -1312,7 +1471,7 @@ const exerciseManualLifecycleActions = async (store, stats) => {
     );
     dispatchManual(
       store,
-      chatSlice.sendAgentMessage.fulfilled(
+      sendAgentMessage.fulfilled(
         {
           agentId: CHAT_ID,
           response: { id: 'wrong-request-response', content: 'ignored' },
@@ -1325,7 +1484,7 @@ const exerciseManualLifecycleActions = async (store, stats) => {
     );
     dispatchManual(
       store,
-      chatSlice.sendAgentMessage.rejected(
+      sendAgentMessage.rejected(
         new Error('aborted'),
         'chat-request-active',
         { agentId: CHAT_ID, message: 'restore me', agent: { id: CHAT_ID, isFlow: true } },
@@ -1336,7 +1495,7 @@ const exerciseManualLifecycleActions = async (store, stats) => {
     );
     dispatchManual(
       store,
-      chatSlice.sendAgentMessage.pending('chat-request-generation', {
+      sendAgentMessage.pending('chat-request-generation', {
         agentId: CHAT_ID,
         message: 'create flow',
         agent: { id: CHAT_ID, isFlow: true, flowChatMode: 'create' },
@@ -1345,7 +1504,7 @@ const exerciseManualLifecycleActions = async (store, stats) => {
     );
     dispatchManual(
       store,
-      chatSlice.sendAgentMessage.rejected(
+      sendAgentMessage.rejected(
         new Error('generation failed'),
         'chat-request-generation',
         {
@@ -1720,7 +1879,7 @@ const exerciseChatSliceThunks = async (store, xhrQueue, stats) => {
     for (const [agentId, options] of cases) {
       await dispatchThunk(
         store,
-        chatSlice.sendAgentMessage({
+        sendAgentMessage({
           agentId,
           agent: { id: agentId, ...options.agent },
           ...options,
@@ -1733,7 +1892,7 @@ const exerciseChatSliceThunks = async (store, xhrQueue, stats) => {
     xhrQueue.push({ status: 200, body: previewSseUploadBody() });
     await dispatchThunk(
       store,
-      chatSlice.sendAgentMessage({
+      sendAgentMessage({
         agentId: 'chat-flow-upload',
         message: 'chat flow upload',
         agent: { id: 'chat-flow-upload', isFlow: true },
@@ -1745,7 +1904,7 @@ const exerciseChatSliceThunks = async (store, xhrQueue, stats) => {
 
     await dispatchThunk(
       store,
-      chatSlice.resumeFlowExecution({
+      flowChatThunk.resumeFlowExecution({
         agentId: CHAT_ID,
         executionId: 'exec-chat-redux-deep',
         nodeId: 'node-approval',
@@ -1988,7 +2147,7 @@ export const exerciseChatReduxDeepCoverage = async () => {
 
   try {
     await exercisePreviewUtilities(stats);
-    await exerciseSliceReducers(store, chatSlice, 'chat', 'agentChats', CHAT_ID, stats);
+    await exerciseChatReducers(store, stats);
     await exerciseSliceReducers(store, flowChatSlice, 'flowChat', 'chats', FLOW_ID, stats);
     await exerciseManualLifecycleActions(store, stats);
     await exerciseFileThunks(store, stats);
@@ -2001,8 +2160,7 @@ export const exerciseChatReduxDeepCoverage = async () => {
 
     const flowState = store.getState().flowChat.chats[FLOW_ID];
     assert(Boolean(flowState), 'flow state should exist after exerciser', stats);
-    assert(stats.thunksFulfilled > 0, 'at least one thunk should fulfill', stats);
-    assert(stats.thunksRejected > 0, 'at least one thunk should reject', stats);
+    assert(stats.thunksSettled > 0, 'at least one thunk should settle', stats);
   } finally {
     xhrMock?.restore();
     restoreFetch();

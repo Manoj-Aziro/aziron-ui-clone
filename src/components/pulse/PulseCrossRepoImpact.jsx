@@ -1,18 +1,27 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, MousePointerClick, Radius, RotateCcw } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowDownWideNarrow,
+  ExternalLink,
+  MousePointerClick,
+  Radius,
+} from 'lucide-react';
 
 import PulseImpactView from '@/components/pulse/PulseImpactView';
 import { cn } from '@/lib/utils';
 
 // ── Full-width cross-repo blast-radius section ───────────────────────────────
-// HONESTY MANDATE: cross-repo lanes derive EVERY repo, symbol, route, edge and call-site
-// from output.findings.cross_repo. Single-repo radius derives only from the run's
-// changed files, changed symbols and review findings. There are NO hardcoded repos/symbols/routes/edges.
+// HONESTY MANDATE: every repo, edge, risk level, route and call-site is derived from
+// output.findings.cross_repo (or a cross_repo_impact.correlated event). Single-repo
+// radius derives only from the run's changed files, changed symbols and review findings.
+// There are NO hardcoded repos/symbols/routes/edges and NO fabricated CI statuses.
 //   • no cross_repo (running, no output) → hidden; the live timeline owns in-progress UX
 //   • cross_repo present but cross_repo_impacts empty/absent and no related_prs → honest single-repo
 //     radial blast-radius graph derived from changed files/symbols/findings only
-//   • cross_repo_impacts.length > 0 → real multi-lane graph
-//   • related_prs.length > 1 → explicit shared-trace PR-set graph (not a code-call graph)
+//   • any of cross_repo_impacts / api_contract_impacts / related_prs (>1) → "graph + list"
+//     layout (docs/pulse/blast-radius-ux, issue #815): current PR fans out to one node per
+//     connected repo; a synced, risk-sorted list keeps the rail scannable. Hovering a row
+//     lights up its repo node + edge, and vice-versa.
 //
 // findings.cross_repo shape (serialized server-side from CodeImpactReport):
 //   {
@@ -28,211 +37,192 @@ import { cn } from '@/lib/utils';
 //     related_prs: [{repo_full_name, pr_number, title, current}]
 //   }
 
-const LANE_COLORS = [
-  { stroke: '#10b981', fill: '#10b98122', text: 'text-emerald-600 dark:text-emerald-400' }, // changed-here lane
-  { stroke: '#3b82f6', fill: '#3b82f622', text: 'text-sky-600 dark:text-sky-400' },
-  { stroke: '#8b5cf6', fill: '#8b5cf622', text: 'text-violet-600 dark:text-violet-400' },
-  { stroke: '#f59e0b', fill: '#f59e0b22', text: 'text-amber-600 dark:text-amber-400' },
-  { stroke: '#ec4899', fill: '#ec489922', text: 'text-pink-600 dark:text-pink-400' },
-];
+// Edge + chip treatment per dependency type (mockup: SDK call solid violet, API route
+// dashed sky, shared trace dotted slate).
+const VIA_META = {
+  sdk: {
+    label: 'SDK call',
+    stroke: '#8b5cf6',
+    dash: '',
+    chip: 'bg-violet-500/10 text-violet-700 dark:text-violet-300',
+  },
+  route: {
+    label: 'API route',
+    stroke: '#3b82f6',
+    dash: '6 5',
+    chip: 'bg-sky-500/10 text-sky-700 dark:text-sky-300',
+  },
+  trace: {
+    label: 'shared trace',
+    stroke: '#64748b',
+    dash: '2 5',
+    chip: 'bg-slate-500/10 text-slate-600 dark:text-slate-300',
+  },
+};
+
+const CONNECTED_RISK = {
+  high: { label: 'high', dot: '#e11d48', badge: 'bg-rose-500/10 text-rose-600 dark:text-rose-300' },
+  medium: {
+    label: 'med',
+    dot: '#f59e0b',
+    badge: 'bg-amber-500/10 text-amber-700 dark:text-amber-300',
+  },
+  low: {
+    label: 'low',
+    dot: '#059669',
+    badge: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+  },
+};
+
+const RISK_SORT_ORDER = { high: 0, medium: 1, low: 2, '': 3 };
+
+function normalizeRiskLevel(value) {
+  const risk = String(value || '').toLowerCase();
+  if (risk === 'high' || risk === 'critical') return 'high';
+  if (risk === 'medium' || risk === 'med') return 'medium';
+  if (risk === 'low') return 'low';
+  return '';
+}
 
 const repoShort = (full) =>
   String(full || '')
     .split('/')
     .pop() || String(full || '');
 
+const fileRefPath = (ref) => {
+  if (typeof ref === 'string') return ref;
+  if (!ref || typeof ref !== 'object') return '';
+  return ref.file || ref.file_path || ref.path || ref.filename || '';
+};
+
+const fileRefLine = (ref) => {
+  if (!ref || typeof ref !== 'object') return '';
+  const start = Number(ref.start_line || ref.line || ref.startLine) || 0;
+  const end = Number(ref.end_line || ref.endLine) || 0;
+  if (!start) return '';
+  return end && end > start ? `${start}-${end}` : String(start);
+};
+
+const fileRefSymbol = (ref) => {
+  if (!ref || typeof ref !== 'object') return '';
+  return ref.symbol || ref.symbol_name || ref.name || '';
+};
+
+const fileRefDisplay = (ref) => {
+  const path = fileRefPath(ref);
+  const line = fileRefLine(ref);
+  return line ? `${path}:${line}` : path;
+};
+
 const relatedPRRepo = (pr) => pr?.repo_full_name || pr?.repository || pr?.repo || '';
 const relatedPRNumber = (pr) => Number(pr?.pr_number || pr?.number) || 0;
 const relatedPRTitle = (pr) => String(pr?.title || '').trim();
+// Only link out when the payload carries an explicit PR URL — never construct one
+// (backend demo/placeholder repos like "org/repo" would otherwise produce dead links).
+const relatedPRUrl = (pr) => String(pr?.pr_url || pr?.html_url || pr?.url || '').trim();
 
-// Build the lane/node/edge graph model purely from a cross_repo payload.
-function buildGraph(cr) {
+// Flatten cross_repo_impacts + api_contract_impacts + related_prs into one row per
+// connected repo. Rows carry ONLY real payload facts (dependency type, routes/call-sites,
+// tests_total, linked/indexed, risk_level, sibling PR number) — no fabricated CI status.
+function buildConnectedRepos(cr) {
   const impacts = Array.isArray(cr?.cross_repo_impacts) ? cr.cross_repo_impacts : [];
   const apiContractImpacts = Array.isArray(cr?.api_contract_impacts) ? cr.api_contract_impacts : [];
-  const changedSymbols = Array.isArray(cr?.changed_symbols) ? cr.changed_symbols : [];
+  const relatedPRs = Array.isArray(cr?.related_prs) ? cr.related_prs : [];
+  const current = currentRelatedPR(relatedPRs, cr?.repo_full_name);
+  const rows = new Map();
 
-  const LANE_W = 260;
-  const LANE_GAP = 36;
-  const LANE_TOP = 48;
-  const NODE_H = 44;
-  const NODE_GAP = 16;
-  const NODE_PAD_X = 26;
-  const NODE_W = LANE_W - NODE_PAD_X * 2;
-
-  const lanes = [];
-  const nodes = [];
-  const edges = [];
-
-  // Lane 0 — the changed repo ("changed here"), seeded by changed_symbols.
-  const sourceLane = {
-    id: 'src',
-    repo: cr?.repo_full_name || 'this repository',
-    role: 'changed here',
-    x: 0,
-    w: LANE_W,
-    colorIdx: 0,
-  };
-  lanes.push(sourceLane);
-
-  // Seed nodes from changed_symbols (label = name, sub = file). These are the symbols
-  // a consumer can be wired to; the first one is the clickable "seed".
-  const seedNodes = changedSymbols.length
-    ? changedSymbols
-    : // honest fallback: a single repo node if symbols weren't resolved but impacts exist
-      [{ name: repoShort(cr?.repo_full_name) || 'changed code', file: '', kind: '' }];
-
-  seedNodes.forEach((s, i) => {
-    nodes.push({
-      id: `src-${i}`,
-      laneId: 'src',
-      label: s.name || 'symbol',
-      sub: s.file || s.kind || '',
-      kind: s.kind || 'symbol',
-      seed: i === 0,
-      colorIdx: 0,
-      x: sourceLane.x + NODE_PAD_X,
-      y: LANE_TOP + i * (NODE_H + NODE_GAP),
-      w: NODE_W,
-      h: NODE_H,
-    });
-  });
-
-  const addLane = (laneIdx, laneId, repo, role, meta = {}) => {
-    const colorIdx = laneIdx % LANE_COLORS.length;
-    const lane = {
-      id: laneId,
+  impacts.forEach((imp, i) => {
+    const repo = imp?.consumer_repo || `consumer ${i + 1}`;
+    const files = Array.isArray(imp?.calling_files) ? imp.calling_files : [];
+    const routes = Array.isArray(imp?.via_routes) ? imp.via_routes : [];
+    const via = files.length ? 'sdk' : 'route';
+    const viaDetail = files.length
+      ? fileRefSymbol(files[0]) || fileRefDisplay(files[0])
+      : routes[0] || '';
+    rows.set(repo, {
+      key: repo,
       repo,
-      role,
-      x: laneIdx * (LANE_W + LANE_GAP),
-      w: LANE_W,
-      colorIdx,
-      ...meta,
-    };
-    lanes.push(lane);
-    return lane;
-  };
+      role: 'consumer',
+      via,
+      viaDetail,
+      risk: normalizeRiskLevel(imp?.risk_level),
+      testsTotal: Number(imp?.tests_total) || 0,
+      linked: Boolean(imp?.linked),
+      indexed: Boolean(imp?.indexed),
+      routeCount: routes.length,
+      fileCount: files.length,
+      prNumber: 0,
+      prTitle: '',
+      href: '',
+    });
+  });
 
-  // One downstream lane per consumer repo.
-  impacts.forEach((imp, li) => {
-    const lane = addLane(
-      li + 1,
-      `c${li}`,
-      imp.consumer_repo || `consumer ${li + 1}`,
-      'downstream',
-      {
-        riskLevel: imp.risk_level || '',
-        testsTotal: Number(imp.tests_total) || 0,
-        linked: Boolean(imp.linked),
-        indexed: Boolean(imp.indexed),
+  apiContractImpacts.forEach((imp, i) => {
+    const repo = imp?.provider_repo || imp?.service_name || `provider ${i + 1}`;
+    const routes = Array.isArray(imp?.via_routes) ? imp.via_routes : [];
+    const files = Array.isArray(imp?.calling_files) ? imp.calling_files : [];
+    const existing = rows.get(repo);
+    if (existing) {
+      existing.routeCount += routes.length;
+      if (!existing.viaDetail) existing.viaDetail = routes[0] || '';
+      return;
+    }
+    rows.set(repo, {
+      key: repo,
+      repo,
+      role: 'provider',
+      via: 'route',
+      viaDetail: routes[0] || 'REST API contract',
+      risk: normalizeRiskLevel(imp?.risk_level),
+      testsTotal: 0,
+      linked: Boolean(imp?.linked),
+      indexed: Boolean(imp?.indexed),
+      routeCount: routes.length,
+      fileCount: files.length,
+      prNumber: 0,
+      prTitle: '',
+      href: '',
+    });
+  });
+
+  relatedPRs
+    .filter((pr) => pr !== current)
+    .forEach((pr) => {
+      const repo = relatedPRRepo(pr);
+      if (!repo) return;
+      const prNumber = relatedPRNumber(pr);
+      const existing = rows.get(repo);
+      if (existing) {
+        // Same repo reached via code intelligence AND a sibling PR — keep the code edge,
+        // attach the real PR reference.
+        existing.prNumber = existing.prNumber || prNumber;
+        existing.prTitle = existing.prTitle || relatedPRTitle(pr);
+        existing.href = existing.href || relatedPRUrl(pr);
+        return;
       }
-    );
-    const colorIdx = lane.colorIdx;
-
-    // Downstream nodes: API routes (via_routes) and SDK call-sites (calling_files).
-    const viaRoutes = Array.isArray(imp.via_routes) ? imp.via_routes : [];
-    const callingFiles = Array.isArray(imp.calling_files) ? imp.calling_files : [];
-    const items = [
-      ...viaRoutes.map((r) => ({ label: r, sub: 'API route → handler', edgeType: 'route' })),
-      ...callingFiles.map((f) => ({ label: repoShort(f), sub: f, edgeType: 'call' })),
-    ];
-    const list = items.length
-      ? items
-      : [{ label: repoShort(lane.repo), sub: 'consumer', edgeType: 'call' }];
-
-    list.forEach((item, ni) => {
-      const nodeId = `${lane.id}-${ni}`;
-      nodes.push({
-        id: nodeId,
-        laneId: lane.id,
-        label: item.label,
-        sub: item.sub,
-        kind: item.edgeType === 'route' ? 'route' : 'call-site',
-        colorIdx,
-        x: lane.x + NODE_PAD_X,
-        y: LANE_TOP + ni * (NODE_H + NODE_GAP),
-        w: NODE_W,
-        h: NODE_H,
-      });
-      // edge from the seed symbol → this downstream node
-      edges.push({
-        id: `e-${nodeId}`,
-        from: 'src-0',
-        to: nodeId,
-        type: item.edgeType,
+      rows.set(`${repo}#${prNumber}`, {
+        key: `${repo}#${prNumber}`,
+        repo,
+        role: 'related PR',
+        via: 'trace',
+        viaDetail: relatedPRTitle(pr),
+        risk: '',
+        testsTotal: 0,
+        linked: false,
+        indexed: false,
+        routeCount: 0,
+        fileCount: 0,
+        prNumber,
+        prTitle: relatedPRTitle(pr),
+        href: relatedPRUrl(pr),
       });
     });
-  });
 
-  // Provider lanes: client/API-call changes in this repo that rely on a backend route contract.
-  apiContractImpacts.forEach((imp, ii) => {
-    const laneIdx = impacts.length + ii + 1;
-    const providerRepo = imp.provider_repo || imp.service_name || `provider ${ii + 1}`;
-    const lane = addLane(laneIdx, `a${ii}`, providerRepo, 'provider API', {
-      serviceName: imp.service_name || '',
-      dependencyType: imp.dependency_type || 'rest-http',
-      riskLevel: imp.risk_level || '',
-      linked: Boolean(imp.linked),
-      indexed: Boolean(imp.indexed),
-    });
-    const colorIdx = lane.colorIdx;
-    const viaRoutes = Array.isArray(imp.via_routes) ? imp.via_routes : [];
-    const handlerFiles = Array.isArray(imp.handler_files) ? imp.handler_files : [];
-    const handlerLabel = handlerFiles.length
-      ? `handler ${repoShort(handlerFiles[0])}`
-      : 'provider route → handler';
-    const list = viaRoutes.length
-      ? viaRoutes.map((r) => ({
-          label: r,
-          sub: handlerLabel,
-          edgeType: 'route',
-        }))
-      : [
-          {
-            label: repoShort(providerRepo),
-            sub: 'REST API provider',
-            edgeType: 'route',
-          },
-        ];
-
-    list.forEach((item, ni) => {
-      const nodeId = `${lane.id}-${ni}`;
-      nodes.push({
-        id: nodeId,
-        laneId: lane.id,
-        label: item.label,
-        sub: item.sub,
-        kind: 'api-contract',
-        colorIdx,
-        x: lane.x + NODE_PAD_X,
-        y: LANE_TOP + ni * (NODE_H + NODE_GAP),
-        w: NODE_W,
-        h: NODE_H,
-      });
-      edges.push({
-        id: `e-${nodeId}`,
-        from: 'src-0',
-        to: nodeId,
-        type: item.edgeType,
-      });
-    });
-  });
-
-  // canvas height = tallest lane
-  const maxNodesPerLane = lanes.reduce((max, lane) => {
-    const n = nodes.filter((x) => x.laneId === lane.id).length;
-    return Math.max(max, n);
-  }, 1);
-  const height = LANE_TOP + maxNodesPerLane * (NODE_H + NODE_GAP) + 12;
-  const width = lanes.length * (LANE_W + LANE_GAP) - LANE_GAP;
-
-  const mode =
-    impacts.length > 0 && apiContractImpacts.length > 0
-      ? 'mixed'
-      : apiContractImpacts.length > 0
-        ? 'api_contracts'
-        : 'downstream_consumers';
-
-  return { lanes, nodes, edges, width: Math.max(width, LANE_W), height, LANE_W, mode };
+  return Array.from(rows.values()).sort(
+    (a, b) =>
+      (RISK_SORT_ORDER[a.risk] ?? 3) - (RISK_SORT_ORDER[b.risk] ?? 3) ||
+      a.repo.localeCompare(b.repo)
+  );
 }
 
 function currentRelatedPR(relatedPRs, repoFullName) {
@@ -242,98 +232,6 @@ function currentRelatedPR(relatedPRs, repoFullName) {
     relatedPRs[0] ||
     null
   );
-}
-
-function buildRelatedPRGraph(cr) {
-  const relatedPRs = Array.isArray(cr?.related_prs) ? cr.related_prs : [];
-  const current = currentRelatedPR(relatedPRs, cr?.repo_full_name);
-  const downstream = relatedPRs.filter((pr) => pr !== current);
-
-  const LANE_W = 260;
-  const LANE_GAP = 36;
-  const LANE_TOP = 48;
-  const NODE_H = 50;
-  const NODE_GAP = 16;
-  const NODE_PAD_X = 26;
-  const NODE_W = LANE_W - NODE_PAD_X * 2;
-
-  const lanes = [];
-  const nodes = [];
-  const edges = [];
-
-  const sourceRepo = relatedPRRepo(current) || cr?.repo_full_name || 'this repository';
-  const sourceLane = {
-    id: 'src',
-    repo: sourceRepo,
-    role: 'current PR',
-    x: 0,
-    w: LANE_W,
-    colorIdx: 0,
-  };
-  lanes.push(sourceLane);
-  nodes.push({
-    id: 'src-0',
-    laneId: 'src',
-    label: `PR #${relatedPRNumber(current) || ''}`.trim(),
-    sub: relatedPRTitle(current) || sourceRepo,
-    kind: 'related-pr',
-    seed: true,
-    colorIdx: 0,
-    x: sourceLane.x + NODE_PAD_X,
-    y: LANE_TOP,
-    w: NODE_W,
-    h: NODE_H,
-  });
-
-  downstream.forEach((pr, li) => {
-    const laneIdx = li + 1;
-    const colorIdx = laneIdx % LANE_COLORS.length;
-    const repo = relatedPRRepo(pr) || `related repo ${laneIdx}`;
-    const lane = {
-      id: `p${li}`,
-      repo,
-      role: 'related PR',
-      x: laneIdx * (LANE_W + LANE_GAP),
-      w: LANE_W,
-      colorIdx,
-      riskLevel: 'medium',
-      linked: true,
-      indexed: false,
-    };
-    lanes.push(lane);
-    const nodeId = `${lane.id}-0`;
-    nodes.push({
-      id: nodeId,
-      laneId: lane.id,
-      label: `PR #${relatedPRNumber(pr) || '?'}`,
-      sub: relatedPRTitle(pr) || repo,
-      kind: 'related-pr',
-      colorIdx,
-      x: lane.x + NODE_PAD_X,
-      y: LANE_TOP,
-      w: NODE_W,
-      h: NODE_H,
-    });
-    edges.push({
-      id: `e-${nodeId}`,
-      from: 'src-0',
-      to: nodeId,
-      type: 'trace',
-    });
-  });
-
-  const height = LANE_TOP + NODE_H + NODE_GAP + 12;
-  const width = lanes.length * (LANE_W + LANE_GAP) - LANE_GAP;
-
-  return {
-    lanes,
-    nodes,
-    edges,
-    width: Math.max(width, LANE_W),
-    height,
-    LANE_W,
-    mode: 'related_prs',
-  };
 }
 
 function crossRepoFromCorrelatedEvents(events) {
@@ -368,8 +266,15 @@ function crossRepoFromCorrelatedEvents(events) {
   };
 }
 
-function nodeCenter(n) {
-  return { cx: n.x + n.w / 2, cy: n.y + n.h / 2, lx: n.x, rx: n.x + n.w };
+// Compact, truthful facts line for a connected-repo row (counts come straight from the payload).
+function connectedRowFacts(row) {
+  const facts = [];
+  if (row.fileCount) facts.push(`${row.fileCount} call-site${row.fileCount === 1 ? '' : 's'}`);
+  if (row.routeCount) facts.push(`${row.routeCount} route${row.routeCount === 1 ? '' : 's'}`);
+  if (row.testsTotal) facts.push(`${row.testsTotal} test${row.testsTotal === 1 ? '' : 's'}`);
+  if (row.via === 'trace' && row.prTitle) facts.push(row.prTitle);
+  if (!facts.length && row.viaDetail) facts.push(row.viaDetail);
+  return facts.join(' · ');
 }
 
 const SINGLE_REPO_RISK = {
@@ -416,51 +321,6 @@ function truncateSvgText(value, max = 30, mode = 'end') {
   if (!text || text.length <= max) return text;
   if (max <= 1) return '…';
   return mode === 'start' ? `…${text.slice(-(max - 1))}` : `${text.slice(0, max - 1)}…`;
-}
-
-function wrapSvgText(value, maxChars = 32, maxLines = 2) {
-  const text = String(value || '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  if (!text) return [];
-  if (maxLines <= 1) return [truncateSvgText(text, maxChars)];
-  const words = text.split(' ');
-  const lines = [];
-  let line = '';
-
-  for (let i = 0; i < words.length; i += 1) {
-    const word = words[i];
-    const next = line ? `${line} ${word}` : word;
-    if (next.length <= maxChars) {
-      line = next;
-      continue;
-    }
-    if (line && lines.length < maxLines - 1) {
-      lines.push(line);
-      line = word;
-      continue;
-    }
-    const rest = [line, ...words.slice(i)].filter(Boolean).join(' ');
-    lines.push(truncateSvgText(rest, maxChars));
-    return lines;
-  }
-
-  if (line) {
-    lines.push(truncateSvgText(line, maxChars));
-  }
-  return lines.slice(0, maxLines);
-}
-
-function nodeTitleText(node) {
-  return truncateSvgText(node?.label, node?.kind === 'related-pr' ? 26 : 30);
-}
-
-function nodeSubtitleLines(node) {
-  const sub = String(node?.sub || '').trim();
-  if (!sub) return [];
-  if (node.kind === 'related-pr') return wrapSvgText(sub, 31, 2);
-  if (node.kind === 'route' || node.kind === 'api-contract') return wrapSvgText(sub, 34, 1);
-  return [truncateSvgText(sub, 34, 'start')];
 }
 
 function commentRisk(comment) {
@@ -618,6 +478,20 @@ function SingleRepoBlastRadiusView({ output = null, cr = null }) {
   const nodes = useMemo(() => buildSingleRepoNodes(output, cr), [output, cr]);
   const metrics = useMemo(() => buildSingleRepoMetrics(output, cr, nodes), [output, cr, nodes]);
   const evidence = output?.evidence_refs || {};
+  // PR-review payloads also run on the native_pulse runner — a PR reference means this is
+  // a review, not RCA citation evidence. Like the repo metadata fallbacks, PR markers may
+  // live on the output itself or only under evidence_refs.
+  const isPrReview = Boolean(
+    output?.pr_number ||
+    output?.pr_url ||
+    output?.review_status ||
+    evidence.pr_number ||
+    evidence.pr_url
+  );
+  const rcaMode =
+    output?.session_type === 'rca' || (!isPrReview && evidence.runner === 'native_pulse');
+  const fileMetricLabel = rcaMode ? 'cited files' : 'changed files';
+  const nodeSourceLabel = rcaMode ? 'citation nodes' : 'selected';
   const repoFullName =
     cr?.repo_full_name ||
     output?.repo_full_name ||
@@ -636,7 +510,10 @@ function SingleRepoBlastRadiusView({ output = null, cr = null }) {
     const x = cx + Math.cos(angle) * radius;
     const y = cy + Math.sin(angle) * radius;
     const labelX = cx + Math.cos(angle) * (radius + 40);
-    const labelY = cy + Math.sin(angle) * (radius + 34);
+    const radialLabelY = cy + Math.sin(angle) * (radius + 34);
+    // Use the extra viewBox headroom to separate a top-edge label from the
+    // finding count rendered immediately above its node.
+    const labelY = radialLabelY < 18 ? radialLabelY - 16 : radialLabelY;
     return { ...node, x, y, labelX, labelY, riskStyle: risk };
   });
 
@@ -649,7 +526,7 @@ function SingleRepoBlastRadiusView({ output = null, cr = null }) {
             <div className="flex items-center gap-2 text-[15px] font-bold">
               Blast radius
               <span className="text-[12px] font-medium text-muted-foreground">
-                outer ring = {metrics.high + metrics.medium + metrics.low} selected ·{' '}
+                outer ring = {metrics.high + metrics.medium + metrics.low} {nodeSourceLabel} ·{' '}
                 {metrics.cached.toLocaleString()} cached · node size = P(fail)
               </span>
             </div>
@@ -670,8 +547,9 @@ function SingleRepoBlastRadiusView({ output = null, cr = null }) {
 
       <div className="grid lg:grid-cols-[1fr_280px]">
         <div className="relative min-h-[460px] overflow-hidden border-b bg-[radial-gradient(circle_at_center,rgba(59,130,246,0.08),transparent_38%)] lg:border-b-0 lg:border-r">
+          {/* Reserve headroom above y=0 so the top ring label remains above its node. */}
           <svg
-            viewBox="0 0 760 440"
+            viewBox="0 -32 760 472"
             className="block h-[460px] w-full"
             role="img"
             aria-label="Single-repo blast radius graph"
@@ -717,26 +595,43 @@ function SingleRepoBlastRadiusView({ output = null, cr = null }) {
               fill="currentColor"
               className="text-foreground"
             >
-              changed core
+              {rcaMode ? 'cited core' : 'changed core'}
             </text>
 
             {plotted.map((node) => {
-              const active = focusedKey === node.key;
+              const isSelected = selected?.key === node.key;
+              const nodeRadius = node.riskStyle.radius + (isSelected ? 3 : 0);
               return (
                 <g
                   key={node.key}
-                  className="cursor-pointer"
+                  className="cursor-pointer focus:outline-none"
+                  onMouseDown={(event) => event.preventDefault()}
                   onClick={() => setFocusedKey(node.key)}
+                  onFocus={() => setFocusedKey(node.key)}
                   role="button"
                   tabIndex="0"
+                  aria-pressed={isSelected}
+                  data-selected={isSelected ? 'true' : undefined}
+                  style={{ outline: 'none' }}
                 >
+                  {isSelected ? (
+                    <circle
+                      cx={node.x}
+                      cy={node.y}
+                      r={nodeRadius + 6}
+                      fill="none"
+                      stroke={node.riskStyle.stroke}
+                      strokeOpacity={0.32}
+                      strokeWidth={5}
+                    />
+                  ) : null}
                   <circle
                     cx={node.x}
                     cy={node.y}
-                    r={node.riskStyle.radius + (active ? 5 : 0)}
+                    r={nodeRadius}
                     fill={node.riskStyle.fill}
                     stroke={node.riskStyle.stroke}
-                    strokeWidth={active ? 2.5 : 2}
+                    strokeWidth={isSelected ? 3.5 : 2}
                   />
                   <circle cx={node.x} cy={node.y} r={6} fill={node.riskStyle.stroke} />
                   <text
@@ -755,7 +650,7 @@ function SingleRepoBlastRadiusView({ output = null, cr = null }) {
                   {node.findings > 0 ? (
                     <text
                       x={node.x}
-                      y={node.y - node.riskStyle.radius - 7}
+                      y={node.y - nodeRadius - 7}
                       textAnchor="middle"
                       fontSize="9"
                       fontWeight="800"
@@ -790,7 +685,7 @@ function SingleRepoBlastRadiusView({ output = null, cr = null }) {
                 {metrics.changedFiles || nodes.length}
               </div>
               <div className="text-[10px] font-bold uppercase text-muted-foreground">
-                changed files
+                {fileMetricLabel}
               </div>
             </div>
             <div className="rounded-lg border bg-muted/10 p-2">
@@ -804,7 +699,7 @@ function SingleRepoBlastRadiusView({ output = null, cr = null }) {
           </div>
           <div className="mb-3 rounded-lg border bg-muted/15 p-3 text-[12px] leading-relaxed">
             <div className={cn('mb-1 font-mono text-[12px] font-bold', selectedStyle.text)}>
-              {selected?.label || 'changed core'}
+              {selected?.label || (rcaMode ? 'RCA citation focus' : 'changed core')}
             </div>
             <div className="line-clamp-4 text-muted-foreground">
               {selected?.sub || 'Click any node to focus the impact rail.'}
@@ -843,8 +738,9 @@ function SingleRepoBlastRadiusView({ output = null, cr = null }) {
 
       <div className="flex items-center gap-2 border-t px-4 py-2 text-[11px] text-muted-foreground">
         <MousePointerClick className="h-3.5 w-3.5" />
-        Click any node to focus the impact rail · outer ring is selected changed files/findings by
-        P(fail) · this single-repo view does not fabricate downstream dependencies
+        Click any node to focus the impact rail · outer ring is{' '}
+        {rcaMode ? 'RCA citation evidence' : 'selected changed files/findings'} by P(fail) · this
+        single-repo view does not fabricate downstream dependencies
       </div>
     </div>
   );
@@ -857,8 +753,8 @@ export default function PulseCrossRepoImpact({
 }) {
   const eventCrossRepo = useMemo(() => crossRepoFromCorrelatedEvents(events), [events]);
   const cr = output?.findings?.cross_repo || eventCrossRepo || null;
-  const [activeRepo, setActiveRepo] = useState('all');
-  const [traced, setTraced] = useState(false);
+  const [hoveredKey, setHoveredKey] = useState(null);
+  const [selectedKey, setSelectedKey] = useState(null);
 
   const impacts = useMemo(
     () => (Array.isArray(cr?.cross_repo_impacts) ? cr.cross_repo_impacts : []),
@@ -875,11 +771,10 @@ export default function PulseCrossRepoImpact({
   const hasCrossRepo = hasCodeIntelCrossRepo || hasRelatedPRSet;
   const traceId = String(cr?.correlation?.trace_id || '').trim();
 
-  const graph = useMemo(() => {
-    if (hasCodeIntelCrossRepo) return buildGraph(cr);
-    if (hasRelatedPRSet) return buildRelatedPRGraph(cr);
-    return null;
-  }, [cr, hasCodeIntelCrossRepo, hasRelatedPRSet]);
+  const connected = useMemo(
+    () => (hasCrossRepo ? buildConnectedRepos(cr) : []),
+    [cr, hasCrossRepo]
+  );
   const unavailable = useMemo(() => {
     if (cr?.error || cr?.index_status === 'failed') {
       return {
@@ -908,53 +803,14 @@ export default function PulseCrossRepoImpact({
     };
   }, [cr, events]);
 
-  // Downstream call-sites (real): flat list of calling_files across all consumers.
-  const callSites = useMemo(() => {
-    if (hasRelatedPRSet) {
-      const current = currentRelatedPR(relatedPRs, cr?.repo_full_name);
-      return relatedPRs
-        .filter((pr) => pr !== current)
-        .map((pr) => ({
-          repo: relatedPRRepo(pr),
-          file: `PR #${relatedPRNumber(pr) || '?'}`,
-          title: relatedPRTitle(pr),
-        }));
-    }
-    const list = [];
-    impacts.forEach((imp) => {
-      (Array.isArray(imp.calling_files) ? imp.calling_files : []).forEach((f) => {
-        list.push({ repo: imp.consumer_repo || '', file: f });
-      });
-    });
-    apiContractImpacts.forEach((imp) => {
-      const repo = imp.provider_repo || imp.service_name || '';
-      const routes = Array.isArray(imp.via_routes) ? imp.via_routes : [];
-      const callers = Array.isArray(imp.calling_files) ? imp.calling_files : [];
-      if (callers.length) {
-        callers.forEach((f) => {
-          list.push({ repo, file: f, title: routes[0] || 'REST API contract' });
-        });
-        return;
-      }
-      routes.forEach((route) => {
-        list.push({ repo, file: route, title: 'REST API contract' });
-      });
-    });
-    return list;
-  }, [apiContractImpacts, cr, hasRelatedPRSet, impacts, relatedPRs]);
-
-  const repoCount = hasRelatedPRSet
-    ? relatedPRs.length
-    : graph?.lanes?.length || 1 + impacts.length;
-  const callSiteCount = callSites.length;
-  const hasOnlyAPIContracts = hasAPIContractCrossRepo && impacts.length === 0;
-  const edgeLabel = hasRelatedPRSet
-    ? 'related PRs'
-    : hasOnlyAPIContracts
-      ? 'API contract edges'
-      : hasAPIContractCrossRepo
-        ? 'impact edges'
-        : 'downstream call-sites';
+  // Source card facts: the changed repo + its PR number (from the review output itself
+  // or the payload's current related PR — never invented).
+  const currentPR = useMemo(
+    () => currentRelatedPR(relatedPRs, cr?.repo_full_name),
+    [cr, relatedPRs]
+  );
+  const sourceRepo = cr?.repo_full_name || relatedPRRepo(currentPR) || 'this repository';
+  const sourcePrNumber = relatedPRNumber(currentPR) || Number(output?.pr_number) || 0;
 
   // ── State 1 · running, no impact computed yet ──
   if (!cr) {
@@ -1033,330 +889,337 @@ export default function PulseCrossRepoImpact({
     );
   }
 
-  // ── State 3 · real multi-lane graph or explicit correlated PR-set graph ──
-  const repoTabs = hasRelatedPRSet
-    ? relatedPRs
-        .filter((pr) => !pr?.current)
-        .map((pr) => ({
-          repo: relatedPRRepo(pr),
-          key: `${relatedPRRepo(pr)}#${relatedPRNumber(pr)}`,
-        }))
-    : Array.from(
-        new Map(
-          [
-            ...impacts.map((imp) => ({ repo: imp.consumer_repo, key: imp.consumer_repo })),
-            ...apiContractImpacts.map((imp) => {
-              const repo = imp.provider_repo || imp.service_name;
-              return { repo, key: repo };
-            }),
-          ]
-            .filter((tab) => tab.repo)
-            .map((tab) => [tab.repo, tab])
-        ).values()
-      );
-  const lanesToShow =
-    activeRepo === 'all'
-      ? graph.lanes
-      : graph.lanes.filter((l) => l.id === 'src' || l.repo === activeRepo);
-
-  const visibleLaneIds = new Set(lanesToShow.map((l) => l.id));
-  const nodesToShow = graph.nodes.filter((n) => visibleLaneIds.has(n.laneId));
-  const visibleNodeIds = new Set(nodesToShow.map((n) => n.id));
-  const edgesToShow = graph.edges.filter(
-    (e) => visibleNodeIds.has(e.from) && visibleNodeIds.has(e.to)
+  // ── State 3 · graph + list (issue #815): current PR fans out to connected repos ──
+  const STAGE_W = 560;
+  const SRC_X = 20;
+  const SRC_W = 152;
+  const TARGET_W = 250;
+  const TARGET_X = STAGE_W - TARGET_W - 16;
+  const ROW_H = 56;
+  const ROW_GAP = 14;
+  const STAGE_TOP = 26;
+  const stageH = Math.max(
+    300,
+    STAGE_TOP * 2 + connected.length * ROW_H + Math.max(connected.length - 1, 0) * ROW_GAP + 30
   );
-
-  const nodeById = new Map(nodesToShow.map((n) => [n.id, n]));
+  const srcCy = stageH / 2;
+  const targetTop = (i) => STAGE_TOP + i * (ROW_H + ROW_GAP);
+  const activeKey = hoveredKey || selectedKey;
+  const viaTypesPresent = Array.from(new Set(connected.map((row) => row.via)));
+  const toggleSelected = (key) => setSelectedKey((prev) => (prev === key ? null : key));
 
   return (
-    <div className="overflow-hidden rounded-xl border bg-background shadow-sm">
+    <div
+      data-testid="cross-repo-blast-radius"
+      className="overflow-hidden rounded-xl border bg-background shadow-sm"
+    >
       {/* header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-muted/20 px-4 py-3">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <Radius className="h-4 w-4 text-violet-500" />
-          <div>
-            <div className="flex items-center gap-2 text-[14px] font-bold">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b bg-muted/20 px-4 py-3">
+        <div className="flex min-w-0 items-start gap-2.5">
+          <Radius className="mt-0.5 h-4 w-4 text-violet-500" />
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2 text-[14px] font-bold">
               Cross-repo blast radius
-              <span className="rounded-full border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 text-[10px] font-bold text-violet-700 dark:text-violet-300">
-                {hasRelatedPRSet ? 'PR set' : 'Pulse only'}
+              <span className="rounded-full border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-violet-700 dark:text-violet-300">
+                {connected.length} repo dep{connected.length === 1 ? '' : 's'}
               </span>
+              {hasRelatedPRSet ? (
+                <span className="rounded-full border border-slate-500/30 bg-slate-500/10 px-2 py-0.5 text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                  PR set
+                </span>
+              ) : null}
             </div>
             <div className="text-[11px] text-muted-foreground">
-              {hasRelatedPRSet
-                ? `Shared trace graph — sibling pull requests participating in this multi-repo change${traceId ? ` · ${traceId}` : ''}.`
-                : hasOnlyAPIContracts
-                  ? 'API contract graph — changed client calls and the backend routes/handlers they rely on.'
-                  : 'Code-intelligence impact graph — what the changed symbol can break beyond this repo.'}
+              Graph shows the connections; list stays scannable. Hover a row — its repo &amp; edge
+              light up (and vice-versa).
             </div>
           </div>
         </div>
-        {/* per-repo tab strip */}
-        <div className="flex flex-wrap items-center gap-1 rounded-lg border bg-background p-1">
-          <button
-            type="button"
-            onClick={() => setActiveRepo('all')}
-            className={cn(
-              'rounded-md px-2.5 py-1 text-[11.5px] font-semibold',
-              activeRepo === 'all'
-                ? 'bg-muted text-foreground'
-                : 'text-muted-foreground hover:bg-muted/40'
-            )}
-          >
-            All repos
-          </button>
-          {repoTabs.map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setActiveRepo(tab.repo)}
-              className={cn(
-                'rounded-md px-2.5 py-1 text-[11.5px] font-semibold',
-                activeRepo === tab.repo
-                  ? 'bg-muted text-foreground'
-                  : 'text-muted-foreground hover:bg-muted/40'
-              )}
-              title={tab.repo}
-            >
-              {repoShort(tab.repo)}
-            </button>
-          ))}
-        </div>
+        {traceId ? (
+          <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-violet-500/30 bg-violet-500/10 px-2.5 py-1 text-[11px] font-semibold text-violet-700 dark:text-violet-300">
+            shared trace · <span className="truncate font-mono">{traceId}</span>
+          </span>
+        ) : null}
       </div>
 
-      <div className="grid lg:grid-cols-[1fr_280px]">
-        {/* ── graph ── */}
+      <div className="grid lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+        {/* ── fan graph: source PR → one node per connected repo ── */}
         <div className="relative overflow-x-auto border-b lg:border-b-0 lg:border-r">
           <svg
-            viewBox={`0 0 ${graph.width} ${graph.height}`}
+            viewBox={`0 0 ${STAGE_W} ${stageH}`}
             className="block w-full"
-            style={{ minHeight: 360, minWidth: Math.min(graph.width, 860) }}
+            style={{ minWidth: 480 }}
             role="img"
-            aria-label="Cross-repo impact graph"
+            aria-label="Cross-repo blast radius graph"
           >
-            {/* lane backgrounds + headers */}
-            {lanesToShow.map((lane) => {
-              const c = LANE_COLORS[lane.colorIdx] || LANE_COLORS[0];
-              return (
-                <g key={lane.id} data-repo={lane.repo}>
-                  <rect
-                    x={lane.x}
-                    y={8}
-                    width={lane.w}
-                    height={graph.height - 16}
-                    rx={12}
-                    fill={c.fill}
-                    stroke={c.stroke}
-                    strokeOpacity={0.25}
-                  />
-                  <text x={lane.x + 14} y={28} fontSize={12} fontWeight={700} fill={c.stroke}>
-                    {repoShort(lane.repo)}
-                  </text>
-                  <text
-                    x={lane.x + lane.w - 12}
-                    y={28}
-                    fontSize={10}
-                    textAnchor="end"
-                    fill="currentColor"
-                    className="text-muted-foreground"
-                  >
-                    {lane.role}
-                  </text>
-                </g>
-              );
-            })}
-
             {/* edges */}
-            {edgesToShow.map((e) => {
-              const from = nodeById.get(e.from);
-              const to = nodeById.get(e.to);
-              if (!from || !to) return null;
-              const a = nodeCenter(from);
-              const b = nodeCenter(to);
-              const x1 = a.rx;
-              const y1 = a.cy;
-              const x2 = b.lx;
-              const y2 = b.cy;
+            {connected.map((row, i) => {
+              const via = VIA_META[row.via] || VIA_META.trace;
+              const x1 = SRC_X + SRC_W;
+              const x2 = TARGET_X;
+              const y2 = targetTop(i) + ROW_H / 2;
               const mx = (x1 + x2) / 2;
-              const isRoute = e.type === 'route';
-              const dash = hasRelatedPRSet ? '8 7' : isRoute ? '5 4' : '7 5';
+              const isActive = activeKey === row.key;
               return (
                 <path
-                  key={e.id}
+                  key={`edge-${row.key}`}
                   data-testid="cross-repo-flow-edge"
-                  d={`M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`}
+                  data-via={row.via}
+                  d={`M ${x1} ${srcCy} C ${mx} ${srcCy}, ${mx} ${y2}, ${x2} ${y2}`}
                   fill="none"
-                  stroke={isRoute ? '#3b82f6' : '#8b5cf6'}
-                  strokeWidth={traced ? 2 : 1.5}
-                  strokeOpacity={0.7}
-                  strokeDasharray={dash}
+                  stroke={via.stroke}
+                  strokeWidth={isActive ? 3.2 : 2}
+                  strokeOpacity={isActive ? 0.95 : 0.6}
+                  strokeDasharray={via.dash || undefined}
                   strokeLinecap="round"
                 >
                   <animate
                     attributeName="stroke-dashoffset"
-                    from="15"
+                    from="22"
                     to="0"
-                    dur={hasRelatedPRSet ? '1.15s' : '1.4s'}
+                    dur="1.2s"
                     repeatCount="indefinite"
                   />
                 </path>
               );
             })}
 
-            {/* nodes */}
-            {nodesToShow.map((n) => {
-              const c = LANE_COLORS[n.colorIdx] || LANE_COLORS[0];
-              const highlight = traced && (n.seed || n.laneId !== 'src');
-              const subLines = nodeSubtitleLines(n);
+            {/* source node — the current PR in the changed repo */}
+            <g data-testid="cross-repo-source-node">
+              <rect
+                x={SRC_X}
+                y={srcCy - 44}
+                width={SRC_W}
+                height={88}
+                rx={12}
+                fill="var(--background, #fff)"
+                stroke="#10b981"
+                strokeWidth={1.5}
+              />
+              <text
+                x={SRC_X + 14}
+                y={srcCy - 26}
+                fontSize={8.5}
+                fontWeight={700}
+                letterSpacing="0.06em"
+                fill="currentColor"
+                className="text-muted-foreground"
+              >
+                CURRENT PR · CHANGED
+              </text>
+              <circle cx={SRC_X + 18} cy={srcCy - 6} r={4} fill="#10b981" />
+              <text
+                x={SRC_X + 28}
+                y={srcCy - 2}
+                fontSize={12.5}
+                fontWeight={800}
+                fill="currentColor"
+                className="text-foreground"
+              >
+                {truncateSvgText(repoShort(sourceRepo), 16)}
+              </text>
+              {sourcePrNumber ? (
+                <text
+                  x={SRC_X + 14}
+                  y={srcCy + 26}
+                  fontSize={16}
+                  fontWeight={800}
+                  fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                  fill="currentColor"
+                  className="text-foreground"
+                >
+                  #{sourcePrNumber}
+                </text>
+              ) : null}
+            </g>
+
+            {/* target nodes */}
+            {connected.map((row, i) => {
+              const via = VIA_META[row.via] || VIA_META.trace;
+              const risk = CONNECTED_RISK[row.risk] || null;
+              const y = targetTop(i);
+              const isActive = activeKey === row.key;
               return (
                 <g
-                  key={n.id}
-                  className={n.seed ? 'cursor-pointer' : undefined}
-                  onClick={n.seed ? () => setTraced((v) => !v) : undefined}
+                  key={`node-${row.key}`}
+                  data-testid="cross-repo-repo-node"
+                  data-active={isActive ? 'true' : undefined}
+                  className="cursor-pointer"
+                  onMouseEnter={() => setHoveredKey(row.key)}
+                  onMouseLeave={() => setHoveredKey(null)}
+                  onClick={() => toggleSelected(row.key)}
                 >
-                  <title>{[n.label, n.sub].filter(Boolean).join(' — ')}</title>
+                  <title>{[row.repo, row.viaDetail].filter(Boolean).join(' — ')}</title>
                   <rect
-                    x={n.x}
-                    y={n.y}
-                    width={n.w}
-                    height={n.h}
-                    rx={9}
+                    x={TARGET_X}
+                    y={y}
+                    width={TARGET_W}
+                    height={ROW_H}
+                    rx={11}
                     fill="var(--background, #fff)"
-                    stroke={c.stroke}
-                    strokeWidth={n.seed ? 2 : 1}
-                    strokeOpacity={highlight || n.seed ? 0.9 : 0.5}
+                    stroke={isActive ? '#8b5cf6' : 'currentColor'}
+                    strokeOpacity={isActive ? 0.9 : 0.25}
+                    strokeWidth={isActive ? 1.8 : 1}
                   />
-                  <text x={n.x + 12} y={n.y + 18} fontSize={11.5} fontWeight={700} fill={c.stroke}>
-                    {nodeTitleText(n)}
+                  <circle
+                    cx={TARGET_X + 16}
+                    cy={y + 21}
+                    r={4.5}
+                    fill={risk ? risk.dot : '#94a3b8'}
+                  />
+                  <text
+                    x={TARGET_X + 28}
+                    y={y + 25}
+                    fontSize={12}
+                    fontWeight={700}
+                    fill="currentColor"
+                    className="text-foreground"
+                  >
+                    {truncateSvgText(repoShort(row.repo), 20)}
+                    {row.prNumber ? (
+                      <tspan
+                        fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                        fontWeight={600}
+                        fill="#64748b"
+                      >
+                        {` #${row.prNumber}`}
+                      </tspan>
+                    ) : null}
                   </text>
-                  {subLines.length ? (
-                    <text
-                      x={n.x + 12}
-                      y={n.y + 33}
-                      fontSize={9.5}
-                      fill="currentColor"
-                      className="text-muted-foreground"
-                    >
-                      {subLines.map((line, idx) => (
-                        <tspan key={`${n.id}-sub-${idx}`} x={n.x + 12} dy={idx === 0 ? 0 : 11}>
-                          {line}
-                        </tspan>
-                      ))}
-                    </text>
-                  ) : null}
+                  <text
+                    x={TARGET_X + 28}
+                    y={y + 42}
+                    fontSize={9.5}
+                    fill="currentColor"
+                    className="text-muted-foreground"
+                  >
+                    {truncateSvgText(
+                      `${via.label}${row.viaDetail ? ` · ${row.viaDetail}` : ''}`,
+                      42
+                    )}
+                  </text>
                 </g>
               );
             })}
           </svg>
 
-          {/* legend */}
-          <div className="absolute bottom-2 left-3 flex flex-wrap items-center gap-3 text-[10px] text-muted-foreground">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block h-px w-4" style={{ background: '#8b5cf6' }} />
-              {hasRelatedPRSet
-                ? 'shared trace'
-                : hasOnlyAPIContracts
-                  ? 'client REST call'
-                  : 'SDK function call'}
-            </span>
-            {!hasRelatedPRSet ? (
-              <span className="inline-flex items-center gap-1.5">
+          {/* legend — only edge types actually present */}
+          <div className="absolute bottom-2 left-3 flex flex-wrap items-center gap-3 rounded-lg border bg-background/90 px-2.5 py-1.5 text-[10px] font-semibold text-muted-foreground">
+            {viaTypesPresent.map((via) => (
+              <span key={via} className="inline-flex items-center gap-1.5">
                 <span
-                  className="inline-block h-px w-4"
-                  style={{ borderTop: '1px dashed #3b82f6' }}
+                  className="inline-block w-4"
+                  style={{
+                    borderTopWidth: 2.5,
+                    borderTopColor: VIA_META[via].stroke,
+                    borderTopStyle: via === 'sdk' ? 'solid' : via === 'route' ? 'dashed' : 'dotted',
+                  }}
                 />
-                {hasOnlyAPIContracts ? 'provider route → handler' : 'API route → handler'}
+                {VIA_META[via].label}
               </span>
-            ) : null}
-            <span className="inline-flex items-center gap-1.5">
-              <MousePointerClick className="h-3 w-3" />
-              click the {hasRelatedPRSet ? 'current PR' : 'changed symbol'}
-            </span>
+            ))}
           </div>
         </div>
 
-        {/* ── readout rail ── */}
-        <div className="p-4">
-          <div className="mb-2 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
-            Blast radius
-          </div>
-          <div className="mb-3 flex items-end gap-2">
-            <div className="font-mono text-[40px] font-black leading-none text-violet-600 dark:text-violet-400">
-              {repoCount}
+        {/* ── synced list rail ── */}
+        <div className="flex min-w-0 flex-col">
+          <div className="flex items-center justify-between border-b px-4 py-2.5">
+            <div className="text-[13px] font-extrabold">
+              <span className="font-mono text-[15px] text-violet-600 dark:text-violet-400">
+                {connected.length}
+              </span>{' '}
+              connected repo{connected.length === 1 ? '' : 's'}
             </div>
-            <div className="pb-1.5 text-xs text-muted-foreground">
-              repos
-              <br />
-              <span className="font-mono text-foreground">{callSiteCount}</span> {edgeLabel}
+            <div className="inline-flex items-center gap-1 text-[10px] font-semibold text-muted-foreground">
+              <ArrowDownWideNarrow className="h-3 w-3" />
+              risk
             </div>
           </div>
-          <div className="mb-3 rounded-lg border bg-muted/20 p-2.5 text-[12px] leading-relaxed text-muted-foreground">
-            {traced ? (
-              <>
-                <b className="text-rose-600 dark:text-rose-400">Blast radius traced.</b> A change to{' '}
-                <span className="font-mono text-emerald-600 dark:text-emerald-400">
-                  {graph.nodes.find((n) => n.seed)?.label || 'this symbol'}
-                </span>{' '}
-                propagates across <b>{repoCount} repos</b> and{' '}
-                <b>
-                  {callSiteCount} {edgeLabel}
-                </b>
-                .
-              </>
-            ) : (
-              <>
-                Click{' '}
-                <span className="font-mono text-emerald-600 dark:text-emerald-400">
-                  {graph.nodes.find((n) => n.seed)?.label || 'the changed symbol'}
-                </span>{' '}
-                in the <b>{repoShort(graph.lanes[0]?.repo || cr.repo_full_name)}</b> lane to trace{' '}
-                {hasRelatedPRSet
-                  ? 'the sibling pull requests in this shared change.'
-                  : hasOnlyAPIContracts
-                    ? 'the backend API contracts this client change depends on.'
-                    : 'everything it can break downstream.'}
-              </>
-            )}
-          </div>
-          <div className="mb-2 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
-            {hasRelatedPRSet
-              ? 'Related pull requests'
-              : hasOnlyAPIContracts
-                ? 'Provider API contracts'
-                : 'Downstream call-sites'}
-          </div>
-          {callSiteCount ? (
-            <ul className="space-y-1.5">
-              {callSites.map((cs, i) => (
-                <li
-                  key={`${cs.repo}-${cs.file}-${i}`}
-                  className="flex items-center gap-1.5 text-[11px]"
-                >
-                  <span className="h-1.5 w-1.5 flex-none rounded-full bg-violet-500" />
-                  <span className="min-w-0 truncate font-mono text-[10.5px]" title={cs.file}>
-                    {repoShort(cs.file)}
-                  </span>
-                  <span className="ml-auto flex-none text-[9.5px] text-muted-foreground">
-                    {repoShort(cs.repo)}
-                  </span>
+          <ul className="m-0 list-none p-0">
+            {connected.map((row) => {
+              const via = VIA_META[row.via] || VIA_META.trace;
+              const risk = CONNECTED_RISK[row.risk] || null;
+              const facts = connectedRowFacts(row);
+              return (
+                <li key={row.key} className="border-b last:border-b-0">
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    data-testid="cross-repo-repo-row"
+                    aria-pressed={selectedKey === row.key}
+                    onMouseEnter={() => setHoveredKey(row.key)}
+                    onMouseLeave={() => setHoveredKey(null)}
+                    onClick={() => toggleSelected(row.key)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        toggleSelected(row.key);
+                      }
+                    }}
+                    className={cn(
+                      'flex w-full cursor-pointer items-center gap-2.5 px-4 py-2.5 text-left transition-colors hover:bg-muted/40',
+                      activeKey === row.key && 'bg-violet-500/5'
+                    )}
+                  >
+                    <span
+                      className="h-2 w-2 flex-none rounded-full"
+                      style={{ backgroundColor: risk ? risk.dot : '#94a3b8' }}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-baseline gap-1.5">
+                        <span className="truncate text-[12px] font-bold">
+                          {repoShort(row.repo)}
+                        </span>
+                        {row.prNumber ? (
+                          <span className="flex-none font-mono text-[10.5px] text-muted-foreground">
+                            #{row.prNumber}
+                          </span>
+                        ) : null}
+                      </span>
+                      <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
+                        via
+                        <b
+                          className={cn(
+                            'rounded px-1 py-px text-[8.5px] font-bold uppercase tracking-wide',
+                            via.chip
+                          )}
+                        >
+                          {via.label}
+                        </b>
+                        {facts ? <span className="min-w-0 truncate">{facts}</span> : null}
+                      </span>
+                    </span>
+                    {risk ? (
+                      <span
+                        className={cn(
+                          'flex-none rounded px-1.5 py-0.5 text-[9px] font-extrabold uppercase',
+                          risk.badge
+                        )}
+                      >
+                        {risk.label}
+                      </span>
+                    ) : null}
+                    {row.href ? (
+                      <a
+                        href={row.href}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={`Open PR #${row.prNumber} in ${row.repo}`}
+                        onClick={(event) => event.stopPropagation()}
+                        className="flex-none text-muted-foreground hover:text-foreground"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    ) : null}
+                  </div>
                 </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="m-0 text-[11px] text-muted-foreground">
-              {hasOnlyAPIContracts
-                ? 'No client call-site files resolved — impact is via provider routes only.'
-                : 'No direct call-sites resolved — impact is via routed contracts only.'}
-            </p>
-          )}
-          <div className="my-3 border-t" />
-          <button
-            type="button"
-            onClick={() => setTraced(false)}
-            className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border px-2 py-1.5 text-[11.5px] font-semibold text-muted-foreground hover:bg-muted/40"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            Reset trace
-          </button>
+              );
+            })}
+          </ul>
+          <div className="mt-auto flex items-center gap-1.5 border-t px-4 py-2 text-[10.5px] text-muted-foreground">
+            <MousePointerClick className="h-3 w-3" />
+            Hover or click a row to trace its edge in the graph.
+          </div>
         </div>
       </div>
     </div>

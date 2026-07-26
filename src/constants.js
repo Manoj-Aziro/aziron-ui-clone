@@ -9,10 +9,10 @@ import {
   UsageIcon,
   WorkflowIcon,
 } from '@/components/icons/sidebar-icons';
-import { Brain, Workflow, Wrench } from 'lucide-react';
+import { FlowTileIcon } from '@/components/icons/flow-tile-icon';
+import { Brain, Wrench, Palette, Bell, Grid3x3, HelpCircle, Server } from 'lucide-react';
 
 import professionalTemplate from './templates/resume/preview/professionalTemplate';
-import { Palette, Bell, Grid3x3, HelpCircle, KeySquare } from 'lucide-react';
 
 export const APP_NAME = 'Aziron';
 export const APP_DESCRIPTION =
@@ -29,6 +29,44 @@ export const API_ENDPOINTS = {
     LOGIN: '/api/v1/auth/login',
     REFRESH: '/api/v1/auth/refresh',
     LOGOUT: '/api/v1/auth/logout',
+  },
+  // Super-admin LLM provider/key configuration (Bifrost-style fallback). All
+  // routes require user.super_user; secrets are never returned (has_secret only).
+  LLM_PROVIDERS: {
+    LIST: '/api/admin/llm-providers', // GET (?org_id= for per-provider key counts) / POST create
+    GET_ONE: (id) => `/api/admin/llm-providers/${id}`, // GET / PUT / DELETE
+    ORG_CONFIG: (id, orgId) => `/api/admin/llm-providers/${id}/org-config/${orgId}`, // GET / PUT / DELETE
+    KEYS: (id) => `/api/admin/llm-providers/${id}/keys`, // GET (?org_id=) / POST
+    KEY: (id, keyId) => `/api/admin/llm-providers/${id}/keys/${keyId}`, // PUT / DELETE
+    KEY_ORDER: (id) => `/api/admin/llm-providers/${id}/keys/order`, // PUT [{id, priority}]
+    MODELS: (id) => `/api/admin/llm-providers/${id}/models`, // GET / POST (P2)
+    // Models actually present on the provider's host — used to seed/refresh the
+    // registry for self-hosted providers (e.g. Ollama) instead of hand-typing names.
+    LIVE_MODELS: (id) => `/api/admin/llm-providers/${id}/live-models`, // GET
+    MODEL: (id, modelId) => `/api/admin/llm-providers/${id}/models/${modelId}`, // PUT / DELETE (P2)
+    FALLBACK: (id) => `/api/admin/llm-providers/${id}/fallback`, // PUT {chain, advance_on} (P2)
+    COOLDOWN_STATUS: '/api/admin/llm-providers/cooldown-status', // GET
+    HEALTH: '/api/admin/llm-providers/health', // GET breaker snapshot (P2)
+  },
+  // Plans: standalone key ladders assigned to users/groups. A plan owns its own
+  // keys (is_plan_key), invisible to the org ladder; an assigned user can ONLY
+  // use that plan's keys (hard isolation — no org fallback, ever). Unassigned
+  // users get the org ladder. Super-admin only.
+  LLM_PLANS: {
+    LIST: '/api/admin/llm-plans', // GET ?org_id= / POST create
+    GET_ONE: (planId) => `/api/admin/llm-plans/${planId}`, // GET / PUT / DELETE
+    KEYS: (planId) => `/api/admin/llm-plans/${planId}/keys`, // GET the plan's ladder (full key objects)
+    KEY: (planId, keyId) => `/api/admin/llm-plans/${planId}/keys/${keyId}`, // POST attach / DELETE detach
+    KEY_ORDER: (planId) => `/api/admin/llm-plans/${planId}/keys/order`, // PUT [{id, priority}]
+    UNATTACHED_KEYS: '/api/admin/llm-plans/unattached-keys', // GET ?org_id= — plan keys in no plan (attach pool)
+    ASSIGNMENTS: (planId) => `/api/admin/llm-plans/${planId}/assignments`, // GET / POST {user_id|group_id}
+    ASSIGNMENT: (planId, assignmentId) =>
+      `/api/admin/llm-plans/${planId}/assignments/${assignmentId}`, // DELETE
+    ASSIGNMENTS_ALL: '/api/admin/llm-plans/assignments', // GET ?org_id= — all plans' assignments
+    RESOLVE: '/api/admin/llm-plans/resolve', // GET ?org_id=&user_id=
+  },
+  ORG: {
+    ADMINISTERED: '/api/v1/org/administered', // GET orgs the caller may administer (super user: all)
   },
   USERS: {
     GET_ONE: (userId) => `/api/v1/users/${userId}`,
@@ -59,6 +97,24 @@ export const API_ENDPOINTS = {
     UPDATE: (flowId) => `/api/v1/flows/${flowId}`, // PUT/PATCH update flow
     DELETE: (flowId) => `/api/v1/flows/${flowId}`, // DELETE flow
     PUBLISH: (flowId) => `/api/v1/flows/${flowId}/publish`, // POST publish / DELETE unpublish
+  },
+  SKILLS: {
+    GET_ALL: '/api/v1/skills',
+    RESOLVE: (slug) => `/api/v1/skills/resolve/${encodeURIComponent(slug)}`,
+    GET_ONE: (skillId) => `/api/v1/skills/${skillId}`,
+    CREATE: '/api/v1/skills',
+    UPDATE: (skillId) => `/api/v1/skills/${skillId}`,
+    DELETE: (skillId) => `/api/v1/skills/${skillId}`,
+    UPDATE_FILES: (skillId) => `/api/v1/skills/${skillId}/files`,
+    RELEASE: (skillId) => `/api/v1/skills/${skillId}/release`,
+    LINT: (skillId) => `/api/v1/skills/${skillId}/lint`,
+    RATE: (skillId) => `/api/v1/skills/${skillId}/rating`,
+    COLLECTIONS: '/api/v1/skills/collections',
+    GET_VERSIONS: (skillId) => `/api/v1/skills/${skillId}/versions`,
+    GET_VERSION: (skillId, version) =>
+      `/api/v1/skills/${skillId}/versions/${encodeURIComponent(version)}`,
+    DOWNLOAD_VERSION: (skillId, version) =>
+      `/api/v1/skills/${skillId}/versions/${encodeURIComponent(version)}/download`,
   },
   MARKETPLACE: {
     LIST: '/api/v1/marketplace',
@@ -150,26 +206,6 @@ export const API_ENDPOINTS = {
     PROMOTE: (name) => `/api/v1/models/${encodeURIComponent(name)}/promote`,
     PREDICT: (name) => `/api/v1/models/${encodeURIComponent(name)}/predict`,
     DELETE: (name) => `/api/v1/models/${encodeURIComponent(name)}`,
-  },
-  SETTINGS: {
-    API_KEY: {
-      KEYS: '/api/v1/admin/settings/providers/keys',
-      KEY_DETAIL: (keyName) =>
-        `/api/v1/admin/settings/providers/keys/${encodeURIComponent(keyName)}`,
-      PROVIDERS: '/api/v1/admin/settings/providers',
-      ALLOWED_PROVIDERS: '/api/v1/users/allowed-providers',
-      CREATE_KEY: '/api/v1/admin/settings/providers/key',
-      VALIDATE_PROVIDER_KEY: '/api/v1/admin/settings/providers/key/validate',
-      DELETE_KEY: (keyName) =>
-        `/api/v1/admin/settings/providers/keys/${encodeURIComponent(keyName)}`,
-      GRANT_USER_PERMISSION: '/api/v1/admin/settings/user/provider-permissions',
-      REVOKE_USER_PERMISSION: (keyName, userName) =>
-        `/api/v1/admin/settings/user/provider-permissions/${encodeURIComponent(keyName)}?username=${encodeURIComponent(
-          userName
-        )}`,
-      KEY_ALLOWED_MODELS: (keyName) =>
-        `/api/v1/users/allowed-apikeys/${encodeURIComponent(keyName)}/models`,
-    },
   },
   INVOICE: {
     // Customers
@@ -317,6 +353,111 @@ export const API_ENDPOINTS = {
     ATS_VALIDATE: (provider) => `/api/v1/ta/ats/${encodeURIComponent(provider)}/validate`,
     ATS_SYNC: (provider) => `/api/v1/ta/ats/${encodeURIComponent(provider)}/sync`,
     EVALUATION_PUSH_ATS: (id) => `/api/v1/ta/evaluations/${id}/push-ats`,
+  },
+  SIGNAL: {
+    // Runtime identity / capability discovery
+    META: '/api/v1/signal/meta',
+    // Overview
+    OVERVIEW: '/api/v1/signal/overview',
+    SOURCE_HEALTH: '/api/v1/signal/sources/health',
+    // Events
+    EVENTS: '/api/v1/signal/events',
+    EVENT: (id) => `/api/v1/signal/events/${id}`,
+    STREAM: '/api/v1/signal/stream',
+    // Incidents
+    INCIDENTS: '/api/v1/signal/incidents',
+    INCIDENT: (id) => `/api/v1/signal/incidents/${id}`,
+    DECLARE: '/api/v1/signal/incidents/declare',
+    RESOLVE_INCIDENT: (id) => `/api/v1/signal/incidents/${id}/resolve`,
+    OVERRIDE_RESOLVE_INCIDENT: (id) => `/api/v1/signal/incidents/${id}/resolve/override`,
+    REOPEN_INCIDENT: (id) => `/api/v1/signal/incidents/${id}/reopen`,
+    ACK_INCIDENT: (id) => `/api/v1/signal/incidents/${id}/ack`,
+    ASSIGN_INCIDENT: (id) => `/api/v1/signal/incidents/${id}/assign`,
+    INCIDENT_NOTES: (id) => `/api/v1/signal/incidents/${id}/notes`,
+    INCIDENT_FEEDBACK: (id) => `/api/v1/signal/incidents/${id}/feedback`,
+    REFRESH_INCIDENT_EVIDENCE: (id) => `/api/v1/signal/incidents/${id}/evidence/refresh`,
+    DECISION_PACK: (id) => `/api/v1/signal/incidents/${id}/decision-pack`,
+    REFRESH_DECISION_PACK: (id) => `/api/v1/signal/incidents/${id}/decision-pack/refresh`,
+    RESPONSE_PLAN: (id) => `/api/v1/signal/incidents/${id}/response-plan`,
+    RESOLUTION_LEARNING: (id) => `/api/v1/signal/incidents/${id}/resolution-learning`,
+    REFRESH_RESPONSE_PLAN: (id) => `/api/v1/signal/incidents/${id}/response-plan/refresh`,
+    REVIEW_RESPONSE_DECISION: (id, decisionId) =>
+      `/api/v1/signal/incidents/${id}/response-plan/decisions/${encodeURIComponent(decisionId)}/review`,
+    POSTMORTEM: (id) => `/api/v1/signal/incidents/${id}/postmortem`,
+    RUN_ACTION: (id, name) => `/api/v1/signal/incidents/${id}/actions/${name}`,
+    // Read-only pre-flight probe for one action — dispatch mode + runtime checks
+    PREFLIGHT: (id, action) => `/api/v1/signal/incidents/${id}/actions/${action}/preflight`,
+    RUN_LOG: (id, runId) => `/api/v1/signal/incidents/${id}/runs/${encodeURIComponent(runId)}/log`,
+    OP_APPROVE: (id, runId, opId) =>
+      `/api/v1/signal/incidents/${id}/runs/${encodeURIComponent(runId)}/ops/${encodeURIComponent(opId)}/approve`,
+    OP_DENY: (id, runId, opId) =>
+      `/api/v1/signal/incidents/${id}/runs/${encodeURIComponent(runId)}/ops/${encodeURIComponent(opId)}/deny`,
+    AUTO_MODE_ABORT: (id) => `/api/v1/signal/incidents/${id}/auto-mode/abort`,
+    AUTO_MODE_LEDGER: '/api/v1/signal/auto-mode/ledger',
+    // Canonical service ownership / runbook catalog
+    SERVICES: '/api/v1/signal/services',
+    // Code intelligence — emitting log sites from the Atlas-generated catalog
+    CODESITES: '/api/v1/signal/codesites',
+    // Maintenance windows
+    MAINTENANCE: '/api/v1/signal/maintenance',
+    END_MAINTENANCE: (id) => `/api/v1/signal/maintenance/${id}/end`,
+    // Topology
+    TOPOLOGY: '/api/v1/signal/topology',
+    TOPOLOGY_EDGES: '/api/v1/signal/topology/edges',
+    // Correlation chains
+    CHAINS: '/api/v1/signal/chains',
+    CHAIN: (name) => `/api/v1/signal/chains/${name}`,
+    // Discovered correlation rules awaiting operator ratification
+    PROPOSALS: '/api/v1/signal/proposals',
+    REFRESH_PROPOSALS: '/api/v1/signal/proposals/refresh',
+    APPROVE_PROPOSAL: (id) => `/api/v1/signal/proposals/${id}/approve`,
+    REJECT_PROPOSAL: (id) => `/api/v1/signal/proposals/${id}/reject`,
+    // Hygiene
+    HYGIENE: '/api/v1/signal/hygiene',
+    // Config
+    CONFIG: '/api/v1/signal/config',
+    // Incident-type catalog (?source=)
+    CATALOG: '/api/v1/signal/catalog',
+    // Integrations / sources
+    INTEGRATIONS: '/api/v1/signal/integrations',
+    INTEGRATION: (key) => `/api/v1/signal/integrations/${key}`,
+    INTEGRATION_SETUP: (key) => `/api/v1/signal/integrations/${key}/setup`,
+    INTEGRATION_TEST: (key) => `/api/v1/signal/integrations/${key}/test`,
+    // Source instances (multi-workspace, PR5)
+    INSTANCES: (key) => `/api/v1/signal/integrations/${key}/instances`,
+    INSTANCE: (key, instance) => `/api/v1/signal/integrations/${key}/instances/${instance}`,
+    INSTANCE_SETUP: (key, instance) =>
+      `/api/v1/signal/integrations/${key}/instances/${instance}/setup`,
+    INSTANCE_TEST: (key, instance) =>
+      `/api/v1/signal/integrations/${key}/instances/${instance}/test`,
+    // Workstations (multi-workstation, PR4/PR5)
+    WORKSTATIONS: '/api/v1/signal/workstations',
+    WORKSTATION: (id) => `/api/v1/signal/workstations/${id}`,
+    RUNBOOK_COMPILE: '/api/v1/signal/runbooks/compile',
+    WORKSTATION_RUNBOOKS: (id) => `/api/v1/signal/workstations/${id}/runbooks`,
+    // Delivery routing
+    DELIVERY: '/api/v1/signal/delivery',
+    // AWS onboarding stack
+    AWS_STACK: '/api/v1/signal/stacks/aws',
+    // Scenario fixtures
+    SCENARIOS: '/api/v1/signal/scenarios',
+    RUN_SCENARIO: (name) => `/api/v1/signal/scenarios/${name}/run`,
+  },
+  HARNESS: {
+    // Aziron Harness — LLM gateway admin plane (docs/HARNESS_GATEWAY_API.md)
+    OVERVIEW: '/api/v1/harness/overview',
+    USAGE: '/api/v1/harness/usage',
+    PROVIDERS: '/api/v1/harness/providers',
+    PROVIDER: (id) => `/api/v1/harness/providers/${encodeURIComponent(id)}`,
+    KEYS: '/api/v1/harness/keys',
+    KEY: (id) => `/api/v1/harness/keys/${encodeURIComponent(id)}`,
+    PLANS: '/api/v1/harness/plans',
+    PLAN: (id) => `/api/v1/harness/plans/${encodeURIComponent(id)}`,
+    ALIASES: '/api/v1/harness/aliases',
+    // MCP + first-party tool registry (org-scoped catalog)
+    MCP_TOOLS: '/api/v1/harness/mcp/tools',
+    // Aziron Atlas recall-savings passthrough
+    SAVINGS: '/api/v1/harness/savings',
   },
   FILES: {
     EXTRACT_TEXT: '/api/v1/files/extract',
@@ -595,6 +736,10 @@ export const PWA_STORE_NAME = 'pwa-preferences';
 export const AGENT_UPLOADS_DB_NAME = 'aziron-agent-uploads';
 export const AGENT_UPLOADS_STORE = 'agentUploads';
 
+export const CHAT_SESSIONS_DB_NAME = 'aziron-chat-sessions';
+export const CHAT_SESSIONS_STORE = 'chatSessions';
+export const CHAT_SESSION_TTL_MS = 60 * 60 * 1000; // 1 hour
+
 export const K_HUB_ACTIONS_FILES = 'k-hub-actions-files';
 
 export const ADD_COLLECTIONS = 'add-collections';
@@ -626,7 +771,7 @@ export const EVENT_CONFIG = {
     iconColor: 'text-blue-600 dark:text-blue-400',
   },
   FLOW_GENERATION: {
-    icon: Workflow,
+    icon: FlowTileIcon,
     label: 'Generating flow',
     labelDone: 'Flow generated',
     iconColor: 'text-purple-500 dark:text-purple-400',
@@ -640,8 +785,9 @@ export const PROFILE_TABS = [
   // { value: 'security', label: 'Security', icon: Shield },
   // { value: 'data-privacy', label: 'Data & Privacy', icon: Lock },
   // { value: 'billing', label: 'Billing & Usage', icon: CreditCard },
-  { value: 'api-keys', label: 'API Keys', icon: KeySquare },
   { value: 'integration', label: 'Integration', icon: Grid3x3 },
+  // Super-admin only — filtered in Settings.jsx via isAdminUser.
+  { value: 'llm-providers', label: 'LLM Providers', icon: Server },
   { value: 'support', label: 'Support', icon: HelpCircle },
 ];
 
@@ -652,7 +798,6 @@ export const THEME_STORAGE_KEY = 'aziron-ui-theme';
 export const ENV_VALUE = 'prod';
 
 export const DISABLE_FEATURES = [
-  'api-keys',
   'notification',
   'integration',
   'support',

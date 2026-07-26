@@ -1,0 +1,4 @@
+interface:
+  display_name: "Bundle Analysis to PR"
+  short_description: "Reduce bundle size regressions"
+  default_prompt: "Use $bundle-analysis-to-pr to analyze and reduce Aziron UI Vite bundle, chunk, and dependency-size regressions."

@@ -1,4 +1,5 @@
 import { BadgeCheck, Bell, ChevronsUpDown, CreditCard, LogOut, Sparkles } from 'lucide-react';
+import PropTypes from 'prop-types';
 import { useNavigate } from 'react-router-dom';
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -26,7 +27,11 @@ export function NavUser({ user }) {
 
   const handleLogout = (event) => {
     event.preventDefault();
-    logout();
+    const postLogoutRedirectUrl = logout();
+    if (postLogoutRedirectUrl) {
+      window.location.assign(postLogoutRedirectUrl);
+      return;
+    }
     navigate('/login', { replace: true });
   };
 
@@ -101,3 +106,11 @@ export function NavUser({ user }) {
     </SidebarMenu>
   );
 }
+
+NavUser.propTypes = {
+  user: PropTypes.shape({
+    name: PropTypes.string,
+    email: PropTypes.string,
+    avatar: PropTypes.string,
+  }).isRequired,
+};

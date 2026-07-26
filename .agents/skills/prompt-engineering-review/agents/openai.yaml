@@ -1,0 +1,4 @@
+interface:
+  display_name: "Prompt Engineering Review"
+  short_description: "Review prompts and agent behavior"
+  default_prompt: "Use $prompt-engineering-review to review Aziron prompts, system messages, agent instructions, and tool-use behavior for clarity, safety, and reliability."

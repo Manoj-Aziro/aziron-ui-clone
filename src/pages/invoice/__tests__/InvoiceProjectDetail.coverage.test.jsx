@@ -78,6 +78,9 @@ vi.mock('@/hooks/use-auth', () => ({
   useAuth: () => ({ user: mockAuthUser }),
   useAuthUser: () => mockAuthUser,
   isArAdmin: (user) => Array.isArray(user?.groups) && user.groups.includes('ar_admin'),
+  isFinanceUser: (user) =>
+    Array.isArray(user?.groups) &&
+    user.groups.some((group) => ['ar_admin', 'ar_user'].includes(group)),
 }));
 
 vi.mock('@/lib/apiClient', () => ({

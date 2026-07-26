@@ -1,3 +1,4 @@
+import PropTypes from 'prop-types';
 import { FlowPublishDialog } from './FlowPublishDialog';
 import { FlowUnpublishDialog } from './FlowUnpublishDialog';
 
@@ -50,3 +51,18 @@ export function PublishDialogs({
     </>
   );
 }
+
+PublishDialogs.propTypes = {
+  flow: PropTypes.shape({
+    name: PropTypes.string,
+  }),
+  onPublishFlow: PropTypes.func,
+  onUnpublishFlow: PropTypes.func,
+  publishBusy: PropTypes.bool.isRequired,
+  publishOpen: PropTypes.bool.isRequired,
+  setPublishBusy: PropTypes.func.isRequired,
+  setPublishOpen: PropTypes.func.isRequired,
+  setUnpublishOpen: PropTypes.func.isRequired,
+  unpublishOpen: PropTypes.bool.isRequired,
+  versionLabel: PropTypes.string,
+};

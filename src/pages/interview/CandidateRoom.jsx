@@ -51,7 +51,7 @@ const FLAG_LABELS = {
 const humanizeFlag = (flag) =>
   FLAG_LABELS[flag] ||
   String(flag)
-    .replace(/_/g, ' ')
+    .replaceAll('_', ' ')
     .replace(/^\w/, (c) => c.toUpperCase());
 
 const AI_STATE_META = {
@@ -337,6 +337,59 @@ function PrivacyFooter() {
   );
 }
 
+async function getExtendedDisplayCount() {
+  let count = 2;
+  try {
+    if (typeof window.getScreenDetails === 'function') {
+      const details = await window.getScreenDetails();
+      count = details?.screens?.length || count;
+    }
+  } catch {
+    /* permission denied — isExtended already tells us there are 2+ */
+  }
+  return count;
+}
+
+async function validateSingleScreenRequirement(enforceSingleScreen, setDisplayNotice) {
+  if (typeof window === 'undefined' || window.screen?.isExtended !== true) {
+    setDisplayNotice('');
+    return;
+  }
+
+  if (enforceSingleScreen) {
+    const count = await getExtendedDisplayCount();
+    throw new Error(
+      `${count} displays detected. This interview requires a single screen — please disconnect your other monitor(s) and try again.`
+    );
+  }
+
+  setDisplayNotice(
+    'Multiple displays detected — the single-screen requirement is disabled for dev mode (candidates are blocked here in production).'
+  );
+}
+
+function assertEntireScreenShared(screen) {
+  const surface = screen.getVideoTracks()[0]?.getSettings?.().displaySurface;
+  if (!surface || surface === 'monitor') {
+    return;
+  }
+
+  screen.getTracks().forEach((track) => track.stop());
+  throw new Error('Please share your ENTIRE SCREEN (not a single window or tab), then try again.');
+}
+
+function stopPreviousScreenStream(previous, screen) {
+  if (!previous || previous === screen) {
+    return;
+  }
+
+  try {
+    previous.getTracks().forEach((track) => track.stop());
+  } catch {
+    /* ignore */
+  }
+}
+
 export default function CandidateRoom() {
   const { sessionId } = useParams();
   const [search] = useSearchParams();
@@ -615,53 +668,16 @@ export default function CandidateRoom() {
         'Your browser does not support screen sharing. Please use desktop Google Chrome or Microsoft Edge.'
       );
     }
-    // The candidate must use a SINGLE screen. Multiple monitors let a candidate
-    // read answers off a second display the share doesn't capture. In production
-    // we block until the extra display is disconnected; for dev/testing the
-    // requirement is disabled, so we still surface the detection but as a
-    // non-blocking notice instead of failing the share.
-    if (typeof window !== 'undefined' && window.screen?.isExtended === true) {
-      if (enforceSingleScreen) {
-        let count = 2;
-        try {
-          if (typeof window.getScreenDetails === 'function') {
-            const details = await window.getScreenDetails();
-            count = details?.screens?.length || count;
-          }
-        } catch {
-          /* permission denied — isExtended already tells us there are 2+ */
-        }
-        throw new Error(
-          `${count} displays detected. This interview requires a single screen — please disconnect your other monitor(s) and try again.`
-        );
-      }
-      setDisplayNotice(
-        'Multiple displays detected — the single-screen requirement is disabled for dev mode (candidates are blocked here in production).'
-      );
-    } else {
-      setDisplayNotice('');
-    }
+    await validateSingleScreenRequirement(enforceSingleScreen, setDisplayNotice);
+
     const screen = await navigator.mediaDevices.getDisplayMedia({
       video: { displaySurface: 'monitor' },
       audio: false,
     });
-    // Only reject when the browser reports a surface AND it is not the entire
-    // screen — some environments (e.g. fake-device test runs) report nothing.
-    const surface = screen.getVideoTracks()[0]?.getSettings?.().displaySurface;
-    if (surface && surface !== 'monitor') {
-      screen.getTracks().forEach((track) => track.stop());
-      throw new Error(
-        'Please share your ENTIRE SCREEN (not a single window or tab), then try again.'
-      );
-    }
-    const previous = screenStreamRef.current;
-    if (previous && previous !== screen) {
-      try {
-        previous.getTracks().forEach((track) => track.stop());
-      } catch {
-        /* ignore */
-      }
-    }
+
+    assertEntireScreenShared(screen);
+    stopPreviousScreenStream(screenStreamRef.current, screen);
+
     screenStreamRef.current = screen;
     screen.getVideoTracks().forEach((track) => {
       track.addEventListener('ended', () => {

@@ -2,15 +2,23 @@ import axios from 'axios';
 import { jwtDecode } from 'jwt-decode';
 
 import { API_ENDPOINTS } from '@/constants';
-import { logout, setAuthSession } from '@/redux/slices/authSlice';
-import { getBackendBaseUrl, joinBackendUrl } from '@/lib/backendUrl';
+import { logout, normalizeAuthSessionPayload, setAuthSession } from '@/redux/slices/authSlice';
+import {
+  getBackendBaseUrl,
+  getCoreBackendBaseUrl,
+  getHarnessBackendBaseUrl,
+  getSignalBackendBaseUrl,
+  joinBackendUrl,
+} from '@/lib/backendUrl';
 import { recordApiFailure } from '@/lib/rumClient';
 import { propagation, trace, context as otContext, SpanStatusCode } from '@opentelemetry/api';
 
 const LOGIN_PATH = '/login';
 const TOKEN_REFRESH_BUFFER_MS = 60 * 1000;
+const CORE_AUTH_PATHS = new Set(Object.values(API_ENDPOINTS.AUTH));
 
 const tracer = trace.getTracer('aziron-ui/api-client');
+const AUTH_STORAGE_KEY = 'aziron-auth';
 
 // Lazy store injection to avoid circular imports
 let _store = null;
@@ -21,6 +29,32 @@ export const setApiClientStore = (store) => {
 
 const getStore = () => _store;
 let refreshPromise = null;
+
+const readNewerPersistedSession = (attemptedRefreshToken) => {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return null;
+  }
+
+  try {
+    const serialized = window.localStorage.getItem(AUTH_STORAGE_KEY);
+    if (!serialized) {
+      return null;
+    }
+
+    const persisted = JSON.parse(serialized);
+    if (!persisted?.token || !persisted?.refreshToken) {
+      return null;
+    }
+
+    if (persisted.refreshToken === attemptedRefreshToken) {
+      return null;
+    }
+
+    return normalizeAuthSessionPayload(persisted);
+  } catch {
+    return null;
+  }
+};
 
 const redirectToLogin = () => {
   if (typeof window === 'undefined') {
@@ -63,6 +97,11 @@ const shouldRefreshToken = (token, expiresAt) => {
   return expiryTime - Date.now() <= TOKEN_REFRESH_BUFFER_MS;
 };
 
+const isRefreshAuthFailure = (error) => {
+  const status = error?.response?.status;
+  return status === 400 || status === 401 || status === 403;
+};
+
 const requestTokenRefresh = async (store) => {
   if (refreshPromise) {
     return refreshPromise;
@@ -76,7 +115,7 @@ const requestTokenRefresh = async (store) => {
 
   refreshPromise = axios
     .post(
-      joinBackendUrl(API_ENDPOINTS.AUTH.REFRESH),
+      joinBackendUrl(API_ENDPOINTS.AUTH.REFRESH, getCoreBackendBaseUrl()),
       { refresh_token: refreshToken },
       {
         headers: {
@@ -86,12 +125,27 @@ const requestTokenRefresh = async (store) => {
       }
     )
     .then((response) => {
-      store?.dispatch(setAuthSession(response.data));
-      return response.data;
+      const authState = store?.getState()?.auth;
+      const nextSession = normalizeAuthSessionPayload(response.data, {
+        user: authState?.user ?? null,
+        refreshToken,
+        expiresAt: authState?.expiresAt ?? null,
+      });
+      store?.dispatch(setAuthSession(nextSession));
+      return nextSession;
     })
     .catch((error) => {
-      store?.dispatch(logout());
-      redirectToLogin();
+      const adoptedSession = readNewerPersistedSession(refreshToken);
+      if (adoptedSession) {
+        store?.dispatch(setAuthSession(adoptedSession));
+        return adoptedSession;
+      }
+
+      if (isRefreshAuthFailure(error)) {
+        store?.dispatch(logout());
+        redirectToLogin();
+      }
+
       throw error;
     })
     .finally(() => {
@@ -120,6 +174,29 @@ export const getValidAccessToken = async () => {
   return token;
 };
 
+// Best-effort variant for backends with their own auth story (e.g. the Harness
+// gateway, whose dev server needs no Aziron auth): attach a token when one can
+// be obtained, but never block the request or log the user out because the
+// core backend's refresh endpoint is unreachable. Genuine refresh rejections
+// (400/401/403) still log out inside requestTokenRefresh.
+const getAccessTokenLenient = async () => {
+  const store = getStore();
+  const authState = store?.getState()?.auth;
+  let token = authState?.token ?? null;
+
+  if ((!token || shouldRefreshToken(token, authState?.expiresAt)) && authState?.refreshToken) {
+    try {
+      const refreshedSession = await requestTokenRefresh(store);
+      token = refreshedSession?.token ?? token;
+    } catch {
+      // core backend unreachable — proceed with whatever token we hold;
+      // the target backend decides whether it needs one
+    }
+  }
+
+  return token;
+};
+
 const resolveAuthHeaders = async (headers) => {
   const nextHeaders = new globalThis.Headers(headers ?? {});
 
@@ -132,12 +209,91 @@ const resolveAuthHeaders = async (headers) => {
 };
 
 export const authFetch = async (input, init = {}) => {
-  const { headers, ...restInit } = init;
+  const { headers, skipAuth, skipUnauthorizedLogout, ...restInit } = init;
+  const store = getStore();
+  const resolvedHeaders = skipAuth
+    ? new globalThis.Headers(headers ?? {})
+    : await resolveAuthHeaders(headers);
 
-  return fetch(input, {
+  const response = await fetch(input, {
     ...restInit,
-    headers: await resolveAuthHeaders(headers),
+    headers: resolvedHeaders,
   });
+
+  if (response.status !== 401 || skipAuth) {
+    return response;
+  }
+
+  if (!store?.getState()?.auth?.refreshToken) {
+    if (!skipUnauthorizedLogout) {
+      store?.dispatch(logout());
+      redirectToLogin();
+    }
+    return response;
+  }
+
+  try {
+    const refreshedSession = await requestTokenRefresh(store);
+    const retryHeaders = new globalThis.Headers(resolvedHeaders);
+    retryHeaders.set('Authorization', `Bearer ${refreshedSession.token}`);
+
+    const retryResponse = await fetch(input, {
+      ...restInit,
+      headers: retryHeaders,
+    });
+
+    return retryResponse;
+  } catch {
+    return response;
+  }
+};
+
+const finishResponseSpan = (response) => {
+  const span = response.config?._otSpan;
+
+  if (!span) return;
+
+  span.setAttribute('http.status_code', response.status);
+  span.setStatus({ code: SpanStatusCode.OK });
+  span.end();
+};
+
+const finishErrorSpan = (error) => {
+  const span = error.config?._otSpan ?? error?.response?.config?._otSpan;
+
+  if (!span) return;
+
+  if (error.response) {
+    span.setAttribute('http.status_code', error.response.status);
+  }
+  span.setStatus({ code: SpanStatusCode.ERROR, message: error.message });
+  span.end();
+};
+
+const shouldRetryAfterAuthRefresh = (error, originalRequest, store) =>
+  error.response?.status === 401 &&
+  originalRequest &&
+  !originalRequest.skipAuth &&
+  !originalRequest._retry &&
+  store?.getState()?.auth?.refreshToken;
+
+const normalizeErrorResponseMessage = (error) => {
+  if (error.response?.status === 403) {
+    if (!error.response.data?.message && !error.response.data?.error) {
+      error.response.data = {
+        message: "You don't have permission to perform this action.",
+      };
+    }
+    return;
+  }
+
+  if (error.response?.status >= 500) {
+    if (!error.response.data?.message && !error.response.data?.error) {
+      error.response.data = {
+        message: 'A server error occurred. Please try again later.',
+      };
+    }
+  }
 };
 
 const apiClient = axios.create({
@@ -149,17 +305,31 @@ apiClient.interceptors.request.use(
   async (config) => {
     // Re-resolve on every request so a URL entered in the login form
     // takes effect without restarting the app
-    config.baseURL = getBackendBaseUrl();
+    const requestPath = String(config.url || '').split(/[?#]/, 1)[0];
+    const isHarnessRequest = requestPath.startsWith('/api/v1/harness');
+    if (requestPath.startsWith('/api/v1/signal')) {
+      config.baseURL = getSignalBackendBaseUrl();
+    } else if (isHarnessRequest) {
+      config.baseURL = getHarnessBackendBaseUrl();
+    } else if (!config.preserveBaseURL && CORE_AUTH_PATHS.has(requestPath)) {
+      config.baseURL = getCoreBackendBaseUrl();
+    } else if (!config.preserveBaseURL) {
+      config.baseURL = getBackendBaseUrl();
+    }
 
     if (config.skipAuth) {
       return config;
     }
 
     const restConfig = config;
-    const token = await getValidAccessToken();
-    const headers = { ...(restConfig.headers ?? {}) };
+    // Harness has its own auth story — never let a dead core-backend refresh
+    // block gateway traffic (see getAccessTokenLenient)
+    const token = isHarnessRequest ? await getAccessTokenLenient() : await getValidAccessToken();
+    const headers = { ...restConfig.headers };
 
-    headers.Authorization = headers.Authorization || `Bearer ${token}`;
+    if (token) {
+      headers.Authorization = headers.Authorization || `Bearer ${token}`;
+    }
 
     const isFormData = typeof FormData !== 'undefined' && restConfig.data instanceof FormData;
 
@@ -196,13 +366,7 @@ apiClient.interceptors.request.use(
 apiClient.interceptors.response.use(
   (response) => {
     try {
-      const span = response.config?._otSpan;
-
-      if (span) {
-        span.setAttribute('http.status_code', response.status);
-        span.setStatus({ code: SpanStatusCode.OK });
-        span.end();
-      }
+      finishResponseSpan(response);
     } catch {
       console.error('Error finishing span for response');
     }
@@ -211,15 +375,7 @@ apiClient.interceptors.response.use(
   },
   async (error) => {
     try {
-      const span = error.config?._otSpan ?? error?.response?.config?._otSpan;
-
-      if (span) {
-        if (error.response) {
-          span.setAttribute('http.status_code', error.response.status);
-        }
-        span.setStatus({ code: SpanStatusCode.ERROR, message: error.message });
-        span.end();
-      }
+      finishErrorSpan(error);
     } catch {
       /* ignore tracing cleanup errors */
     }
@@ -227,13 +383,7 @@ apiClient.interceptors.response.use(
     const store = getStore();
     const originalRequest = error.config;
 
-    if (
-      error.response?.status === 401 &&
-      originalRequest &&
-      !originalRequest.skipAuth &&
-      !originalRequest._retry &&
-      store?.getState()?.auth?.refreshToken
-    ) {
+    if (shouldRetryAfterAuthRefresh(error, originalRequest, store)) {
       try {
         originalRequest._retry = true;
         const refreshedSession = await requestTokenRefresh(store);
@@ -241,7 +391,7 @@ apiClient.interceptors.response.use(
         return apiClient({
           ...originalRequest,
           headers: {
-            ...(originalRequest.headers ?? {}),
+            ...originalRequest.headers,
             Authorization: `Bearer ${refreshedSession.token}`,
           },
         });
@@ -250,7 +400,11 @@ apiClient.interceptors.response.use(
       }
     }
 
-    if (error.response?.status === 401) {
+    if (
+      error.response?.status === 401 &&
+      !originalRequest?._retry &&
+      !originalRequest?.skipUnauthorizedLogout
+    ) {
       store?.dispatch(logout());
       redirectToLogin();
     }
@@ -263,19 +417,7 @@ apiClient.interceptors.response.use(
 
     // Normalise 403 and 5xx responses so every caller always gets a readable message.
     // Individual thunks/components decide whether to toast or show inline — no UX here.
-    if (error.response?.status === 403) {
-      if (!error.response.data?.message && !error.response.data?.error) {
-        error.response.data = {
-          message: "You don't have permission to perform this action.",
-        };
-      }
-    } else if (error.response?.status >= 500) {
-      if (!error.response.data?.message && !error.response.data?.error) {
-        error.response.data = {
-          message: 'A server error occurred. Please try again later.',
-        };
-      }
-    }
+    normalizeErrorResponseMessage(error);
 
     throw error;
   }

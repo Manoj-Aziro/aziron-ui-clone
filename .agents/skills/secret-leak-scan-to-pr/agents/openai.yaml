@@ -1,0 +1,4 @@
+interface:
+  display_name: "Secret Leak Scan to PR"
+  short_description: "Find and remediate secret leaks"
+  default_prompt: "Use $secret-leak-scan-to-pr to detect and remediate leaked secrets, unsafe config, and committed sensitive values in Aziron UI."

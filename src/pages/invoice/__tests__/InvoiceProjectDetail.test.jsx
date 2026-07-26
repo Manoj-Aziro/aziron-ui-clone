@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   setSearchParams: vi.fn(),
   authUser: { username: 'admin', roles: ['ar_admin'] },
   isArAdmin: true,
+  isFinanceUser: true,
   state: {
     project: {
       currentProject: {
@@ -61,6 +62,7 @@ vi.mock('sonner', () => ({
 vi.mock('@/hooks/use-auth', () => ({
   useAuthUser: () => mocks.authUser,
   isArAdmin: () => mocks.isArAdmin,
+  isFinanceUser: () => mocks.isFinanceUser,
 }));
 
 vi.mock('@/redux/slices/projectSlice', () => ({
@@ -90,7 +92,11 @@ vi.mock('@/lib/backendUrl', () => ({
 
 vi.mock('@/components/invoice/EntitySearchSelect', () => ({
   EntitySearchSelect: ({ value, onValueChange }) => (
-    <select data-testid="entity-select" value={value} onChange={(e) => onValueChange(e.target.value)}>
+    <select
+      data-testid="entity-select"
+      value={value}
+      onChange={(e) => onValueChange(e.target.value)}
+    >
       <option value="c1">Acme Inc</option>
     </select>
   ),
@@ -118,6 +124,7 @@ describe('InvoiceProjectDetail', () => {
     mocks.params = { projectId: 'p1' };
     mocks.searchParams = new URLSearchParams('');
     mocks.isArAdmin = true;
+    mocks.isFinanceUser = true;
     mocks.state.project.currentProject = {
       id: 'p1',
       name: 'Acme Project',
@@ -151,11 +158,13 @@ describe('InvoiceProjectDetail', () => {
     expect(await screen.findByText('Edit Project')).toBeTruthy();
   });
 
-  it('hides admin actions when not ar admin', async () => {
+  it('shows management actions for ar_user finance users', async () => {
     mocks.isArAdmin = false;
+    mocks.isFinanceUser = true;
     render(<InvoiceProjectDetail />);
     await screen.findByRole('heading', { name: 'Acme Project' });
-    expect(screen.queryByRole('button', { name: /Edit/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /Edit/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Upload document/ })).toBeTruthy();
   });
 
   it('renders documents tab empty state when tab is documents', async () => {
@@ -228,11 +237,23 @@ describe('InvoiceProjectDetail', () => {
     render(<InvoiceProjectDetail />);
     fireEvent.click(await screen.findByRole('button', { name: /Edit/ }));
     await screen.findByText('Edit Project');
-    const dialogCancel = screen
-      .getAllByRole('button', { name: 'Cancel' })
-      .slice(-1)[0];
+    const dialogCancel = screen.getAllByRole('button', { name: 'Cancel' }).slice(-1)[0];
     fireEvent.click(dialogCancel);
     await waitFor(() => expect(screen.queryByText('Edit Project')).toBeNull());
+  });
+
+  it('regenerates project_code from the shared helper after clearing it in edit mode', async () => {
+    render(<InvoiceProjectDetail />);
+    fireEvent.click(await screen.findByRole('button', { name: /Edit/ }));
+    await screen.findByText('Edit Project');
+
+    const codeInput = screen.getByPlaceholderText('PROJ-2026-001');
+    fireEvent.change(codeInput, { target: { value: '' } });
+
+    const nameInput = screen.getByPlaceholderText('Project name');
+    fireEvent.change(nameInput, { target: { value: 'New Project Name' } });
+
+    expect(codeInput.value).toMatch(/^ACM-NEWPR-[A-Z0-9]{4}$/);
   });
 
   it('drives dialog form-field handlers (name, project code, gst switch)', async () => {

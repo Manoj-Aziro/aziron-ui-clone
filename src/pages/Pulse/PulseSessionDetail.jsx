@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { findingTone, relativeTime } from '@/lib/pulse/format';
 import {
@@ -38,6 +39,7 @@ import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/use-auth';
 import { getBackendBaseUrl } from '@/lib/backendUrl';
 import { buildPipeline } from '@/lib/pulseTimeline';
+import { isQueuedCommand, queuedCommandMessage } from '@/services/pulseCommandResult';
 import { pulseApi, pulseEventsUrl } from '@/services/pulseApiService';
 
 const typeIcon = {
@@ -54,6 +56,35 @@ const sessionTone = {
 };
 
 const activeSessionStatuses = new Set(['running', 'queued', 'pending']);
+const SESSION_DETAIL_LIVE_QUERY_OPTIONS = {
+  staleTime: 30 * 1000,
+  refetchOnMount: false,
+};
+const sessionDetailQueryKey = {
+  session: (sessionId) => ['pulse', 'session-detail', sessionId, 'session'],
+  events: (sessionId) => ['pulse', 'session-detail', sessionId, 'events'],
+  output: (sessionId, sessionType) => ['pulse', 'session-detail', sessionId, 'output', sessionType],
+  feedback: (sessionId) => ['pulse', 'session-detail', sessionId, 'feedback'],
+  context: (sessionId) => ['pulse', 'session-detail', sessionId, 'context'],
+  evidence: (sessionId) => ['pulse', 'session-detail', sessionId, 'evidence'],
+  flowRun: (flowRunId) => ['pulse', 'flow-run', flowRunId],
+};
+
+// readFixInstruction returns the instruction that drove a fix session — the "@aziron fix ..."
+// GitHub comment text. New fix sessions store it at metadata.task_prompt; older ones only carried
+// it inside the internal queued_request blob, so fall back to parsing that. Empty for non-fix.
+function readFixInstruction(session) {
+  if (session?.session_type !== 'fix') return '';
+  const direct = session?.metadata?.task_prompt;
+  if (direct && String(direct).trim()) return String(direct).trim();
+  try {
+    const qr = session?.metadata?.queued_request;
+    const parsed = typeof qr === 'string' ? JSON.parse(qr) : qr;
+    return String(parsed?.TaskPrompt || '').trim();
+  } catch {
+    return '';
+  }
+}
 
 // A requeue / runner-down event in the feed → the live editor is paused.
 function hasPauseSignal(events = []) {
@@ -282,51 +313,142 @@ export default function PulseSessionDetail() {
 
 function PulseSessionDetailContent({ sessionId }) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { token } = useAuth();
-  const [session, setSession] = useState(null);
-  const [events, setEvents] = useState([]);
-  const [output, setOutput] = useState(null);
-  const [contextBundles, setContextBundles] = useState([]);
-  const [evidenceItems, setEvidenceItems] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [retriggering, setRetriggering] = useState(false);
-  const [stopping, setStopping] = useState(false);
   const [fixingFindingID, setFixingFindingID] = useState('');
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [workspaceTab, setWorkspaceTab] = useState('changes');
-  const [flowRunLink, setFlowRunLink] = useState({ flowRunId: '', href: '' });
-  const loadInFlightRef = useRef(false);
+  const loadErrorRef = useRef(null);
   const lastTimelineSignatureRef = useRef('');
+  const {
+    data: session,
+    isLoading: sessionLoading,
+    error: sessionError,
+  } = useQuery({
+    queryKey: sessionDetailQueryKey.session(sessionId),
+    queryFn: () => pulseApi.session(sessionId),
+    refetchInterval: (query) =>
+      activeSessionStatuses.has(query.state.data?.status) ? 5000 : false,
+    ...SESSION_DETAIL_LIVE_QUERY_OPTIONS,
+  });
   const flowRunId = session?.flow_run_id || '';
   const currentSessionId = session?.id || '';
-  const flowRunHref = flowRunLink.flowRunId === flowRunId ? flowRunLink.href : '';
+  const sessionType = session?.session_type || '';
 
-  // Flow-stage sessions link back to their flow-run view; the route needs the definition id,
-  // which the flow-run record carries.
+  const eventsQuery = useQuery({
+    queryKey: sessionDetailQueryKey.events(sessionId),
+    queryFn: async () => {
+      try {
+        return await pulseApi.sessionEvents(sessionId);
+      } catch {
+        return { events: [] };
+      }
+    },
+    enabled: Boolean(sessionId),
+    ...SESSION_DETAIL_LIVE_QUERY_OPTIONS,
+  });
+  const events = useMemo(() => eventsQuery.data?.events || [], [eventsQuery.data]);
+
+  const outputQuery = useQuery({
+    queryKey: sessionDetailQueryKey.output(sessionId, sessionType || 'unknown'),
+    queryFn: async () => {
+      try {
+        if (sessionType === 'pr_review') return await pulseApi.prReview(sessionId);
+        if (sessionType === 'rca') return await pulseApi.rca(sessionId);
+        if (sessionType === 'fix') return await pulseApi.fix(sessionId);
+        return null;
+      } catch {
+        return null;
+      }
+    },
+    enabled: Boolean(sessionId && sessionType),
+    refetchInterval: activeSessionStatuses.has(session?.status) ? 5000 : false,
+    ...SESSION_DETAIL_LIVE_QUERY_OPTIONS,
+  });
+  const output = outputQuery.data ?? null;
+
+  const feedbackQuery = useQuery({
+    queryKey: sessionDetailQueryKey.feedback(sessionId),
+    queryFn: async () => {
+      try {
+        return await pulseApi.sessionFeedback(sessionId);
+      } catch {
+        return { events: [] };
+      }
+    },
+    enabled: Boolean(sessionId && sessionType === 'pr_review'),
+    ...SESSION_DETAIL_LIVE_QUERY_OPTIONS,
+  });
+  const feedbackEvents = useMemo(
+    () => (Array.isArray(feedbackQuery.data?.events) ? feedbackQuery.data.events : []),
+    [feedbackQuery.data]
+  );
+
+  const contextQuery = useQuery({
+    queryKey: sessionDetailQueryKey.context(sessionId),
+    queryFn: async () => {
+      try {
+        return await pulseApi.sessionContext(sessionId);
+      } catch {
+        return { bundles: [] };
+      }
+    },
+    enabled: Boolean(sessionId),
+    ...SESSION_DETAIL_LIVE_QUERY_OPTIONS,
+  });
+  const contextBundles = contextQuery.data?.bundles || [];
+
+  const evidenceQuery = useQuery({
+    queryKey: sessionDetailQueryKey.evidence(sessionId),
+    queryFn: async () => {
+      try {
+        return await pulseApi.sessionEvidence(sessionId);
+      } catch {
+        return { evidence: [] };
+      }
+    },
+    enabled: Boolean(sessionId),
+    ...SESSION_DETAIL_LIVE_QUERY_OPTIONS,
+  });
+  const evidenceItems = evidenceQuery.data?.evidence || [];
+
+  const flowRunQuery = useQuery({
+    queryKey: sessionDetailQueryKey.flowRun(flowRunId),
+    queryFn: async () => {
+      try {
+        return await pulseApi.flowRun(flowRunId);
+      } catch {
+        return null;
+      }
+    },
+    enabled: Boolean(flowRunId),
+    ...SESSION_DETAIL_LIVE_QUERY_OPTIONS,
+  });
+  const flowRunHref = useMemo(() => {
+    const defId = flowRunQuery.data?.run?.flow_definition_id;
+    return flowRunId && defId ? `/pulse/flows/${defId}/runs/${flowRunId}` : '';
+  }, [flowRunId, flowRunQuery.data]);
+
+  const loading =
+    sessionLoading ||
+    (Boolean(session) &&
+      (eventsQuery.isPending ||
+        outputQuery.isPending ||
+        contextQuery.isPending ||
+        evidenceQuery.isPending));
+
   useEffect(() => {
-    if (!flowRunId) {
-      return undefined;
+    if (!sessionError || loadErrorRef.current === sessionError) {
+      return;
     }
-    let cancelled = false;
-    pulseApi
-      .flowRun(flowRunId)
-      .then((data) => {
-        if (cancelled) return;
-        const defId = data?.run?.flow_definition_id;
-        setFlowRunLink({
-          flowRunId,
-          href: defId ? `/pulse/flows/${defId}/runs/${flowRunId}` : '',
-        });
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setFlowRunLink({ flowRunId, href: '' });
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [flowRunId]);
+    loadErrorRef.current = sessionError;
+    toast.error(sessionError.message || 'Failed to load session');
+  }, [sessionError]);
+
+  useEffect(() => {
+    if (!flowRunHref) return;
+    navigate(flowRunHref, { replace: true });
+  }, [flowRunHref, navigate]);
 
   const Icon = useMemo(
     () => typeIcon[session?.session_type] || ShieldCheck,
@@ -359,80 +481,6 @@ function PulseSessionDetailContent({ sessionId }) {
   const hasLiveIde = Boolean(liveIde?.runner_pod && liveIde?.port);
   const sessionIdeWorkspacePath = `/api/v1/pulse/sessions/${encodeURIComponent(sessionId)}/ide/`;
 
-  const load = useCallback(
-    async (options = {}) => {
-      const { silent = false, skipEvents = false } = options;
-      if (silent && loadInFlightRef.current) return;
-      loadInFlightRef.current = true;
-      try {
-        const sessionRes = await pulseApi.session(sessionId);
-        setSession(sessionRes);
-
-        const requests = [];
-        if (!skipEvents) {
-          requests.push(pulseApi.sessionEvents(sessionId));
-        } else {
-          requests.push(Promise.resolve(null));
-        }
-
-        if (sessionRes.session_type === 'pr_review') {
-          requests.push(pulseApi.prReview(sessionId));
-        } else if (sessionRes.session_type === 'rca') {
-          requests.push(pulseApi.rca(sessionId));
-        } else if (sessionRes.session_type === 'fix') {
-          requests.push(pulseApi.fix(sessionId));
-        } else {
-          requests.push(Promise.resolve(null));
-        }
-
-        requests.push(pulseApi.sessionContext(sessionId), pulseApi.sessionEvidence(sessionId));
-
-        const [eventsRes, outputRes, contextRes, evidenceRes] = await Promise.allSettled(requests);
-        if (eventsRes.status === 'fulfilled' && eventsRes.value) {
-          const nextEvents = eventsRes.value?.events || [];
-          setEvents((prev) => {
-            const merged = mergeEvents(prev, nextEvents);
-            lastTimelineSignatureRef.current = timelineSignature(merged);
-            return merged;
-          });
-        }
-        if (outputRes.status === 'fulfilled') {
-          setOutput(outputRes.value);
-        } else if (!activeSessionStatuses.has(sessionRes.status)) {
-          setOutput(null);
-        }
-        if (contextRes.status === 'fulfilled') {
-          setContextBundles(contextRes.value?.bundles || []);
-        }
-        if (evidenceRes.status === 'fulfilled') {
-          setEvidenceItems(evidenceRes.value?.evidence || []);
-        }
-      } catch (error) {
-        if (!silent) {
-          toast.error(error.message || 'Failed to load session');
-        }
-      } finally {
-        loadInFlightRef.current = false;
-        if (!silent) {
-          setLoading(false);
-        }
-      }
-    },
-    [sessionId]
-  );
-
-  useEffect(() => {
-    let cancelled = false;
-    Promise.resolve().then(() => {
-      if (!cancelled) {
-        load();
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [load]);
-
   useEffect(() => {
     let source;
     let cancelled = false;
@@ -446,15 +494,35 @@ function PulseSessionDetailContent({ sessionId }) {
             const nextEvents = payload.events || [];
             // Merge (not replace): the stream carries only a recent window; replacing dropped the
             // earliest steps (plan/searches) once the run got chatty. mergeEvents unions by id.
-            setEvents((prev) => {
-              const merged = mergeEvents(prev, nextEvents);
+            queryClient.setQueryData(sessionDetailQueryKey.events(sessionId), (prev) => {
+              const merged = mergeEvents(prev?.events || [], nextEvents);
               const signature = timelineSignature(merged);
               if (signature !== lastTimelineSignatureRef.current) {
                 lastTimelineSignatureRef.current = signature;
-                // Refresh the non-event panels (status, pr_url, output) without touching events.
-                load({ silent: true, skipEvents: true });
+                queryClient.invalidateQueries({
+                  queryKey: sessionDetailQueryKey.session(sessionId),
+                  exact: true,
+                  refetchType: 'active',
+                });
+                if (sessionType) {
+                  queryClient.invalidateQueries({
+                    queryKey: sessionDetailQueryKey.output(sessionId, sessionType),
+                    exact: true,
+                    refetchType: 'active',
+                  });
+                }
+                queryClient.invalidateQueries({
+                  queryKey: sessionDetailQueryKey.context(sessionId),
+                  exact: true,
+                  refetchType: 'active',
+                });
+                queryClient.invalidateQueries({
+                  queryKey: sessionDetailQueryKey.evidence(sessionId),
+                  exact: true,
+                  refetchType: 'active',
+                });
               }
-              return merged;
+              return { ...(prev || {}), events: merged };
             });
           } catch {
             /* ignore malformed stream events */
@@ -466,60 +534,63 @@ function PulseSessionDetailContent({ sessionId }) {
       cancelled = true;
       source?.close();
     };
-  }, [load, sessionId]);
+  }, [queryClient, sessionId, sessionType]);
 
-  useEffect(() => {
-    if (!activeSessionStatuses.has(session?.status)) return undefined;
-    const interval = window.setInterval(() => {
-      load({ silent: true });
-    }, 5000);
-    return () => window.clearInterval(interval);
-  }, [load, session?.status]);
+  const { mutateAsync: retriggerAsync, isPending: retriggering } = useMutation({
+    mutationFn: (id) => pulseApi.retriggerSession(id),
+  });
 
   const retrigger = useCallback(async () => {
     const type = session?.session_type;
     if (!session?.id || (type !== 'pr_review' && type !== 'rca')) return;
     const label = type === 'rca' ? 'RCA' : 'PR review';
-    setRetriggering(true);
     try {
-      const nextSession = await pulseApi.retriggerSession(session.id);
+      const nextSession = await retriggerAsync(session.id);
       toast.success(`${label} re-run started`);
       if (nextSession?.id) {
         navigate(`/pulse/sessions/${nextSession.id}`);
       } else {
-        await load();
+        queryClient.invalidateQueries({ queryKey: ['pulse', 'session-detail', sessionId] });
       }
     } catch (error) {
       toast.error(error.message || `Failed to re-run ${label}`);
-    } finally {
-      setRetriggering(false);
     }
-  }, [load, navigate, session]);
+  }, [navigate, queryClient, retriggerAsync, session, sessionId]);
+
+  const { mutateAsync: cancelSessionAsync, isPending: stopping } = useMutation({
+    mutationFn: (id) => pulseApi.cancelSession(id),
+  });
 
   const stopSession = useCallback(async () => {
     if (!currentSessionId) return;
-    setStopping(true);
     try {
-      await pulseApi.cancelSession(currentSessionId);
+      await cancelSessionAsync(currentSessionId);
       toast.success('Session stopped');
-      await load();
+      await queryClient.invalidateQueries({ queryKey: ['pulse', 'session-detail', sessionId] });
     } catch (error) {
       toast.error(error.message || 'Failed to stop session');
-    } finally {
-      setStopping(false);
     }
-  }, [currentSessionId, load]);
+  }, [cancelSessionAsync, currentSessionId, queryClient, sessionId]);
+
+  const { mutateAsync: startFindingFixAsync } = useMutation({
+    mutationFn: ({ findingId }) =>
+      pulseApi.startFindingFix(currentSessionId, findingId, {
+        provision_pod: true,
+        auto_approve: true,
+      }),
+  });
 
   const generateFindingFix = useCallback(
     async (finding) => {
       if (!currentSessionId || !finding?.finding_id) return;
       setFixingFindingID(finding.finding_id);
       try {
-        const fixFlow = await pulseApi.startFindingFix(currentSessionId, finding.finding_id, {
-          provision_pod: true,
-          auto_approve: true,
-        });
-        if (fixFlow?.flow_run_id && fixFlow?.flow_definition_id) {
+        const fixFlow = await startFindingFixAsync({ findingId: finding.finding_id });
+        // Command control queues the fix and creates the flow run later. Without this branch a
+        // successfully queued fix fell through and reported "Fix flow was not created".
+        if (isQueuedCommand(fixFlow)) {
+          toast.success(queuedCommandMessage(fixFlow, 'Fix'));
+        } else if (fixFlow?.flow_run_id && fixFlow?.flow_definition_id) {
           toast.success('Multi-mode fix flow started');
           navigate(`/pulse/flows/${fixFlow.flow_definition_id}/runs/${fixFlow.flow_run_id}`);
         } else {
@@ -531,7 +602,37 @@ function PulseSessionDetailContent({ sessionId }) {
         setFixingFindingID('');
       }
     },
-    [currentSessionId, navigate]
+    [currentSessionId, navigate, startFindingFixAsync]
+  );
+
+  const { mutateAsync: submitFindingFeedbackAsync } = useMutation({
+    mutationFn: ({ findingId, action, category }) =>
+      pulseApi.submitFindingFeedback(currentSessionId, findingId, {
+        action,
+        category,
+      }),
+  });
+
+  const submitFindingFeedback = useCallback(
+    async (finding, action) => {
+      if (!currentSessionId || !finding?.finding_id) return null;
+      try {
+        const ack = await submitFindingFeedbackAsync({
+          findingId: finding.finding_id,
+          action,
+          category: finding.category,
+        });
+        queryClient.invalidateQueries({
+          queryKey: sessionDetailQueryKey.feedback(currentSessionId),
+        });
+        toast.success(ack?.message || 'Feedback recorded');
+        return ack;
+      } catch (error) {
+        toast.error(error.message || 'Failed to record feedback');
+        throw error;
+      }
+    },
+    [currentSessionId, queryClient, submitFindingFeedbackAsync]
   );
 
   const openWorkspace = useCallback((tab) => {
@@ -545,6 +646,14 @@ function PulseSessionDetailContent({ sessionId }) {
 
   if (!session) {
     return <div className="p-6 text-sm text-muted-foreground">Session not found.</div>;
+  }
+
+  if (session.flow_run_id && flowRunQuery.isPending) {
+    return <div className="p-6 text-sm text-muted-foreground">Opening flow run...</div>;
+  }
+
+  if (session.flow_run_id && flowRunHref) {
+    return <div className="p-6 text-sm text-muted-foreground">Opening flow run...</div>;
   }
 
   const sessionActive = activeSessionStatuses.has(session.status);
@@ -578,6 +687,11 @@ function PulseSessionDetailContent({ sessionId }) {
     '';
   const model = session.metadata?.model || session.model || workspace?.model || '';
   const runnerPod = liveIde?.runner_pod || session.metadata?.runner_pod || '';
+  // The instruction that drove a fix — i.e. the "@aziron fix ..." GitHub comment text. New fix
+  // sessions store it cleanly at metadata.task_prompt; older ones only carried it inside the
+  // internal queued_request blob, so readFixInstruction falls back to that. Plain value (not a
+  // hook) so it sits safely after the component's early returns.
+  const fixInstruction = readFixInstruction(session);
 
   // Lifecycle state for the gated editor: ready when an IDE endpoint exists; paused on a
   // requeue/down signal; preparing while a fix is still warming up; otherwise paused (changes
@@ -600,10 +714,12 @@ function PulseSessionDetailContent({ sessionId }) {
           events={events}
           output={output}
           contextBundles={contextBundles}
+          feedbackEvents={feedbackEvents}
           pipeline={pipeline}
           sessionActive={sessionActive}
           onGenerateFix={generateFindingFix}
           fixingFindingID={fixingFindingID}
+          onSubmitFeedback={submitFindingFeedback}
           onRetrigger={retrigger}
           retriggering={retriggering}
         />
@@ -805,10 +921,12 @@ function PulseSessionDetailContent({ sessionId }) {
           events={events}
           output={output}
           contextBundles={contextBundles}
+          feedbackEvents={feedbackEvents}
           pipeline={pipeline}
           sessionActive={sessionActive}
           onGenerateFix={generateFindingFix}
           fixingFindingID={fixingFindingID}
+          onSubmitFeedback={submitFindingFeedback}
         />
       ) : (
         <>
@@ -826,6 +944,20 @@ function PulseSessionDetailContent({ sessionId }) {
             </section>
 
             <div className="flex flex-col gap-4">
+              {/* Fix request: the @aziron fix GitHub comment that drove this fix session. */}
+              {isFix && fixInstruction ? (
+                <section className="rounded-xl border bg-background p-4 shadow-sm">
+                  <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold">
+                    <FileText className="h-4 w-4 text-muted-foreground" /> Fix request
+                  </h2>
+                  <p className="whitespace-pre-wrap break-words text-sm text-foreground">
+                    {fixInstruction}
+                  </p>
+                  <p className="mt-2 text-[11px] text-muted-foreground">
+                    From the @aziron fix GitHub comment
+                  </p>
+                </section>
+              ) : null}
               {/* Workspace panel (fix sessions) */}
               {isFix ? (
                 <section className="rounded-xl border bg-background p-4 shadow-sm">
@@ -1050,7 +1182,9 @@ function PulseSessionDetailContent({ sessionId }) {
           workspacePath={!workspacePulseId && hasLiveIde ? sessionIdeWorkspacePath : undefined}
           label={sessionId}
           newTabHref={workspaceHref || undefined}
-          onRetry={() => load()}
+          onRetry={() =>
+            queryClient.invalidateQueries({ queryKey: ['pulse', 'session-detail', sessionId] })
+          }
         />
       ) : null}
     </div>

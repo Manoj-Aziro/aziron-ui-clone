@@ -198,7 +198,7 @@ describe('apiService', () => {
     });
   });
 
-  it('calls vault and settings API key endpoints', () => {
+  it('calls vault endpoints', () => {
     api.getVaults();
     api.getVault('k1');
     api.getVaultValue('k1');
@@ -206,38 +206,12 @@ describe('apiService', () => {
     api.updateVault('k1', { value: 'x' });
     api.deleteVault('k1');
 
-    api.getProviderKeys();
-    api.getProviders();
-    api.getAllowedProviders();
-    api.createProviderKey({ provider: 'p' });
-    api.validateProviderKey({ provider: 'p' });
-    api.deleteProviderKey('k2');
-    api.getProviderKey('k2', { params: { include: 'x' } });
-    api.grantProviderPermission({ user: 'u' });
-    api.deleteProviderPermission('k2', 'u');
-    api.getAllowedApiKeyModels('k2');
-    api.updateProviderKey({ key: 'k2' });
-
     expect(apiClientMock.get).toHaveBeenCalledWith('/vaults');
     expect(apiClientMock.get).toHaveBeenCalledWith('/vaults/k1');
     expect(apiClientMock.get).toHaveBeenCalledWith('/vaults/k1/value');
     expect(apiClientMock.post).toHaveBeenCalledWith('/vaults', { name: 'v' });
     expect(apiClientMock.put).toHaveBeenCalledWith('/vaults/k1', { value: 'x' });
     expect(apiClientMock.delete).toHaveBeenCalledWith('/vaults/k1');
-
-    expect(apiClientMock.get).toHaveBeenCalledWith('/settings/keys');
-    expect(apiClientMock.get).toHaveBeenCalledWith('/settings/providers');
-    expect(apiClientMock.get).toHaveBeenCalledWith('/settings/allowed-providers');
-    expect(apiClientMock.post).toHaveBeenCalledWith('/settings/keys/create', { provider: 'p' });
-    expect(apiClientMock.post).toHaveBeenCalledWith('/settings/keys/validate', { provider: 'p' });
-    expect(apiClientMock.delete).toHaveBeenCalledWith('/settings/keys/k2');
-    expect(apiClientMock.get).toHaveBeenCalledWith('/settings/keys/k2/detail', {
-      params: { include: 'x' },
-    });
-    expect(apiClientMock.post).toHaveBeenCalledWith('/settings/keys/grant', { user: 'u' });
-    expect(apiClientMock.delete).toHaveBeenCalledWith('/settings/keys/k2/users/u');
-    expect(apiClientMock.get).toHaveBeenCalledWith('/settings/keys/k2/models');
-    expect(apiClientMock.put).toHaveBeenCalledWith('/settings/keys/create', { key: 'k2' });
   });
 
   it('calls agent contexts, publish/unpublish, delete and conversation helpers', () => {
@@ -309,7 +283,9 @@ describe('apiService', () => {
       stage: 'staging',
       task_params: { temperature: 1 },
     });
-    expect(apiClientMock.get).toHaveBeenCalledWith('/api/v1/models/workspace-models?notebook_name=nb');
+    expect(apiClientMock.get).toHaveBeenCalledWith(
+      '/api/v1/models/workspace-models?notebook_name=nb'
+    );
     expect(apiClientMock.get).toHaveBeenCalledWith(
       '/api/v1/models/workspace-models?notebook_name=nb&include_debug=1'
     );
@@ -421,9 +397,9 @@ describe('apiService streaming helpers', () => {
 
   it('notebookAIGenerate throws when response is not ok', async () => {
     global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 500 });
-    await expect(
-      api.notebookAIGenerate({ prompt: 'p' }, vi.fn(), vi.fn())
-    ).rejects.toThrow('AI generate failed: 500');
+    await expect(api.notebookAIGenerate({ prompt: 'p' }, vi.fn(), vi.fn())).rejects.toThrow(
+      'AI generate failed: 500'
+    );
   });
 
   it('notebookAIGenerateNotebook streams blocks then done with total', async () => {
@@ -442,9 +418,9 @@ describe('apiService streaming helpers', () => {
 
   it('notebookAIGenerateNotebook throws on a bad response', async () => {
     global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 503 });
-    await expect(
-      api.notebookAIGenerateNotebook({ prompt: 'p' }, vi.fn(), vi.fn())
-    ).rejects.toThrow('AI generate-notebook failed: 503');
+    await expect(api.notebookAIGenerateNotebook({ prompt: 'p' }, vi.fn(), vi.fn())).rejects.toThrow(
+      'AI generate-notebook failed: 503'
+    );
   });
 
   it('notebookAICellDiff returns parsed json on success', async () => {

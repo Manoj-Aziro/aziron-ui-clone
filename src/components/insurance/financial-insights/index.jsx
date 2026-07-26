@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import PropTypes from 'prop-types';
 import { FinancialStats } from './FinancialStats';
 import { PremiumTrendChart } from './PremiumTrendChart';
 import { DependentCostTable } from './DependentCostTable';
@@ -13,6 +14,24 @@ import {
 } from './utils';
 import { fetchBatchSummary, transformBatchSummary } from '../overview/api-batch-summary';
 import { fetchBatchConfigs, getActiveBatchConfig } from '../common/api-batches';
+
+const getFinancialMetricTotals = ({ batchSummary, filterMode, filteredEmps, locationRows }) => {
+  if (filterMode === 'batch' && batchSummary) {
+    return {
+      totalPremium: batchSummary.rangePremium,
+      totalEmployees: batchSummary.metrics.total,
+      totalEnrolled: batchSummary.metrics.completed,
+    };
+  }
+
+  return {
+    totalPremium: filteredEmps
+      .filter((employee) => employee.status === 'approved')
+      .reduce((sum, employee) => sum + employee.cost, 0),
+    totalEmployees: locationRows.reduce((sum, row) => sum + row.employees, 0),
+    totalEnrolled: locationRows.reduce((sum, row) => sum + row.enrolled, 0),
+  };
+};
 
 export default function FinancialTab({ filterMode, activeBatch, selectedMonth, fromDate, toDate }) {
   // Shared batch configs (cached by React Query)
@@ -87,20 +106,12 @@ export default function FinancialTab({ filterMode, activeBatch, selectedMonth, f
   // ── Financial stats ──
   // In batch mode derive directly from the batch-summary API numbers so they
   // stay consistent even when individual enrollment records have empty locations.
-  const totalPremium =
-    filterMode === 'batch' && batchSummary
-      ? batchSummary.rangePremium
-      : filteredEmps.filter((e) => e.status === 'approved').reduce((s, e) => s + e.cost, 0);
-
-  const totalEmployees =
-    filterMode === 'batch' && batchSummary
-      ? batchSummary.metrics.total
-      : locationRows.reduce((s, d) => s + d.employees, 0);
-
-  const totalEnrolled =
-    filterMode === 'batch' && batchSummary
-      ? batchSummary.metrics.completed
-      : locationRows.reduce((s, d) => s + d.enrolled, 0);
+  const { totalPremium, totalEmployees, totalEnrolled } = getFinancialMetricTotals({
+    batchSummary,
+    filterMode,
+    filteredEmps,
+    locationRows,
+  });
 
   const avgCostPerEmp = totalEnrolled > 0 ? Math.round(totalPremium / totalEnrolled) : 0;
   const utilizationPct =
@@ -189,3 +200,13 @@ export default function FinancialTab({ filterMode, activeBatch, selectedMonth, f
     </div>
   );
 }
+
+const dateLikePropType = PropTypes.oneOfType([PropTypes.string, PropTypes.instanceOf(Date)]);
+
+FinancialTab.propTypes = {
+  filterMode: PropTypes.string,
+  activeBatch: PropTypes.string,
+  selectedMonth: dateLikePropType,
+  fromDate: dateLikePropType,
+  toDate: dateLikePropType,
+};

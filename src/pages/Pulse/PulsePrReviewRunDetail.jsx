@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   AlertTriangle,
@@ -18,9 +18,11 @@ import {
   Loader2,
   MessageSquareText,
   PackageOpen,
+  Pin,
   RotateCcw,
   ScanSearch,
   ScrollText,
+  SearchCheck,
   Send,
   Shield,
   ShieldCheck,
@@ -52,10 +54,29 @@ import { cn } from '@/lib/utils';
 const STAGE_ICONS = {
   metadata: GitPullRequest,
   context: Layers,
+  security: ShieldCheck,
   analyze: FileSearch,
   findings: AlertTriangle,
   post: Send,
 };
+
+// Live-hero pipeline legs. The Security leg is additive — it renders only when
+// the session actually emitted security.* events (feature-flagged backend).
+const LIVE_STAGES_BASE = [
+  ['Metadata', 'metadata'],
+  ['Context', 'context'],
+  ['Analyze', 'analyze'],
+  ['Findings', 'findings'],
+  ['Post', 'post'],
+];
+const LIVE_STAGES_SECURITY = [
+  ['Metadata', 'metadata'],
+  ['Context', 'context'],
+  ['Security', 'security'],
+  ['Analyze', 'analyze'],
+  ['Findings', 'findings'],
+  ['Post', 'post'],
+];
 
 // PR-review findings carry a free-text severity (critical/error/warning/info/note).
 // Order by real backend vocabulary; unknown severities sort last.
@@ -77,6 +98,15 @@ function severityChipTone(sev) {
   if (s === 'critical' || s === 'error') return 'err';
   if (s === 'major' || s === 'warning') return 'warn';
   return 'muted';
+}
+
+function isReviewPostingSkipped(output) {
+  const refs = output?.evidence_refs || {};
+  const reviewStatus = String(output?.review_status || '').toLowerCase();
+  const postingMode = String(refs.github_posting_mode || '').toLowerCase();
+  return (
+    reviewStatus === 'dry_run' || refs.github_posting_disabled === true || postingMode === 'dry_run'
+  );
 }
 
 // Status-tag for a changed file (added/modified/removed/renamed) — short label + tone class.
@@ -110,6 +140,143 @@ function headlineOf(text = '') {
 const isNonEmptyString = (v) => typeof v === 'string' && v.trim().length > 0;
 const WRAPPED_PROSE_CLASS = 'break-words [overflow-wrap:anywhere]';
 const SCROLLABLE_CARD_BODY_CLASS = 'min-h-0 overflow-y-auto overscroll-contain pr-1';
+const FINDING_FEEDBACK_ACTIONS = [
+  { action: 'always_flag', label: 'Always flag', icon: Pin },
+  { action: 'require_evidence', label: 'Needs evidence', icon: SearchCheck },
+];
+const FINDING_FEEDBACK_ACTION_LABELS = Object.fromEntries(
+  FINDING_FEEDBACK_ACTIONS.map(({ action, label }) => [action, label])
+);
+
+function feedbackActionLabel(action) {
+  return FINDING_FEEDBACK_ACTION_LABELS[action] || String(action || 'Feedback');
+}
+
+function normalizeFeedbackEntry(action, value = {}) {
+  const resolvedAction = value.action || action;
+  return {
+    status: value.status || 'recorded',
+    action: resolvedAction,
+    message: value.message || 'Feedback recorded',
+    category: value.category,
+    recorded_at: value.recorded_at,
+    event_id: value.event_id,
+    rule_id: value.rule_id,
+    actor: value.actor || value.actor_id || value.user_id,
+  };
+}
+
+function recordedHistoryFromState(action, value) {
+  if (!value || typeof value !== 'object') return [];
+  if (Array.isArray(value.history)) {
+    return value.history
+      .filter((entry) => entry && typeof entry === 'object')
+      .map((entry) => normalizeFeedbackEntry(entry.action || action, entry))
+      .filter((entry) => entry.status === 'recorded' || entry.event_id || entry.recorded_at);
+  }
+  if (value.status === 'recorded' || value.event_id || value.recorded_at) {
+    return [normalizeFeedbackEntry(action, value)];
+  }
+  return [];
+}
+
+function normalizeCapturedFeedback(feedback) {
+  if (!feedback || typeof feedback !== 'object') return {};
+  return Object.entries(feedback).reduce((acc, [action, value]) => {
+    if (!value || typeof value !== 'object') return acc;
+    const latest = normalizeFeedbackEntry(action, value);
+    const history = recordedHistoryFromState(latest.action, value);
+    const effectiveLatest = history[history.length - 1] || latest;
+    acc[effectiveLatest.action] = {
+      ...latest,
+      ...effectiveLatest,
+      status: 'recorded',
+      history: history.length ? history : [effectiveLatest],
+      count: Number(value.count) > 0 ? Number(value.count) : Math.max(history.length, 1),
+    };
+    return acc;
+  }, {});
+}
+
+function appendFeedbackState(current, entry) {
+  const history = [...recordedHistoryFromState(entry.action, current), entry];
+  return {
+    ...entry,
+    status: 'recorded',
+    history,
+    count: history.length,
+  };
+}
+
+function feedbackEntriesFromState(feedbackState) {
+  return Object.entries(feedbackState || {}).flatMap(([action, state]) => {
+    const normalized = normalizeCapturedFeedback({ [action]: state });
+    const item = normalized[state?.action || action];
+    return item?.history || [];
+  });
+}
+
+function formatFeedbackRecordedAt(value) {
+  const match = String(value || '').match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/);
+  return match ? `${match[1]} ${match[2]}` : '';
+}
+
+function shortFeedbackActor(actor) {
+  const text = String(actor || '').trim();
+  if (!text) return '';
+  return text.length > 24 ? `${text.slice(0, 8)}...${text.slice(-4)}` : text;
+}
+
+function shortFeedbackSessionID(sessionID) {
+  const text = String(sessionID || '').trim();
+  if (!text) return '';
+  return text.length > 12 ? `${text.slice(0, 8)}...${text.slice(-4)}` : text;
+}
+
+function feedbackOutcomeTone(value) {
+  const text = String(value || '').toLowerCase();
+  if (text === 'accept' || text === 'positive') return 'ok';
+  if (text === 'reject' || text === 'modify' || text === 'negative') return 'warn';
+  return 'muted';
+}
+
+function normalizeRecordedFeedbackEvents(events) {
+  if (!Array.isArray(events)) return [];
+  return events
+    .filter((event) => event && typeof event === 'object')
+    .filter((event) => String(event.feedback_kind || 'feedback').toLowerCase() !== 'non_feedback')
+    .filter((event) => String(event.reply_text || '').trim())
+    .sort((a, b) => Date.parse(b.created_at || 0) - Date.parse(a.created_at || 0));
+}
+
+function feedbackStateFromFindings(findings) {
+  return findings.reduce((acc, finding) => {
+    if (!finding?.finding_id) return acc;
+    const captured = normalizeCapturedFeedback(finding.feedback);
+    if (Object.keys(captured).length) {
+      acc[finding.finding_id] = captured;
+    }
+    return acc;
+  }, {});
+}
+
+function mergeFeedbackState(previous, captured) {
+  let changed = false;
+  const next = { ...previous };
+  for (const [findingID, byAction] of Object.entries(captured)) {
+    const current = next[findingID] || {};
+    const merged = { ...current };
+    for (const [action, state] of Object.entries(byAction)) {
+      if (current[action]?.status === 'recording') continue;
+      if (JSON.stringify(current[action]) !== JSON.stringify(state)) {
+        merged[action] = state;
+        changed = true;
+      }
+    }
+    next[findingID] = merged;
+  }
+  return changed ? next : previous;
+}
 
 // formatElapsed(ms) → "Xm Ys" / "Ys". Returns '' for non-positive/invalid input.
 function formatElapsed(ms) {
@@ -241,6 +408,11 @@ function eventFiles(events = []) {
 
 function deriveLiveHeroState(events = [], session = {}, now = Date.now()) {
   const types = eventTypes(events);
+  // Security leg present only when the backend emitted security.* events; later
+  // stage numbers shift by one so the dial/pipeline stay truthful in both modes.
+  const securityLeg = hasType(types, /^security\./);
+  const bump = securityLeg ? 1 : 0;
+  const stageCount = securityLeg ? 6 : 5;
   let title = 'PROVISIONING RUN';
   let publicStage = 1;
   let subline = 'claiming runner pod...';
@@ -279,29 +451,44 @@ function deriveLiveHeroState(events = [], session = {}, now = Date.now()) {
       ? `BM25 + vector retrieval · kept ${contextFiles} files`
       : 'resolving code context and impact graph...';
   }
+  if (hasType(types, /^security\.scan\.started$/)) {
+    title = 'SECURITY SCAN';
+    publicStage = 3;
+    subline = 'incremental secret scan on the diff (parallel with context)...';
+  }
+  if (hasType(types, /^security\.scan\.clean$/)) {
+    title = 'SECURITY SCAN';
+    publicStage = 3;
+    subline = 'no secrets found in the PR diff';
+  }
+  if (hasType(types, /^security\.scan\.secrets_redacted$/)) {
+    title = 'SECURITY SCAN';
+    publicStage = 3;
+    subline = 'secrets detected — redacted before AI analysis';
+  }
   if (hasType(types, /^sandbox\./)) {
     title = 'PREPARING ANALYSIS';
-    publicStage = 3;
+    publicStage = 3 + bump;
     subline = 'sandbox and verification evidence prepared';
   }
   if (hasType(types, /^llm\.(started|tool_loop\.started|user_instructions)$/)) {
     title = 'REASONING OVER DIFF';
-    publicStage = 3;
+    publicStage = 3 + bump;
     subline = changedFiles ? `analyzing diff · ${changedFiles} files in scope` : 'analyzing diff';
   }
   if (hasType(types, /^llm\.(completed|invalid_output|failed|missing)$/)) {
     title = 'ANALYSIS COMPLETE';
-    publicStage = 4;
+    publicStage = 4 + bump;
     subline = 'LLM review finished; preparing review output';
   }
   if (hasType(types, /^review\.comments_mapped$/)) {
     title = 'ANALYSIS COMPLETE';
-    publicStage = 5;
+    publicStage = 5 + bump;
     subline = 'findings mapped to the PR diff';
   }
   if (hasType(types, /^github\.review_/)) {
     title = 'POSTING REVIEW';
-    publicStage = 5;
+    publicStage = 5 + bump;
     subline = 'posting review to GitHub';
   }
 
@@ -312,6 +499,8 @@ function deriveLiveHeroState(events = [], session = {}, now = Date.now()) {
   return {
     title,
     publicStage,
+    stageCount,
+    securityLeg,
     subline,
     elapsed,
     symbols,
@@ -887,8 +1076,9 @@ function FailedAnalysisStrip({ session, events }) {
 function LiveProgressDial({ live }) {
   const radius = 52;
   const circumference = 2 * Math.PI * radius;
-  const stage = Math.max(1, Math.min(5, live.publicStage || 1));
-  const dashOffset = circumference * (1 - stage / 5);
+  const stageCount = live.stageCount || 5;
+  const stage = Math.max(1, Math.min(stageCount, live.publicStage || 1));
+  const dashOffset = circumference * (1 - stage / stageCount);
 
   return (
     <aside className="rounded-xl border border-slate-200/80 bg-muted/20 p-3 dark:border-white/10 dark:bg-white/[0.035]">
@@ -921,7 +1111,9 @@ function LiveProgressDial({ live }) {
         <div className="absolute inset-0 grid place-items-center text-center">
           <div>
             <div className="font-mono text-[18px] font-black text-foreground">{live.elapsed}</div>
-            <div className="mt-0.5 text-[10px] text-muted-foreground">stage {stage} / 5</div>
+            <div className="mt-0.5 text-[10px] text-muted-foreground">
+              stage {stage} / {stageCount}
+            </div>
           </div>
         </div>
       </div>
@@ -952,8 +1144,10 @@ function LiveProgressDial({ live }) {
 function LiveAnalysisStrip({ session, events }) {
   const now = useLiveNow(true);
   const live = deriveLiveHeroState(events, session, now);
-  const stage = Math.max(1, Math.min(5, live.publicStage || 1));
-  const percent = `${(stage / 5) * 100}%`;
+  const stageCount = live.stageCount || 5;
+  const liveStages = live.securityLeg ? LIVE_STAGES_SECURITY : LIVE_STAGES_BASE;
+  const stage = Math.max(1, Math.min(stageCount, live.publicStage || 1));
+  const percent = `${(stage / stageCount) * 100}%`;
   const model =
     session?.metadata?.llm_usage?.model || session?.metadata?.model || session?.model || 'Pulse';
 
@@ -994,12 +1188,12 @@ function LiveAnalysisStrip({ session, events }) {
             </div>
             <span className="inline-flex items-center gap-1 rounded-full border border-transparent bg-sky-500/10 px-2 py-0.5 font-mono text-[10px] font-bold text-sky-700 dark:bg-sky-400/15 dark:text-sky-300">
               <Loader2 className="h-3 w-3 animate-spin" />
-              stage {stage} / 5
+              stage {stage} / {stageCount}
             </span>
           </div>
           <div className="mb-3 flex items-center justify-between">
-            {['Metadata', 'Context', 'Analyze', 'Findings', 'Post'].map((label, i) => {
-              const Icon = Object.values(STAGE_ICONS)[i] || CheckCircle2;
+            {liveStages.map(([label, key], i) => {
+              const Icon = STAGE_ICONS[key] || CheckCircle2;
               const done = i + 1 < stage;
               const active = i + 1 === stage;
               return (
@@ -1340,10 +1534,151 @@ function PrReviewHero({ output, usage, session, severityCounts, findings }) {
   );
 }
 
+// ── Security leg (additive) ──────────────────────────────────────────────────
+// Renders the incremental scan report stored under output.findings.security.
+// Everything shown here is already redacted by the backend — secret values never
+// reach the browser (or the LLM).
+
+function securitySeverityTone(severity) {
+  const sev = String(severity || '').toLowerCase();
+  if (sev === 'high') return findingTone('error');
+  if (sev === 'medium') return findingTone('warning');
+  if (sev === 'low') return findingTone('info');
+  return findingTone(sev);
+}
+
+function SecurityTrustBadge({ report, className }) {
+  if (!report) return null;
+  const secrets = Number(report.secrets_redacted || report.secrets_found || 0);
+  if (secrets > 0 && report.redacted_before_llm) {
+    return (
+      <div
+        className={cn(
+          'flex items-start gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2',
+          className
+        )}
+      >
+        <ShieldCheck className="mt-0.5 h-4 w-4 flex-none text-emerald-600 dark:text-emerald-400" />
+        <div className="min-w-0 text-[11.5px] leading-snug">
+          <div className="font-bold text-emerald-700 dark:text-emerald-300">
+            {secrets} secret{secrets === 1 ? '' : 's'} detected & redacted before AI analysis
+          </div>
+          <div className="text-emerald-700/80 dark:text-emerald-300/80">
+            No sensitive value left your environment — the LLM only saw masked placeholders.
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (String(report.status || '') === 'completed') {
+    return (
+      <div
+        className={cn(
+          'flex items-center gap-2 rounded-lg border px-3 py-2 text-[11.5px] text-muted-foreground dark:border-white/10',
+          className
+        )}
+      >
+        <Shield className="h-3.5 w-3.5 flex-none text-emerald-600 dark:text-emerald-400" />
+        Secret scan clean — the diff was verified before AI analysis.
+      </div>
+    );
+  }
+  return null;
+}
+
+function SecurityTabContent({ report, showLiveShell }) {
+  if (!report) {
+    return showLiveShell ? (
+      <EmptyState icon={Shield} title="Security scan running">
+        The incremental secret scan runs in parallel with context building; its report lands here at
+        the join.
+      </EmptyState>
+    ) : (
+      <EmptyState icon={Shield} title="No security scan">
+        This review ran without the security leg.
+      </EmptyState>
+    );
+  }
+  const counts = report.severity_counts || {};
+  const scanners = report.scanners || {};
+  const rows = Array.isArray(report.findings) ? report.findings : [];
+  return (
+    <div className="space-y-3">
+      <SecurityTrustBadge report={report} />
+      <div className="grid grid-cols-3 gap-2">
+        <StatTile value={String(report.findings_total ?? rows.length)} label="findings" />
+        <StatTile value={String(report.secrets_redacted ?? 0)} label="secrets redacted" />
+        <StatTile
+          value={String((counts.critical || 0) + (counts.high || 0))}
+          label="critical + high"
+        />
+      </div>
+      <div>
+        <RailKV label="status">
+          <span className="font-mono text-[10.5px]">{report.status || '—'}</span>
+        </RailKV>
+        <RailKV label="scan mode">
+          <span className="font-mono text-[10.5px]">{report.scan_mode || 'incremental'}</span>
+        </RailKV>
+        {Object.entries(scanners).map(([name, meta]) => (
+          <RailKV key={name} label={name}>
+            <span className="font-mono text-[10.5px]">
+              {String(meta?.status || '—')}
+              {meta?.findings != null ? ` · ${meta.findings} finding(s)` : ''}
+              {meta?.reason ? ` · ${meta.reason}` : ''}
+            </span>
+          </RailKV>
+        ))}
+      </div>
+      {rows.length ? (
+        <div>
+          {rows.map((f, i) => (
+            <div
+              key={`${f.fingerprint || f.rule_id || 'finding'}-${i}`}
+              className="flex items-start gap-2 border-b py-2 last:border-b-0"
+            >
+              <span
+                className={cn(
+                  'mt-0.5 flex-none rounded-md border px-1.5 py-0.5 text-[9px] font-bold uppercase',
+                  securitySeverityTone(f.severity)
+                )}
+              >
+                {f.severity || 'info'}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="text-[11.5px] font-semibold leading-snug text-foreground">
+                  {f.title || f.rule_id || 'Security finding'}
+                </div>
+                <div className="mt-0.5 font-mono text-[10px] text-sky-600 dark:text-sky-400">
+                  {f.file_path || 'General'}
+                  {f.start_line ? `:${f.start_line}` : ''}
+                  {f.source ? ` · ${f.source}` : ''}
+                </div>
+                {f.description ? (
+                  <div className="mt-0.5 text-[10.5px] text-muted-foreground">{f.description}</div>
+                ) : null}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <EmptyState icon={ShieldCheck} title="No security findings">
+          The incremental scan found no issues in the changed files.
+        </EmptyState>
+      )}
+    </div>
+  );
+}
+
 function ReviewProgressPanel({ stages, doneCount, runningStage, sessionActive, output, session }) {
-  const reviewUrl =
-    output?.evidence_refs?.github_review_url || output?.pr_url || session?.pr_url || '';
+  const postingSkipped = isReviewPostingSkipped(output);
+  const publishedReviewUrl = output?.evidence_refs?.github_review_url || '';
+  const prUrl = output?.pr_url || session?.pr_url || '';
+  const reviewUrl = postingSkipped ? prUrl : publishedReviewUrl || prUrl;
   const prNumber = output?.pr_number ?? session?.pr_number;
+  const displayStages = postingSkipped
+    ? stages.map((stage) => (stage.key === 'post' ? { ...stage, label: 'Stored' } : stage))
+    : stages;
 
   return (
     <section className="rounded-xl border bg-background shadow-sm dark:border-white/10 dark:bg-white/[0.035] dark:shadow-none">
@@ -1351,11 +1686,16 @@ function ReviewProgressPanel({ stages, doneCount, runningStage, sessionActive, o
         label="Review progress"
         meta={
           sessionActive
-            ? `${doneCount} / ${stages.length} · ${runningStage ? runningStage.label.toLowerCase() : 'working'}`
-            : `${doneCount} / ${stages.length} done`
+            ? `${doneCount} / ${displayStages.length} · ${runningStage ? runningStage.label.toLowerCase() : 'working'}`
+            : `${doneCount} / ${displayStages.length} done`
         }
-        steps={stages}
+        steps={displayStages}
       />
+      {output?.findings?.security ? (
+        <div className="border-t px-4 pt-3 dark:border-white/10">
+          <SecurityTrustBadge report={output.findings.security} className="mb-3" />
+        </div>
+      ) : null}
       <div className="border-t p-4 dark:border-white/10">
         {reviewUrl ? (
           <a
@@ -1365,11 +1705,15 @@ function ReviewProgressPanel({ stages, doneCount, runningStage, sessionActive, o
             className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-3 text-sm font-black text-primary-foreground shadow-sm transition hover:bg-primary/90"
           >
             <GitPullRequest className="h-4 w-4" />
-            Open review on PR{prNumber ? ` #${prNumber}` : ''}
+            {postingSkipped
+              ? `Open PR${prNumber ? ` #${prNumber}` : ''}`
+              : `Open review on PR${prNumber ? ` #${prNumber}` : ''}`}
           </a>
         ) : (
           <div className="rounded-lg border border-dashed px-3 py-3 text-center text-xs text-muted-foreground dark:border-white/10">
-            Review link appears after posting completes.
+            {postingSkipped
+              ? 'GitHub posting was skipped; the generated review is stored in Pulse.'
+              : 'Review link appears after posting completes.'}
           </div>
         )}
       </div>
@@ -1390,10 +1734,14 @@ function PrReviewOutcomeBar({
   if (!output) return null;
 
   const verdict = output.verdict || '';
-  const posted = Boolean(output.posted_at);
+  const postingSkipped = isReviewPostingSkipped(output);
+  const posted = Boolean(output.posted_at) && !postingSkipped;
   const f = output.findings || {};
   const reviewUrl =
-    output.evidence_refs?.github_review_url || output.pr_url || session?.pr_url || '';
+    (postingSkipped ? '' : output.evidence_refs?.github_review_url) ||
+    output.pr_url ||
+    session?.pr_url ||
+    '';
   const prNumber = output.pr_number ?? session?.pr_number;
   const reviewState = output.evidence_refs?.github_review_state;
   const decisionReasoning = f.decision_reasoning;
@@ -1417,7 +1765,7 @@ function PrReviewOutcomeBar({
         <div className="min-w-0">
           <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
             <MessageSquareText className="h-3.5 w-3.5" />
-            Posted review · TL;DR
+            {postingSkipped ? 'Dry-run review · TL;DR' : 'Posted review · TL;DR'}
             {posted ? (
               <span
                 className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold normal-case tracking-normal text-emerald-700 dark:text-emerald-300"
@@ -1425,6 +1773,12 @@ function PrReviewOutcomeBar({
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                 posted to GitHub
+              </span>
+            ) : null}
+            {postingSkipped ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[10px] font-bold normal-case tracking-normal text-sky-700 dark:text-sky-300">
+                <span className="h-1.5 w-1.5 rounded-full bg-sky-500" />
+                GitHub post skipped
               </span>
             ) : null}
             {reviewState ? (
@@ -1492,11 +1846,20 @@ function PrReviewOutcomeBar({
 }
 
 // ── F11 · Inline GitHub findings ─────────────────────────────────────────────
-function InlineFindingCard({ finding, onGenerateFix, fixingFindingID }) {
+function InlineFindingCard({
+  finding,
+  onGenerateFix,
+  fixingFindingID,
+  onSubmitFeedback,
+  feedbackState = {},
+}) {
   const f = finding;
   const canFix =
     f.finding_id && (f.fix_mode === 'fix_session' || f.fix_mode === 'suggestion') && onGenerateFix;
   const hasSuggestion = f.fix_mode === 'suggestion' && isNonEmptyString(f.suggested_change);
+  const canSubmitFeedback = f.finding_id && onSubmitFeedback;
+  const feedbackEntries = feedbackEntriesFromState(feedbackState);
+  const visibleFeedbackEntries = feedbackEntries.slice(-4);
 
   return (
     <div className="overflow-hidden rounded-xl border bg-background shadow-sm">
@@ -1521,20 +1884,82 @@ function InlineFindingCard({ finding, onGenerateFix, fixingFindingID }) {
         {f.confidence ? (
           <span className="text-[10px] text-muted-foreground">· {f.confidence} confidence</span>
         ) : null}
-        {canFix ? (
-          <button
-            type="button"
-            onClick={() => onGenerateFix(f)}
-            disabled={fixingFindingID === f.finding_id}
-            className="ml-auto inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-bold text-muted-foreground hover:bg-muted/40 disabled:opacity-50"
-          >
-            <Wrench className="h-3 w-3" />
-            {fixingFindingID === f.finding_id ? 'Starting…' : 'Generate fix'}
-          </button>
-        ) : null}
+        <div className="ml-auto flex flex-wrap items-center gap-1">
+          {canSubmitFeedback
+            ? FINDING_FEEDBACK_ACTIONS.map(({ action, label, icon: Icon }) => {
+                const state = feedbackState[action];
+                const recorded =
+                  state?.status === 'recorded' ||
+                  recordedHistoryFromState(action, state).length > 0;
+                const recording = state?.status === 'recording';
+                return (
+                  <button
+                    key={action}
+                    type="button"
+                    onClick={() => onSubmitFeedback(f, action)}
+                    disabled={recording}
+                    className={cn(
+                      'inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-bold text-muted-foreground hover:bg-muted/40 disabled:opacity-60',
+                      recorded &&
+                        'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                    )}
+                    title={recorded ? `Add another ${label} feedback` : label}
+                  >
+                    {recorded ? <Check className="h-3 w-3" /> : <Icon className="h-3 w-3" />}
+                    {recording ? 'Recording...' : recorded ? 'Add again' : label}
+                  </button>
+                );
+              })
+            : null}
+          {canFix ? (
+            <button
+              type="button"
+              onClick={() => onGenerateFix(f)}
+              disabled={fixingFindingID === f.finding_id}
+              className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-bold text-muted-foreground hover:bg-muted/40 disabled:opacity-50"
+            >
+              <Wrench className="h-3 w-3" />
+              {fixingFindingID === f.finding_id ? 'Starting...' : 'Generate fix'}
+            </button>
+          ) : null}
+        </div>
       </div>
 
       <div className="px-4 py-3">
+        {feedbackEntries.length ? (
+          <div className="mb-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-1.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+            <div className="flex items-center gap-1">
+              <Check className="h-3 w-3" />
+              Captured feedback · {feedbackEntries.length}{' '}
+              {feedbackEntries.length === 1 ? 'entry' : 'entries'}
+            </div>
+            <div className="mt-1 space-y-0.5 font-medium text-emerald-800 dark:text-emerald-200">
+              {visibleFeedbackEntries.map((entry, index) => {
+                const actor = shortFeedbackActor(entry.actor);
+                const recordedAt = formatFeedbackRecordedAt(entry.recorded_at);
+                return (
+                  <div
+                    key={`${entry.event_id || entry.recorded_at || entry.action}-${index}`}
+                    className="flex flex-wrap items-center gap-x-1 gap-y-0"
+                  >
+                    <span>{feedbackActionLabel(entry.action)}</span>
+                    {actor ? <span>· {actor}</span> : null}
+                    {recordedAt ? <span>· {recordedAt}</span> : null}
+                    {entry.message ? <span>- {entry.message}</span> : null}
+                  </div>
+                );
+              })}
+              {feedbackEntries.length > visibleFeedbackEntries.length ? (
+                <div>
+                  +{feedbackEntries.length - visibleFeedbackEntries.length} earlier{' '}
+                  {feedbackEntries.length - visibleFeedbackEntries.length === 1
+                    ? 'entry'
+                    : 'entries'}
+                </div>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
         <p className="m-0 whitespace-pre-wrap text-[12.5px] leading-relaxed text-foreground/90">
           {f.body || 'Finding'}
         </p>
@@ -1566,6 +1991,8 @@ function InlineFindingsSection({
   output,
   onGenerateFix,
   fixingFindingID,
+  onSubmitFeedback,
+  feedbackByFinding = {},
 }) {
   if (!findings.length) return null;
 
@@ -1611,6 +2038,8 @@ function InlineFindingsSection({
             finding={f}
             onGenerateFix={onGenerateFix}
             fixingFindingID={fixingFindingID}
+            onSubmitFeedback={onSubmitFeedback}
+            feedbackState={feedbackByFinding[f.finding_id] || {}}
           />
         ))}
       </div>
@@ -1787,6 +2216,84 @@ function NarrativeBlock({ icon: Icon, label, text, tone }) {
   );
 }
 
+function RecordedFeedbackSection({ events = [] }) {
+  const feedbackEvents = normalizeRecordedFeedbackEvents(events);
+  if (!feedbackEvents.length) return null;
+  return (
+    <section className="min-w-0 overflow-hidden rounded-2xl border bg-background shadow-sm dark:border-white/10 dark:bg-[#0b1118] dark:shadow-2xl dark:shadow-black/25">
+      <div className="flex flex-wrap items-center gap-3 border-b px-4 py-4 dark:border-white/10">
+        <MessageSquareText className="h-4 w-4 text-muted-foreground" />
+        <div className="min-w-0">
+          <h2 className="m-0 text-lg font-black leading-tight">Recorded feedback</h2>
+          <p className="m-0 text-[11px] text-muted-foreground">
+            {feedbackEvents.length} {feedbackEvents.length === 1 ? 'reply' : 'replies'}
+          </p>
+        </div>
+      </div>
+      <div className="divide-y dark:divide-white/10">
+        {feedbackEvents.map((event) => {
+          const recordedAt = formatFeedbackRecordedAt(event.created_at);
+          const actor = shortFeedbackActor(event.actor);
+          const sourceSession = shortFeedbackSessionID(event.source_session_id);
+          const sourcePR =
+            Number(event.source_pr_number) > 0 ? `PR #${event.source_pr_number}` : '';
+          const commentID =
+            Number(event.in_reply_to_comment_id) > 0
+              ? `comment ${event.in_reply_to_comment_id}`
+              : '';
+          const meta = [
+            event.finding_id,
+            sourcePR,
+            sourceSession ? `session ${sourceSession}` : '',
+            commentID,
+            recordedAt,
+          ].filter(Boolean);
+          return (
+            <article key={event.id} className="min-w-0 px-4 py-3">
+              <div className="mb-2 flex flex-wrap items-center gap-1.5">
+                <OutcomeChip tone={feedbackOutcomeTone(event.classification)}>
+                  {event.classification || event.action || 'feedback'}
+                </OutcomeChip>
+                {event.sentiment ? (
+                  <OutcomeChip tone={feedbackOutcomeTone(event.sentiment)}>
+                    {event.sentiment}
+                  </OutcomeChip>
+                ) : null}
+                {event.action ? (
+                  <OutcomeChip>{feedbackActionLabel(event.action)}</OutcomeChip>
+                ) : null}
+                {actor ? (
+                  <span className="text-[10px] font-semibold text-muted-foreground">
+                    by {actor}
+                  </span>
+                ) : null}
+              </div>
+              <p
+                className={cn(
+                  'm-0 whitespace-pre-line text-[12.5px] leading-relaxed text-foreground/90',
+                  WRAPPED_PROSE_CLASS
+                )}
+              >
+                {event.reply_text}
+              </p>
+              {meta.length ? (
+                <div
+                  className={cn(
+                    'mt-2 font-mono text-[10px] leading-relaxed text-muted-foreground',
+                    WRAPPED_PROSE_CLASS
+                  )}
+                >
+                  {meta.join(' · ')}
+                </div>
+              ) : null}
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 // PR-review run page body, per prototypes/aziron-pulse-pr-review-v2. Honest single-repo
 // surface — NO fabricated cross-repo blast radius. Every value binds to a real field on
 // the GET /pr-review `output` or session.metadata.llm_usage.
@@ -1796,12 +2303,15 @@ export default function PulsePrReviewRunDetail({
   events,
   output,
   contextBundles = [],
+  feedbackEvents = [],
   sessionActive,
   onGenerateFix,
   fixingFindingID,
+  onSubmitFeedback,
   onRetrigger,
   retriggering,
 }) {
+  const [feedbackByFinding, setFeedbackByFinding] = useState({});
   const stages = useMemo(
     () =>
       derivePrReviewStages(events, session, output).map((s) => ({
@@ -1819,6 +2329,12 @@ export default function PulsePrReviewRunDetail({
     list.sort((a, b) => (SEVERITY_ORDER[a.severity] ?? 9) - (SEVERITY_ORDER[b.severity] ?? 9));
     return list;
   }, [output]);
+
+  useEffect(() => {
+    const captured = feedbackStateFromFindings(findings);
+    if (!Object.keys(captured).length) return;
+    setFeedbackByFinding((prev) => mergeFeedbackState(prev, captured));
+  }, [findings]);
 
   const severityCounts = useMemo(() => {
     const counts = {};
@@ -1867,6 +2383,52 @@ export default function PulsePrReviewRunDetail({
 
   const sequenceDiagram = (output?.findings?.sequence_diagram || '').trim();
   const hasSequence = sequenceDiagram.length > 0;
+  const submitFindingFeedback = useCallback(
+    async (finding, action) => {
+      if (!finding?.finding_id || !onSubmitFeedback) return;
+      const findingID = finding.finding_id;
+      setFeedbackByFinding((prev) => ({
+        ...prev,
+        [findingID]: {
+          ...(prev[findingID] || {}),
+          [action]: { ...(prev[findingID]?.[action] || {}), status: 'recording' },
+        },
+      }));
+      try {
+        const ack = await onSubmitFeedback(finding, action);
+        const entry = normalizeFeedbackEntry(action, {
+          status: 'recorded',
+          action: ack?.action || action,
+          message: ack?.message || 'Feedback recorded',
+          category: ack?.category || finding.category,
+          recorded_at: ack?.recorded_at,
+          event_id: ack?.event_id,
+          rule_id: ack?.rule_id,
+          actor: ack?.actor,
+        });
+        setFeedbackByFinding((prev) => ({
+          ...prev,
+          [findingID]: {
+            ...(prev[findingID] || {}),
+            [action]: appendFeedbackState(prev[findingID]?.[action], entry),
+          },
+        }));
+      } catch (error) {
+        setFeedbackByFinding((prev) => ({
+          ...prev,
+          [findingID]: {
+            ...(prev[findingID] || {}),
+            [action]: {
+              ...(prev[findingID]?.[action] || {}),
+              status: 'error',
+              message: error?.message || 'Feedback failed',
+            },
+          },
+        }));
+      }
+    },
+    [onSubmitFeedback]
+  );
 
   const tabs = [
     {
@@ -1944,6 +2506,23 @@ export default function PulsePrReviewRunDetail({
         </EmptyState>
       ),
     },
+    // Security tab is additive: only rendered when this session actually ran the
+    // security leg (a report exists, or security.* events streamed live).
+    ...(output?.findings?.security ||
+    (events || []).some((e) => /^security\./.test(e?.event_type || ''))
+      ? [
+          {
+            id: 'security',
+            label: 'Security',
+            content: (
+              <SecurityTabContent
+                report={output?.findings?.security}
+                showLiveShell={showLiveShell}
+              />
+            ),
+          },
+        ]
+      : []),
     {
       id: 'tokens',
       label: 'Tokens',
@@ -2191,6 +2770,8 @@ export default function PulsePrReviewRunDetail({
         {/* ── cross-repo blast radius (full width; visible while running) ── */}
         <PulseCrossRepoImpact output={output} sessionActive={sessionActive} events={events} />
 
+        <RecordedFeedbackSection events={feedbackEvents} />
+
         {/* ── inline GitHub findings (bottom, gated on output) ── */}
         {output ? (
           <InlineFindingsSection
@@ -2199,6 +2780,8 @@ export default function PulsePrReviewRunDetail({
             output={output}
             onGenerateFix={onGenerateFix}
             fixingFindingID={fixingFindingID}
+            onSubmitFeedback={submitFindingFeedback}
+            feedbackByFinding={feedbackByFinding}
           />
         ) : null}
       </div>

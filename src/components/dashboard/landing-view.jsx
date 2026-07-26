@@ -1,4 +1,4 @@
-import { ChevronDown, Send, Square } from 'lucide-react';
+import { ChevronDown, Paperclip, Send, Square } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -7,14 +7,20 @@ import citySafariIllustration from '@/assets/svg/city-safari.svg';
 import cityIllustration from '@/assets/svg/city.svg';
 import CustomMentionsEditor from '@/components/agent/CustomMentionsEditor';
 import { PromptEnhanceButton } from '@/components/chat/PromptEnhanceButton';
+import FileUploadPreview from '@/components/file-upload-preview';
 import { Button } from '@/components/ui/button';
 import { VoiceMicButton } from '@/components/voice/VoiceMicButton';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { MAX_FILES_PER_UPLOAD } from '@/components/agent/utils';
+import { isDashboardToolSelectorEnabled } from '@/config/featureFlags';
 
+import { getAgentDatabaseIds } from './agent-config-utils';
+import { ComposerTriggerLegend } from './composer-trigger-legend';
 import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
 import { databaseOptionPropType, toolCategoryPropType } from './prop-types';
 import ToolSelector from './tool-selector';
+import UploadedFilesStrip from './uploaded-files-strip';
 import WebSearchToggle from './web-search-toggle';
 import azironLogoAnimated from '@/assets/gif/aziron-logo.gif';
 import { VoiceSettingsControl } from '@/components/voice/VoiceSettingsControl';
@@ -61,6 +67,14 @@ function LandingView({
   getEnhanceMetadata,
   vaultVariables,
   onVaultCreated,
+  agentOptions,
+  isAgentLoading,
+  onAgentSelect,
+  attachedAgent,
+  skillOptions,
+  isSkillLoading,
+  onSkillSelect,
+  onSkillsSelect,
   isVoiceActive,
   isVoiceConnecting,
   onVoiceActivate,
@@ -72,6 +86,12 @@ function LandingView({
   voiceNoiseGateStatus,
   voicePreferences,
   onVoicePreferencesChange,
+  uploadedFiles = [],
+  uploadError = null,
+  onFileSelect,
+  onFileValidationError,
+  onFileRemove,
+  onClearUploadedFiles,
 }) {
   const { t } = useTranslation('dashboard');
   const resolvedVoicePreferences = voicePreferences || LIVE_VOICE_DEFAULT_PREFERENCES;
@@ -88,6 +108,13 @@ function LandingView({
   // so an enhancement isn't applied over an already-sent/changed draft.
   const [isEnhancing, setIsEnhancing] = useState(false);
   const [voiceOptionsOpen, setVoiceOptionsOpen] = useState(false);
+  const hasReadyFiles = uploadedFiles.some((file) => file.status === 'completed');
+  const hasUploadingFiles = uploadedFiles.some((file) => file.status === 'uploading');
+  // When an agent is attached, the model/database selectors are locked and reflect
+  // the agent's own configuration instead of the dashboard selections.
+  const isAgentSelected = Boolean(attachedAgent);
+  const agentModel = attachedAgent?.model || '';
+  const agentDatabaseIds = getAgentDatabaseIds(attachedAgent);
 
   const handleKeyDown = (event) => {
     if (isEnhancing && event.key === 'Enter' && !event.shiftKey) {
@@ -122,7 +149,20 @@ function LandingView({
         <div className="rounded-2xl gradient-border-ring bg-background/50 w-full max-w-2xl backdrop-blur-sm focus-within:ring-1 focus-within:ring-ring">
           {!isVoiceActive && (
             <form onSubmit={onSubmit} className="w-full max-w-2xl">
-              <div className="relative p-4">
+              <div data-composer-surface className="relative p-4">
+                {uploadError && (
+                  <div className="mb-3 rounded-lg border border-destructive bg-destructive/10 px-3 py-2 text-left text-xs text-destructive">
+                    {uploadError}
+                  </div>
+                )}
+
+                <UploadedFilesStrip
+                  files={uploadedFiles}
+                  onRemoveFile={onFileRemove}
+                  onClearAll={onClearUploadedFiles}
+                  className="mb-3 text-left"
+                />
+
                 <div className="min-h-[3.5rem] max-h-32 overflow-y-auto">
                   <CustomMentionsEditor
                     value={inputValue}
@@ -132,7 +172,14 @@ function LandingView({
                     testId="chat-input"
                     className="border-0 bg-transparent text-base text-left placeholder:text-xs placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:placeholder:text-base"
                     mentionData={mentionData}
-                    mentionTriggers={['/', '{{']}
+                    mentionTriggers={['{{']}
+                    agentOptions={agentOptions}
+                    agentOptionsLoading={isAgentLoading}
+                    onAgentSelect={onAgentSelect}
+                    skillOptions={skillOptions}
+                    skillOptionsLoading={isSkillLoading}
+                    onSkillSelect={onSkillSelect}
+                    onSkillsSelect={onSkillsSelect}
                     menuHeader={t('landingVaultVariables')}
                     onVaultCreated={onVaultCreated}
                   />
@@ -145,6 +192,8 @@ function LandingView({
                       onSelectModel={onSelectModel}
                       modelSections={modelSections}
                       isLoading={isModelLoading}
+                      readOnly={isAgentSelected}
+                      readOnlyModel={agentModel}
                     />
 
                     <DatabaseSelector
@@ -152,18 +201,46 @@ function LandingView({
                       onSelectDatabase={onSelectDatabase}
                       options={databaseOptions}
                       isLoading={isDatabaseLoading}
+                      readOnly={isAgentSelected}
+                      readOnlyDatabaseIds={agentDatabaseIds}
                     />
 
-                    <ToolSelector
-                      selectedTool={selectedTool}
-                      onSelectTool={onSelectTool}
-                      categories={toolCategories}
-                      isLoading={isToolLoading}
-                    />
+                    {isDashboardToolSelectorEnabled ? (
+                      <ToolSelector
+                        selectedTool={selectedTool}
+                        onSelectTool={onSelectTool}
+                        categories={toolCategories}
+                        isLoading={isToolLoading}
+                        readOnly={isAgentSelected}
+                      />
+                    ) : null}
                   </div>
 
                   <div className="flex flex-shrink-0 items-center gap-2">
                     <WebSearchToggle enabled={webSearchEnabled} onToggle={onToggleWebSearch} />
+
+                    <FileUploadPreview
+                      uploadedFiles={uploadedFiles}
+                      onFileSelect={onFileSelect}
+                      onValidationError={onFileValidationError}
+                      maxFiles={MAX_FILES_PER_UPLOAD}
+                      disabled={isSubmitting || isEnhancing}
+                      hidePreview
+                    >
+                      {({ onClick, disabled }) => (
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          onClick={onClick}
+                          disabled={disabled}
+                          className="h-10 w-10 sm:h-8 sm:w-8"
+                          aria-label="Attach file"
+                        >
+                          <Paperclip className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </FileUploadPreview>
 
                     {typeof onEnhancePrompt === 'function' && (
                       <PromptEnhanceButton
@@ -221,7 +298,10 @@ function LandingView({
                       onClick={isSubmitting ? onStopMessage : undefined}
                       variant="primary"
                       className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0 sm:h-10 sm:w-10"
-                      disabled={!isSubmitting && (!inputValue.trim() || isEnhancing)}
+                      disabled={
+                        !isSubmitting &&
+                        (hasUploadingFiles || (!inputValue.trim() && !hasReadyFiles) || isEnhancing)
+                      }
                       aria-label={isSubmitting ? t('landingStopMessage') : t('landingSendMessage')}
                       data-testid="send-button"
                     >
@@ -251,6 +331,7 @@ function LandingView({
             </div>
           )}
         </div>
+        {!isVoiceActive && <ComposerTriggerLegend className="justify-center" />}
       </div>
 
       <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-0 flex w-full justify-center overflow-hidden">
@@ -318,6 +399,20 @@ LandingView.propTypes = {
     })
   ),
   onVaultCreated: PropTypes.func,
+  agentOptions: PropTypes.arrayOf(PropTypes.object),
+  isAgentLoading: PropTypes.bool,
+  onAgentSelect: PropTypes.func,
+  attachedAgent: PropTypes.object,
+  skillOptions: PropTypes.arrayOf(PropTypes.object),
+  isSkillLoading: PropTypes.bool,
+  onSkillSelect: PropTypes.func,
+  onSkillsSelect: PropTypes.func,
+  uploadedFiles: PropTypes.arrayOf(PropTypes.object),
+  uploadError: PropTypes.string,
+  onFileSelect: PropTypes.func,
+  onFileValidationError: PropTypes.func,
+  onFileRemove: PropTypes.func,
+  onClearUploadedFiles: PropTypes.func,
 };
 
 LandingView.defaultProps = {
@@ -325,6 +420,14 @@ LandingView.defaultProps = {
   fullName: '',
   vaultVariables: [],
   onVaultCreated: undefined,
+  agentOptions: [],
+  isAgentLoading: false,
+  onAgentSelect: undefined,
+  attachedAgent: null,
+  skillOptions: [],
+  isSkillLoading: false,
+  onSkillSelect: undefined,
+  onSkillsSelect: undefined,
   webSearchEnabled: false,
   isVoiceActive: false,
   isVoiceConnecting: false,
@@ -337,6 +440,12 @@ LandingView.defaultProps = {
   voiceNoiseGateStatus: '',
   voicePreferences: undefined,
   onVoicePreferencesChange: undefined,
+  uploadedFiles: [],
+  uploadError: null,
+  onFileSelect: undefined,
+  onFileValidationError: undefined,
+  onFileRemove: undefined,
+  onClearUploadedFiles: undefined,
 };
 
 export default LandingView;

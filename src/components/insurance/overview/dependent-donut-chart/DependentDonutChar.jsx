@@ -1,7 +1,15 @@
 import { useMemo } from 'react';
+import PropTypes from 'prop-types';
 import { Skeleton } from '@/components/ui/skeleton';
 import DependentDonutLegend from './DependentDonutLegend';
 import DonutChart from './DonutChat';
+
+const LEGEND_SKELETON_KEYS = [
+  'dependent-legend-skeleton-1',
+  'dependent-legend-skeleton-2',
+  'dependent-legend-skeleton-3',
+  'dependent-legend-skeleton-4',
+];
 
 function formatMonthYear(value) {
   if (!value) return '';
@@ -37,8 +45,8 @@ export default function DependentDonutChart({
         <div className="flex items-center gap-8">
           <Skeleton className="size-[160px] rounded-full bg-secondary flex-shrink-0" />
           <div className="space-y-3">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="flex items-center gap-2">
+            {LEGEND_SKELETON_KEYS.map((skeletonKey) => (
+              <div key={skeletonKey} className="flex items-center gap-2">
                 <Skeleton className="size-2 rounded-sm bg-secondary" />
                 <Skeleton className="h-3 w-24 bg-secondary" />
                 <Skeleton className="h-3 w-8 bg-secondary" />
@@ -71,3 +79,22 @@ export default function DependentDonutChart({
     </div>
   );
 }
+
+DependentDonutChart.propTypes = {
+  batch: PropTypes.shape({
+    batchMonth: PropTypes.string,
+    label: PropTypes.string,
+  }),
+  data: PropTypes.arrayOf(
+    PropTypes.shape({
+      color: PropTypes.string,
+      label: PropTypes.string,
+      name: PropTypes.string,
+      value: PropTypes.number.isRequired,
+    })
+  ).isRequired,
+  filterMode: PropTypes.string,
+  fromDate: PropTypes.string,
+  isLoading: PropTypes.bool,
+  toDate: PropTypes.string,
+};

@@ -48,7 +48,7 @@ const parseAge = (value) => {
   }
 
   if (typeof value === 'string') {
-    const match = value.match(/\d+/);
+    const match = /\d+/.exec(value);
     if (match) {
       return Number.parseInt(match[0], 10);
     }
@@ -388,7 +388,6 @@ const buildSubmittedViewFromMy = ({
   };
 };
 
-// TODO: there are states which is not used with underscores check it out later
 export default function InsuranceEnrollment({ showSubmittedOnly = false, submittedEnrollmentId }) {
   const navigate = useNavigate();
   // Fetch policy data with API
@@ -655,7 +654,14 @@ export default function InsuranceEnrollment({ showSubmittedOnly = false, submitt
                 <p className="text-xs font-medium text-destructive">{premiumCalculationError}</p>
               ) : null}
 
-              <MobileSummaryButton />
+              <MobileSummaryButton
+                selectedCoverage={selectedCoverage}
+                familyMembers={familyMembersSummary}
+                selfSummaryRows={selfSummaryRows}
+                totalPremium={selectedEnrollment?.total_premium}
+                selectedCoverageAmount={selectedCoverageAmount}
+                policyName={policyName}
+              />
             </div>
           </div>
         </div>

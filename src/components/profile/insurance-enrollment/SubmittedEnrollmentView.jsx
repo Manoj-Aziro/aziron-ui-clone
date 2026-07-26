@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MessageCircle } from 'lucide-react';
+import PropTypes from 'prop-types';
 
 import PolicyAssistantChat from '../insurance-tab/PolicyAssistantChat';
 import { MemberCoverageCard } from './common';
@@ -30,11 +31,11 @@ export default function SubmittedEnrollmentView({ submission, policyAgentId = ''
     [policyAgentId]
   );
 
-  const fabButton = !chatOpen ? (
+  const fabButton = chatOpen ? null : (
     <button
       type="button"
       onClick={() => setChatOpen(true)}
-      className="absolute bottom-6 right-6 z-[200] flex size-14 items-center justify-center rounded-full text-white shadow-lg transition-all hover:scale-105 hover:shadow-xl active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+      className="fixed bottom-4 right-4 z-[200] flex size-12 items-center justify-center rounded-full text-white shadow-lg transition-all hover:scale-105 hover:shadow-xl active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 sm:bottom-6 sm:right-6 sm:size-14"
       style={{
         background:
           'linear-gradient(145deg, var(--primary) 0%, color-mix(in srgb, var(--primary) 70%, var(--success) 30%) 100%)',
@@ -49,23 +50,23 @@ export default function SubmittedEnrollmentView({ submission, policyAgentId = ''
         <span className="relative inline-flex size-3.5 rounded-full border-2 border-white bg-success" />
       </span>
     </button>
-  ) : null;
+  );
 
   const chatOverlay = chatOpen ? (
-    <div className="fixed inset-0 z-[210]" role="presentation">
+    <div className="fixed inset-0 z-[210]">
       <button
         type="button"
         className="absolute inset-0 bg-background/70 backdrop-blur-sm"
         onClick={() => setChatOpen(false)}
         aria-label="Close policy assistant"
       />
-      <div
-        className="absolute z-10 flex flex-col overflow-hidden rounded-2xl border border-white/20 p-5 shadow-2xl inset-x-4 bottom-4 top-auto max-h-[min(85vh,720px)] h-[min(72vh,640px)] sm:inset-x-auto sm:right-6 sm:bottom-6 sm:left-auto sm:top-auto sm:h-[min(80vh,680px)] sm:w-[min(420px,calc(100vw-2rem))]"
+      <dialog
+        open
+        className="absolute inset-x-3 bottom-3 top-auto z-10 m-0 flex h-[calc(100dvh-1.5rem)] w-auto flex-col overflow-hidden rounded-2xl border border-white/20 p-3 shadow-2xl sm:inset-x-auto sm:bottom-6 sm:left-auto sm:right-6 sm:top-auto sm:h-[min(80vh,680px)] sm:w-[min(420px,calc(100vw-2rem))] sm:p-5 lg:max-h-[min(85vh,720px)]"
         style={{
           background: 'linear-gradient(127.24deg, var(--primary) 0%, var(--destructive) 100%)',
           boxShadow: '0px 24px 48px -12px rgba(15,23,42,0.35)',
         }}
-        role="dialog"
         aria-modal="true"
         aria-label="Policy assistant"
         onClick={(e) => e.stopPropagation()}
@@ -76,7 +77,7 @@ export default function SubmittedEnrollmentView({ submission, policyAgentId = ''
             <span className="flex size-4 items-center justify-center rounded-full bg-white/20">
               <MessageCircle className="size-2.5 text-white" />
             </span>
-            Policy Assistant
+            <span>Policy Assistant</span>
           </div>
           <button
             type="button"
@@ -91,19 +92,19 @@ export default function SubmittedEnrollmentView({ submission, policyAgentId = ''
             <PolicyAssistantChat agent={agent} />
           </div>
         </div>
-      </div>
+      </dialog>
     </div>
   ) : null;
 
   return (
-    <div className="relative flex w-full flex-1 flex-col min-h-0 bg-[linear-gradient(180deg,color-mix(in_srgb,var(--muted)_70%,var(--background))_0%,var(--background)_32%)] h-full">
-      <div className="w-full px-6 py-5 pb-28 sm:py-6">
+    <div className="relative flex min-h-full w-full flex-col bg-[linear-gradient(180deg,color-mix(in_srgb,var(--muted)_70%,var(--background))_0%,var(--background)_32%)]">
+      <div className="w-full pb-20 sm:pb-24">
         <div className="flex min-h-0 flex-1 basis-0 flex-col">
           <div className="flex min-h-0 w-full flex-1 flex-col" style={{ opacity: 1 }}>
             <div className="flex min-h-0 w-full flex-1 flex-col">
               <div className="relative flex min-h-0 w-full flex-1 flex-col bg-[linear-gradient(180deg,color-mix(in_srgb,var(--muted)_70%,var(--background))_0%,var(--background)_32%)]">
-                <div className="mx-auto w-full max-w-5xl px-4 py-5 pb-28 sm:px-6 sm:py-6">
-                  <div className="space-y-8 pb-6">
+                <div className="mx-auto w-full max-w-6xl px-2 py-2 sm:px-4 sm:py-4 lg:px-6">
+                  <div className="space-y-6 pb-6">
                     <div className="-mx-1 px-1 pb-2">
                       <div
                         className="relative overflow-hidden rounded-2xl border border-border/60 bg-card shadow-lg"
@@ -127,7 +128,7 @@ export default function SubmittedEnrollmentView({ submission, policyAgentId = ''
                                 Thanks, we&apos;ve received your enrollment.
                               </p>
 
-                              <div className="mt-4 flex flex-wrap items-end gap-x-6 gap-y-2 justify-between">
+                              <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                                 <div>
                                   <p className="text-xs font-medium text-muted-foreground">
                                     Premium
@@ -162,7 +163,7 @@ export default function SubmittedEnrollmentView({ submission, policyAgentId = ''
                                 </div>
                               </div>
 
-                              <div className="mt-5 grid gap-3 sm:grid-cols-4">
+                              <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                                 <div className="rounded-lg bg-background/60 px-3 py-2.5 ring-1 ring-border/50">
                                   <p className="text-[11px] text-muted-foreground">Provider</p>
                                   <p className="mt-0.5 line-clamp-2 text-xs font-semibold text-foreground">
@@ -212,7 +213,7 @@ export default function SubmittedEnrollmentView({ submission, policyAgentId = ''
                         </div>
                       </div>
 
-                      <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="grid gap-3 md:grid-cols-2">
                         {submission.members.map((member) => (
                           <MemberCoverageCard
                             key={member.id}
@@ -236,3 +237,21 @@ export default function SubmittedEnrollmentView({ submission, policyAgentId = ''
     </div>
   );
 }
+
+SubmittedEnrollmentView.propTypes = {
+  submission: PropTypes.shape({
+    premium: PropTypes.string,
+    coverageAmount: PropTypes.string,
+    plan: PropTypes.string,
+    submittedOn: PropTypes.string,
+    provider: PropTypes.string,
+    policyStartDate: PropTypes.string,
+    validity: PropTypes.string,
+    members: PropTypes.arrayOf(
+      PropTypes.shape({
+        id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+      })
+    ).isRequired,
+  }).isRequired,
+  policyAgentId: PropTypes.string,
+};

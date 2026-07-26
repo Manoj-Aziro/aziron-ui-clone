@@ -412,62 +412,68 @@ export function isValidTimezone(timezone) {
   }
 }
 
-export function validateSchedule(schedule, timezone = '') {
-  if (schedule.frequency !== CRON_FREQUENCIES.CUSTOM) {
-    const hour = Number(schedule.hour);
-    const minute = Number(schedule.minute);
+const validScheduleResult = () => ({ valid: true, message: '', field: '' });
 
-    if (!Number.isFinite(hour) || hour < 0 || hour > 23) {
-      return { valid: false, message: 'Select a valid hour.', field: 'hour' };
-    }
+const invalidScheduleResult = (message, field) => ({ valid: false, message, field });
 
-    if (!Number.isFinite(minute) || minute < 0 || minute > 59) {
-      return { valid: false, message: 'Select a valid minute.', field: 'minute' };
-    }
+const validateTimezone = (timezone) =>
+  timezone && !isValidTimezone(timezone)
+    ? invalidScheduleResult('Select a valid timezone.', 'timezone')
+    : null;
 
-    if (schedule.frequency === CRON_FREQUENCIES.WEEKLY && !schedule.daysOfWeek?.length) {
-      return { valid: false, message: 'Select at least one day of the week.', field: 'days' };
-    }
+const validateStandardSchedule = (schedule, timezone) => {
+  const hour = Number(schedule.hour);
+  const minute = Number(schedule.minute);
 
-    if (schedule.frequency === CRON_FREQUENCIES.MONTHLY) {
-      const monthDay = Number(schedule.monthDay);
-      if (!Number.isFinite(monthDay) || monthDay < 1 || monthDay > 31) {
-        return { valid: false, message: 'Select a valid day of the month.', field: 'monthDay' };
-      }
-    }
-
-    if (timezone && !isValidTimezone(timezone)) {
-      return { valid: false, message: 'Select a valid timezone.', field: 'timezone' };
-    }
-
-    return { valid: true, message: '', field: '' };
+  if (!Number.isFinite(hour) || hour < 0 || hour > 23) {
+    return invalidScheduleResult('Select a valid hour.', 'hour');
   }
 
+  if (!Number.isFinite(minute) || minute < 0 || minute > 59) {
+    return invalidScheduleResult('Select a valid minute.', 'minute');
+  }
+
+  if (schedule.frequency === CRON_FREQUENCIES.WEEKLY && !schedule.daysOfWeek?.length) {
+    return invalidScheduleResult('Select at least one day of the week.', 'days');
+  }
+
+  if (schedule.frequency === CRON_FREQUENCIES.MONTHLY) {
+    const monthDay = Number(schedule.monthDay);
+    if (!Number.isFinite(monthDay) || monthDay < 1 || monthDay > 31) {
+      return invalidScheduleResult('Select a valid day of the month.', 'monthDay');
+    }
+  }
+
+  return validateTimezone(timezone) || validScheduleResult();
+};
+
+const validateCustomCronSchedule = (schedule, timezone) => {
   const rawCron = String(schedule.rawCron || '').trim();
   if (!rawCron) {
-    return { valid: false, message: 'Enter a cron expression.', field: 'cron' };
+    return invalidScheduleResult('Enter a cron expression.', 'cron');
   }
 
   const parts = rawCron.split(/\s+/);
   if (parts.length !== 5) {
-    return {
-      valid: false,
-      message: 'Cron must use five fields (minute hour day month weekday).',
-      field: 'cron',
-    };
+    return invalidScheduleResult(
+      'Cron must use five fields (minute hour day month weekday).',
+      'cron'
+    );
   }
 
   try {
     cronstrue.toString(rawCron);
   } catch {
-    return { valid: false, message: 'Enter a valid cron expression.', field: 'cron' };
+    return invalidScheduleResult('Enter a valid cron expression.', 'cron');
   }
 
-  if (timezone && !isValidTimezone(timezone)) {
-    return { valid: false, message: 'Select a valid timezone.', field: 'timezone' };
-  }
+  return validateTimezone(timezone) || validScheduleResult();
+};
 
-  return { valid: true, message: '', field: '' };
+export function validateSchedule(schedule, timezone = '') {
+  return schedule.frequency === CRON_FREQUENCIES.CUSTOM
+    ? validateCustomCronSchedule(schedule, timezone)
+    : validateStandardSchedule(schedule, timezone);
 }
 
 export function buildCronVariablePayload(schedule, timezone) {
@@ -504,7 +510,7 @@ export function prepareCronVariableForBackend(
 
   if (syncDefaultValue) {
     next.default_value = cronExpression;
-    if (Object.prototype.hasOwnProperty.call(variable, 'default')) {
+    if (Object.hasOwn(variable, 'default')) {
       next.default = cronExpression;
     }
   } else if (next.value && (next.default_value == null || next.default_value === '')) {

@@ -82,52 +82,67 @@ export function deriveRcaStages(events, session, output) {
 }
 
 export function derivePrReviewStages(events, session, output) {
-  return walkStages(
-    [
-      {
-        key: 'metadata',
-        label: 'Metadata',
-        // Done the moment any downstream signal exists — metadata load has no event of its own.
-        done: (types) =>
-          types.length > 1 || anyMatch(types, /^(evidence|code_index|context|llm)\./),
-      },
-      {
-        key: 'context',
-        label: 'Context',
-        doneRe: /^(context\.(ready|failed|timeout)|code_index\.(ready|timeout|failed))$/,
-        warnRe: /^(context\.(failed|timeout)|code_index\.(timeout|failed))$/,
-        done: (types) =>
-          anyMatch(
-            types,
-            /^(context\.(ready|failed|timeout)|code_index\.(ready|timeout|failed))$/
-          ) || anyMatch(types, /^llm\./),
-      },
-      {
-        key: 'analyze',
-        label: 'Analyze',
-        doneRe: /^llm\.(completed|failed|invalid_output|missing)$/,
-        warnRe: /^llm\.(failed|invalid_output|missing)$/,
-      },
-      {
-        key: 'findings',
-        label: 'Findings',
-        done: (types) =>
-          anyMatch(types, /^review\.comments_mapped$/) ||
-          Boolean(output?.findings?.comments?.length),
-      },
-      {
-        key: 'post',
-        label: 'Post',
-        doneRe: /^github\.review_(posted|downgraded_comment|deduped|stale|post_failed|closed)$/,
-        warnRe: /^github\.review_(post_failed|stale|closed)$/,
-        done: (types) =>
-          anyMatch(
-            types,
-            /^github\.review_(posted|downgraded_comment|deduped|stale|post_failed|closed)$/
-          ) || Boolean(output?.posted_at),
-      },
-    ],
-    events,
-    session
+  // The Security leg is additive: it appears only when the backend actually ran
+  // the PR-review security scan (security.* events or a findings.security report).
+  // Sessions from before the feature — or with it disabled — keep the 5-leg view.
+  const types = eventTypes(events);
+  const securityLegPresent = anyMatch(types, /^security\./) || Boolean(output?.findings?.security);
+  const spec = [
+    {
+      key: 'metadata',
+      label: 'Metadata',
+      // Done the moment any downstream signal exists — metadata load has no event of its own.
+      done: (types) => types.length > 1 || anyMatch(types, /^(evidence|code_index|context|llm)\./),
+    },
+    {
+      key: 'context',
+      label: 'Context',
+      doneRe: /^(context\.(ready|failed|timeout)|code_index\.(ready|timeout|failed))$/,
+      warnRe: /^(context\.(failed|timeout)|code_index\.(timeout|failed))$/,
+      done: (types) =>
+        anyMatch(types, /^(context\.(ready|failed|timeout)|code_index\.(ready|timeout|failed))$/) ||
+        anyMatch(types, /^llm\./),
+    },
+  ];
+  if (securityLegPresent) {
+    spec.push({
+      key: 'security',
+      label: 'Security',
+      // The scan runs in parallel with Context; its terminal events land at the
+      // join, right before the Analyze (LLM) leg starts.
+      doneRe: /^security\.scan\.(completed|failed)$/,
+      warnRe: /^security\.scan\.(secrets_redacted|partial|failed|persist_failed)$/,
+      done: (types) =>
+        anyMatch(types, /^security\.scan\.(completed|failed)$/) ||
+        anyMatch(types, /^llm\./) ||
+        Boolean(output?.findings?.security),
+    });
+  }
+  spec.push(
+    {
+      key: 'analyze',
+      label: 'Analyze',
+      doneRe: /^llm\.(completed|failed|invalid_output|missing)$/,
+      warnRe: /^llm\.(failed|invalid_output|missing)$/,
+    },
+    {
+      key: 'findings',
+      label: 'Findings',
+      done: (types) =>
+        anyMatch(types, /^review\.comments_mapped$/) || Boolean(output?.findings?.comments?.length),
+    },
+    {
+      key: 'post',
+      label: 'Post',
+      doneRe:
+        /^github\.review_(posted|downgraded_comment|deduped|stale|post_failed|closed|post_skipped)$/,
+      warnRe: /^github\.review_(post_failed|stale|closed)$/,
+      done: (types) =>
+        anyMatch(
+          types,
+          /^github\.review_(posted|downgraded_comment|deduped|stale|post_failed|closed|post_skipped)$/
+        ) || Boolean(output?.posted_at),
+    }
   );
+  return walkStages(spec, events, session);
 }

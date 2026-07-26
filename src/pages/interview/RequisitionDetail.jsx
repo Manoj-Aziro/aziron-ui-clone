@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BarChart3, Briefcase, RefreshCw, Trophy, UploadCloud } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
+import PropTypes from 'prop-types';
 
 import interviewApiClient from '@/lib/interviewApiClient';
 import { API_ENDPOINTS } from '@/constants';
@@ -31,14 +32,14 @@ import {
 import { apiErrorMessage } from './interviewErrors';
 import { normalizePagedResponse } from './listControls';
 
-const PRECHECK_PASSED_STAGES = [
+const PRECHECK_PASSED_STAGES = new Set([
   'ready_for_interview',
   'scheduled',
   'interviewed',
   'scorecard_ready',
   'reviewed',
-];
-const INTERVIEWED_STAGES = ['interviewed', 'scorecard_ready', 'reviewed'];
+]);
+const INTERVIEWED_STAGES = new Set(['interviewed', 'scorecard_ready', 'reviewed']);
 
 const STAGE_BADGE = {
   draft: 'bg-gray-100 text-gray-700',
@@ -62,6 +63,12 @@ function KpiCard({ label, value, detail }) {
   );
 }
 
+KpiCard.propTypes = {
+  label: PropTypes.string.isRequired,
+  value: PropTypes.node,
+  detail: PropTypes.node,
+};
+
 function FunnelBar({ label, value, total }) {
   const pct = total > 0 ? Math.round((value / total) * 100) : 0;
   const width = value === 0 ? 0 : Math.max(8, pct);
@@ -84,6 +91,12 @@ function FunnelBar({ label, value, total }) {
   );
 }
 
+FunnelBar.propTypes = {
+  label: PropTypes.string.isRequired,
+  value: PropTypes.number.isRequired,
+  total: PropTypes.number.isRequired,
+};
+
 function ScoreMeter({ score }) {
   if (score === null || score === undefined || score === '') {
     return <span className="text-xs text-muted-foreground">Not run</span>;
@@ -96,6 +109,10 @@ function ScoreMeter({ score }) {
     </div>
   );
 }
+
+ScoreMeter.propTypes = {
+  score: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+};
 
 function RequisitionDetail() {
   const { id } = useParams();
@@ -181,10 +198,10 @@ function RequisitionDetail() {
   const cockpit = useMemo(() => {
     const total = reqApplications.length;
     const precheckPassed = reqApplications.filter((app) =>
-      PRECHECK_PASSED_STAGES.includes(appStage(app))
+      PRECHECK_PASSED_STAGES.has(appStage(app))
     ).length;
     const interviewed = reqApplications.filter((app) =>
-      INTERVIEWED_STAGES.includes(appStage(app))
+      INTERVIEWED_STAGES.has(appStage(app))
     ).length;
     const scorecardReady = reqApplications.filter((app) =>
       ['scorecard_ready', 'reviewed'].includes(appStage(app))
@@ -211,6 +228,8 @@ function RequisitionDetail() {
   if (!requisition) return <EmptyDetail title="Requisition not found" />;
 
   const isMNH = requisition.external_source === 'mynexthire';
+  const avgScoreDetail =
+    cockpit.avgScore === null ? 'no precheck scores yet' : 'scored applications only';
 
   return (
     <DetailShell
@@ -286,7 +305,7 @@ function RequisitionDetail() {
         <KpiCard
           label="Avg precheck score"
           value={cockpit.avgScore ?? '—'}
-          detail={cockpit.avgScore !== null ? 'scored applications only' : 'no precheck scores yet'}
+          detail={avgScoreDetail}
         />
       </div>
 

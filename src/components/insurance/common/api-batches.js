@@ -3,7 +3,7 @@ import { API_ENDPOINTS } from '@/constants';
 
 const formatBatchLabel = (raw) => {
   if (!raw) return 'Batch';
-  const cleaned = String(raw).replace(/_/g, ' ').trim();
+  const cleaned = String(raw).replaceAll('_', ' ').trim();
   return cleaned.replace(/\b\w/g, (c) => c.toUpperCase());
 };
 
@@ -56,7 +56,7 @@ export async function fetchBatchConfigs() {
   // Fallback: transform old flat batches array into nested structure
   const batches = Array.isArray(raw.batches) ? raw.batches : [];
 
-  const now = new Date().getTime();
+  const now = Date.now();
 
   const res = {
     monthPickerData: {

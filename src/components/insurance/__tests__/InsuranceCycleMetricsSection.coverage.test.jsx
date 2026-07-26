@@ -5,7 +5,6 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('lucide-react', () => ({
   CheckCircle2: () => <span data-testid="icon-CheckCircle2" />,
   User: () => <span data-testid="icon-User" />,
-  Workflow: () => <span data-testid="icon-Workflow" />,
   Wrench: () => <span data-testid="icon-Wrench" />,
 }));
 

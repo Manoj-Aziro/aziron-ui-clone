@@ -1,8 +1,25 @@
+import PropTypes from 'prop-types';
 import { ChevronDown, GitBranch, Save } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
+
+const getSaveTooltipText = ({ saveAllowed, saveStatus }) => {
+  if (!saveAllowed && saveStatus === 'idle') {
+    return 'No changes to save';
+  }
+
+  if (saveStatus === 'saving') {
+    return 'Saving…';
+  }
+
+  if (saveStatus === 'saved') {
+    return 'Saved!';
+  }
+
+  return 'Save (⌘S)';
+};
 
 export function SaveSplitButton({
   saveAllowed,
@@ -11,6 +28,8 @@ export function SaveSplitButton({
   setSaveMenuOpen,
   onSave,
 }) {
+  const saveTooltipText = getSaveTooltipText({ saveAllowed, saveStatus });
+
   return (
     <div className="relative flex items-center">
       <Tooltip open={saveMenuOpen ? false : undefined}>
@@ -34,15 +53,7 @@ export function SaveSplitButton({
           </Button>
         </TooltipTrigger>
 
-        <TooltipContent>
-          {!saveAllowed && saveStatus === 'idle'
-            ? 'No changes to save'
-            : saveStatus === 'saving'
-              ? 'Saving…'
-              : saveStatus === 'saved'
-                ? 'Saved!'
-                : 'Save (⌘S)'}
-        </TooltipContent>
+        <TooltipContent>{saveTooltipText}</TooltipContent>
       </Tooltip>
 
       <Popover open={saveMenuOpen} onOpenChange={setSaveMenuOpen}>
@@ -118,3 +129,11 @@ export function SaveSplitButton({
     </div>
   );
 }
+
+SaveSplitButton.propTypes = {
+  saveAllowed: PropTypes.bool,
+  saveStatus: PropTypes.oneOf(['idle', 'saving', 'saved']),
+  saveMenuOpen: PropTypes.bool,
+  setSaveMenuOpen: PropTypes.func.isRequired,
+  onSave: PropTypes.func.isRequired,
+};

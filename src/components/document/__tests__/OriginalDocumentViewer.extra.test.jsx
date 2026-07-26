@@ -176,15 +176,15 @@ describe('OriginalDocumentViewer extra coverage', () => {
     // handler iterates the rendered [data-page-number] page divs. We exercise it for
     // coverage of the iteration + closest-page comparison branches.
     const { rerender } = render(<OriginalDocumentViewer file={pdfFile} />);
-    const scrollArea = screen.getByRole('document');
+    const scrollArea = screen.getByLabelText('PDF document: ok.pdf');
     fireEvent.scroll(scrollArea);
     expect(scrollArea).toBeInTheDocument();
 
     // Panning re-render makes handlePdfScroll early-return.
     panState.isPanning = true;
     rerender(<OriginalDocumentViewer file={{ ...pdfFile }} />);
-    fireEvent.scroll(screen.getByRole('document'));
-    expect(screen.getByRole('document')).toBeInTheDocument();
+    fireEvent.scroll(screen.getByLabelText('PDF document: ok.pdf'));
+    expect(screen.getByLabelText('PDF document: ok.pdf')).toBeInTheDocument();
   });
 
   it('renders an image and clears loading on image load', () => {
@@ -214,13 +214,17 @@ describe('OriginalDocumentViewer extra coverage', () => {
 
     await waitFor(() => expect(renderAsync).toHaveBeenCalled());
     // Loading overlay is visible while the render promise is unresolved
-    expect(screen.getByLabelText('Loading Word document')).toBeInTheDocument();
+    expect(screen.getByLabelText('Opening your document')).toBeInTheDocument();
+    expect(screen.getByText('Opening your document...')).toBeInTheDocument();
+    expect(screen.getByText('Preparing a crisp preview for you.')).toBeInTheDocument();
     // atob received the raw data unchanged (no comma split)
     expect(global.atob).toHaveBeenCalledWith('rawbase64withoutcomma');
   });
 
   it('shows the unsupported fallback for a file with an empty type and no known extension', () => {
-    render(<OriginalDocumentViewer file={{ name: 'weird', type: '', data: 'data:foo;base64,zzz' }} />);
+    render(
+      <OriginalDocumentViewer file={{ name: 'weird', type: '', data: 'data:foo;base64,zzz' }} />
+    );
     expect(screen.getByText(/Unsupported file type/)).toBeInTheDocument();
   });
 });

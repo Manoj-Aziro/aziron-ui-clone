@@ -21,6 +21,8 @@ vi.mock('@/hooks/use-auth', () => ({
   isInterviewAdminUser: () => authState.isInterview,
   isAdminUser: () => authState.isAdmin,
   isArAdmin: () => authState.isAr,
+  isSignalUser: () => authState.isAdmin,
+  isSignalAdmin: () => authState.isAdmin,
 }));
 
 vi.mock('@/utils/chunkLoadRecovery', () => ({
@@ -94,6 +96,10 @@ vi.mock('@/pages/Agents', () => ({ default: () => <div>AgentsPage</div> }));
 vi.mock('@/components/agent/CreateAgent', () => ({ default: () => <div>CreateAgentPage</div> }));
 vi.mock('@/components/agent/EditAgent', () => ({ default: () => <div>EditAgentPage</div> }));
 vi.mock('@/pages/Flows', () => ({ default: () => <div>FlowsPage</div> }));
+vi.mock('@/pages/FlowCreate', () => ({ default: () => <div>FlowCreatePage</div> }));
+vi.mock('@/pages/FlowEdit', () => ({ default: () => <div>FlowEditPage</div> }));
+vi.mock('@/pages/Skills', () => ({ default: () => <div>SkillsPage</div> }));
+vi.mock('@/pages/SkillEditor', () => ({ default: () => <div>SkillEditorPage</div> }));
 vi.mock('@/pages/Vaults', () => ({ default: () => <div>VaultsPage</div> }));
 vi.mock('@/pages/Templates', () => ({ default: () => <div>TemplatesPage</div> }));
 vi.mock('@/pages/Usage', () => ({ default: () => <div>UsagePage</div> }));
@@ -213,6 +219,18 @@ describe('App routing and guards', () => {
     expect(screen.getByText('LoginPage')).toBeInTheDocument();
   });
 
+  it('allows pulse extension login when redirect_uri is present and user is authenticated', async () => {
+    authState.isAuthenticated = true;
+    const redirectUri = encodeURIComponent(
+      'vscode://aziron.aziron-pulse-review/auth/callback?state=test-state'
+    );
+
+    renderAt(`/login?redirect_uri=${redirectUri}`);
+
+    expect(await screen.findByText('LoginLayout')).toBeInTheDocument();
+    expect(screen.getByText('LoginPage')).toBeInTheDocument();
+  });
+
   it('redirects authenticated users away from guest login page', async () => {
     authState.isAuthenticated = true;
 
@@ -232,6 +250,21 @@ describe('App routing and guards', () => {
     expect(await screen.findByText('DashboardPage')).toBeInTheDocument();
   });
 
+  it('routes authenticated vscode SSO callbacks back through login', async () => {
+    authState.isAuthenticated = true;
+    const state = window.btoa(
+      JSON.stringify({
+        vscode: true,
+        redirectUri: 'vscode://aziron.aziron-pulse-review/auth/callback?state=s1',
+      })
+    );
+
+    renderAt(`/auth/callback?code=abc&state=${encodeURIComponent(state)}`);
+
+    expect(await screen.findByText('LoginLayout')).toBeInTheDocument();
+    expect(screen.getByText('LoginPage')).toBeInTheDocument();
+  });
+
   it('redirects unauthenticated protected paths to login', async () => {
     renderAt('/dashboard');
 
@@ -244,6 +277,17 @@ describe('App routing and guards', () => {
 
     renderAt('/');
     expect(await screen.findByText('DashboardPage')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['/skills', 'SkillsPage'],
+    ['/skills/new', 'SkillEditorPage'],
+    ['/skills/skill-1/edit', 'SkillEditorPage'],
+  ])('allows authenticated users to reach %s', async (path, expectedPage) => {
+    authState.isAuthenticated = true;
+
+    renderAt(path);
+    expect(await screen.findByText(expectedPage)).toBeInTheDocument();
   });
 
   it('blocks disabled feature routes in prod', async () => {

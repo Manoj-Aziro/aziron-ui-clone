@@ -22,9 +22,9 @@ export default async function professionalDlTemplate({ documentData }) {
 
   // Load logo image as Uint8Array (required by docx library).
   // aziroSymbol is a data: URI in production builds (?inline) and a URL in
-  // Vite dev-server builds. window.fetch() handles both forms correctly in
+  // Vite dev-server builds. globalThis.fetch() handles both forms correctly in
   // all modern browsers, returning the raw PNG bytes either way.
-  const response = await window.fetch(aziroSymbol);
+  const response = await globalThis.fetch(aziroSymbol);
   const arrayBuffer = await response.arrayBuffer();
   const imageData = new Uint8Array(arrayBuffer);
 
@@ -92,7 +92,7 @@ professionalDlTemplate.propTypes = {
 export const convertDataToDocxParagraphs = (documentData) => {
   const paragraphs = [];
 
-  if (!documentData || !documentData.sections) {
+  if (!documentData?.sections) {
     return [new Paragraph({ text: 'No content available' })];
   }
 
@@ -177,6 +177,169 @@ export const convertDataToDocxParagraphs = (documentData) => {
   return paragraphs;
 };
 
+const createDefaultTextSpacing = () => ({ after: 150 });
+
+const createTextParagraph = (text, spacing) => {
+  const paragraphSpacing = spacing ?? createDefaultTextSpacing();
+
+  return new Paragraph({
+    children: [
+      new TextRun({
+        text,
+        size: 22,
+        font: 'Calibri',
+      }),
+    ],
+    spacing: paragraphSpacing,
+  });
+};
+
+const createKeyValueParagraphs = (data) => {
+  if (!data || typeof data !== 'object') {
+    return [];
+  }
+
+  return Object.entries(data)
+    .filter(([, value]) => value)
+    .map(
+      ([key, value]) =>
+        new Paragraph({
+          children: [
+            new TextRun({ text: `${key}: `, bold: true, size: 22, font: 'Calibri' }),
+            new TextRun({ text: String(value), size: 22, font: 'Calibri' }),
+          ],
+          spacing: { after: 100 },
+        })
+    );
+};
+
+const createTimelineTitleRuns = (item) => {
+  const titleChildren = [
+    new TextRun({
+      text: item.title,
+      bold: true,
+      size: 22,
+      font: 'Calibri',
+    }),
+  ];
+
+  if (item.organization) {
+    titleChildren.push(
+      new TextRun({
+        text: ' at ',
+        size: 22,
+        font: 'Calibri',
+      }),
+      new TextRun({
+        text: item.organization,
+        bold: true,
+        size: 22,
+        font: 'Calibri',
+        color: '05339C',
+      })
+    );
+  }
+
+  if (item.startDate || item.endDate) {
+    const dateRange = [item.startDate, item.endDate].filter(Boolean).join(' - ');
+    titleChildren.push(
+      new TextRun({
+        text: ` (${dateRange})`,
+        size: 20,
+        font: 'Calibri',
+      })
+    );
+  }
+
+  return titleChildren;
+};
+
+const createTimelineParagraphs = (data) => {
+  if (!Array.isArray(data)) {
+    return [];
+  }
+
+  return data.flatMap((item) => {
+    const itemParagraphs = [
+      new Paragraph({
+        children: createTimelineTitleRuns(item),
+        spacing: { before: 150, after: 100 },
+      }),
+    ];
+
+    if (item.description) {
+      itemParagraphs.push(createTextParagraph(item.description, { after: 100 }));
+    }
+
+    if (item.highlights && item.highlights.length > 0) {
+      itemParagraphs.push(
+        ...item.highlights.map(
+          (highlight) =>
+            new Paragraph({
+              children: [
+                new TextRun({
+                  text: `• ${highlight}`,
+                  size: 22,
+                  font: 'Calibri',
+                }),
+              ],
+              spacing: { after: 80 },
+              indent: { left: 360 },
+            })
+        )
+      );
+    }
+
+    return itemParagraphs;
+  });
+};
+
+const createGroupedTagParagraph = (group) =>
+  new Paragraph({
+    children: group.title
+      ? [
+          new TextRun({
+            text: `${group.title}: `,
+            size: 22,
+            font: 'Calibri',
+            bold: true,
+          }),
+          new TextRun({
+            text: group.highlights.join(', '),
+            size: 22,
+            font: 'Calibri',
+          }),
+        ]
+      : [
+          new TextRun({
+            text: group.highlights.join(', '),
+            size: 22,
+            font: 'Calibri',
+          }),
+        ],
+    spacing: { after: 25 },
+  });
+
+const createTagParagraphs = (data) => {
+  if (!Array.isArray(data)) {
+    return [];
+  }
+
+  const isGrouped = data.length > 0 && typeof data[0] === 'object' && data[0].highlights;
+  return isGrouped ? data.map(createGroupedTagParagraph) : [createTextParagraph(data.join(', '))];
+};
+
+const getListItemText = (item) => {
+  if (typeof item !== 'object') {
+    return String(item);
+  }
+
+  const parts = [item.name];
+  if (item.issuer) parts.push(`- ${item.issuer}`);
+  if (item.date) parts.push(`(${item.date})`);
+  return parts.join(' ');
+};
+
 /**
  * Convert section data to DOCX paragraphs based on section type
  * @param {Object} section - Section object with type and data
@@ -188,204 +351,31 @@ export const convertSectionToDocx = (section) => {
 
   switch (type) {
     case 'keyValue':
-      if (data && typeof data === 'object') {
-        Object.entries(data).forEach(([key, value]) => {
-          if (value) {
-            paragraphs.push(
-              new Paragraph({
-                children: [
-                  new TextRun({ text: `${key}: `, bold: true, size: 22, font: 'Calibri' }),
-                  new TextRun({ text: String(value), size: 22, font: 'Calibri' }),
-                ],
-                spacing: { after: 100 },
-              })
-            );
-          }
-        });
-      }
+      paragraphs.push(...createKeyValueParagraphs(data));
       break;
 
     case 'paragraph':
       if (data && typeof data === 'string') {
-        paragraphs.push(
-          new Paragraph({
-            children: [
-              new TextRun({
-                text: data,
-                size: 22, // 11pt in half-points
-                font: 'Calibri',
-              }),
-            ],
-            spacing: { after: 150 },
-          })
-        );
+        paragraphs.push(createTextParagraph(data));
       }
       break;
 
     case 'timeline':
-      if (Array.isArray(data)) {
-        data.forEach((item) => {
-          // Timeline item title with organization and date (organization in blue and bold)
-          const titleChildren = [
-            new TextRun({
-              text: item.title,
-              bold: true,
-              size: 22, // 11pt in half-points
-              font: 'Calibri',
-            }),
-          ];
-
-          if (item.organization) {
-            titleChildren.push(
-              new TextRun({
-                text: ' at ',
-                size: 22, // 11pt in half-points
-                font: 'Calibri',
-              }),
-              new TextRun({
-                text: item.organization,
-                bold: true,
-                size: 22, // 11pt in half-points
-                font: 'Calibri',
-                color: '05339C', // Blue color matching section titles (no # prefix for docx library)
-              })
-            );
-          }
-
-          if (item.startDate || item.endDate) {
-            const dateRange = [item.startDate, item.endDate].filter(Boolean).join(' - ');
-            titleChildren.push(
-              new TextRun({
-                text: ` (${dateRange})`,
-                size: 20, // 10pt in half-points
-                font: 'Calibri',
-              })
-            );
-          }
-
-          paragraphs.push(
-            new Paragraph({
-              children: titleChildren,
-              spacing: { before: 150, after: 100 },
-            })
-          );
-
-          // Description
-          if (item.description) {
-            paragraphs.push(
-              new Paragraph({
-                children: [
-                  new TextRun({
-                    text: item.description,
-                    size: 22, // 11pt in half-points
-                    font: 'Calibri',
-                  }),
-                ],
-                spacing: { after: 100 },
-              })
-            );
-          }
-
-          // Highlights as bullet points
-          if (item.highlights && item.highlights.length > 0) {
-            item.highlights.forEach((highlight) => {
-              paragraphs.push(
-                new Paragraph({
-                  children: [
-                    new TextRun({
-                      text: `• ${highlight}`,
-                      size: 22, // 11pt in half-points
-                      font: 'Calibri',
-                    }),
-                  ],
-                  spacing: { after: 80 },
-                  indent: { left: 360 },
-                })
-              );
-            });
-          }
-        });
-      }
+      paragraphs.push(...createTimelineParagraphs(data));
       break;
 
     case 'tags':
-      if (Array.isArray(data)) {
-        // Check if data is array of objects with title and highlights (grouped format)
-        const isGrouped = data.length > 0 && typeof data[0] === 'object' && data[0].highlights;
-
-        if (isGrouped) {
-          // Render grouped tags with titles
-          data.forEach((group) => {
-            if (group.title) {
-              paragraphs.push(
-                new Paragraph({
-                  children: [
-                    new TextRun({
-                      text: `${group.title}: `,
-                      size: 22, // 11pt in half-points
-                      font: 'Calibri',
-                      bold: true,
-                    }),
-                    new TextRun({
-                      text: group.highlights.join(', '),
-                      size: 22,
-                      font: 'Calibri',
-                    }),
-                  ],
-                  spacing: { after: 25 },
-                })
-              );
-            } else {
-              paragraphs.push(
-                new Paragraph({
-                  children: [
-                    new TextRun({
-                      text: group.highlights.join(', '),
-                      size: 22,
-                      font: 'Calibri',
-                    }),
-                  ],
-                  spacing: { after: 25 },
-                })
-              );
-            }
-          });
-        } else {
-          // Fallback: render as simple comma-separated list
-          paragraphs.push(
-            new Paragraph({
-              children: [
-                new TextRun({
-                  text: data.join(', '),
-                  size: 22, // 11pt in half-points
-                  font: 'Calibri',
-                }),
-              ],
-              spacing: { after: 150 },
-            })
-          );
-        }
-      }
+      paragraphs.push(...createTagParagraphs(data));
       break;
 
     case 'list':
       if (Array.isArray(data)) {
         data.forEach((item) => {
-          let itemText;
-          if (typeof item === 'object') {
-            const parts = [item.name];
-            if (item.issuer) parts.push(`- ${item.issuer}`);
-            if (item.date) parts.push(`(${item.date})`);
-            itemText = parts.join(' ');
-          } else {
-            itemText = String(item);
-          }
-
           paragraphs.push(
             new Paragraph({
               children: [
                 new TextRun({
-                  text: `• ${itemText}`,
+                  text: `• ${getListItemText(item)}`,
                   size: 22, // 11pt in half-points
                   font: 'Calibri',
                 }),

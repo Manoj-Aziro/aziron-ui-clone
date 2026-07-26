@@ -13,7 +13,9 @@ package-lock.json
 # .vscode/*
 .claude/*
 .agent/
-.agents/
+.agents/*
+!.agents/skills/
+!.agents/skills/**
 .codex/
 graphfy/
 graphify-out/
@@ -94,9 +96,21 @@ dev-dist/*
 /.playwright-mcp/
 
 # AI Agents and Graphify
-.agents/
+.agents/*
+!.agents/skills/
+!.agents/skills/**
 graphify-out/
 .codex/
 
 # VS Code workspace file
 aziron-ui.code-workspace
+
+# Prototypes
+prototypes
+
+# Atlas code-intel index + local tool output (never commit)
+.atlas/
+output/
+
+.playwright-report/
+.playwright-cli

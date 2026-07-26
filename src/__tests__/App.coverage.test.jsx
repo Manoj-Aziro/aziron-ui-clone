@@ -4,8 +4,8 @@ import { Outlet } from 'react-router-dom';
 
 // Complementary coverage for src/App.jsx. The sibling App.test.jsx already
 // covers the common guards/routes; this file targets the still-uncovered
-// branches: RequireAdmin (insurance), RequireArAdmin (invoice create/edit/
-// upload), RequireFinance/RequireInvoiceReportsAccess/RequireInterviewAdmin
+// branches: RequireAdmin (insurance), RequireArAdmin (invoice create/edit),
+// RequireFinance/RequireInvoiceReportsAccess/RequireInterviewAdmin
 // unauthenticated redirects, the AuthCallbackRedirect app-connect handoff,
 // and the lazy page modules that the existing suite never navigates to.
 
@@ -26,6 +26,8 @@ vi.mock('@/hooks/use-auth', () => ({
   isFinanceUser: () => authState.isFinance,
   isStakeholdersUser: () => authState.isStakeholder,
   isInterviewAdminUser: () => authState.isInterview,
+  isSignalUser: () => authState.isAdmin,
+  isSignalAdmin: () => authState.isAdmin,
 }));
 
 vi.mock('@/utils/chunkLoadRecovery', () => ({
@@ -86,6 +88,7 @@ const pageStub = (label) => ({ default: () => <div>{label}</div> });
 
 vi.mock('@/pages/Login', () => pageStub('LoginPage'));
 vi.mock('@/pages/SsoHandoff', () => pageStub('SsoHandoffPage'));
+vi.mock('@/pages/SsoLogout', () => pageStub('SsoLogoutPage'));
 vi.mock('@/pages/NotFound', () => pageStub('NotFoundPage'));
 vi.mock('@/pages/Dashboard', () => pageStub('DashboardPage'));
 vi.mock('@/pages/Agents', () => pageStub('AgentsPage'));
@@ -94,6 +97,8 @@ vi.mock('@/components/agent/EditAgent', () => pageStub('EditAgentPage'));
 vi.mock('@/pages/Flows', () => pageStub('FlowsPage'));
 vi.mock('@/pages/FlowCreate', () => pageStub('FlowCreatePage'));
 vi.mock('@/pages/FlowEdit', () => pageStub('FlowEditPage'));
+vi.mock('@/pages/Skills', () => pageStub('SkillsPage'));
+vi.mock('@/pages/SkillEditor', () => pageStub('SkillEditorPage'));
 vi.mock('@/pages/Logs', () => pageStub('LogsPage'));
 vi.mock('@/pages/Vaults', () => pageStub('VaultsPage'));
 vi.mock('@/pages/Connectors', () => pageStub('ConnectorsPage'));
@@ -118,7 +123,17 @@ vi.mock('@/pages/ProfileInsuranceOverview', () => pageStub('ProfileInsuranceOver
 vi.mock('@/pages/ProfileInsuranceEnrollment', () => pageStub('ProfileInsuranceEnrollmentPage'));
 vi.mock('@/pages/ProfileInsuranceSubmitted', () => pageStub('ProfileInsuranceSubmittedPage'));
 vi.mock('@/pages/Marketplace', () => pageStub('MarketplacePage'));
+vi.mock('@/pages/Pulse/PulseLayout', () => ({
+  default: () => (
+    <div>
+      PulseLayout
+      <Outlet />
+    </div>
+  ),
+}));
 vi.mock('@/pages/Pulse/PulseDashboard', () => pageStub('PulseDashboardPage'));
+vi.mock('@/pages/Pulse/PulsePrReviewOverview', () => pageStub('PulsePrReviewOverviewPage'));
+vi.mock('@/pages/Pulse/PulseSettings', () => pageStub('PulseSettingsPage'));
 vi.mock('@/pages/Pulse/PulseSessionDetail', () => pageStub('PulseSessionDetailPage'));
 vi.mock('@/pages/Pulse/PulseTickets', () => pageStub('PulseTicketsPage'));
 vi.mock('@/pages/Pulse/PulseTicketDetail', () => pageStub('PulseTicketDetailPage'));
@@ -350,6 +365,14 @@ describe('App.jsx complementary coverage', () => {
     expect(await screen.findByText('InvoiceProjectUploadPage')).toBeInTheDocument();
   });
 
+  it('allows non-AR-admin finance users to upload to a project', async () => {
+    authState.isAuthenticated = true;
+    authState.isFinance = true;
+    authState.isArAdmin = false;
+    renderAt('/invoice-projects/proj-1/upload');
+    expect(await screen.findByText('InvoiceProjectUploadPage')).toBeInTheDocument();
+  });
+
   it('redirects invoices index to invoice-reports for finance users', async () => {
     authState.isAuthenticated = true;
     authState.isFinance = true;
@@ -415,6 +438,11 @@ describe('App.jsx complementary coverage', () => {
     expect(await screen.findByText('SsoHandoffPage')).toBeInTheDocument();
   });
 
+  it('renders the SSO logout bridge without authentication', async () => {
+    renderAt('/sso/logout');
+    expect(await screen.findByText('SsoLogoutPage')).toBeInTheDocument();
+  });
+
   it('renders the public published canvas page without authentication', async () => {
     renderAt('/canvas/p/my-slug');
     expect(await screen.findByText('CanvasPublishedPage')).toBeInTheDocument();
@@ -433,12 +461,17 @@ describe('App.jsx complementary coverage', () => {
     ['/flows', 'FlowsPage'],
     ['/create-flow', 'FlowCreatePage'],
     ['/flows/f-1', 'FlowEditPage'],
+    ['/skills', 'SkillsPage'],
+    ['/skills/new', 'SkillEditorPage'],
+    ['/skills/skill-1/edit', 'SkillEditorPage'],
     ['/vaults', 'VaultsPage'],
     ['/templates', 'TemplatesPage'],
     ['/usage', 'UsagePage'],
     ['/resources', 'ResourcesPage'],
     ['/marketplace', 'MarketplacePage'],
     ['/pulse', 'PulseDashboardPage'],
+    ['/pulse/pr-review', 'PulsePrReviewOverviewPage'],
+    ['/pulse/settings', 'PulseSettingsPage'],
     ['/pulse/tickets', 'PulseTicketsPage'],
     ['/pulse/tickets/t-1', 'PulseTicketDetailPage'],
     ['/pulse/agent/s-1', 'PulseAgentPage'],
@@ -456,11 +489,8 @@ describe('App.jsx complementary coverage', () => {
     expect(await screen.findByText(expected)).toBeInTheDocument();
   });
 
-  it('redirects pulse/settings and pulse/code-search back to pulse', async () => {
+  it('redirects pulse/code-search back to pulse', async () => {
     authState.isAuthenticated = true;
-
-    renderAt('/pulse/settings');
-    expect(await screen.findByText('PulseDashboardPage')).toBeInTheDocument();
 
     renderAt('/pulse/code-search');
     expect(await screen.findByText('PulseDashboardPage')).toBeInTheDocument();

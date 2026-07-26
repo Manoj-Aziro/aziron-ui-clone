@@ -20,7 +20,15 @@ vi.mock('@/components/ui/button', () => ({
 }));
 
 vi.mock('@/components/agent/CustomMentionsEditor', () => ({
-  default: ({ value, onChange, onKeyDown, mentionData, onVaultCreated }) => (
+  default: ({
+    value,
+    onChange,
+    onKeyDown,
+    mentionData,
+    onVaultCreated,
+    agentOptions,
+    onAgentSelect,
+  }) => (
     <div>
       <textarea
         data-testid="mentions-input"
@@ -29,6 +37,10 @@ vi.mock('@/components/agent/CustomMentionsEditor', () => ({
         onKeyDown={onKeyDown}
       />
       <span data-testid="mention-count">{mentionData?.length ?? 0}</span>
+      <span data-testid="agent-count">{agentOptions?.length ?? 0}</span>
+      <button type="button" onClick={() => onAgentSelect?.({ id: 'agent_from_landing' })}>
+        select-agent
+      </button>
       <button type="button" onClick={() => onVaultCreated?.({ key: 'vault_new' })}>
         create-vault
       </button>
@@ -96,6 +108,9 @@ const defaultProps = {
   databaseOptions: [],
   isDatabaseLoading: false,
   vaultVariables: [{ key: 'vault_key_1' }],
+  agentOptions: [{ id: 'agent-1', name: 'Agent One' }],
+  isAgentLoading: false,
+  onAgentSelect: vi.fn(),
   onVaultCreated: vi.fn(),
   isVoiceActive: false,
   onVoiceActivate: vi.fn(),
@@ -129,6 +144,7 @@ describe('LandingView', () => {
 
     expect(screen.getByText('Hello, Jane Doe')).toBeInTheDocument();
     expect(screen.getByTestId('mention-count')).toHaveTextContent('1');
+    expect(screen.getByTestId('agent-count')).toHaveTextContent('1');
 
     fireEvent.change(screen.getByTestId('mentions-input'), { target: { value: 'hello' } });
     expect(onInputChange).toHaveBeenCalledWith('hello');
@@ -176,7 +192,7 @@ describe('LandingView', () => {
     render(<LandingView {...defaultProps} isVoiceActive onVoiceDeactivate={onVoiceDeactivate} />);
 
     expect(screen.queryByTestId('mentions-input')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'VoiceOrbImp' }));
+    fireEvent.click(screen.getByRole('button', { name: 'End voice session' }));
     expect(onVoiceDeactivate).toHaveBeenCalled();
   });
 

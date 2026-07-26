@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
+import PropTypes from 'prop-types';
+
 import {
   Select,
   SelectContent,
@@ -140,3 +142,14 @@ export function MonthSelect({
     </div>
   );
 }
+
+MonthSelect.propTypes = {
+  value: PropTypes.string,
+  onChange: PropTypes.func,
+  disabled: PropTypes.bool,
+  invalid: PropTypes.bool,
+  className: PropTypes.string,
+  yearStart: PropTypes.number,
+  yearEnd: PropTypes.number,
+  onSelectionChange: PropTypes.func,
+};

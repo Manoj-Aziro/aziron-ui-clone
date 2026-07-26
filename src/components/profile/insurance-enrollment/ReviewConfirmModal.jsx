@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import { CircleCheck, Shield, X } from 'lucide-react';
+import PropTypes from 'prop-types';
 
 import { formatCurrency } from './constants';
 import { getDisplayRelation, formatDobDisplay } from './EnrollmentFormSections';
@@ -64,10 +66,14 @@ export default function ReviewConfirmModal({
     onConfirm();
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="w-full max-w-[600px] rounded-3xl bg-card shadow-2xl">
-        <div className="flex items-start justify-between border-b border-border px-6 py-4">
+  if (typeof document === 'undefined') {
+    return null;
+  }
+
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/40 p-4">
+      <div className="flex max-h-[calc(100dvh-2rem)] w-full max-w-[600px] flex-col rounded-3xl bg-card shadow-2xl">
+        <div className="flex shrink-0 items-start justify-between border-b border-border px-6 py-4">
           <div className="flex items-start gap-3">
             <div className="flex size-8 items-center justify-center rounded-full bg-success/20">
               <Shield className="size-5 text-success" aria-hidden="true" />
@@ -89,7 +95,7 @@ export default function ReviewConfirmModal({
           </button>
         </div>
 
-        <div className="space-y-6 px-6 py-6">
+        <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 py-6">
           <div className="rounded-2xl border border-success/30 bg-success/5 p-4">
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -139,8 +145,7 @@ export default function ReviewConfirmModal({
                           {selfDetails?.name || 'Employee'}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          {formatDobDisplay(selfDetails?.dob)} {'·'}{' '}
-                          {/* {selfDetails?.gender || '-'} */}
+                          {formatDobDisplay(selfDetails?.dob)}
                         </p>
                       </div>
                     </td>
@@ -207,15 +212,15 @@ export default function ReviewConfirmModal({
             />
             <label htmlFor="confirm-checkbox" className="text-sm text-muted-foreground">
               I confirm that all information above is accurate and I consent to enrollment in the{' '}
-              <strong className="text-foreground">{resolvedPolicyName}</strong> under Aziron&apos;s
-              corporate benefits program.
+              <strong className="text-foreground">{resolvedPolicyName}</strong> under Aziro
+              insurance benefits program.
             </label>
           </div>
 
           {submitError ? <p className="text-sm text-destructive">{submitError}</p> : null}
         </div>
 
-        <div className="flex gap-3 border-t border-border px-6 py-4">
+        <div className="flex shrink-0 gap-3 border-t border-border px-6 py-4">
           <button
             type="button"
             onClick={handleClose}
@@ -240,6 +245,35 @@ export default function ReviewConfirmModal({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
+
+const memberShape = PropTypes.shape({
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  name: PropTypes.string,
+  dob: PropTypes.string,
+  relation: PropTypes.string,
+  age: PropTypes.number,
+  premium: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+});
+
+ReviewConfirmModal.propTypes = {
+  isOpen: PropTypes.bool.isRequired,
+  onClose: PropTypes.func.isRequired,
+  familyMembers: PropTypes.arrayOf(memberShape).isRequired,
+  selectedCoverageAmount: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  policyName: PropTypes.string,
+  policyStartDate: PropTypes.string,
+  policyEndDate: PropTypes.string,
+  selfDetails: PropTypes.shape({
+    name: PropTypes.string,
+    dob: PropTypes.string,
+    age: PropTypes.number,
+    premium: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  }).isRequired,
+  isSubmitting: PropTypes.bool,
+  submitError: PropTypes.string,
+  onConfirm: PropTypes.func.isRequired,
+};

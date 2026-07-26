@@ -1,4 +1,5 @@
 import { CheckCircle2, Edit2, Save, X } from 'lucide-react';
+import PropTypes from 'prop-types';
 
 export default function EditSaveActions({
   editing,
@@ -46,3 +47,12 @@ export default function EditSaveActions({
     </div>
   );
 }
+
+EditSaveActions.propTypes = {
+  editing: PropTypes.bool,
+  saved: PropTypes.bool,
+  onEdit: PropTypes.func.isRequired,
+  onCancel: PropTypes.func.isRequired,
+  onSave: PropTypes.func.isRequired,
+  saveDisabled: PropTypes.bool,
+};

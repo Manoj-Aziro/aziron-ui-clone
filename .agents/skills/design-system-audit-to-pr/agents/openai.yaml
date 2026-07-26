@@ -1,0 +1,4 @@
+interface:
+  display_name: "Design System Audit to PR"
+  short_description: "Fix design consistency drift"
+  default_prompt: "Use $design-system-audit-to-pr to audit and fix Aziron UI design-system drift across components, pages, spacing, typography, colors, and variants."

@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   params: { customerId: 'c1' },
   isArAdmin: true,
+  isFinanceUser: true,
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
   state: {
@@ -38,6 +39,7 @@ vi.mock('sonner', () => ({
 vi.mock('@/hooks/use-auth', () => ({
   useAuthUser: () => ({ id: 'u1' }),
   isArAdmin: () => mocks.isArAdmin,
+  isFinanceUser: () => mocks.isFinanceUser,
 }));
 
 vi.mock('@/redux/slices/customerSlice', () => ({
@@ -69,6 +71,7 @@ describe('InvoiceCustomerDetail page', () => {
     mocks.navigate.mockClear();
     mocks.params = { customerId: 'c1' };
     mocks.isArAdmin = true;
+    mocks.isFinanceUser = true;
     mocks.toastError.mockClear();
     mocks.toastSuccess.mockClear();
     mocks.state = { customer: { currentCustomer: null } };
@@ -119,13 +122,15 @@ describe('InvoiceCustomerDetail page', () => {
     expect(screen.getAllByText('Acme').length).toBeGreaterThan(0);
   });
 
-  it('renders read-only details for non-admins', async () => {
+  it('allows ar_user finance users to edit customer details', async () => {
     mocks.isArAdmin = false;
+    mocks.isFinanceUser = true;
     mocks.state.customer.currentCustomer = fullCustomer;
     render(<InvoiceCustomerDetail />);
     await waitFor(() => {
       expect(screen.getAllByText('Acme').length).toBeGreaterThan(0);
     });
+    expect(screen.getByText('Edit Customer')).toBeInTheDocument();
   });
 
   it('navigates back to customers from the error state button', async () => {
@@ -204,10 +209,11 @@ describe('InvoiceCustomerDetail page', () => {
     slice.updateCustomer.mockImplementation((p) => ({ type: 'customer/update', payload: p }));
   });
 
-  it('blocks submit for non-admins with unauthorized toast', async () => {
-    // Non-admin has no Edit button, so the dialog/form cannot be reached.
+  it('renders read-only details for non-finance users', async () => {
+    // Non-finance has no Edit button, so the dialog/form cannot be reached.
     // Validate the read-only path renders without the edit affordance.
     mocks.isArAdmin = false;
+    mocks.isFinanceUser = false;
     mocks.state.customer.currentCustomer = fullCustomer;
     render(<InvoiceCustomerDetail />);
     await screen.findAllByText('Acme');
@@ -224,8 +230,8 @@ describe('InvoiceCustomerDetail page', () => {
     fireEvent.click(screen.getByText('Edit Customer'));
     await screen.findByText('Name *');
     // open currency popover
-    const combobox = screen.getByRole('combobox', { expanded: false });
-    fireEvent.click(combobox);
+    const currencyTrigger = screen.getByRole('button', { name: 'Currencies', expanded: false });
+    fireEvent.click(currencyTrigger);
     // currency option labels render in the popover; toggle the first checkbox
     const checkboxes = document.querySelectorAll('button[role="checkbox"]');
     if (checkboxes.length) {

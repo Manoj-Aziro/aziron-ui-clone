@@ -1,5 +1,7 @@
 export const DEFAULT_BACKEND_BASE_URL = 'http://localhost:8080';
 export const BACKEND_URL_STORAGE_KEY = 'aziron_backend_url';
+export const DEFAULT_LOCAL_PULSE_BASE_URL = 'http://localhost:8081';
+export const PULSE_BACKEND_URL_STORAGE_KEY = 'aziron_pulse_backend_url';
 
 const normalizeUrl = (value) => {
   if (typeof value !== 'string') {
@@ -25,6 +27,35 @@ const isLocalFrontendOrigin = (origin) => {
     return false;
   }
 };
+
+const isDefaultLocalBackendBaseUrl = (baseUrl) => {
+  try {
+    const url = new URL(baseUrl);
+    return (
+      url.protocol === 'http:' &&
+      ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
+      url.port === '8080'
+    );
+  } catch {
+    return false;
+  }
+};
+
+const isDefaultLocalPulseBaseUrl = (baseUrl) => {
+  try {
+    const url = new URL(baseUrl);
+    return (
+      url.protocol === 'http:' &&
+      ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
+      url.port === '8081'
+    );
+  } catch {
+    return false;
+  }
+};
+
+const getBrowserWindow = () =>
+  typeof globalThis.window === 'undefined' ? undefined : globalThis.window;
 
 export const resolveBackendBaseUrl = ({
   envBaseUrl,
@@ -57,7 +88,8 @@ export const setUserBackendUrl = (url) => {
 };
 
 export const getBackendBaseUrl = () => {
-  const electronUrl = typeof window !== 'undefined' ? window.electronAPI?.backendUrl : '';
+  const browserWindow = getBrowserWindow();
+  const electronUrl = browserWindow?.electronAPI?.backendUrl ?? '';
 
   // 1. Electron-provided backend URL from the native prompt
   const normalizedElectronUrl = normalizeUrl(electronUrl);
@@ -77,11 +109,127 @@ export const getBackendBaseUrl = () => {
 
   // 4. Browser origin fallback
   const browserOrigin =
-    typeof window !== 'undefined' && typeof window.location?.origin === 'string'
-      ? window.location.origin
-      : '';
+    typeof browserWindow?.location?.origin === 'string' ? browserWindow.location.origin : '';
 
   return resolveBackendBaseUrl({ browserOrigin });
+};
+
+export const resolvePulseBackendBaseUrl = ({
+  pulseEnvBaseUrl,
+  genericBackendBaseUrl = DEFAULT_BACKEND_BASE_URL,
+  browserOrigin,
+  fallback = DEFAULT_LOCAL_PULSE_BASE_URL,
+} = {}) => {
+  const normalizedPulseEnvBaseUrl = normalizeUrl(pulseEnvBaseUrl);
+  if (normalizedPulseEnvBaseUrl && !isLocalFrontendOrigin(normalizedPulseEnvBaseUrl)) {
+    return normalizedPulseEnvBaseUrl;
+  }
+
+  const normalizedGenericBackendBaseUrl = normalizeUrl(genericBackendBaseUrl);
+  const normalizedBrowserOrigin = normalizeUrl(browserOrigin);
+  if (
+    normalizedBrowserOrigin &&
+    isLocalFrontendOrigin(normalizedBrowserOrigin) &&
+    isDefaultLocalBackendBaseUrl(normalizedGenericBackendBaseUrl)
+  ) {
+    return normalizeUrl(fallback) || DEFAULT_LOCAL_PULSE_BASE_URL;
+  }
+
+  return normalizedGenericBackendBaseUrl || normalizeUrl(fallback) || DEFAULT_LOCAL_PULSE_BASE_URL;
+};
+
+export const getPulseBackendBaseUrl = () => {
+  if (typeof localStorage !== 'undefined') {
+    const stored = normalizeUrl(localStorage.getItem(PULSE_BACKEND_URL_STORAGE_KEY) ?? '');
+    if (stored && !isLocalFrontendOrigin(stored)) return stored;
+  }
+
+  const envUrl = normalizeUrl(
+    import.meta.env?.VITE_PULSE_BACKEND_BASE_URL || import.meta.env?.VITE_PULSE_BASE_URL
+  );
+  if (envUrl && !isLocalFrontendOrigin(envUrl)) return envUrl;
+
+  const browserWindow = getBrowserWindow();
+  const browserOrigin =
+    typeof browserWindow?.location?.origin === 'string' ? browserWindow.location.origin : '';
+
+  return resolvePulseBackendBaseUrl({
+    genericBackendBaseUrl: getBackendBaseUrl(),
+    browserOrigin,
+  });
+};
+
+// The core API owns authentication and gateway-backed product APIs. In local
+// development the generic backend may intentionally point at Pulse on :8081,
+// so map only that well-known local address back to the core API on :8080.
+// Custom and remote deployments continue using their configured backend.
+export const resolveCoreBackendBaseUrl = ({
+  genericBackendBaseUrl = DEFAULT_BACKEND_BASE_URL,
+  fallback = DEFAULT_BACKEND_BASE_URL,
+} = {}) => {
+  const normalizedGenericBackendBaseUrl = normalizeUrl(genericBackendBaseUrl);
+  if (isDefaultLocalPulseBaseUrl(normalizedGenericBackendBaseUrl)) {
+    return normalizeUrl(fallback) || DEFAULT_BACKEND_BASE_URL;
+  }
+  return normalizedGenericBackendBaseUrl || normalizeUrl(fallback) || DEFAULT_BACKEND_BASE_URL;
+};
+
+export const getCoreBackendBaseUrl = () =>
+  resolveCoreBackendBaseUrl({ genericBackendBaseUrl: getBackendBaseUrl() });
+
+// Signal is always reached through the core API gateway. A local developer
+// may authenticate against Pulse on :8081, which is intentionally supported
+// by getBackendBaseUrl(), but Pulse does not own /api/v1/signal/*. Route that
+// one well-known local service address back to the core gateway while keeping
+// explicit Signal overrides and custom/remote core URLs intact.
+export const resolveSignalBackendBaseUrl = ({
+  signalEnvBaseUrl,
+  genericBackendBaseUrl = DEFAULT_BACKEND_BASE_URL,
+  fallback = DEFAULT_BACKEND_BASE_URL,
+} = {}) => {
+  const normalizedSignalBaseUrl = normalizeUrl(signalEnvBaseUrl);
+  if (normalizedSignalBaseUrl) return normalizedSignalBaseUrl;
+
+  return resolveCoreBackendBaseUrl({ genericBackendBaseUrl, fallback });
+};
+
+export const getSignalBackendBaseUrl = () =>
+  resolveSignalBackendBaseUrl({
+    signalEnvBaseUrl: import.meta.env?.VITE_SIGNAL_BACKEND_BASE_URL,
+    genericBackendBaseUrl: getBackendBaseUrl(),
+  });
+
+// Harness is mounted by the core API in deployed environments. During local
+// Vite development, keep Harness requests on the frontend origin so Vite can
+// proxy them to the standalone gateway on :8090. An explicit Harness backend
+// URL remains available for developers who do not use the proxy.
+export const resolveHarnessBackendBaseUrl = ({
+  harnessEnvBaseUrl,
+  genericBackendBaseUrl = DEFAULT_BACKEND_BASE_URL,
+  browserOrigin,
+  fallback = DEFAULT_BACKEND_BASE_URL,
+} = {}) => {
+  const normalizedHarnessBaseUrl = normalizeUrl(harnessEnvBaseUrl);
+  if (normalizedHarnessBaseUrl) return normalizedHarnessBaseUrl;
+
+  const normalizedBrowserOrigin = normalizeUrl(browserOrigin);
+  if (normalizedBrowserOrigin && isLocalFrontendOrigin(normalizedBrowserOrigin)) {
+    return normalizedBrowserOrigin;
+  }
+
+  return resolveCoreBackendBaseUrl({ genericBackendBaseUrl, fallback });
+};
+
+export const getHarnessBackendBaseUrl = () => {
+  const browserWindow = getBrowserWindow();
+  const browserOrigin =
+    typeof browserWindow?.location?.origin === 'string' ? browserWindow.location.origin : '';
+
+  return resolveHarnessBackendBaseUrl({
+    harnessEnvBaseUrl: import.meta.env?.VITE_HARNESS_BACKEND_BASE_URL,
+    genericBackendBaseUrl: getBackendBaseUrl(),
+    browserOrigin,
+  });
 };
 
 export const joinBackendUrl = (path = '', baseUrl = getBackendBaseUrl()) => {

@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { Plus, Edit, Search, Download, Loader2 } from 'lucide-react';
+import { Plus, Edit, Search, Download, Loader2, FileSpreadsheet } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import {
   createColumnHelper,
@@ -70,7 +70,7 @@ import { InvoicePageHeader } from '@/components/invoice/InvoicePageHeader';
 import { DataTablePagination } from '@/components/ui/pagination';
 import { parseDecimalInput } from '@/lib/decimalInput';
 import { getErrorMessage } from '@/lib/getErrorMessage';
-import { useAuthUser, isArAdmin } from '@/hooks/use-auth';
+import { useAuthUser, isFinanceUser } from '@/hooks/use-auth';
 import { useCrudDialogState } from '@/hooks/useCrudDialogState';
 import {
   toTrimmedString,
@@ -79,11 +79,17 @@ import {
   toIsoDateStart,
   toInputDate,
 } from './shared/formValueTransforms';
+import {
+  createRandomCodeToken,
+  generateProjectCode,
+  normalizeProjectCode,
+} from './shared/projectCode';
 import * as invoiceApi from '@/services/invoiceApiService';
-import { generateCsv, downloadCsv } from '@/utils/csvHelper';
+import { generateCsv, downloadCsv, downloadExcel } from '@/utils/csvHelper';
 
 const columnHelper = createColumnHelper();
 const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
+const DEFAULT_GST_PERCENTAGE = 18;
 
 const PROJECT_DEFAULT_VALUES = {
   name: '',
@@ -105,44 +111,51 @@ const PROJECT_DEFAULT_VALUES = {
   priority: 'medium',
 };
 
-const toCodeToken = (value) =>
-  toTrimmedString(value)
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, '');
-
-const createRandomCodeToken = (length = 4) => {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let token = '';
-
-  for (let i = 0; i < length; i += 1) {
-    token += chars[Math.floor(Math.random() * chars.length)];
-  }
-
-  return token;
-};
-
-const normalizeProjectCode = (value) =>
-  toTrimmedString(value)
-    .toUpperCase()
-    .replace(/[^A-Z0-9-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .replace(/-{2,}/g, '-')
-    .slice(0, 50);
-
-const generateProjectCode = ({ projectName, customerName, randomToken }) => {
-  const customerToken = toCodeToken(customerName).slice(0, 3) || 'CUS';
-  const projectToken = toCodeToken(projectName).slice(0, 5) || 'PROJ';
-  const suffixToken = toCodeToken(randomToken).slice(0, 4) || createRandomCodeToken(4);
-
-  return `${customerToken}-${projectToken}-${suffixToken}`;
-};
-
 const normalizeProjectStatus = (project) => {
   if (project.status) return project.status;
   if (typeof project.is_active === 'boolean') {
     return project.is_active ? 'active' : 'inactive';
   }
   return 'active';
+};
+
+const resolveGstPercentage = (formData) => {
+  if (formData.gst_applicable) {
+    const gstPercentage = toOptionalDecimal(formData.gst_percentage, MONEY_INPUT_OPTIONS);
+    return gstPercentage === undefined ? DEFAULT_GST_PERCENTAGE : Number(gstPercentage.toFixed(2));
+  }
+
+  return 0;
+};
+
+const addOptionalDateField = (payload, field, value) => {
+  const normalizedValue = toIsoDateStart(value);
+  if (normalizedValue) {
+    payload[field] = normalizedValue;
+  }
+};
+
+const addOptionalNumberField = (payload, field, value, normalize = (nextValue) => nextValue) => {
+  const numberValue = toOptionalNumber(value);
+  if (numberValue !== undefined) {
+    payload[field] = normalize(numberValue);
+  }
+};
+
+const addOptionalDecimalField = (payload, field, value) => {
+  const decimalValue = toOptionalDecimal(value, MONEY_INPUT_OPTIONS);
+  if (decimalValue !== undefined) {
+    payload[field] = decimalValue;
+  }
+};
+
+const addOptionalStringFields = (payload, formData, fields) => {
+  fields.forEach((field) => {
+    const value = toTrimmedString(formData[field]);
+    if (value) {
+      payload[field] = value;
+    }
+  });
 };
 
 const buildProjectPayload = (formData) => {
@@ -157,43 +170,262 @@ const buildProjectPayload = (formData) => {
     gst_applicable: isGstApplicable,
   };
 
-  if (isGstApplicable) {
-    const gstPercentage = toOptionalDecimal(formData.gst_percentage, MONEY_INPUT_OPTIONS);
-    payload.gst_percentage = gstPercentage !== undefined ? Number(gstPercentage.toFixed(2)) : 18.0;
-  } else {
-    payload.gst_percentage = 0;
-  }
-
-  const startDate = toIsoDateStart(formData.start_date);
-  const endDate = toIsoDateStart(formData.end_date);
-  if (startDate) payload.start_date = startDate;
-  if (endDate) payload.end_date = endDate;
-
-  const estimatedHours = toOptionalNumber(formData.estimated_hours);
-  const hourlyRate = toOptionalDecimal(formData.hourly_rate, MONEY_INPUT_OPTIONS);
-  const fixedPrice = toOptionalDecimal(formData.fixed_price, MONEY_INPUT_OPTIONS);
-  const teamSize = toOptionalNumber(formData.team_size);
-
-  if (estimatedHours !== undefined) payload.estimated_hours = estimatedHours;
-  if (hourlyRate !== undefined) payload.hourly_rate = hourlyRate;
-  if (fixedPrice !== undefined) payload.fixed_price = fixedPrice;
-  if (teamSize !== undefined) payload.team_size = Math.max(1, Math.trunc(teamSize));
-
-  ['description', 'project_manager', 'priority'].forEach((field) => {
-    const value = toTrimmedString(formData[field]);
-    if (value) {
-      payload[field] = value;
-    }
-  });
+  payload.gst_percentage = resolveGstPercentage(formData);
+  addOptionalDateField(payload, 'start_date', formData.start_date);
+  addOptionalDateField(payload, 'end_date', formData.end_date);
+  addOptionalNumberField(payload, 'estimated_hours', formData.estimated_hours);
+  addOptionalDecimalField(payload, 'hourly_rate', formData.hourly_rate);
+  addOptionalDecimalField(payload, 'fixed_price', formData.fixed_price);
+  addOptionalNumberField(payload, 'team_size', formData.team_size, (value) =>
+    Math.max(1, Math.trunc(value))
+  );
+  addOptionalStringFields(payload, formData, ['description', 'project_manager', 'priority']);
 
   return payload;
+};
+
+const getExportProjects = (response) => {
+  if (Array.isArray(response?.data)) return response.data;
+  if (Array.isArray(response)) return response;
+  return [];
+};
+
+const getFilteredProjectSource = ({ allProjects, hasProjectSearch, projects }) => {
+  if (!hasProjectSearch) return projects || [];
+  if (allProjects.length > 0) return allProjects;
+  return projects || [];
+};
+
+const renderProjectNameCell = (info) => {
+  const projectId = info.row.original.id;
+  const projectName = info.getValue();
+
+  if (!projectId) {
+    return <span className="font-medium">{projectName}</span>;
+  }
+
+  return (
+    <Link
+      to={`/invoice-projects/${encodeURIComponent(String(projectId))}`}
+      className="font-medium text-primary hover:underline"
+    >
+      {projectName}
+    </Link>
+  );
+};
+
+const renderMutedDashCell = (info) => (
+  <span className="text-muted-foreground">{info.getValue() || '-'}</span>
+);
+
+const renderProjectCustomerCell = (info, getCustomerNameById) => (
+  <span className="text-muted-foreground">{getCustomerNameById(info.getValue()) || 'Unknown'}</span>
+);
+
+const renderProjectBillingTypeCell = (info) => (
+  <span className="text-muted-foreground">
+    {info.getValue() === 'time_and_material' ? 'Time & Material' : 'Fixed Price'}
+  </span>
+);
+
+const renderProjectGstCell = (info) => {
+  const isGstApplicable = info.getValue();
+  const gstPercentage = info.row.original.gst_percentage;
+
+  return (
+    <div className="flex items-center gap-1.5">
+      <span className="text-muted-foreground">{isGstApplicable ? `${gstPercentage}%` : '-'}</span>
+    </div>
+  );
+};
+
+const statusBadgeClass = (status) => {
+  if (status === 'active') return 'bg-green-500 text-white';
+  if (status === 'completed') return 'bg-blue-500 text-white';
+  if (status === 'on_hold') return 'bg-amber-500 text-white';
+  return 'bg-gray-500 text-white';
+};
+
+const renderProjectStatusCell = (info) => (
+  <span
+    className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${statusBadgeClass(
+      info.getValue()
+    )}`}
+  >
+    {info.getValue() || 'inactive'}
+  </span>
+);
+
+const renderProjectActionsCell = (props, onEdit) => (
+  <div className="flex gap-2">
+    <Button variant="ghost" size="sm" onClick={() => onEdit(props.row.original)}>
+      <Edit className="h-4 w-4" />
+    </Button>
+  </div>
+);
+
+const createProjectColumns = ({ getCustomerNameById, onEdit, userCanManageProjects }) => {
+  const columns = [
+    columnHelper.accessor('name', {
+      header: 'Project Name',
+      cell: renderProjectNameCell,
+    }),
+    columnHelper.accessor('project_code', {
+      header: 'Code',
+      cell: renderMutedDashCell,
+    }),
+    columnHelper.accessor('customer_id', {
+      header: 'Customer',
+      cell: (info) => renderProjectCustomerCell(info, getCustomerNameById),
+    }),
+    columnHelper.accessor('billing_type', {
+      header: 'Billing Type',
+      cell: renderProjectBillingTypeCell,
+    }),
+    columnHelper.accessor('gst_applicable', {
+      header: 'GST',
+      cell: renderProjectGstCell,
+    }),
+    columnHelper.accessor('status', {
+      header: 'Status',
+      cell: renderProjectStatusCell,
+    }),
+  ];
+
+  if (userCanManageProjects) {
+    columns.push(
+      columnHelper.display({
+        id: 'actions',
+        header: 'Actions',
+        cell: (props) => renderProjectActionsCell(props, onEdit),
+      })
+    );
+  }
+
+  return columns;
+};
+
+const renderProjectsTable = (table) => (
+  <div className="rounded-md border">
+    <Table>
+      <TableHeader>
+        {table.getHeaderGroups().map((headerGroup) => (
+          <TableRow key={headerGroup.id}>
+            {headerGroup.headers.map((header) => (
+              <TableHead key={header.id}>
+                {header.isPlaceholder
+                  ? null
+                  : flexRender(header.column.columnDef.header, header.getContext())}
+              </TableHead>
+            ))}
+          </TableRow>
+        ))}
+      </TableHeader>
+      <TableBody>
+        {table.getRowModel().rows.map((row) => (
+          <TableRow key={row.id}>
+            {row.getVisibleCells().map((cell) => (
+              <TableCell key={cell.id}>
+                {flexRender(cell.column.columnDef.cell, cell.getContext())}
+              </TableCell>
+            ))}
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+    <DataTablePagination table={table} />
+  </div>
+);
+
+const renderEmptyProjectAction = ({
+  handleCreate,
+  hasProjectSearch,
+  setProjectSearch,
+  t,
+  userCanManageProjects,
+}) => {
+  if (hasProjectSearch) {
+    return (
+      <Button variant="outline" onClick={() => setProjectSearch('')}>
+        {t('projects.clearSearch')}
+      </Button>
+    );
+  }
+
+  if (!userCanManageProjects) return null;
+
+  return <Button onClick={handleCreate}>{t('projects.addButton')}</Button>;
+};
+
+const renderProjectsBody = ({
+  handleCreate,
+  hasProjectSearch,
+  isLoading,
+  setProjectSearch,
+  t,
+  table,
+  tableData,
+  userCanManageProjects,
+}) => {
+  if (isLoading) {
+    return (
+      <div className="flex min-h-[40vh] items-center justify-center">
+        <div className="flex flex-col items-center gap-3">
+          <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+          <p className="text-sm text-muted-foreground">Loading projects...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (tableData.length === 0) {
+    return (
+      <Empty className="border border-dashed border-border/70 bg-card/50">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <Plus className="h-10 w-10 text-muted-foreground" />
+          </EmptyMedia>
+          <EmptyTitle>{t('projects.empty.title')}</EmptyTitle>
+          <EmptyDescription>
+            {hasProjectSearch
+              ? t('projects.empty.descriptionWithSearch')
+              : t('projects.empty.description')}
+          </EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          {renderEmptyProjectAction({
+            handleCreate,
+            hasProjectSearch,
+            setProjectSearch,
+            t,
+            userCanManageProjects,
+          })}
+        </EmptyContent>
+      </Empty>
+    );
+  }
+
+  return renderProjectsTable(table);
+};
+
+const validateGstPercentage = (value) => {
+  const trimmedValue = toTrimmedString(value);
+  if (!trimmedValue) return 'GST percentage is required';
+  if (!/^\d{1,2}([.,]\d{1,2})?$/.test(trimmedValue)) {
+    return 'Enter up to 2 digits and 2 decimals (e.g. 18.00)';
+  }
+  const parsedValue = parseDecimalInput(trimmedValue, MONEY_INPUT_OPTIONS);
+  if (!Number.isFinite(parsedValue) || parsedValue <= 0 || parsedValue > 99.99) {
+    return 'GST percentage must be between 0.01 and 99.99';
+  }
+  return null;
 };
 
 export default function Projects() {
   const { t } = useTranslation(['invoice-projects', 'invoice-common']);
   const dispatch = useDispatch();
   const authUser = useAuthUser();
-  const userIsArAdmin = isArAdmin(authUser);
+  const userCanManageProjects = isFinanceUser(authUser);
   const {
     projects,
     allProjects,
@@ -218,6 +450,7 @@ export default function Projects() {
     pageSize: pagination.limit,
   });
   const [exportCsvLoading, setExportCsvLoading] = useState(false);
+  const [exportExcelLoading, setExportExcelLoading] = useState(false);
   const {
     isDialogOpen,
     isEditMode,
@@ -288,11 +521,7 @@ export default function Projects() {
 
     try {
       const response = await invoiceApi.getProjects();
-      const exportProjects = Array.isArray(response?.data)
-        ? response.data
-        : Array.isArray(response)
-          ? response
-          : [];
+      const exportProjects = getExportProjects(response);
 
       if (exportProjects.length === 0) {
         toast.info('No projects found for export.');
@@ -309,14 +538,35 @@ export default function Projects() {
     }
   };
 
+  const handleExportProjectsExcel = async () => {
+    setExportExcelLoading(true);
+
+    try {
+      const response = await invoiceApi.getProjects();
+      const exportProjects = Array.isArray(response?.data)
+        ? response.data
+        : Array.isArray(response)
+          ? response
+          : [];
+
+      if (exportProjects.length === 0) {
+        toast.info('No projects found for export.');
+        return;
+      }
+
+      const rows = exportProjects.map(buildProjectCsvRow);
+      await downloadExcel(rows, 'projects.xlsx');
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Failed to export projects'));
+    } finally {
+      setExportExcelLoading(false);
+    }
+  };
+
   const hasProjectSearch = Boolean(debouncedProjectSearch);
 
   const filteredProjects = useMemo(() => {
-    const source = hasProjectSearch
-      ? allProjects.length > 0
-        ? allProjects
-        : projects || []
-      : projects || [];
+    const source = getFilteredProjectSource({ allProjects, hasProjectSearch, projects });
 
     if (!hasProjectSearch) {
       return source;
@@ -365,7 +615,7 @@ export default function Projects() {
   };
 
   const handleCreate = () => {
-    if (!userIsArAdmin) {
+    if (!userCanManageProjects) {
       toast.error(t('messages.unauthorized'));
       return;
     }
@@ -380,7 +630,7 @@ export default function Projects() {
 
   const handleEdit = useCallback(
     (project) => {
-      if (!userIsArAdmin) {
+      if (!userCanManageProjects) {
         toast.error(t('messages.unauthorized'));
         return;
       }
@@ -413,11 +663,11 @@ export default function Projects() {
       setIsProjectCodeManuallyEdited(Boolean(project.project_code));
       setProjectCodeSuffix(createRandomCodeToken(4));
     },
-    [form, openEdit, userIsArAdmin, t]
+    [form, openEdit, userCanManageProjects, t]
   );
 
   const onSubmit = async (data) => {
-    if (!userIsArAdmin) {
+    if (!userCanManageProjects) {
       toast.error(t('messages.unauthorized'));
       return;
     }
@@ -445,102 +695,11 @@ export default function Projects() {
     }
   };
 
-  const statusBadgeClass = (status) => {
-    if (status === 'active') return 'bg-green-500 text-white';
-    if (status === 'completed') return 'bg-blue-500 text-white';
-    if (status === 'on_hold') return 'bg-amber-500 text-white';
-    return 'bg-gray-500 text-white';
-  };
-
-  const columns = [
-    columnHelper.accessor('name', {
-      header: 'Project Name',
-      cell: (info) => {
-        const projectId = info.row.original.id;
-        const projectName = info.getValue();
-
-        if (!projectId) {
-          return <span className="font-medium">{projectName}</span>;
-        }
-
-        return (
-          <Link
-            to={`/invoice-projects/${encodeURIComponent(String(projectId))}`}
-            className="font-medium text-primary hover:underline"
-          >
-            {projectName}
-          </Link>
-        );
-      },
-    }),
-    columnHelper.accessor('project_code', {
-      header: 'Code',
-      cell: (info) => <span className="text-muted-foreground">{info.getValue() || '-'}</span>,
-    }),
-    columnHelper.accessor('customer_id', {
-      header: 'Customer',
-      cell: (info) => (
-        <span className="text-muted-foreground">
-          {getCustomerNameById(info.getValue()) || 'Unknown'}
-        </span>
-      ),
-    }),
-    columnHelper.accessor('billing_type', {
-      header: 'Billing Type',
-      cell: (info) => (
-        <span className="text-muted-foreground">
-          {info.getValue() === 'time_and_material' ? 'Time & Material' : 'Fixed Price'}
-        </span>
-      ),
-    }),
-    columnHelper.accessor('gst_applicable', {
-      header: 'GST',
-      cell: (info) => {
-        const isGstApplicable = info.getValue();
-        const gstPercentage = info.row.original.gst_percentage;
-        return (
-          <div className="flex items-center gap-1.5">
-            {isGstApplicable ? (
-              <>
-                <span className="text-muted-foreground">{gstPercentage}%</span>
-              </>
-            ) : (
-              <>
-                <span className="text-muted-foreground">-</span>
-              </>
-            )}
-          </div>
-        );
-      },
-    }),
-    columnHelper.accessor('status', {
-      header: 'Status',
-      cell: (info) => (
-        <span
-          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${statusBadgeClass(
-            info.getValue()
-          )}`}
-        >
-          {info.getValue() || 'inactive'}
-        </span>
-      ),
-    }),
-    ...(userIsArAdmin
-      ? [
-          columnHelper.display({
-            id: 'actions',
-            header: 'Actions',
-            cell: (props) => (
-              <div className="flex gap-2">
-                <Button variant="ghost" size="sm" onClick={() => handleEdit(props.row.original)}>
-                  <Edit className="h-4 w-4" />
-                </Button>
-              </div>
-            ),
-          }),
-        ]
-      : []),
-  ];
+  const columns = createProjectColumns({
+    getCustomerNameById,
+    onEdit: handleEdit,
+    userCanManageProjects,
+  });
 
   const tableData = filteredProjects;
   const isClientPagination = hasProjectSearch;
@@ -590,6 +749,7 @@ export default function Projects() {
     getSortedRowModel: getSortedRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
   });
+  const isTableLoading = loading || (hasProjectSearch && allProjectsLoading);
 
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
@@ -598,7 +758,7 @@ export default function Projects() {
         description={t('projects.subtitle')}
         actions={
           <>
-            {userIsArAdmin && (
+            {userCanManageProjects && (
               <Button variant="outline" onClick={handleCreate}>
                 <Plus className="mr-2 h-4 w-4" />
                 {t('projects.addButton')}
@@ -614,6 +774,23 @@ export default function Projects() {
                 <>
                   <Download className="h-4 w-4 mr-2" />
                   Export CSV
+                </>
+              )}
+            </Button>
+            <Button
+              variant="outline"
+              onClick={handleExportProjectsExcel}
+              disabled={exportExcelLoading}
+            >
+              {exportExcelLoading ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Preparing Excel
+                </>
+              ) : (
+                <>
+                  <FileSpreadsheet className="h-4 w-4 mr-2" />
+                  Export Excel
                 </>
               )}
             </Button>
@@ -645,72 +822,21 @@ export default function Projects() {
         </div>
       )}
 
-      {loading || (hasProjectSearch && allProjectsLoading) ? (
-        <div className="flex min-h-[40vh] items-center justify-center">
-          <div className="flex flex-col items-center gap-3">
-            <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-            <p className="text-sm text-muted-foreground">Loading projects...</p>
-          </div>
-        </div>
-      ) : tableData.length === 0 ? (
-        <Empty className="border border-dashed border-border/70 bg-card/50">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <Plus className="h-10 w-10 text-muted-foreground" />
-            </EmptyMedia>
-            <EmptyTitle>{t('projects.empty.title')}</EmptyTitle>
-            <EmptyDescription>
-              {hasProjectSearch
-                ? t('projects.empty.descriptionWithSearch')
-                : t('projects.empty.description')}
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            {hasProjectSearch ? (
-              <Button variant="outline" onClick={() => setProjectSearch('')}>
-                {t('projects.clearSearch')}
-              </Button>
-            ) : userIsArAdmin ? (
-              <Button onClick={handleCreate}>{t('projects.addButton')}</Button>
-            ) : null}
-          </EmptyContent>
-        </Empty>
-      ) : (
-        <div className="rounded-md border">
-          <Table>
-            <TableHeader>
-              {table.getHeaderGroups().map((headerGroup) => (
-                <TableRow key={headerGroup.id}>
-                  {headerGroup.headers.map((header) => (
-                    <TableHead key={header.id}>
-                      {header.isPlaceholder
-                        ? null
-                        : flexRender(header.column.columnDef.header, header.getContext())}
-                    </TableHead>
-                  ))}
-                </TableRow>
-              ))}
-            </TableHeader>
-            <TableBody>
-              {table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id}>
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-          <DataTablePagination table={table} />
-        </div>
-      )}
+      {renderProjectsBody({
+        handleCreate,
+        hasProjectSearch,
+        isLoading: isTableLoading,
+        setProjectSearch,
+        t,
+        table,
+        tableData,
+        userCanManageProjects,
+      })}
 
       <Dialog
         open={isDialogOpen}
         onOpenChange={(nextOpen) => {
-          if (nextOpen && !userIsArAdmin) {
+          if (nextOpen && !userCanManageProjects) {
             toast.error(t('messages.unauthorized'));
             return;
           }
@@ -924,22 +1050,7 @@ export default function Projects() {
                     name="gst_percentage"
                     rules={{
                       required: 'GST percentage is required',
-                      validate: (value) => {
-                        const trimmedValue = toTrimmedString(value);
-                        if (!trimmedValue) return 'GST percentage is required';
-                        if (!/^\d{1,2}([.,]\d{1,2})?$/.test(trimmedValue)) {
-                          return 'Enter up to 2 digits and 2 decimals (e.g. 18.00)';
-                        }
-                        const parsedValue = parseDecimalInput(trimmedValue, MONEY_INPUT_OPTIONS);
-                        if (
-                          !Number.isFinite(parsedValue) ||
-                          parsedValue <= 0 ||
-                          parsedValue > 99.99
-                        ) {
-                          return 'GST percentage must be between 0.01 and 99.99';
-                        }
-                        return true;
-                      },
+                      validate: (value) => validateGstPercentage(value) ?? true,
                     }}
                     render={({ field }) => (
                       <FormItem>

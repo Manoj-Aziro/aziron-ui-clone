@@ -16,6 +16,7 @@
   "selectorDatabase": "データベース",
   "selectorTools": "ツール",
   "selectorSelectModel": "モデルを選択",
+  "selectorAutoModel": "自動",
   "selectorSelectDatabase": "データベースを選択",
   "selectorSelectTool": "ツールを選択",
   "selectorNoModelsAvail": "利用可能なモデルがありません",

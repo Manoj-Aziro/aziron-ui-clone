@@ -13,6 +13,7 @@ import {
   User,
   XCircle,
 } from 'lucide-react';
+import PropTypes from 'prop-types';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 
@@ -31,6 +32,7 @@ import { apiErrorMessage } from './interviewErrors';
 
 const POLL_INTERVAL_MS = 3000;
 const EPOCH_START = '1970-01-01T00:00:00.000Z';
+const TERMINAL_SESSION_STATUSES = new Set(['completed', 'cancelled']);
 
 const humanize = (value) => String(value || '').replaceAll('_', ' ');
 
@@ -66,6 +68,73 @@ const eventLabel = (item) => {
   return humanize(type) || 'integrity event';
 };
 
+const isTerminalSessionStatus = (status) => TERMINAL_SESSION_STATUSES.has(status);
+
+const getAttentionTone = (attentionPct) => {
+  if (attentionPct >= 80) return 'bg-emerald-500';
+  if (attentionPct >= 60) return 'bg-amber-500';
+  return 'bg-red-500';
+};
+
+const getQuestionState = (index, questionIndex) => {
+  if (index < questionIndex) return 'done';
+  if (index === questionIndex) return 'active';
+  return 'upcoming';
+};
+
+const getPlanItemClass = (state) => {
+  if (state === 'active') return 'border-indigo-500 bg-indigo-50/60';
+  return 'border-transparent';
+};
+
+const getQuestionMarkerClass = (state) => {
+  if (state === 'done') return 'border-emerald-300 bg-emerald-100 text-emerald-700';
+  if (state === 'active') return 'animate-pulse border-indigo-400 bg-indigo-100 text-indigo-700';
+  return 'border-muted-foreground/30 text-muted-foreground';
+};
+
+const getQuestionTextClass = (state) => {
+  if (state === 'active') return 'font-medium text-foreground';
+  return 'text-muted-foreground';
+};
+
+const getTranscriptKey = (segment) =>
+  segment?.id ||
+  segment?.created_at ||
+  `${segment?.speaker_role || 'speaker'}-${segment?.speaker_name || ''}-${segment?.text || ''}`;
+
+const getQuestionKey = (question) => {
+  if (typeof question === 'string') return question;
+  return (
+    question?.id ||
+    question?.key ||
+    question?.text ||
+    question?.question ||
+    question?.title ||
+    JSON.stringify(question)
+  );
+};
+
+const getIntegrityKey = (item) =>
+  item?.id ||
+  item?.created_at ||
+  `${item?.kind || 'event'}-${eventLabel(item)}-${item?.analysis?.detail || ''}`;
+
+const applyLiveMonitorData = (
+  data,
+  { setManifest, setSession, setProgress, setTranscript, setIntegrity }
+) => {
+  if (data.manifest) setManifest(data.manifest);
+  if (data.session) setSession(data.session);
+  if (data.progress) setProgress(data.progress);
+  if (Array.isArray(data.transcript) && data.transcript.length) {
+    setTranscript((prev) => [...prev, ...data.transcript]);
+  }
+  if (Array.isArray(data.integrity) && data.integrity.length) {
+    setIntegrity((prev) => [...data.integrity.slice().reverse(), ...prev]);
+  }
+};
+
 function LiveBadge({ session, live }) {
   if (live) {
     return (
@@ -78,14 +147,16 @@ function LiveBadge({ session, live }) {
   if (session?.status === 'completed') {
     return (
       <span className="inline-flex items-center gap-1.5 rounded-full bg-green-100 px-3 py-1 text-xs font-semibold text-green-800">
-        <CheckCircle2 className="h-3.5 w-3.5" /> Completed
+        <CheckCircle2 className="h-3.5 w-3.5" />
+        <span>Completed</span>
       </span>
     );
   }
   if (session?.status === 'cancelled') {
     return (
       <span className="inline-flex items-center gap-1.5 rounded-full bg-red-100 px-3 py-1 text-xs font-semibold text-red-700">
-        <XCircle className="h-3.5 w-3.5" /> Cancelled
+        <XCircle className="h-3.5 w-3.5" />
+        <span>Cancelled</span>
       </span>
     );
   }
@@ -95,6 +166,13 @@ function LiveBadge({ session, live }) {
     </span>
   );
 }
+
+LiveBadge.propTypes = {
+  session: PropTypes.shape({
+    status: PropTypes.string,
+  }),
+  live: PropTypes.bool.isRequired,
+};
 
 function TranscriptBubble({ segment }) {
   const isInterviewer = segment.speaker_role === 'interviewer';
@@ -123,6 +201,16 @@ function TranscriptBubble({ segment }) {
     </div>
   );
 }
+
+TranscriptBubble.propTypes = {
+  segment: PropTypes.shape({
+    id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+    speaker_role: PropTypes.string,
+    speaker_name: PropTypes.string,
+    created_at: PropTypes.string,
+    text: PropTypes.string,
+  }).isRequired,
+};
 
 function MonitorSkeleton() {
   return (
@@ -181,21 +269,19 @@ function SessionLiveMonitor() {
         });
         if (cancelled) return;
         const data = res.data || {};
-        if (data.manifest) setManifest(data.manifest);
-        if (data.session) setSession(data.session);
-        if (data.progress) setProgress(data.progress);
-        if (Array.isArray(data.transcript) && data.transcript.length) {
-          setTranscript((prev) => [...prev, ...data.transcript]);
-        }
-        if (Array.isArray(data.integrity) && data.integrity.length) {
-          setIntegrity((prev) => [...data.integrity.slice().reverse(), ...prev]);
-        }
+        applyLiveMonitorData(data, {
+          setManifest,
+          setSession,
+          setProgress,
+          setTranscript,
+          setIntegrity,
+        });
         since = data.now || new Date().toISOString();
         first = false;
         setLoading(false);
 
         const status = data.session?.status;
-        if (status === 'completed' || status === 'cancelled') {
+        if (isTerminalSessionStatus(status)) {
           if (finalPollDone) return;
           finalPollDone = true;
         }
@@ -209,13 +295,13 @@ function SessionLiveMonitor() {
         }
         // Transient poll failures: keep polling silently.
       }
-      timer = window.setTimeout(poll, POLL_INTERVAL_MS);
+      timer = globalThis.window.setTimeout(poll, POLL_INTERVAL_MS);
     };
 
     poll();
     return () => {
       cancelled = true;
-      if (timer) window.clearTimeout(timer);
+      if (timer) globalThis.window.clearTimeout(timer);
     };
   }, [id, retryKey]);
 
@@ -252,8 +338,7 @@ function SessionLiveMonitor() {
   const questionIndex = progress?.question_index ?? 0;
   const attention = progress?.attention || null;
   const attentionPct = Math.round(attention?.attention_pct ?? 0);
-  const attentionTone =
-    attentionPct >= 80 ? 'bg-emerald-500' : attentionPct >= 60 ? 'bg-amber-500' : 'bg-red-500';
+  const attentionTone = getAttentionTone(attentionPct);
   const terminal = session?.status === 'completed' || session?.status === 'cancelled';
 
   return (
@@ -308,8 +393,8 @@ function SessionLiveMonitor() {
               </p>
             ) : (
               <div className="max-h-[600px] space-y-4 overflow-y-auto pr-1">
-                {transcript.map((segment, index) => (
-                  <TranscriptBubble key={index} segment={segment} />
+                {transcript.map((segment) => (
+                  <TranscriptBubble key={getTranscriptKey(segment)} segment={segment} />
                 ))}
                 <div ref={transcriptEndRef} />
               </div>
@@ -333,30 +418,15 @@ function SessionLiveMonitor() {
               ) : (
                 <ol>
                   {questions.map((question, index) => {
-                    const state =
-                      index < questionIndex
-                        ? 'done'
-                        : index === questionIndex
-                          ? 'active'
-                          : 'upcoming';
+                    const state = getQuestionState(index, questionIndex);
                     return (
                       <li
-                        key={index}
+                        key={getQuestionKey(question)}
                         data-state={state}
-                        className={`flex gap-3 border-l-2 px-5 py-2.5 ${
-                          state === 'active'
-                            ? 'border-indigo-500 bg-indigo-50/60'
-                            : 'border-transparent'
-                        }`}
+                        className={`flex gap-3 border-l-2 px-5 py-2.5 ${getPlanItemClass(state)}`}
                       >
                         <span
-                          className={`mt-0.5 grid h-6 w-6 flex-none place-items-center rounded-full border text-[10px] font-bold ${
-                            state === 'done'
-                              ? 'border-emerald-300 bg-emerald-100 text-emerald-700'
-                              : state === 'active'
-                                ? 'animate-pulse border-indigo-400 bg-indigo-100 text-indigo-700'
-                                : 'border-muted-foreground/30 text-muted-foreground'
-                          }`}
+                          className={`mt-0.5 grid h-6 w-6 flex-none place-items-center rounded-full border text-[10px] font-bold ${getQuestionMarkerClass(state)}`}
                         >
                           {state === 'done' ? <CheckCircle2 className="h-3 w-3" /> : index + 1}
                         </span>
@@ -364,13 +434,7 @@ function SessionLiveMonitor() {
                           <div className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
                             {questionSection(question, index)}
                           </div>
-                          <p
-                            className={`text-xs leading-5 ${
-                              state === 'active'
-                                ? 'font-medium text-foreground'
-                                : 'text-muted-foreground'
-                            }`}
-                          >
+                          <p className={`text-xs leading-5 ${getQuestionTextClass(state)}`}>
                             {questionText(question, index)}
                           </p>
                         </div>
@@ -424,10 +488,10 @@ function SessionLiveMonitor() {
                 <p className="text-sm text-muted-foreground">No integrity events — all clear.</p>
               ) : (
                 <div className="max-h-[320px] space-y-3 overflow-y-auto pr-1">
-                  {integrity.map((item, index) => {
+                  {integrity.map((item) => {
                     const amber = isAmberEvent(item);
                     return (
-                      <div key={index} className="flex gap-3">
+                      <div key={getIntegrityKey(item)} className="flex gap-3">
                         <span
                           className={`mt-0.5 grid h-7 w-7 flex-none place-items-center rounded-lg ${
                             amber ? 'bg-amber-100 text-amber-700' : 'bg-indigo-100 text-indigo-700'

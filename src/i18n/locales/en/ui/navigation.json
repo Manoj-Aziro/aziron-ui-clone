@@ -17,6 +17,10 @@
         "label": "Flows",
         "description": "Create and manage your flows, run history and run issues"
       },
+      "skills": {
+        "label": "Skills",
+        "description": "Create and release reusable AI skill bundles."
+      },
       "agents": {
         "label": "Agents",
         "description": "Create and oversee your team of virtual professionals."

@@ -7,7 +7,7 @@ import { API_ENDPOINTS } from '@/constants';
 // Thresholds are adaptive — calibrated to ambient noise on mic open.
 // These multipliers are applied to the measured noise floor.
 const SPEECH_MULTIPLIER = 2.5; // noise floor × 2.0 = speech onset
-const SILENCE_MULTIPLIER = 2.0; // noise floor × 1.5 = back to silence
+const SILENCE_MULTIPLIER = 2; // noise floor × 1.5 = back to silence
 const SPEECH_FLOOR = 6; // absolute minimum noise floor — threshold = SPEECH_FLOOR × SPEECH_MULTIPLIER = 15
 const SPEECH_ONSET_TICKS = 3; // consecutive ticks above threshold required — prevents single-spike false triggers
 const CALIBRATION_MS = 300; // short wait — time-domain RMS settles fast
@@ -15,6 +15,66 @@ const SILENCE_DURATION_MS = 1500; // ms of continuous silence before utterance e
 const MIN_SPEECH_DURATION_MS = 250; // ignore segments shorter than this (clicks, etc.)
 const VAD_INTERVAL_MS = 50; // how often we sample audio energy (ms)
 const MAX_RECORDING_MS = 30000; // hard cap — prevent stuck recording (30s)
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const playReadyTone = (audioCtx) => {
+  try {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+    osc.frequency.linearRampToValueAtTime(1047, audioCtx.currentTime + 0.12);
+    gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+    gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.22);
+    osc.start(audioCtx.currentTime);
+    osc.stop(audioCtx.currentTime + 0.22);
+  } catch {
+    /* non-critical */
+  }
+};
+
+const createRmsReader = (analyser) => {
+  const timeDomainArray = new Uint8Array(analyser.fftSize);
+
+  return () => {
+    analyser.getByteTimeDomainData(timeDomainArray);
+    let sum = 0;
+    for (const sample of timeDomainArray) {
+      const norm = (sample - 128) / 128;
+      sum += norm * norm;
+    }
+    return Math.sqrt(sum / timeDomainArray.length) * 100;
+  };
+};
+
+const calibrateNoiseFloor = async (getRms) => {
+  await wait(CALIBRATION_MS);
+  const calibrationSamples = [];
+
+  for (let i = 0; i < 20; i++) {
+    calibrationSamples.push(getRms());
+    await wait(30);
+  }
+
+  calibrationSamples.sort((a, b) => a - b);
+  const median = calibrationSamples[Math.floor(calibrationSamples.length / 2)];
+  return Math.max(SPEECH_FLOOR, median);
+};
+
+const getEffectiveSpeechThreshold = (duringTTS, speechThreshold) =>
+  duringTTS ? Math.max(SPEECH_FLOOR * SPEECH_MULTIPLIER, speechThreshold * 0.55) : speechThreshold;
+
+const logVadSample = (rms, vadState, suppressRef, lastLogTime) => {
+  if (Date.now() - lastLogTime <= 500) {
+    return lastLogTime;
+  }
+
+  console.log(`[VAD] rms=${rms.toFixed(2)} state=${vadState} suppress=${suppressRef.current}`);
+  return Date.now();
+};
 
 /**
  * useVoiceRecognition — speech-to-text hook.
@@ -44,7 +104,9 @@ export function useVoiceRecognition() {
   const [interimTranscript, setInterimTranscript] = useState('');
   const [error, setError] = useState(null);
   const [mode] = useState(() => {
-    if (window.SpeechRecognition || window.webkitSpeechRecognition) return 'webspeech';
+    if (globalThis.window.SpeechRecognition || globalThis.window.webkitSpeechRecognition) {
+      return 'webspeech';
+    }
     if (navigator.mediaDevices?.getUserMedia) return 'whisper';
     return null;
   });
@@ -122,7 +184,7 @@ export function useVoiceRecognition() {
   const startEchoRecorder = (stream) => {
     if (!echoCancelActiveRef.current || vadStateRef.current !== 'recording') return;
 
-    const mediaRecorder = new window.MediaRecorder(stream);
+    const mediaRecorder = new globalThis.window.MediaRecorder(stream);
     echoMediaRecorderRef.current = mediaRecorder;
     mediaRecorder.ondataavailable = (event) => {
       if (event.data.size > 0) echoAudioChunksRef.current.push(event.data);
@@ -138,7 +200,7 @@ export function useVoiceRecognition() {
   const stopEchoCancel = useCallback(() => {
     echoCancelActiveRef.current = false;
 
-    window.clearInterval(vadIntervalRef.current);
+    globalThis.window.clearInterval(vadIntervalRef.current);
     vadIntervalRef.current = null;
 
     clearTimeout(silenceTimerRef.current);
@@ -204,7 +266,9 @@ export function useVoiceRecognition() {
 
       streamRef.current = stream;
 
-      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const audioCtx = new (
+        globalThis.window.AudioContext || globalThis.window.webkitAudioContext
+      )();
       audioCtxRef.current = audioCtx;
       const source = audioCtx.createMediaStreamSource(stream);
 
@@ -234,40 +298,16 @@ export function useVoiceRecognition() {
       lowPass.connect(compressor);
       compressor.connect(analyser);
       analyserRef.current = analyser;
-      // Time-domain buffer — measures actual waveform amplitude, not frequency energy.
-      // Silence ≈ 0-3, ambient noise ≈ 3-8, speech ≈ 15-60.
-      // Much more reliable than getByteFrequencyData which measures digital noise floor.
-      const timeDomainArray = new Uint8Array(analyser.fftSize);
-
-      const getRms = () => {
-        analyser.getByteTimeDomainData(timeDomainArray);
-        let sum = 0;
-        for (let i = 0; i < timeDomainArray.length; i++) {
-          const norm = (timeDomainArray[i] - 128) / 128; // center around 0, range -1..1
-          sum += norm * norm;
-        }
-        return Math.sqrt(sum / timeDomainArray.length) * 100; // scale to 0-100
-      };
+      const getRms = createRmsReader(analyser);
 
       // ── Calibrate ambient noise floor ───────────────────────────────────
       console.log('[VAD] calibrating…');
-      await new Promise((resolve) => setTimeout(resolve, CALIBRATION_MS));
+      const noiseFloor = await calibrateNoiseFloor(getRms);
       if (!echoCancelActiveRef.current) {
         console.log('[VAD] cancelled during calibration');
         return;
       }
 
-      const calibrationSamples = [];
-      for (let i = 0; i < 20; i++) {
-        calibrationSamples.push(getRms());
-        await new Promise((resolve) => setTimeout(resolve, 30));
-      }
-      // Use the median of calibration samples to get a stable quiet floor.
-      // With time-domain RMS, true silence ≈ 0-2, so cap at SPEECH_FLOOR
-      // so the threshold is always reachable even in a perfectly quiet room.
-      calibrationSamples.sort((a, b) => a - b);
-      const median = calibrationSamples[Math.floor(calibrationSamples.length / 2)];
-      const noiseFloor = Math.max(SPEECH_FLOOR, median);
       const speechThreshold = Math.max(
         SPEECH_FLOOR * SPEECH_MULTIPLIER,
         noiseFloor * SPEECH_MULTIPLIER
@@ -281,23 +321,7 @@ export function useVoiceRecognition() {
       setIsListening(true);
       setInterimTranscript('');
 
-      // Play a soft ascending "ready" tone so the user knows the mic is live.
-      // Uses the already-open AudioContext — no extra mic permission needed.
-      try {
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(880, audioCtx.currentTime);
-        osc.frequency.linearRampToValueAtTime(1047, audioCtx.currentTime + 0.12);
-        gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
-        gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.22);
-        osc.start(audioCtx.currentTime);
-        osc.stop(audioCtx.currentTime + 0.22);
-      } catch {
-        /* non-critical */
-      }
+      playReadyTone(audioCtx);
 
       let _vadLogThrottle = 0;
       let _onsetTickCount = 0; // consecutive ticks above threshold before declaring onset
@@ -305,27 +329,20 @@ export function useVoiceRecognition() {
       // ── VAD polling loop ────────────────────────────────────────────────
       // A fresh MediaRecorder starts at each speech onset — every recording is
       // an independent, self-contained WebM file (no cross-utterance contamination).
-      vadIntervalRef.current = window.setInterval(() => {
+      vadIntervalRef.current = globalThis.window.setInterval(() => {
         if (!echoCancelActiveRef.current) return;
 
         const rms = getRms();
         const vadState = vadStateRef.current;
 
         // Log RMS every ~500ms so we can see if audio is flowing
-        if (Date.now() - _vadLogThrottle > 500) {
-          console.log(
-            `[VAD] rms=${rms.toFixed(2)} state=${vadState} suppress=${suppressRef.current}`
-          );
-          _vadLogThrottle = Date.now();
-        }
+        _vadLogThrottle = logVadSample(rms, vadState, suppressRef, _vadLogThrottle);
 
         // During TTS playback hardware AEC attenuates the mic, so speech RMS is
         // ~40-60% of its normal level. Use a reduced threshold for barge-in so
         // onset fires even through AEC suppression.
         const duringTTS = ttsActiveRef.current;
-        const effectiveThreshold = duringTTS
-          ? Math.max(SPEECH_FLOOR * SPEECH_MULTIPLIER, speechThreshold * 0.55)
-          : speechThreshold;
+        const effectiveThreshold = getEffectiveSpeechThreshold(duringTTS, speechThreshold);
 
         if (vadState === 'idle' && rms > effectiveThreshold) {
           // Require SPEECH_ONSET_TICKS consecutive above-threshold readings before
@@ -392,7 +409,8 @@ export function useVoiceRecognition() {
 
       onFinalRef.current = onFinal;
 
-      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const SpeechRecognition =
+        globalThis.window.SpeechRecognition || globalThis.window.webkitSpeechRecognition;
 
       if (SpeechRecognition) {
         // ── Web Speech API mode ─────────────────────────────────────────
@@ -441,7 +459,7 @@ export function useVoiceRecognition() {
           const stream = await navigator.mediaDevices.getUserMedia({
             audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
           });
-          const mediaRecorder = new window.MediaRecorder(stream);
+          const mediaRecorder = new globalThis.window.MediaRecorder(stream);
           audioChunksRef.current = [];
 
           mediaRecorder.ondataavailable = (e) => {

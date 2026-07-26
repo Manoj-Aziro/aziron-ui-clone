@@ -1,13 +1,13 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import * as notificationApi from '@/services/notificationApiService';
 import { MOCK_NOTIFICATIONS } from '@/components/notification/constants';
+import { syncFlowApprovalFromNotification } from '@/redux/slices/chatSlice';
 import {
   clearFlowApprovalActionPending,
-  findMatchingFlowApprovalAgentId,
   setFlowApprovalActionPending,
-  syncFlowApprovalFromNotification,
-  watchExecutionConversationStream,
-} from '@/redux/slices/flowChatSlice';
+  applyExecutionApprovalSync,
+} from '@/redux/slices/flowExecutionSlice';
+import { watchExecutionConversationStream } from '@/redux/thunks/flowChatThunk';
 
 // Initialize with mock data in development mode if VITE_ENABLE_MOCK_NOTIFICATIONS is set
 const shouldUseMockData =
@@ -190,25 +190,28 @@ export const markAllRead = createAsyncThunk(
 /**
  * Execute an action on a notification (approve, reject, snooze, etc.)
  */
+const matchesActiveFlowApproval = (getState, executionId, nodeId) => {
+  const awaitingApproval = getState()?.flowExecution?.awaitingApproval;
+  if (!awaitingApproval) return false;
+  return (
+    String(awaitingApproval.executionId || '').trim() === String(executionId || '').trim() &&
+    String(awaitingApproval.nodeId || '').trim() === String(nodeId || '').trim()
+  );
+};
+
 export const executeAction = createAsyncThunk(
   'notifications/executeAction',
   async ({ notificationId, actionType, payload }, { dispatch, getState, rejectWithValue }) => {
     const normalizedActionType = String(actionType || '').trim();
     const executionId = payload?.execution_id || payload?.executionId || null;
     const nodeId = payload?.node_id || payload?.nodeId || null;
-    const matchedAgentId = findMatchingFlowApprovalAgentId(
-      getState()?.flowChat?.chats,
-      executionId,
-      nodeId
-    );
+    const isFlowApprovalAction =
+      (normalizedActionType === 'approve_flow' || normalizedActionType === 'reject_flow') &&
+      matchesActiveFlowApproval(getState, executionId, nodeId);
 
-    if (
-      matchedAgentId &&
-      (normalizedActionType === 'approve_flow' || normalizedActionType === 'reject_flow')
-    ) {
+    if (isFlowApprovalAction) {
       dispatch(
         setFlowApprovalActionPending({
-          agentId: matchedAgentId,
           executionId,
           nodeId,
           actionType: normalizedActionType,
@@ -221,34 +224,31 @@ export const executeAction = createAsyncThunk(
     try {
       const result = await notificationApi.takeAction(notificationId, actionType, payload);
 
-      if (
-        matchedAgentId &&
-        (normalizedActionType === 'approve_flow' || normalizedActionType === 'reject_flow')
-      ) {
-        dispatch(
-          syncFlowApprovalFromNotification({
-            agentId: matchedAgentId,
-            executionId,
-            nodeId,
-            actionType: normalizedActionType,
-            notificationId,
-          })
-        );
+      if (isFlowApprovalAction) {
+        const approvalPayload = {
+          executionId,
+          nodeId,
+          actionType: normalizedActionType,
+          notificationId,
+        };
+        // chat slice pushes the approval message; flowExecution slice updates the
+        // execution graph (node Completed, clears awaiting/pending, resolved).
+        dispatch(syncFlowApprovalFromNotification(approvalPayload));
+        dispatch(applyExecutionApprovalSync(approvalPayload));
         const streamWatchPromise = dispatch(
           watchExecutionConversationStream({
-            agentId: matchedAgentId,
+            agentId: getState()?.chat?.activeAgentId || '',
             executionId,
           })
         );
         streamWatchPromise.catch(() => {});
       }
 
-      return { notificationId, actionType, result, executionId, nodeId, matchedAgentId };
+      return { notificationId, actionType, result, executionId, nodeId, isFlowApprovalAction };
     } catch (error) {
-      if (matchedAgentId) {
+      if (isFlowApprovalAction) {
         dispatch(
           clearFlowApprovalActionPending({
-            agentId: matchedAgentId,
             executionId,
             nodeId,
           })
@@ -280,6 +280,24 @@ export const dismissNotification = createAsyncThunk(
 );
 
 const pendingKey = (notificationId, actionType) => `${notificationId}:${actionType}`;
+
+const getActionFallbackStatus = (actionType) => {
+  if (actionType === 'snooze') {
+    return 'snoozed';
+  }
+
+  if (actionType === 'dismiss') {
+    return 'dismissed';
+  }
+
+  return 'actioned';
+};
+
+const getNextActionStatus = (result, actionType) => {
+  return (
+    result?.action_status || result?.notification_status || getActionFallbackStatus(actionType)
+  );
+};
 
 const notificationSlice = createSlice({
   name: 'notifications',
@@ -329,12 +347,12 @@ const notificationSlice = createSlice({
         state.notifications = mergeNotifications(state.notifications, notifications);
         state.unreadCount = countUnreadNotifications(state.notifications);
 
-        if (!filteredRequest) {
-          state.totalCount = Math.max(total, state.notifications.length);
-          state.hasMore = notifications.length + offset < total;
-        } else {
+        if (filteredRequest) {
           state.totalCount = Math.max(state.totalCount || 0, state.notifications.length);
           state.hasMore = state.hasMore || notifications.length + offset < total;
+        } else {
+          state.totalCount = Math.max(total, state.notifications.length);
+          state.hasMore = notifications.length + offset < total;
         }
       })
       .addCase(fetchNotifications.rejected, (state, action) => {
@@ -385,28 +403,14 @@ const notificationSlice = createSlice({
         const notification = state.notifications.find((n) => n.id === notificationId);
 
         if (notification && isNotificationUnread(notification)) {
-          const nextActionStatus =
-            result?.action_status ||
-            result?.notification_status ||
-            (actionType === 'snooze'
-              ? 'snoozed'
-              : actionType === 'dismiss'
-                ? 'dismissed'
-                : 'actioned');
+          const nextActionStatus = getNextActionStatus(result, actionType);
 
           notification.status = nextActionStatus;
           notification.read_at = result?.read_at || new Date().toISOString();
           notification.is_read = true;
           state.unreadCount = Math.max(0, state.unreadCount - 1);
         } else if (notification) {
-          const nextActionStatus =
-            result?.action_status ||
-            result?.notification_status ||
-            (actionType === 'snooze'
-              ? 'snoozed'
-              : actionType === 'dismiss'
-                ? 'dismissed'
-                : 'actioned');
+          const nextActionStatus = getNextActionStatus(result, actionType);
 
           notification.status = nextActionStatus;
           notification.read_at =

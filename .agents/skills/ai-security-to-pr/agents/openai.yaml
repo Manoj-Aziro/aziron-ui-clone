@@ -1,0 +1,4 @@
+interface:
+  display_name: "AI Security to PR"
+  short_description: "Fix AI and tool security risks"
+  default_prompt: "Use $ai-security-to-pr to review and fix AI, chat, connector, prompt-injection, and tool-call security risks in Aziron UI."

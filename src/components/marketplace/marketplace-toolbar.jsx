@@ -1,8 +1,26 @@
-import { LayoutGrid, Workflow, Bot } from 'lucide-react';
+import { LayoutGrid, Bot, Sparkles } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { useTranslation } from 'react-i18next';
 
+import { FlowTileIcon } from '@/components/icons/flow-tile-icon';
 import { cn } from '@/lib/utils';
+
+const MODE_IDS = ['agent', 'flows', 'skills'];
+
+function isModeActive(mode, id) {
+  if (id === 'all') {
+    return mode === 'all';
+  }
+
+  if (mode === 'all') {
+    return false;
+  }
+
+  return String(mode || '')
+    .split(',')
+    .map((value) => value.trim())
+    .includes(id);
+}
 
 export function MarketplaceToolbar({ mode, onModeChange }) {
   const { t } = useTranslation('marketplace');
@@ -10,14 +28,15 @@ export function MarketplaceToolbar({ mode, onModeChange }) {
   const modeOptions = [
     { id: 'all', label: t('toolbar.all'), icon: LayoutGrid },
     { id: 'agent', label: t('toolbar.agents'), icon: Bot },
-    { id: 'flows', label: t('toolbar.flows'), icon: Workflow },
+    { id: 'flows', label: t('toolbar.flows'), icon: FlowTileIcon },
+    { id: 'skills', label: t('toolbar.skills'), icon: Sparkles },
   ];
 
   return (
-    <div className="flex flex-col gap-3 border-b border-border bg-background py-3">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="flex w-full justify-center bg-transparent">
+      <div className="flex flex-wrap items-center justify-center gap-2">
         {modeOptions.map(({ id, label, icon: Icon }) => {
-          const active = mode === id;
+          const active = isModeActive(mode, id);
 
           return (
             <button
@@ -43,6 +62,6 @@ export function MarketplaceToolbar({ mode, onModeChange }) {
 }
 
 MarketplaceToolbar.propTypes = {
-  mode: PropTypes.oneOf(['all', 'agent', 'flows']).isRequired,
+  mode: PropTypes.oneOfType([PropTypes.oneOf(['all', ...MODE_IDS]), PropTypes.string]).isRequired,
   onModeChange: PropTypes.func.isRequired,
 };

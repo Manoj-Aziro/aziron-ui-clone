@@ -20,6 +20,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import PropTypes from 'prop-types';
 import {
   Background,
   BackgroundVariant,
@@ -33,6 +34,7 @@ import { useTheme } from 'next-themes';
 import { toast } from 'sonner';
 
 import { useAppSelector, useAppDispatch } from '@/hooks/useRedux';
+import { eventBus } from '@/lib/eventBus';
 import { useFlowBuilderContext } from '../useFlowBuilderContext';
 import {
   selectPageMode,
@@ -63,14 +65,14 @@ import {
   useFlowSubmit,
 } from '../hooks';
 import { nodeTypes, edgeTypes } from './FlowNodes';
-import { AddNodePicker } from './AddNodePicker';
+import { AddNodePicker, ADD_NODE_PICKER_NODE_COUNT } from './AddNodePicker';
 import { CustomFlowControls } from './CustomFlowControls';
 import { FlowExecutionDock } from './FlowExecutionDock';
 import { FlowExecutionSidebar } from './FlowExecutionSidebar';
 import { buildSerializableFlowOverviewSteps } from '../serialization';
 
 import '../flow-builder.css';
-import { InfoIcon, Plus } from 'lucide-react';
+import { GitFork, InfoIcon, Plus, Sparkles } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 
 const getFlowVariableValue = (variable) =>
@@ -82,6 +84,216 @@ const getMissingRequiredFlowVariables = (variables) =>
     const value = getFlowVariableValue(variable);
     return value === undefined || value === null || (typeof value === 'string' && !value.trim());
   });
+
+const getFlowOverviewStatus = ({ flowId, isExecuting }) => {
+  if (isExecuting) {
+    return 'inprogress';
+  }
+
+  if (flowId) {
+    return 'idle';
+  }
+
+  return 'draft';
+};
+
+const getExecutionStripDotStyle = ({ flowStatus, isFlowDone }) => {
+  if (!isFlowDone) {
+    return undefined;
+  }
+
+  if (flowStatus === 'completed') {
+    return { backgroundColor: 'var(--color-success, #22c55e)', animation: 'none' };
+  }
+
+  if (flowStatus === 'failed') {
+    return {
+      backgroundColor: 'var(--destructive)',
+      animation: 'none',
+      boxShadow: '0 0 6px var(--destructive)',
+      alignSelf: 'center',
+    };
+  }
+
+  return undefined;
+};
+
+const getViewModeMessage = (canEnterEditMode) => {
+  if (canEnterEditMode) {
+    return 'You\u2019re in view mode \u2014 switch to Edit to make changes';
+  }
+
+  return 'You\u2019re in view mode';
+};
+
+function FlowExecutionStrip({
+  canEnterEditMode,
+  completedNodeCount,
+  flowStatus,
+  isFlowDone,
+  nodeCount,
+  nodeDurationLabel,
+  pageMode,
+  runningNodeId,
+  runningNodeName,
+  totalDurationLabel,
+}) {
+  if (runningNodeId || isFlowDone) {
+    return (
+      <div className="flow-builder__execution-strip">
+        <span
+          className="flow-builder__execution-strip-dot"
+          style={getExecutionStripDotStyle({ flowStatus, isFlowDone })}
+        />
+        {isFlowDone ? (
+          <div className="flex flex-1 justify-between">
+            <span className="flow-builder__execution-strip-label text-muted-foreground capitalized">
+              {flowStatus === 'completed' ? (
+                <span className="text-success">Completed</span>
+              ) : (
+                <span className="text-destructive">Failed</span>
+              )}
+            </span>
+
+            {totalDurationLabel && (
+              <span className="text-xs text-muted-foreground" title="Total execution time">
+                {completedNodeCount}/{nodeCount} steps ·{' '}
+                <span className="text-foreground">{totalDurationLabel}</span>
+              </span>
+            )}
+          </div>
+        ) : (
+          <>
+            {nodeDurationLabel && (
+              <span className="flow-builder__execution-strip-duration" title="Node duration">
+                {nodeDurationLabel}
+              </span>
+            )}
+            <span className="flow-builder__execution-strip-label text-muted-foreground">
+              Running:
+            </span>
+            <span className="flow-builder__execution-strip-node text-foreground">
+              {runningNodeName}
+            </span>
+            {totalDurationLabel && (
+              <span className="text-xs text-muted-foreground" title="Total execution time">
+                {completedNodeCount}/{nodeCount} steps ·{' '}
+                <span className="text-foreground">{totalDurationLabel}</span>
+              </span>
+            )}
+          </>
+        )}
+      </div>
+    );
+  }
+
+  if (pageMode === 'view') {
+    return (
+      <div className="flow-builder__execution-strip text-xs text-muted-foreground font-semibold">
+        <InfoIcon size={14} />
+        {getViewModeMessage(canEnterEditMode)}
+      </div>
+    );
+  }
+
+  return null;
+}
+
+FlowExecutionStrip.propTypes = {
+  canEnterEditMode: PropTypes.bool,
+  completedNodeCount: PropTypes.number,
+  flowStatus: PropTypes.string,
+  isFlowDone: PropTypes.bool,
+  nodeCount: PropTypes.number,
+  nodeDurationLabel: PropTypes.string,
+  pageMode: PropTypes.string,
+  runningNodeId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  runningNodeName: PropTypes.string,
+  totalDurationLabel: PropTypes.string,
+};
+
+function EmptyStartOverlay({
+  isCreatePage,
+  isFlowHydrationLoading,
+  nodeCount,
+  onAddFirstNode,
+  onOpenAIChat,
+}) {
+  if (!isCreatePage || nodeCount !== 0 || isFlowHydrationLoading) {
+    return null;
+  }
+
+  return (
+    <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
+      <div className="pointer-events-auto flex max-w-md flex-col items-center gap-5 px-6 text-center">
+        <div className="relative">
+          <div className="grid h-16 w-16 place-items-center rounded-2xl border border-border bg-card shadow-lg">
+            <GitFork size={28} className="text-primary" />
+          </div>
+          <span className="absolute -bottom-1.5 -right-1.5 grid h-6 w-6 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/20">
+            <Sparkles size={13} />
+          </span>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <h2 className="text-2xl font-semibold tracking-tight text-foreground">
+            Start from scratch
+          </h2>
+          <p className="text-sm text-muted-foreground leading-relaxed">
+            Build your flow step by step. Open the node picker to add any of the{' '}
+            {ADD_NODE_PICKER_NODE_COUNT} node types, organized by category.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onAddFirstNode}
+            className="group inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
+          >
+            <Plus size={16} className="transition-transform group-hover:rotate-90" />
+            Add first step
+          </button>
+          {typeof onOpenAIChat === 'function' && (
+            <button
+              type="button"
+              disabled={true}
+              onClick={onOpenAIChat}
+              className="inline-flex cursor-not-allowed items-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-sm font-medium text-foreground opacity-60 shadow-sm transition-colors"
+            >
+              <Sparkles size={14} />
+              Ask AI
+            </button>
+          )}
+        </div>
+        <span className="text-xs text-muted-foreground">
+          Tip: press{' '}
+          <kbd className="rounded border border-border bg-muted/60 px-1.5 py-0.5 font-mono text-[10px] font-semibold">
+            /
+          </kbd>{' '}
+          or{' '}
+          <kbd className="rounded border border-border bg-muted/60 px-1.5 py-0.5 font-mono text-[10px] font-semibold">
+            N
+          </kbd>{' '}
+          to open the node picker
+        </span>
+        <a
+          href="#"
+          className="text-xs text-muted-foreground transition-colors cursor-not-allowed"
+          onClick={(event) => event.preventDefault()}
+        >
+          Browse starter templates &rarr;
+        </a>
+      </div>
+    </div>
+  );
+}
+
+EmptyStartOverlay.propTypes = {
+  isCreatePage: PropTypes.bool,
+  isFlowHydrationLoading: PropTypes.bool,
+  nodeCount: PropTypes.number,
+  onAddFirstNode: PropTypes.func.isRequired,
+  onOpenAIChat: PropTypes.func,
+};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Inner canvas (wrapped in ReactFlowProvider below)
@@ -184,14 +396,14 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
       const { nodeType, nodeData } = buildNodeDataFromSelection(type, resolvedItemData);
       const position = reactFlowInstance
         ? reactFlowInstance.screenToFlowPosition({
-            x: window.innerWidth / 2,
-            y: window.innerHeight / 2,
+            x: globalThis.innerWidth / 2,
+            y: globalThis.innerHeight / 2,
           })
         : { x: 400, y: 300 };
       const newNode = buildNode(nodeType, position, { data: nodeData });
       setNodes((nds) => nds.concat(newNode));
       setIsFirstNodePickerOpen(false);
-      window.requestAnimationFrame(() =>
+      globalThis.requestAnimationFrame(() =>
         reactFlowInstance?.fitView?.({ padding: 0.3, includeHiddenNodes: true })
       );
     },
@@ -199,6 +411,41 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
   );
 
   // ── Viewport refs ─────────────────────────────────────────────────────────
+  const handleOpenFirstNodePicker = useCallback(() => {
+    setIsFirstNodePickerOpen(true);
+  }, []);
+
+  const handleNodePickerAdd = useCallback(
+    (type, itemData) => {
+      if (isFirstNodePickerOpen) {
+        handleAddFirstNode(type, itemData);
+        return;
+      }
+
+      if (addBranchMode) {
+        handleAddBranchSelection(type, itemData);
+        return;
+      }
+
+      if (addNodeEdge) {
+        handleAddNodeSelection(type, itemData);
+      }
+    },
+    [
+      addBranchMode,
+      addNodeEdge,
+      handleAddBranchSelection,
+      handleAddFirstNode,
+      handleAddNodeSelection,
+      isFirstNodePickerOpen,
+    ]
+  );
+
+  const handleNodePickerClose = useCallback(() => {
+    setIsFirstNodePickerOpen(false);
+    handleCloseNodeDialog();
+  }, [handleCloseNodeDialog]);
+
   const lastCenteredNodeIdRef = useRef(null);
   const autoCenterTimeoutRef = useRef(null);
   const canvasViewportRef = useRef(null);
@@ -261,10 +508,10 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
       }
 
       if (chatInspectTimeoutRef.current) {
-        window.clearTimeout(chatInspectTimeoutRef.current);
+        globalThis.clearTimeout(chatInspectTimeoutRef.current);
       }
 
-      chatInspectTimeoutRef.current = window.setTimeout(() => {
+      chatInspectTimeoutRef.current = globalThis.setTimeout(() => {
         setChatInspectedNodeId(null);
         chatInspectTimeoutRef.current = null;
       }, 4500);
@@ -272,13 +519,21 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
     [reactFlowInstance, setNodes, setSelectedNode]
   );
 
+  // Listen for cross-component "inspect this flow node" signals (e.g. from chat).
+  useEffect(() => {
+    const unsubscribe = eventBus.on('flow:inspectNode', ({ nodeId }) => {
+      handleChatNodeInspect(nodeId);
+    });
+    return unsubscribe;
+  }, [handleChatNodeInspect]);
+
   useEffect(
     () => () => {
       if (chatInspectTimeoutRef.current) {
-        window.clearTimeout(chatInspectTimeoutRef.current);
+        globalThis.clearTimeout(chatInspectTimeoutRef.current);
       }
       if (chatInspectPanFrameRef.current) {
-        window.cancelAnimationFrame(chatInspectPanFrameRef.current);
+        globalThis.cancelAnimationFrame(chatInspectPanFrameRef.current);
       }
     },
     []
@@ -322,11 +577,11 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
     };
 
     if (chatInspectPanFrameRef.current) {
-      window.cancelAnimationFrame(chatInspectPanFrameRef.current);
+      globalThis.cancelAnimationFrame(chatInspectPanFrameRef.current);
     }
 
     const startViewport = viewport;
-    const startAt = window.performance?.now?.() || Date.now();
+    const startAt = globalThis.performance?.now?.() || Date.now();
     const duration = 980;
     const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
@@ -340,14 +595,14 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
       });
 
       if (progress < 1) {
-        chatInspectPanFrameRef.current = window.requestAnimationFrame(step);
+        chatInspectPanFrameRef.current = globalThis.requestAnimationFrame(step);
         return;
       }
 
       chatInspectPanFrameRef.current = null;
     };
 
-    chatInspectPanFrameRef.current = window.requestAnimationFrame(step);
+    chatInspectPanFrameRef.current = globalThis.requestAnimationFrame(step);
   }, [chatInspectedNodeId, nodes, reactFlowInstance]);
 
   const handleUpdateFlowVariables = useCallback(
@@ -438,7 +693,7 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
     }
 
     await handleRawExecuteFlow();
-  }, [dispatch, flowMetadata.variables, handleRawExecuteFlow, onExecute]);
+  }, [dispatch, flowMetadata.variables, handleRawExecuteFlow]);
 
   // ── Execution strip (running node + duration labels) ──────────────────────
   const {
@@ -549,7 +804,7 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
       name: flowMetadata.name,
       description: flowMetadata.description,
       version: flowMetadata.version || selectedVersion,
-      status: isExecuting ? 'inprogress' : flowId ? 'idle' : 'draft',
+      status: getFlowOverviewStatus({ flowId, isExecuting }),
       runs: executionHistory?.length ?? 0,
       steps: buildSerializableFlowOverviewSteps(nodes),
       createdAt: loadedFlowRawRef.current?.createdAt,
@@ -635,136 +890,35 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
 
         <section className="flow-builder__workspace">
           {/* Execution strip — visible while a node is running or after completion */}
-          {runningNodeId || isFlowDone ? (
-            <div className="flow-builder__execution-strip">
-              <span
-                className="flow-builder__execution-strip-dot"
-                style={
-                  isFlowDone && flowStatus === 'completed'
-                    ? { backgroundColor: 'var(--color-success, #22c55e)', animation: 'none' }
-                    : isFlowDone && flowStatus === 'failed'
-                      ? {
-                          backgroundColor: 'var(--destructive)',
-                          animation: 'none',
-                          boxShadow: '0 0 6px var(--destructive)',
-                          alignSelf: 'center',
-                        }
-                      : undefined
-                }
-              />
-              {isFlowDone ? (
-                <div className="flex flex-1 justify-between">
-                  <span className="flow-builder__execution-strip-label text-muted-foreground capitalized">
-                    {flowStatus === 'completed' ? (
-                      <span className="text-success">Completed</span>
-                    ) : (
-                      <span className="text-destructive">Failed</span>
-                    )}
-                  </span>
-
-                  {totalDurationLabel && (
-                    <span className="text-xs text-muted-foreground" title="Total execution time">
-                      {completedNodeCount}/{nodes?.length} steps ·{' '}
-                      <span className="text-foreground">{totalDurationLabel}</span>
-                    </span>
-                  )}
-                </div>
-              ) : (
-                <>
-                  {nodeDurationLabel && (
-                    <span className="flow-builder__execution-strip-duration" title="Node duration">
-                      {nodeDurationLabel}
-                    </span>
-                  )}
-                  <span className="flow-builder__execution-strip-label text-muted-foreground">
-                    Running:
-                  </span>
-                  <span className="flow-builder__execution-strip-node text-foreground">
-                    {runningNodeName}
-                  </span>
-                  {totalDurationLabel && (
-                    <span className="text-xs text-muted-foreground" title="Total execution time">
-                      {completedNodeCount}/{nodes?.length} steps ·{' '}
-                      <span className="text-foreground">{totalDurationLabel}</span>
-                    </span>
-                  )}
-                </>
-              )}
-            </div>
-          ) : (
-            pageMode === 'view' && (
-              <>
-                <div className="flow-builder__execution-strip text-xs text-muted-foreground font-semibold">
-                  <InfoIcon size={14} />
-                  {canEnterEditMode
-                    ? 'You\u2019re in view mode \u2014 switch to Edit to make changes'
-                    : 'You\u2019re in view mode'}
-                </div>
-              </>
-            )
-          )}
+          <FlowExecutionStrip
+            canEnterEditMode={canEnterEditMode}
+            completedNodeCount={completedNodeCount}
+            flowStatus={flowStatus}
+            isFlowDone={isFlowDone}
+            nodeCount={nodes?.length}
+            nodeDurationLabel={nodeDurationLabel}
+            pageMode={pageMode}
+            runningNodeId={runningNodeId}
+            runningNodeName={runningNodeName}
+            totalDurationLabel={totalDurationLabel}
+          />
 
           <div
             ref={canvasViewportRef}
             className="flow-builder__canvas"
+            role="application"
+            aria-label="Flow builder canvas"
             onDrop={handleDrop}
             onDragOver={handleDragOver}
           >
             {/* Empty-state overlay — shown on create page before any node is added */}
-            {isCreatePage && nodes.length === 0 && !isFlowHydrationLoading && (
-              <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
-                <div className="pointer-events-auto flex flex-col items-center gap-5 text-center px-6 max-w-md">
-                  <div className="flex flex-col gap-1.5">
-                    <h2 className="text-xl font-semibold tracking-tight text-foreground">
-                      Start from scratch
-                    </h2>
-                    <p className="text-sm text-muted-foreground leading-relaxed">
-                      Build your flow step by step. Open the node picker to add any node type, or
-                      switch to starter templates if you prefer a head start.
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setIsFirstNodePickerOpen(true)}
-                      className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90 transition-colors"
-                    >
-                      <Plus size={16} />
-                      Add first step
-                    </button>
-                    {typeof onOpenAIChat === 'function' && (
-                      <button
-                        type="button"
-                        disabled={true}
-                        onClick={onOpenAIChat}
-                        className="inline-flex items-center gap-2 rounded-md border border-border bg-background px-4 py-2 text-sm font-medium text-foreground shadow-sm hover:bg-accent transition-colors cursor-not-allowed"
-                      >
-                        <svg
-                          width="14"
-                          height="14"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                        </svg>
-                        Ask AI
-                      </button>
-                    )}
-                  </div>
-                  <a
-                    href="#"
-                    className="text-xs text-muted-foreground transition-colors cursor-not-allowed"
-                    onClick={(e) => e.preventDefault()}
-                  >
-                    Browse starter templates &rarr;
-                  </a>
-                </div>
-              </div>
-            )}
+            <EmptyStartOverlay
+              isCreatePage={isCreatePage}
+              isFlowHydrationLoading={isFlowHydrationLoading}
+              nodeCount={nodes.length}
+              onAddFirstNode={handleOpenFirstNodePicker}
+              onOpenAIChat={onOpenAIChat}
+            />
             <ReactFlow
               nodes={decoratedNodes}
               edges={decoratedEdges}
@@ -839,15 +993,8 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
         isOpen={
           pageMode === 'edit' && Boolean(addNodeEdge || addBranchMode || isFirstNodePickerOpen)
         }
-        onAdd={(type, itemData) => {
-          if (isFirstNodePickerOpen) handleAddFirstNode(type, itemData);
-          else if (addBranchMode) handleAddBranchSelection(type, itemData);
-          else if (addNodeEdge) handleAddNodeSelection(type, itemData);
-        }}
-        onClose={() => {
-          setIsFirstNodePickerOpen(false);
-          handleCloseNodeDialog();
-        }}
+        onAdd={handleNodePickerAdd}
+        onClose={handleNodePickerClose}
       />
     </div>
   );
@@ -856,6 +1003,14 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
 // ─────────────────────────────────────────────────────────────────────────────
 // Public export — wraps canvas in ReactFlowProvider
 // ─────────────────────────────────────────────────────────────────────────────
+FlowBuilderCanvas.propTypes = {
+  flowId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  initialEdges: PropTypes.array,
+  initialFlowData: PropTypes.object,
+  initialNodes: PropTypes.array,
+  isCreatePage: PropTypes.bool,
+};
+
 export default function FlowBuilder({
   flowId,
   initialNodes,
@@ -875,3 +1030,11 @@ export default function FlowBuilder({
     </ReactFlowProvider>
   );
 }
+
+FlowBuilder.propTypes = {
+  flowId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  initialEdges: PropTypes.array,
+  initialFlowData: PropTypes.object,
+  initialNodes: PropTypes.array,
+  isCreatePage: PropTypes.bool,
+};

@@ -37,7 +37,6 @@ import {
   Target,
   TestTube2,
   Unlink,
-  Workflow,
   XCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -45,6 +44,7 @@ import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { FlowTileIcon } from '@/components/icons/flow-tile-icon';
 import { cn } from '@/lib/utils';
 import { relativeTime } from '@/lib/pulse/format';
 import { pulseApi } from '@/services/pulseApiService';
@@ -68,7 +68,20 @@ const RUN_TONE = {
   cancelled: 'border-slate-200 bg-slate-100 text-slate-600',
 };
 
+const PULSE_TABLE_SCROLL = 'max-h-[min(56vh,34rem)] overflow-auto';
+const PULSE_TABLE_HEAD =
+  'sticky top-0 z-10 bg-muted/70 text-xs uppercase text-muted-foreground shadow-[0_1px_0_hsl(var(--border)),0_8px_18px_-18px_hsl(var(--foreground))] backdrop-blur supports-[backdrop-filter]:bg-muted/80';
+
 const ACTIVE = new Set(['queued', 'running']);
+const TERMINAL = new Set(['completed', 'failed', 'cancelled', 'blocked']);
+
+const DETAIL_SECTIONS = [
+  { id: 'summary', label: 'Summary', Icon: Activity },
+  { id: 'signalchain', label: 'SignalChain', Icon: GitFork },
+  { id: 'blast-radius', label: 'Blast radius', Icon: Network },
+  { id: 'wall-clock', label: 'Wall clock', Icon: ListTree },
+  { id: 'attestation', label: 'Attestation', Icon: BadgeCheck },
+];
 
 // Builtin / stdlib call targets that dominate the raw edge list as pure noise (e.g.
 // "main_with_db.go → append" ×N). The change-graph lens returns 6k+ edges, mostly these.
@@ -162,10 +175,89 @@ const baseName = (path) =>
     .split('/')
     .pop() || String(path || '');
 
+const lower = (value) => String(value || '').toLowerCase();
+
+function firstNumber(...values) {
+  for (const value of values) {
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+  }
+  return null;
+}
+
+function knownVerdict(value) {
+  const v = lower(value);
+  return v && v !== 'unknown' ? v : '';
+}
+
+function deriveDisplayVerdict(run, report = {}, signal = {}, metrics = {}) {
+  const stored = knownVerdict(run?.verdict);
+  // An all-cached "pass" executed nothing — it is a distinct display state, not the same green PASS
+  // as a run that actually executed tests. report_source=all_cached is the backend's explicit marker;
+  // the executed/cached fallback covers legacy runs that predate it.
+  const allCached =
+    lower(report?.report_source) === 'all_cached' ||
+    (firstNumber(metrics.executed, report.executed) === 0 &&
+      (firstNumber(metrics.cached, report.cached) || 0) > 0 &&
+      TERMINAL.has(lower(run?.status)));
+  if (stored === 'pass' && allCached) return 'all_cached';
+  if (stored) return stored;
+
+  const reported = knownVerdict(report?.verdict);
+  if (reported === 'pass' && allCached) return 'all_cached';
+  if (reported) return reported;
+
+  const signaled = knownVerdict(signal?.verdict);
+  if (signaled) return signaled;
+
+  const status = lower(run?.status);
+  if (!TERMINAL.has(status)) return lower(run?.verdict) || 'pending';
+  if (status === 'failed') return 'failed';
+  if (status === 'blocked') return 'blocked_infra';
+  if (status === 'cancelled') return 'cancelled';
+
+  const failed = firstNumber(
+    metrics.failed,
+    report.failed,
+    report.real_failures_total,
+    report.real_failures,
+    report.change_induced_failures
+  );
+  if (failed && failed > 0) return 'fail_real';
+
+  if (run?.selection_mode === 'dry_run' || report.report_source === 'selection_dry_run') {
+    return 'selection_only';
+  }
+
+  const executed = firstNumber(metrics.executed, report.executed);
+  const passed = firstNumber(metrics.passed, report.passed);
+  const selected = firstNumber(metrics.selected, report.selected);
+  const candidates = firstNumber(
+    metrics.totalCandidates,
+    report.total_candidates,
+    report.total_candidates_ranked
+  );
+
+  if (executed === 0 && (failed == null || failed === 0)) {
+    return allCached ? 'all_cached' : 'pass';
+  }
+  if (
+    executed != null &&
+    passed != null &&
+    passed === executed &&
+    (failed == null || failed === 0)
+  ) {
+    return 'pass';
+  }
+  if (selected === 0 && candidates === 0 && (failed == null || failed === 0)) return 'pass';
+
+  return lower(run?.verdict) || 'unknown';
+}
+
 // Verdict presenter — test-run verdicts (pass / fail_real / fail_flaky / ...) are distinct from the
-// PR-review verdicts in format.js, so we map them locally. Unknown verdicts degrade to a neutral card.
+// PR-review verdicts in format.js, so we map them locally. Derived terminal verdicts avoid showing raw
+// "unknown" for completed zero-failure runs whose stored row predates final-verdict backfills.
 function verdictView(verdict) {
-  const v = String(verdict || '').toLowerCase();
+  const v = lower(verdict);
   if (v === 'pass' || v === 'pass_clean' || v === 'clean') {
     return {
       label: 'PASS',
@@ -176,7 +268,44 @@ function verdictView(verdict) {
         'radial-gradient(120% 130% at 0% 0%, #ecfdf5 0%, transparent 46%), radial-gradient(120% 130% at 100% 0%, #f3f5fd 0%, transparent 42%), #fff',
     };
   }
-  if (v.startsWith('fail') || v === 'blocked') {
+  if (v === 'all_cached') {
+    // A pass with ZERO execution: everything was reused from prior green runs. Distinct from PASS so
+    // an "all green" banner never implies tests ran when none did.
+    return {
+      label: 'PASS · ALL CACHED',
+      Icon: ShieldCheck,
+      accent: 'text-sky-600',
+      iconWrap: 'border-sky-200 bg-sky-50',
+      banner:
+        'radial-gradient(120% 130% at 0% 0%, #f0f9ff 0%, transparent 46%), radial-gradient(120% 130% at 100% 0%, #f3f5fd 0%, transparent 42%), #fff',
+    };
+  }
+  if (v === 'selection_only') {
+    return {
+      label: 'SELECTION ONLY',
+      Icon: Filter,
+      accent: 'text-blue-600',
+      iconWrap: 'border-blue-200 bg-blue-50',
+      banner:
+        'radial-gradient(120% 130% at 0% 0%, #eff6ff 0%, transparent 46%), radial-gradient(120% 130% at 100% 0%, #f3f5fd 0%, transparent 42%), #fff',
+    };
+  }
+  if (v.startsWith('blocked')) {
+    return {
+      label:
+        v === 'blocked_infra'
+          ? 'BLOCKED · INFRA'
+          : v === 'blocked_low_confidence'
+            ? 'BLOCKED · LOW CONFIDENCE'
+            : 'BLOCKED',
+      Icon: ShieldAlert,
+      accent: 'text-amber-600',
+      iconWrap: 'border-amber-200 bg-amber-50',
+      banner:
+        'radial-gradient(120% 130% at 0% 0%, #fffbeb 0%, transparent 46%), radial-gradient(120% 130% at 100% 0%, #f3f5fd 0%, transparent 42%), #fff',
+    };
+  }
+  if (v.startsWith('fail')) {
     const flaky = v.includes('flak');
     return {
       label: flaky ? 'FAIL · FLAKE' : v === 'fail_real' ? 'FAIL · REAL' : 'FAIL',
@@ -187,6 +316,15 @@ function verdictView(verdict) {
         'radial-gradient(120% 130% at 0% 0%, #fff5f6 0%, transparent 46%), radial-gradient(120% 130% at 100% 0%, #f3f5fd 0%, transparent 42%), #fff',
     };
   }
+  if (v === 'cancelled') {
+    return {
+      label: 'CANCELLED',
+      Icon: MinusCircle,
+      accent: 'text-slate-600',
+      iconWrap: 'border-slate-200 bg-slate-50',
+      banner: '#fff',
+    };
+  }
   return {
     label: (verdict || 'pending').toUpperCase(),
     Icon: CircleDashed,
@@ -194,6 +332,28 @@ function verdictView(verdict) {
     iconWrap: 'border-slate-200 bg-slate-50',
     banner: '#fff',
   };
+}
+
+// Short human reason for the attestation state, from the backend's attestation_mode (recorded by the
+// finalizer/orchestrator). Distinguishes "the Auditor audited and declined" from "attestation merely
+// defaulted because nothing ran / no LLM" — states the old binary badge collapsed into one.
+function attestationModeLabel(mode, attested) {
+  switch (String(mode || '').toLowerCase()) {
+    case 'llm':
+      return attested ? 'auditor recall guard passed' : 'auditor declined — recall gaps';
+    case 'no_llm_default':
+      return 'defaulted — auditor LLM disabled';
+    case 'llm_unavailable':
+      return 'defaulted — auditor unavailable';
+    case 'all_cached_reuse':
+      return 'nothing executed — cache reuse';
+    case 'not_run':
+      return 'nothing executed — selection unsound';
+    case 'skipped_blocked_infra':
+      return 'infra-blocked — nothing to audit';
+    default:
+      return '';
+  }
 }
 
 function Pill({ value, tone = STAGE_TONE }) {
@@ -227,14 +387,6 @@ function Kpi({ icon: Icon, label, value, sub, accent = 'text-primary', rule, ton
       </div>
       {sub ? <div className="pl-2 text-[10.5px] text-muted-foreground">{sub}</div> : null}
     </div>
-  );
-}
-
-function JsonBlock({ value }) {
-  return (
-    <pre className="max-h-[32rem] overflow-auto rounded-xl border bg-muted/30 p-3 text-xs leading-relaxed">
-      {JSON.stringify(value || {}, null, 2)}
-    </pre>
   );
 }
 
@@ -276,9 +428,47 @@ function llmTiersRan(sig) {
   return Math.min(headers.size, tiers.length);
 }
 
-// SignalChain stepper — a clean horizontal 5-stage stepper (PulsePipelineStepper is fix-flow shaped
-// with mode-keyed matching + loopback arcs, which doesn't fit the model-per-agent SignalChain view).
-// Each card shows the agent's MODEL (from the lens tier) + status glyph + one-line summary.
+// auditorDetail pulls the Auditor's verdict-driving evidence out of its tier — the recall escapes
+// (uncovered impacted files) and the attestation state — for the spotlight panel. It prefers the
+// structured stage metadata and falls back to parsing the summary sentence ("…covering test are
+// <file>, <file>, …."), so it works on runs that predate the structured fields. Returns null when
+// there is no auditor tier yet (the run is still upstream of the Auditor).
+function auditorDetail(tiers) {
+  const list = tiers || [];
+  const t = list.find((x) => x?.key === 'auditor' || x?.stage_key === 'auditor') || list[4];
+  if (!t) return null;
+  const meta = t.metadata || {};
+  let files = Array.isArray(meta.uncovered_impacted_files)
+    ? meta.uncovered_impacted_files.filter((f) => typeof f === 'string' && f)
+    : [];
+  if (!files.length && typeof t.summary === 'string') {
+    const m = t.summary.match(/covering test (?:is|are)\s+(.+?)\.?\s*$/i);
+    if (m)
+      files = m[1]
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+  }
+  const escapes = typeof meta.escapes === 'number' ? meta.escapes : files.length;
+  const status = String(t.status || '').toLowerCase();
+  return {
+    tier: t,
+    files,
+    escapes,
+    attested: Boolean(meta.attested),
+    mode: String(meta.attestation_mode || '').toLowerCase(),
+    status,
+    skipped: status === 'skipped',
+    note: String(meta.recall_note || '').trim(),
+  };
+}
+
+// SignalChain stepper — a compact glance strip of all five agents (each with its own one-line metric)
+// plus a spotlight panel that leads with the verdict-driving Auditor: its recall escapes as file tags
+// when it declined, or the clean attestation when it signed. Moving the Auditor's variable-length file
+// list out of an equal grid cell (where 12+ files blew the row height out) into a dedicated band keeps
+// every agent scannable and foregrounds why the run halted. This supersedes the standalone "Audit
+// findings" panel — the recall escapes now live here, beside the agents that produced them.
 function SignalChainStepper({ sig }) {
   const tiers = sig?.tiers || [];
   const verdict = String(sig?.verdict || '').toLowerCase();
@@ -286,12 +476,15 @@ function SignalChainStepper({ sig }) {
   // Primary model: every tier currently runs claude-sonnet-4-6 — surface the first non-empty.
   const model = tiers.find((t) => t?.model)?.model || '';
   const halted = verdict.startsWith('fail') || verdict === 'blocked';
+  const aud = auditorDetail(tiers);
+  const [showAllEscapes, setShowAllEscapes] = useState(false);
+  const ESCAPE_PREVIEW = 10;
 
   return (
     <div className="rounded-xl border bg-card p-4 shadow-sm">
       <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Workflow className="h-4 w-4 text-indigo-500" />
+          <FlowTileIcon className="h-4 w-4 text-indigo-500" />
           <h2 className="text-[15px] font-bold">SignalChain</h2>
           <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-600">
             {tiers.length || SIGNALCHAIN_AGENTS.length} agents
@@ -308,10 +501,21 @@ function SignalChainStepper({ sig }) {
             <ShieldX className="h-3 w-3" />
             halted at Auditor · unsigned
           </span>
-        ) : sig?.attested ? (
+        ) : sig?.attested && String(sig?.attestation_mode || 'llm').toLowerCase() === 'llm' ? (
           <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-600">
             <ShieldCheck className="h-3 w-3" />
             signed · attested
+          </span>
+        ) : sig?.attested ? (
+          // Attestation defaulted (auditor never audited: LLM unavailable/disabled, cache reuse…) —
+          // a green "signed · attested" beside "0/5 ran" reads as a contradiction. Amber + the
+          // mode-specific reason keeps the header honest.
+          <span
+            className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-600"
+            title={attestationModeLabel(sig?.attestation_mode, true)}
+          >
+            <ShieldCheck className="h-3 w-3" />
+            attestation defaulted
           </span>
         ) : null}
       </div>
@@ -339,13 +543,43 @@ function SignalChainStepper({ sig }) {
           } else if (status === 'failed') {
             StatusIcon = XCircle;
             statusColor = 'text-rose-500';
+          } else if (status === 'skipped') {
+            // A deliberate no-op (fail-open LLM skip, nothing to execute) — not "still waiting".
+            StatusIcon = MinusCircle;
+            statusColor = 'text-slate-400';
+          } else if (status === 'blocked') {
+            StatusIcon = ShieldAlert;
+            statusColor = 'text-amber-500';
           }
           const dur =
             typeof tier.duration_ms === 'number'
               ? tier.duration_ms >= 1000
                 ? `${(tier.duration_ms / 1000).toFixed(1)}s`
                 : `${tier.duration_ms}ms`
-              : 'ruled';
+              : '';
+          // The meta line must never dress a skipped tier in the chain's model: an agent that never
+          // dispatched shows "skipped · not dispatched" (the old fallback rendered "gpt-5.4 · ruled"
+          // for agents that never ran). Deterministic tiers (Selector) are labeled as such.
+          const meta = tier.deterministic
+            ? ['deterministic', dur].filter(Boolean).join(' · ')
+            : status === 'skipped'
+              ? ['skipped', tier.model ? `${tier.model} unavailable` : 'not dispatched']
+                  .filter(Boolean)
+                  .join(' · ')
+              : [tier.model || (status === 'pending' ? 'pending' : ''), dur]
+                  .filter(Boolean)
+                  .join(' · ') || 'pending';
+          // The Auditor's own summary can be a long recall-escape file dump; in the strip it shows a
+          // short verdict line (the files live in the spotlight band below), while every other agent
+          // keeps its one-line summary. Clamped in render so no card ever grows the row.
+          const cardSummary =
+            agent.key === 'auditor' && aud
+              ? aud.skipped
+                ? tier.summary || 'not dispatched'
+                : aud.attested
+                  ? 'attested — recall clean'
+                  : `declined · ${aud.escapes} recall escape${aud.escapes === 1 ? '' : 's'}`
+              : tier.summary || tier.role || 'Waiting…';
           return (
             <div
               key={agent.key}
@@ -367,22 +601,75 @@ function SignalChainStepper({ sig }) {
                 />
               </div>
               <div className="mt-2 text-[13px] font-bold">{agent.label}</div>
-              <div className="font-mono text-[10px] text-muted-foreground">
-                {(tier.model || model || 'pending') + ' · ' + dur}
-              </div>
-              {tier.summary ? (
-                <p className="mt-2 text-[11px] leading-snug text-muted-foreground">
-                  {tier.summary}
-                </p>
-              ) : (
-                <p className="mt-2 text-[11px] leading-snug text-muted-foreground">
-                  {tier.role || 'Waiting…'}
-                </p>
-              )}
+              <div className="font-mono text-[10px] text-muted-foreground">{meta}</div>
+              <p className="mt-2 line-clamp-2 text-[11px] leading-snug text-muted-foreground">
+                {cardSummary}
+              </p>
             </div>
           );
         })}
       </div>
+
+      {aud && !aud.skipped ? (
+        <div
+          className={cn(
+            'mt-3 rounded-xl border p-3.5',
+            aud.attested ? 'border-emerald-200 bg-emerald-50/60' : 'border-amber-200 bg-amber-50/60'
+          )}
+        >
+          <div className="flex items-center gap-2">
+            {aud.attested ? (
+              <ShieldCheck className="h-4 w-4 text-emerald-600" />
+            ) : (
+              <ShieldX className="h-4 w-4 text-amber-600" />
+            )}
+            <span className="text-[13px] font-bold">
+              {aud.attested
+                ? 'Auditor signed the run — recall clean'
+                : 'Auditor halted the chain — unsigned'}
+            </span>
+            <span className="ml-auto font-mono text-[10px] text-muted-foreground">
+              {[aud.tier.model, aud.escapes ? `${aud.escapes} escapes` : '']
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+          </div>
+          {!aud.attested && aud.files.length ? (
+            <>
+              <p className="mt-1.5 text-[11.5px] leading-snug text-muted-foreground">
+                {aud.escapes} changed file{aud.escapes === 1 ? '' : 's'} reached the diff with no
+                dedicated covering test.
+              </p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {(showAllEscapes ? aud.files : aud.files.slice(0, ESCAPE_PREVIEW)).map((f) => (
+                  <span
+                    key={f}
+                    className="rounded-md bg-amber-100 px-2 py-0.5 font-mono text-[10px] text-amber-700"
+                    title={f}
+                  >
+                    {f.split('/').pop()}
+                  </span>
+                ))}
+                {aud.files.length > ESCAPE_PREVIEW ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllEscapes((v) => !v)}
+                    className="rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 hover:bg-amber-100"
+                  >
+                    {showAllEscapes ? 'show fewer' : `+${aud.files.length - ESCAPE_PREVIEW} more`}
+                  </button>
+                ) : null}
+              </div>
+            </>
+          ) : !aud.attested && aud.note ? (
+            <p className="mt-1.5 text-[11.5px] leading-snug text-muted-foreground">{aud.note}</p>
+          ) : aud.attested ? (
+            <p className="mt-1.5 text-[11.5px] leading-snug text-muted-foreground">
+              Every impacted file has covering tests — the Auditor signed the report.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -504,6 +791,8 @@ function stageTimelineTone(status) {
   if (s === 'failed') return { tone: 'bad', Icon: XCircle };
   if (s === 'running') return { tone: 'info', Icon: CircleDashed };
   if (s === 'blocked') return { tone: 'warn', Icon: ShieldAlert };
+  // skipped is a deliberate no-op (e.g. "nothing to execute"), not a stuck pending stage.
+  if (s === 'skipped' || s === 'cancelled') return { tone: 'pending', Icon: MinusCircle };
   return { tone: 'pending', Icon: Clock3 };
 }
 
@@ -611,8 +900,11 @@ export default function PulseRunDetail() {
   const navigate = useNavigate();
   const [bundle, setBundle] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
   const [cancelling, setCancelling] = useState(false);
   const [showRaw, setShowRaw] = useState(false);
+  const [feedbackState, setFeedbackState] = useState('');
+  const [activeSection, setActiveSection] = useState('summary');
   // Command-center lenses, fetched at page level (hero + KPIs + stepper + blast all read them).
   const [sig, setSig] = useState(null);
   const [sel, setSel] = useState(null);
@@ -622,10 +914,13 @@ export default function PulseRunDetail() {
 
   const load = useCallback(async () => {
     try {
+      setLoadError(null);
       const data = await pulseApi.testRun(runId);
       setBundle(data || null);
       return data?.run?.status;
     } catch (error) {
+      setLoadError(error);
+      setBundle(null);
       toast.error(error.message || 'Failed to load run');
       return null;
     } finally {
@@ -666,6 +961,12 @@ export default function PulseRunDetail() {
   const selectionRows = useMemo(() => bundle?.selection || [], [bundle?.selection]);
   const report = useMemo(() => run?.report_summary || {}, [run?.report_summary]);
   const isActive = run && ACTIVE.has(run.status);
+  const timelineActive =
+    Boolean(isActive) ||
+    stages.some((stage) => ACTIVE.has(String(stage?.status || '').toLowerCase()));
+  const activeTimelineStage =
+    stages.find((stage) => ACTIVE.has(String(stage?.status || '').toLowerCase())) ||
+    stages.find((stage) => String(stage?.status || '').toLowerCase() === 'pending');
   const wasActiveRef = useRef(false);
 
   // While the run is active, poll BOTH the bundle (status/stages/verdict) and the lens panels every 3s
@@ -733,8 +1034,36 @@ export default function PulseRunDetail() {
     }
   };
 
+  const navigateToSection = (sectionId) => {
+    setActiveSection(sectionId);
+    const target = document.getElementById(`run-detail-${sectionId}`);
+    target?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    target?.focus({ preventScroll: true });
+  };
+
   if (loading) {
     return <div className="p-10 text-center text-sm text-muted-foreground">Loading run…</div>;
+  }
+
+  if (!run && loadError) {
+    const status = loadError.status ? `HTTP ${loadError.status}` : 'Request failed';
+    return (
+      <div className="mx-auto max-w-xl p-10 text-center">
+        <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-red-50 text-red-600">
+          <AlertCircle className="h-5 w-5" />
+        </div>
+        <div className="mt-4 text-sm font-semibold">Could not load run</div>
+        <div className="mt-2 text-sm text-muted-foreground">
+          {status}: {loadError.message || 'Pulse request failed'}
+        </div>
+        <div className="mt-5 flex justify-center gap-3">
+          <Button variant="outline" onClick={() => load()}>
+            Retry
+          </Button>
+          <Button onClick={() => navigate('/pulse/runs')}>Back to runs</Button>
+        </div>
+      </div>
+    );
   }
 
   if (!run) {
@@ -748,7 +1077,6 @@ export default function PulseRunDetail() {
     );
   }
 
-  const vv = verdictView(run.verdict);
   const baseSha = run.base_sha || graph?.base_sha;
   const headSha = run.head_sha || graph?.head_sha;
   const indexStatus = graph?.index_status || run.change_graph?.index_status;
@@ -769,11 +1097,32 @@ export default function PulseRunDetail() {
       : null;
   const servedRoutes = graph?.served_routes?.length ?? graph?.served_routes ?? null;
   const attested = report.attested ?? sig?.attested ?? false;
+  const attestationMode = sig?.attestation_mode || report.attestation_mode || '';
+  // Slice 4 verdict feedback — disagree routes through the escape ledger like "@aziron verdict-wrong".
+  // (The Auditor's recall findings moved into the SignalChain spotlight band.)
+  const sendVerdictFeedback = async (correct) => {
+    try {
+      const res = await pulseApi.verdictFeedback(runId, correct, '');
+      setFeedbackState(correct ? 'confirmed — thanks' : 'recorded on the escape ledger');
+      if (res?.detail) toast.success(res.detail);
+    } catch (error) {
+      toast.error(error.message || 'Feedback failed');
+    }
+  };
   const realFailures = typeof failed === 'number' ? failed : null;
   const adjudicator = sig?.tiers?.find((t) => t?.model)?.model || 'claude-sonnet-4-6';
+  const displayVerdict = deriveDisplayVerdict(run, report, sig, {
+    selected,
+    totalCandidates,
+    executed,
+    passed,
+    failed,
+    cached,
+  });
+  const vv = verdictView(displayVerdict);
 
   return (
-    <div className="flex min-h-full flex-col gap-4 p-6">
+    <div className="mx-auto flex min-h-full w-full max-w-[1500px] flex-col gap-4 p-5 sm:p-6">
       {/* run identity / actions */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -793,7 +1142,9 @@ export default function PulseRunDetail() {
           </div>
           <div className="flex min-w-0 items-center gap-2 text-sm">
             <span className="truncate font-mono font-bold">{shortSha(run.id) || runId}</span>
-            <span className={cn('font-mono text-xs font-semibold', vv.accent)}>{run.verdict}</span>
+            <span className={cn('font-mono text-xs font-semibold', vv.accent)}>
+              {displayVerdict}
+            </span>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -804,6 +1155,16 @@ export default function PulseRunDetail() {
                 <GitPullRequest className="h-3.5 w-3.5" />
                 PR #{run.pr_number}
               </a>
+            </Button>
+          ) : null}
+          {report.fix_flow_run_id && report.fix_flow_definition_id ? (
+            <Button asChild variant="outline" size="sm" data-testid="ut-fix-flow-link">
+              <Link
+                to={`/pulse/flows/${report.fix_flow_definition_id}/runs/${report.fix_flow_run_id}`}
+              >
+                <GitFork className="h-3.5 w-3.5" />
+                UT fix flow
+              </Link>
             </Button>
           ) : null}
           <Button
@@ -827,7 +1188,22 @@ export default function PulseRunDetail() {
       </div>
 
       {/* HERO verdict banner */}
-      <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
+      <div
+        id="run-detail-summary"
+        tabIndex={-1}
+        className={cn(
+          'relative scroll-mt-20 overflow-hidden rounded-xl border bg-card shadow-sm outline-none',
+          timelineActive && 'border-primary/20'
+        )}
+      >
+        {timelineActive ? (
+          <div
+            className="pointer-events-none absolute inset-x-3 top-0 z-10 overflow-hidden rounded-b-full [mask-image:linear-gradient(90deg,transparent,black_7%,black_93%,transparent)]"
+            aria-label={activeTimelineStage?.name || 'Run timeline'}
+          >
+            <div data-testid="pulse-run-active-progress" className="pulse-stage-underline" />
+          </div>
+        ) : null}
         <div className="p-6" style={{ background: vv.banner }}>
           <div className="flex flex-wrap items-start justify-between gap-6">
             <div className="min-w-0">
@@ -851,14 +1227,23 @@ export default function PulseRunDetail() {
                       {vv.label}
                     </span>
                     {attested ? (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-600">
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-600"
+                        title={attestationModeLabel(attestationMode, true)}
+                      >
                         <ShieldCheck className="h-3 w-3" />
                         attested
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-600">
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-600"
+                        title={attestationModeLabel(attestationMode, false)}
+                      >
                         <ShieldX className="h-3 w-3" />
                         not attested
+                        {attestationModeLabel(attestationMode, false)
+                          ? ` · ${attestationModeLabel(attestationMode, false)}`
+                          : ''}
                       </span>
                     )}
                   </div>
@@ -923,10 +1308,15 @@ export default function PulseRunDetail() {
                     .{' '}
                   </>
                 ) : null}
-                {vv.label.startsWith('FAIL')
-                  ? 'The Auditor withheld attestation and returned the verdict above.'
-                  : attested
-                    ? 'The Auditor signed the report.'
+                {vv.label.startsWith('FAIL') && report.reason ? (
+                  <>
+                    Why: <b className="text-foreground">{report.reason}</b>{' '}
+                  </>
+                ) : null}
+                {attested
+                  ? 'The Auditor attested that the selection covered the change.'
+                  : attestationModeLabel(attestationMode, false)
+                    ? `Not attested — ${attestationModeLabel(attestationMode, false)}.`
                     : ''}
               </p>
             </div>
@@ -1027,6 +1417,37 @@ export default function PulseRunDetail() {
         </div>
       </div>
 
+      <nav
+        aria-label="Run detail sections"
+        className="sticky top-0 z-20 -mx-5 border-y bg-background/90 px-5 py-2 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:-mx-6 sm:px-6"
+      >
+        <div className="flex gap-1 overflow-x-auto">
+          {DETAIL_SECTIONS.map(({ id, label, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              aria-current={activeSection === id ? 'location' : undefined}
+              onClick={() => navigateToSection(id)}
+              className={cn(
+                'inline-flex h-9 shrink-0 items-center gap-2 rounded-lg border border-transparent px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                activeSection === id && 'border-border bg-accent text-foreground shadow-sm'
+              )}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              {label}
+              {id === 'signalchain' ? (
+                <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] leading-none">
+                  {sig?.tiers?.length || SIGNALCHAIN_AGENTS.length}
+                </span>
+              ) : null}
+              {id === 'attestation' && !attested ? (
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-label="Not attested" />
+              ) : null}
+            </button>
+          ))}
+        </div>
+      </nav>
+
       {run.error_message ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
           <div className="flex items-center gap-2 font-semibold">
@@ -1038,15 +1459,34 @@ export default function PulseRunDetail() {
       ) : null}
 
       {/* SignalChain stepper */}
-      <SignalChainStepper sig={sig} />
+      <section
+        id="run-detail-signalchain"
+        tabIndex={-1}
+        className="scroll-mt-20 outline-none"
+        aria-label="SignalChain"
+      >
+        <SignalChainStepper sig={sig} />
+      </section>
 
       {/* BODY: lens + timeline (left) · right rail */}
       <div className="grid gap-4 lg:grid-cols-[1fr_330px]">
         <div className="min-w-0 space-y-4">
           <LensNav runId={runId} sig={sig} sel={sel} cov={cov} />
-          <BlastRadiusMini graph={graph} denoise={denoise} runId={runId} />
+          <section
+            id="run-detail-blast-radius"
+            tabIndex={-1}
+            className="scroll-mt-20 outline-none"
+            aria-label="Blast radius"
+          >
+            <BlastRadiusMini graph={graph} denoise={denoise} runId={runId} />
+          </section>
 
-          <div className="rounded-xl border bg-card p-4 shadow-sm">
+          <section
+            id="run-detail-wall-clock"
+            tabIndex={-1}
+            className="scroll-mt-20 rounded-xl border bg-card p-4 shadow-sm outline-none"
+            aria-label="Wall clock"
+          >
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <ListTree className="h-4 w-4 text-primary" />
@@ -1057,7 +1497,7 @@ export default function PulseRunDetail() {
               </span>
             </div>
             <RunTimeline stages={stages} />
-          </div>
+          </section>
         </div>
 
         {/* RIGHT RAIL */}
@@ -1221,7 +1661,12 @@ export default function PulseRunDetail() {
           ) : null}
 
           {/* attestation badge */}
-          <div className="rounded-xl border bg-muted/20 p-4 shadow-sm">
+          <section
+            id="run-detail-attestation"
+            tabIndex={-1}
+            className="scroll-mt-20 rounded-xl border bg-muted/20 p-4 shadow-sm outline-none"
+            aria-label="Attestation"
+          >
             <div className="mb-3 flex items-center gap-2">
               <BadgeCheck className="h-4 w-4 text-muted-foreground" />
               <span className="text-[10.5px] font-bold uppercase tracking-wide text-muted-foreground">
@@ -1251,11 +1696,16 @@ export default function PulseRunDetail() {
                   {attested ? 'Attested' : 'Not attested'}
                 </div>
                 <div className="text-[11px] text-muted-foreground">
-                  verdict <span className="font-mono">{run.verdict}</span>
+                  verdict <span className="font-mono">{displayVerdict}</span>
                   {realFailures
                     ? ` · ${realFailures} real failure${realFailures === 1 ? '' : 's'}`
                     : ''}
                 </div>
+                {attestationModeLabel(attestationMode, attested) ? (
+                  <div className="text-[11px] text-muted-foreground">
+                    {attestationModeLabel(attestationMode, attested)}
+                  </div>
+                ) : null}
               </div>
             </div>
             <div className="mt-3 space-y-1.5 border-t pt-3 text-[11px]">
@@ -1278,9 +1728,40 @@ export default function PulseRunDetail() {
                 </div>
               ) : null}
             </div>
-          </div>
+            {/* Slice 4: verdict feedback — disagree routes through the escape ledger like
+                "@aziron verdict-wrong" (a wrong pass relabels the change; a wrong block logs a
+                precision signal). */}
+            <div className="mt-3 flex items-center gap-2 border-t pt-3">
+              <span className="text-[11px] text-muted-foreground">Verdict correct?</span>
+              {feedbackState ? (
+                <span className="text-[11px] font-medium text-emerald-600">{feedbackState}</span>
+              ) : (
+                <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 px-2 text-[11px]"
+                    onClick={() => sendVerdictFeedback(true)}
+                  >
+                    Yes
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 px-2 text-[11px] text-rose-600"
+                    onClick={() => sendVerdictFeedback(false)}
+                  >
+                    No — verdict wrong
+                  </Button>
+                </>
+              )}
+            </div>
+          </section>
         </div>
       </div>
+
+      {/* The Auditor's recall verdict (escapes, recall note, uncovered files) now renders inside the
+          SignalChain spotlight band, beside the agents that produced it — no separate panel. */}
 
       {/* raw detail tabs — secondary, behind a toggle */}
       <div className="rounded-xl border bg-card shadow-sm">
@@ -1322,9 +1803,9 @@ export default function PulseRunDetail() {
               </TabsList>
 
               <TabsContent value="selection" className="mt-4">
-                <div className="overflow-hidden rounded-xl border">
+                <div className={cn('rounded-xl border', PULSE_TABLE_SCROLL)}>
                   <table className="w-full text-left text-sm">
-                    <thead className="bg-muted/50 text-xs uppercase text-muted-foreground">
+                    <thead className={PULSE_TABLE_HEAD}>
                       <tr>
                         <th className="px-3 py-2">Action</th>
                         <th className="px-3 py-2">Scope</th>
@@ -1439,9 +1920,9 @@ export default function PulseRunDetail() {
                         </div>
                       ) : null}
                       {realEdges.length ? (
-                        <div className="overflow-hidden rounded-xl border">
+                        <div className={cn('rounded-xl border', PULSE_TABLE_SCROLL)}>
                           <table className="w-full text-left text-sm">
-                            <thead className="bg-muted/50 text-xs uppercase text-muted-foreground">
+                            <thead className={PULSE_TABLE_HEAD}>
                               <tr>
                                 <th className="px-3 py-2">From file</th>
                                 <th className="px-3 py-2">Edge</th>
@@ -1519,7 +2000,7 @@ export default function PulseRunDetail() {
                 <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
                   {(() => {
                     const r = run.report_summary || {};
-                    const v = r.verdict || run.verdict;
+                    const v = r.verdict && r.verdict !== 'unknown' ? r.verdict : displayVerdict;
                     const tone =
                       v === 'pass'
                         ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'

@@ -8,7 +8,7 @@ import {
 const VOICE_PREFERENCES_STORAGE_KEY = 'aziron:live-voice-preferences:v1';
 
 const loadStoredPreferences = () => {
-  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
+  if (typeof window === 'undefined' || window.localStorage === undefined) {
     return LIVE_VOICE_DEFAULT_PREFERENCES;
   }
 

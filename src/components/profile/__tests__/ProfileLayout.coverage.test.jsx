@@ -156,6 +156,14 @@ describe('ProfileLayout', () => {
     expect(screen.getByTestId('profile-tabs-bar')).toHaveAttribute('data-is-insurance', 'true');
   });
 
+  it('uses insurance tab alignment on submitted insurance route', () => {
+    renderAt('/profile/insurance/submitted');
+
+    expect(screen.getByTestId('outlet-submitted')).toBeInTheDocument();
+    expect(screen.getByTestId('profile-header')).toHaveAttribute('data-collapsed', 'true');
+    expect(screen.getByTestId('profile-tabs-bar')).toHaveAttribute('data-is-insurance', 'true');
+  });
+
   it('uses the submitted insurance nav link when there is no pending enrollment', () => {
     mockUsePendingEnrollmentStatus.mockReturnValue({
       data: { pending_enrollment: false },

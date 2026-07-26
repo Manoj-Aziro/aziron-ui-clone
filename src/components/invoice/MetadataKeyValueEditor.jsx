@@ -38,7 +38,7 @@ function rowsToJsonStr(rows) {
       const v = displayValue.trim();
       if (v === 'true') obj[k] = true;
       else if (v === 'false') obj[k] = false;
-      else if (v !== '' && !isNaN(Number(v))) obj[k] = Number(v);
+      else if (v !== '' && !Number.isNaN(Number(v))) obj[k] = Number(v);
       else obj[k] = v;
     }
   });

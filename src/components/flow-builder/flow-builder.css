@@ -935,12 +935,6 @@
   color: var(--flow-text);
 }
 
-.flow-builder__panel--toolbar {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
 .flow-builder__node-search {
   margin-bottom: 0.75rem;
 }

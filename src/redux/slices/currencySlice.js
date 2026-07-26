@@ -102,7 +102,7 @@ const currencySlice = createSlice({
         if (!updatedRate?.id && action.meta?.arg?.id) {
           updatedRate = {
             id: action.meta.arg.id,
-            ...(action.meta.arg.data || {}),
+            ...action.meta.arg.data,
           };
         }
         if (!updatedRate?.id) {
