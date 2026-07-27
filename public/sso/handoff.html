@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>Aziron SSO Handoff</title>
+  </head>
+  <body>
+    <p>Connecting your Aziron account...</p>
+    <script>
+      (function () {
+        var AUTH_STORAGE_KEY = 'aziron-auth';
+        var POST_AUTH_REDIRECT_STORAGE_KEY = 'aziron_post_auth_redirect';
+        var ALLOWED_ORIGINS = ['http://vms.aziro.com', 'https://vms.aziro.com'];
+
+        function getRedirect() {
+          return new URLSearchParams(window.location.search).get('redirect') || '';
+        }
+
+        function isAllowedRedirect(value) {
+          try {
+            var url = new URL(value);
+            return ALLOWED_ORIGINS.indexOf(url.origin) !== -1;
+          } catch (error) {
+            return false;
+          }
+        }
+
+        function getAuthToken() {
+          try {
+            var auth = JSON.parse(window.localStorage.getItem(AUTH_STORAGE_KEY) || '{}');
+            return auth && typeof auth.token === 'string' ? auth.token : '';
+          } catch (error) {
+            return '';
+          }
+        }
+
+        function storePendingTarget() {
+          try {
+            window.sessionStorage.setItem(
+              POST_AUTH_REDIRECT_STORAGE_KEY,
+              window.location.pathname + window.location.search + window.location.hash
+            );
+          } catch (error) {
+            // Continue to login even when storage is unavailable.
+          }
+        }
+
+        var redirect = getRedirect();
+        if (!isAllowedRedirect(redirect)) {
+          document.body.textContent = 'Sign-in request not allowed.';
+          return;
+        }
+
+        var token = getAuthToken();
+        if (!token) {
+          storePendingTarget();
+          window.location.replace('/login');
+          return;
+        }
+
+        var target = new URL(redirect);
+        target.searchParams.set('token', token);
+        window.location.replace(target.toString());
+      })();
+    </script>
+  </body>
+</html>

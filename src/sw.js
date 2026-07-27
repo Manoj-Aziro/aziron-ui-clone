@@ -25,6 +25,15 @@ precacheAndRoute(self.__WB_MANIFEST);
 // Remove outdated precache entries left by previous SW versions.
 cleanupOutdatedCaches();
 
+// VMS SSO bridge URLs must come from the network. Serving an older cached
+// app shell here can render the SPA 404 before the handoff route is available.
+registerRoute(
+  ({ url, request }) =>
+    request.mode === 'navigate' &&
+    (url.pathname === '/sso/handoff' || url.pathname === '/sso/logout'),
+  new NetworkOnly()
+);
+
 // SPA navigation fallback — serve index.html for all document requests so
 // that deep links work even when the asset hasn't been separately cached.
 const navigationHandler = createHandlerBoundToURL('/index.html');
