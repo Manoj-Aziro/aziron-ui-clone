@@ -294,6 +294,47 @@ describe('ChatMessageItem', () => {
       );
     });
 
+    it('hides a redundant section pill when the only inline sources are at the response end', () => {
+      const openSpy = vi.fn();
+      const message = {
+        id: 'msg-trailing-only-sources',
+        sender: 'agent',
+        content: [
+          'Select Group Stage Results',
+          '',
+          '| Match | Score |',
+          '| --- | --- |',
+          '| Mexico vs South Africa | 2-0 |',
+          '| Mexico vs South Korea | 1-0 |',
+          '',
+          'Sources:',
+          '- [Macrotrends - US Population Historical Data](https://www.macrotrends.net/population)',
+          '- [Worldometer - US Population](https://www.worldometers.info/world-population/us-population/)',
+          '- [BusinessStats - US Population](https://businessstats.example/us-population)',
+          '- [FOX Sports - FIFA World Cup 2026 Scores](https://www.foxsports.com/soccer/fifa-world-cup-men/scores)',
+          '- [Yahoo Sports - 2026 World Cup Results](https://sports.yahoo.com/soccer/world-cup/schedule)',
+        ].join('\n'),
+      };
+
+      render(<ChatMessageItem message={message} isStreaming={false} onOpenSources={openSpy} />);
+
+      const pills = screen.getAllByTestId('source-citations');
+      expect(pills).toHaveLength(1);
+      expect(pills[0]).toHaveTextContent('Sources');
+      expect(pills[0]).not.toHaveTextContent('Macrotrends');
+
+      fireEvent.click(pills[0]);
+
+      expect(openSpy).toHaveBeenCalledTimes(1);
+      expect(openSpy.mock.calls[0][0]).toHaveLength(5);
+      expect(openSpy.mock.calls[0][0][0]).toEqual(
+        expect.objectContaining({
+          title: 'Macrotrends - US Population Historical Data',
+          url: 'https://www.macrotrends.net/population',
+        })
+      );
+    });
+
     it('renders inline mid-paragraph citations (conversation history shape) as a pill', () => {
       // Conversation-history shape: a `Sources:` label mid-paragraph followed by
       // comma-separated markdown links, then more prose.
@@ -414,7 +455,8 @@ describe('ChatMessageItem', () => {
         content:
           '`Indeed` Indeed emphasizes an ATS-friendly resume.\n' +
           'Source: https://www.indeed.com/x\n\n' +
-          '### Sources\n- [ESPN](https://www.espn.com/y)\n- [Sofascore](https://www.sofascore.com/z)',
+          '### Sources\n- [ESPN](https://www.espn.com/y)\n- [Sofascore](https://www.sofascore.com/z)\n\n' +
+          'I can compare these sources next.',
       };
 
       render(

@@ -181,6 +181,20 @@ export const AgentMessageItem = memo(function AgentMessageItem({
     },
     [openSources]
   );
+  const shouldShowAggregateSources = Boolean(
+    showActions && !isStreaming && !isError && allSources.length > 0 && openSources
+  );
+  const sourcedSectionIndexes = sourceSections.reduce((indexes, section, index) => {
+    if (section.sources.length > 0) {
+      indexes.push(index);
+    }
+    return indexes;
+  }, []);
+  const shouldHideSingleTrailingSectionSource =
+    shouldShowAggregateSources &&
+    !generatedImage &&
+    sourcedSectionIndexes.length === 1 &&
+    sourcedSectionIndexes[0] === sourceSections.length - 1;
 
   let documentData = !isError ? extractDocumentData(content) : null;
 
@@ -309,18 +323,20 @@ export const AgentMessageItem = memo(function AgentMessageItem({
                       // Group each section with its own pill so the pill sits tucked
                       // at the end of that section (not floating below), with clear
                       // spacing before the next section. min-w-0 keeps it responsive.
-                      <div
-                        key={`source-section-${index}`}
-                        className="mb-4 min-w-0 last:mb-0"
-                      >
+                      <div key={`source-section-${index}`} className="mb-4 min-w-0 last:mb-0">
                         {renderMarkdownSection(section.content)}
-                        {section.sources.length > 0 && openSources && (
-                          <SourceCitations
-                            sources={section.sources}
-                            labelVariant="first-source"
-                            className="mt-1"
-                          />
-                        )}
+                        {section.sources.length > 0 &&
+                          openSources &&
+                          !(
+                            shouldHideSingleTrailingSectionSource &&
+                            index === sourcedSectionIndexes[0]
+                          ) && (
+                            <SourceCitations
+                              sources={section.sources}
+                              labelVariant="first-source"
+                              className="mt-1"
+                            />
+                          )}
                       </div>
                     ))
                   : renderMarkdownSection(revealedContent, shouldAnimateMarkdown)}
@@ -348,7 +364,7 @@ export const AgentMessageItem = memo(function AgentMessageItem({
               allMessages={allMessages}
               agentName={agentName}
             />
-            {!isError && allSources.length > 0 && openSources && (
+            {shouldShowAggregateSources && (
               <SourceCitations
                 sources={allSources}
                 onOpen={() => handleOpenSources(allSources)}
