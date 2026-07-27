@@ -27,8 +27,8 @@ export function SkillEditorHeader({
   const { t } = useTranslation('skills');
 
   return (
-    <header className="flex shrink-0 flex-col gap-3 border-b border-border bg-card px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
-      <div className="flex min-w-0 flex-1 items-center gap-3">
+    <header className="flex shrink-0 flex-col gap-3 border-b border-border bg-card px-3 py-3 sm:px-4 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex min-w-0 flex-1 items-start gap-2 sm:gap-3 lg:items-center">
         <Button
           type="button"
           variant="ghost"
@@ -39,12 +39,12 @@ export function SkillEditorHeader({
         >
           <ArrowLeft className="size-4" />
         </Button>
-        <div className="grid min-w-0 flex-1 gap-2 lg:grid-cols-[minmax(180px,260px)_minmax(220px,1fr)_130px]">
+        <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-[1fr_130px] lg:grid-cols-[minmax(180px,260px)_minmax(220px,1fr)_130px]">
           <Input
             value={metadata.name}
             onChange={(event) => onMetadataChange({ name: event.target.value })}
             placeholder={t('editor.fallbackName')}
-            className="h-9 font-semibold"
+            className="h-9 font-semibold sm:col-span-2 lg:col-span-1"
           />
           <Input
             value={metadata.description}
@@ -67,7 +67,7 @@ export function SkillEditorHeader({
         </div>
       </div>
 
-      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 max-sm:justify-between">
         {saveCompletedAt && !hasUnsavedChanges && (
           <span
             className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400"

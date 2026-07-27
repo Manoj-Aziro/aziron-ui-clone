@@ -162,6 +162,12 @@
     "close": "スキル作成ダイアログを閉じる",
     "continue": "編集を続ける"
   },
+  "panes": {
+    "label": "スキルエディターのペイン",
+    "files": "ファイル",
+    "editor": "エディター",
+    "releases": "リリース"
+  },
   "explorer": {
     "title": "ファイル",
     "searchPlaceholder": "ファイルを検索...",

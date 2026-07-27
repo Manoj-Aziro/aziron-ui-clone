@@ -41,7 +41,7 @@ export function SkillOpenTabs({ openFiles, activePath, dirtyPaths, onSelectFile,
               }
             }}
             className={cn(
-              'group/tab flex h-10 min-w-[120px] max-w-[220px] shrink-0 items-center gap-2 border-r border-border px-3 text-left text-xs transition-colors',
+              'group/tab flex h-10 min-w-[110px] max-w-[180px] shrink-0 items-center gap-2 border-r border-border px-3 text-left text-xs transition-colors sm:min-w-[120px] sm:max-w-[220px]',
               isActive ? 'bg-background text-foreground' : 'text-muted-foreground hover:bg-muted/60'
             )}
           >
@@ -60,7 +60,7 @@ export function SkillOpenTabs({ openFiles, activePath, dirtyPaths, onSelectFile,
                   onCloseFile(file.path);
                 }
               }}
-              className="ml-auto inline-flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 hover:bg-muted group-hover/tab:opacity-100"
+              className="ml-auto inline-flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted lg:opacity-0 lg:group-hover/tab:opacity-100"
             >
               <X className="size-3" />
             </button>

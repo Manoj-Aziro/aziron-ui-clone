@@ -133,8 +133,9 @@ const collectDroppedItems = async (dataTransfer) => {
   };
 };
 
-export function SkillFileExplorer({ rootName, filesState }) {
+export function SkillFileExplorer({ className, rootName, filesState, onOpenFile }) {
   const { t } = useTranslation('skills');
+  const openFile = onOpenFile || filesState.openFile;
   const [inlineDraft, setInlineDraft] = useState(null);
   const [contextMenu, setContextMenu] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -478,8 +479,9 @@ export function SkillFileExplorer({ rootName, filesState }) {
   return (
     <aside
       className={cn(
-        'relative flex h-full min-h-0 w-full flex-col overflow-hidden border-r border-border bg-card md:w-[280px]',
-        showExternalDropAffordance && 'ring-2 ring-inset ring-primary/45'
+        'relative flex h-full min-h-0 w-full shrink-0 flex-col overflow-hidden border-r border-border bg-card lg:w-[280px]',
+        showExternalDropAffordance && 'ring-2 ring-inset ring-primary/45',
+        className
       )}
     >
       <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border px-3">
@@ -609,7 +611,7 @@ export function SkillFileExplorer({ rootName, filesState }) {
                 onExpandedChange={setPathExpanded}
                 onInlineCancel={clearInlineDraft}
                 onInlineSubmit={handleInlineSubmit}
-                onOpenFile={filesState.openFile}
+                onOpenFile={openFile}
                 onOpenContextMenu={openContextMenu}
                 onStartRename={startInlineRename}
                 onDeletePath={handleDeleteRequest}
@@ -653,6 +655,8 @@ export function SkillFileExplorer({ rootName, filesState }) {
 }
 
 SkillFileExplorer.propTypes = {
+  className: PropTypes.string,
   rootName: PropTypes.string.isRequired,
   filesState: PropTypes.object.isRequired,
+  onOpenFile: PropTypes.func,
 };

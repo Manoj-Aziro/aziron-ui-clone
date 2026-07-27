@@ -78,7 +78,7 @@ export function SkillFileTreeItem({
       ) : (
         <div
           className={cn(
-            'group/tree flex h-8 items-center gap-1 rounded-md pr-1 text-xs transition-colors',
+            'group/tree flex h-9 items-center gap-1 rounded-md pr-1 text-xs transition-colors lg:h-8',
             isActive ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted/70',
             isDropTarget && 'bg-primary/15 text-primary ring-1 ring-primary/30'
           )}
@@ -122,8 +122,9 @@ export function SkillFileTreeItem({
               <span className="ml-1 inline-block size-1.5 rounded-full bg-primary" />
             )}
           </button>
+          {/* Row actions stay visible on touch layouts — hover reveal is unreachable there. */}
           {node.path && (
-            <div className="flex shrink-0 opacity-0 transition-opacity group-hover/tree:opacity-100">
+            <div className="flex shrink-0 transition-opacity lg:opacity-0 lg:group-hover/tree:opacity-100">
               <Button
                 type="button"
                 variant="ghost"
