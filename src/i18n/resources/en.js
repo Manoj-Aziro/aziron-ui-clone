@@ -20,6 +20,7 @@ import enVaults from '../locales/en/vaults.json';
 import enVaultDialog from '../locales/en/vault-dialog.json';
 import enInvoiceDashboard from '../locales/en/invoice/invoice-dashboard.json';
 import enInvoiceList from '../locales/en/invoice/invoice-list.json';
+import enInvoiceCreditNotes from '../locales/en/invoice/invoice-credit-notes.json';
 import enInvoiceDetail from '../locales/en/invoice-detail.json';
 import enInvoiceForm from '../locales/en/invoice-form.json';
 import enInvoiceCustomers from '../locales/en/invoice-customers.json';
@@ -54,6 +55,7 @@ const enResources = {
   'vault-dialog': enVaultDialog,
   'invoice-dashboard': enInvoiceDashboard,
   'invoice-list': enInvoiceList,
+  'invoice-credit-notes': enInvoiceCreditNotes,
   'invoice-detail': enInvoiceDetail,
   'invoice-form': enInvoiceForm,
   'invoice-customers': enInvoiceCustomers,

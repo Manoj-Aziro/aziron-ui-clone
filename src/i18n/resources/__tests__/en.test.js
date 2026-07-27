@@ -21,6 +21,7 @@ import enInvoiceProjects from '../../locales/en/invoice-projects.json';
 import enInvoiceDashboard from '../../locales/en/invoice/invoice-dashboard.json';
 import enInvoiceList from '../../locales/en/invoice/invoice-list.json';
 import enInvoiceUsers from '../../locales/en/invoice-users.json';
+import enInvoiceCreditNotes from '../../locales/en/invoice/invoice-credit-notes.json';
 import enLogs from '../../locales/en/logs.json';
 import enNotifications from '../../locales/en/features/notifications.json';
 import enDashboard from '../../locales/en/platform/dashboard.json';
@@ -54,6 +55,7 @@ describe('enResources', () => {
         'invoice-detail',
         'invoice-form',
         'invoice-list',
+        'invoice-credit-notes',
         'invoice-payments',
         'invoice-projects',
         'invoice-reports',
@@ -64,6 +66,7 @@ describe('enResources', () => {
         'navigation',
         'notifications',
         'settings',
+        'skills',
         'vault-dialog',
         'vaults',
         'workspace',
@@ -90,6 +93,7 @@ describe('enResources', () => {
     expect(enResources['vault-dialog']).toBe(enVaultDialog);
     expect(enResources['invoice-dashboard']).toBe(enInvoiceDashboard);
     expect(enResources['invoice-list']).toBe(enInvoiceList);
+    expect(enResources['invoice-credit-notes']).toBe(enInvoiceCreditNotes);
     expect(enResources['invoice-detail']).toBe(enInvoiceDetail);
     expect(enResources['invoice-form']).toBe(enInvoiceForm);
     expect(enResources['invoice-customers']).toBe(enInvoiceCustomers);

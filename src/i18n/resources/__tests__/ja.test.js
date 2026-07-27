@@ -22,6 +22,7 @@ import jaInvoiceProjects from '../../locales/ja/invoice-projects.json';
 import jaInvoiceDashboard from '../../locales/ja/invoice/invoice-dashboard.json';
 import jaInvoiceList from '../../locales/ja/invoice/invoice-list.json';
 import jaInvoiceUsers from '../../locales/ja/invoice-users.json';
+import jaInvoiceCreditNotes from '../../locales/ja/invoice/invoice-credit-notes.json';
 import jaLogs from '../../locales/ja/logs.json';
 import jaNotifications from '../../locales/ja/features/notifications.json';
 import jaDashboard from '../../locales/ja/platform/dashboard.json';
@@ -56,6 +57,7 @@ describe('jaResources', () => {
         'invoice-detail',
         'invoice-form',
         'invoice-list',
+        'invoice-credit-notes',
         'invoice-payments',
         'invoice-projects',
         'invoice-reports',
@@ -66,6 +68,7 @@ describe('jaResources', () => {
         'navigation',
         'notifications',
         'settings',
+        'skills',
         'vault-dialog',
         'vaults',
         'workspace',
@@ -92,6 +95,7 @@ describe('jaResources', () => {
     expect(jaResources['vault-dialog']).toBe(jaVaultDialog);
     expect(jaResources['invoice-dashboard']).toBe(jaInvoiceDashboard);
     expect(jaResources['invoice-list']).toBe(jaInvoiceList);
+    expect(jaResources['invoice-credit-notes']).toBe(jaInvoiceCreditNotes);
     expect(jaResources['invoice-detail']).toBe(jaInvoiceDetail);
     expect(jaResources['invoice-form']).toBe(jaInvoiceForm);
     expect(jaResources['invoice-customers']).toBe(jaInvoiceCustomers);

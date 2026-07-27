@@ -67,6 +67,7 @@
           "invoices": "Invoices",
           "payments": "Payments",
           "reports": "Reports",
+          "creditNotes": "Credit Notes",
           "userManagement": "User Management"
         }
       }

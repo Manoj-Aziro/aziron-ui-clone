@@ -126,6 +126,7 @@ const InvoiceProjectDetailPage = lazy(() => import('@/pages/invoice/InvoiceProje
 const InvoiceProjectUploadPage = lazy(() => import('@/pages/invoice/InvoiceProjectUpload'));
 const CurrencyRatesPage = lazy(() => import('@/pages/invoice/CurrencyRates'));
 const InvoiceListPage = lazy(() => import('@/pages/invoice/InvoiceList'));
+const CreditNotesPage = lazy(() => import('@/pages/invoice/CreditNotes'));
 const InvoiceCreatePage = lazy(() => import('@/pages/invoice/InvoiceCreate'));
 const InvoiceEditPage = lazy(() => import('@/pages/invoice/InvoiceEdit'));
 const InvoiceDetailPage = lazy(() => import('@/pages/invoice/InvoiceDetail'));
@@ -647,6 +648,7 @@ function App() {
                   </Route>
                   <Route path=":invoiceId" element={<InvoiceDetailPage />} />
                 </Route>
+                <Route path="credit-notes" element={<CreditNotesPage />} />
                 <Route path="invoice-customers">
                   <Route index element={<CustomersPage />} />
                   <Route path=":customerId" element={<InvoiceCustomerDetailPage />} />
