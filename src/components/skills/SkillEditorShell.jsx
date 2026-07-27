@@ -111,7 +111,7 @@ export function SkillEditorShell({ editor }) {
           className={cn(!showPane('files') && 'hidden')}
           rootName={editor.effectiveSlug}
           filesState={editor.filesState}
-          onOpenFile={isMobile ? handleOpenFile : editor.filesState.openFile}
+          onOpenFile={isMobile ? handleOpenFile : undefined}
         />
         <main
           className={cn(

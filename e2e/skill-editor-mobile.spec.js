@@ -122,6 +122,10 @@ test.describe('Skill detail page — desktop layout', () => {
     await expect(page.getByRole('tab', { name: 'Editor' })).toHaveCount(0);
     await expect(releases(page)).toBeVisible();
     await expect(page.getByText('Mobile Skill overview body')).toBeVisible();
+
+    await page.getByRole('button', { name: 'scripts' }).click();
+    await page.getByRole('button', { name: 'run.sh' }).click();
+    await expect(page.getByText('run from scripts')).toBeVisible();
   });
 });
 
@@ -205,6 +209,7 @@ test.describe('Skill detail page — phone layout', () => {
     await pane(page, 'Releases').click();
 
     await expect(releases(page)).toBeVisible();
+    await expect(releases(page).getByRole('button', { name: 'Collapse releases' })).toHaveCount(0);
     await expect(releases(page).getByText('v1.0.0')).toBeVisible();
     await expect(page.getByText('Mobile Skill overview body')).toBeHidden();
   });
