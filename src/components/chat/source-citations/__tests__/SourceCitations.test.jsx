@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen, fireEvent, within } from '@testing-library/react';
 
 import { SourceCitations } from '../SourceCitations';
 
@@ -16,6 +16,10 @@ const makeWebSource = (overrides = {}) => ({
 });
 
 describe('SourceCitations (pill)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('renders nothing when there are no sources', () => {
     const { container } = render(<SourceCitations sources={[]} />);
     expect(container.firstChild).toBeNull();
@@ -64,6 +68,7 @@ describe('SourceCitations (pill)', () => {
   });
 
   it('shows a paged hover preview for section pills without opening the drawer', () => {
+    vi.useFakeTimers();
     const onOpen = vi.fn();
     const secondSource = makeWebSource({
       title: 'Caching - Progressive web apps | MDN',
@@ -88,10 +93,17 @@ describe('SourceCitations (pill)', () => {
     expect(pill).not.toHaveClass('bg-foreground');
 
     fireEvent.mouseEnter(pill);
+    expect(screen.queryByTestId('source-citation-preview')).not.toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(120);
+    });
+
     expect(pill).toHaveClass('bg-foreground');
 
     const preview = screen.getByTestId('source-citation-preview');
     expect(preview).toHaveClass('w-72');
+    expect(preview).toHaveClass('duration-150');
     expect(preview).toHaveTextContent('1/2');
     expect(preview).toHaveTextContent('worldometers.info');
     expect(preview).toHaveTextContent('UN-based series via Worldometer');
@@ -134,6 +146,23 @@ describe('SourceCitations (pill)', () => {
       'href',
       'https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Caching'
     );
+  });
+
+  it('does not flash the hover preview when the pointer leaves before the delay', () => {
+    vi.useFakeTimers();
+
+    render(<SourceCitations sources={[makeWebSource()]} labelVariant="first-source" />);
+
+    const pill = screen.getByTestId('source-citations');
+    fireEvent.mouseEnter(pill);
+    fireEvent.mouseLeave(pill);
+
+    act(() => {
+      vi.advanceTimersByTime(240);
+    });
+
+    expect(screen.queryByTestId('source-citation-preview')).not.toBeInTheDocument();
+    expect(pill).not.toHaveClass('bg-foreground');
   });
 
   it('renders the aggregate label for final response pills', () => {

@@ -466,6 +466,42 @@ describe('ChatMessageItem', () => {
       expect(hoistedMocks.closePanMock).not.toHaveBeenCalled();
     });
 
+    it('renders hydrated metadata.sources from conversation history as the final sources pill', () => {
+      const openSpy = vi.fn();
+      const message = {
+        id: 'msg-hydrated-sources',
+        sender: 'agent',
+        content: 'Persisted answers still show their source list.',
+        metadata: {
+          sources: [
+            {
+              title: 'Hydrated Source',
+              url: 'https://docs.example.com/hydrated',
+            },
+          ],
+        },
+      };
+
+      render(
+        <SourcesPanelContext.Provider value={openSpy}>
+          <ChatMessageItem message={message} isStreaming={false} />
+        </SourcesPanelContext.Provider>
+      );
+
+      const aggregatePill = screen.getByTestId('source-citations');
+      expect(aggregatePill).toHaveTextContent('Sources');
+
+      fireEvent.click(aggregatePill);
+
+      expect(openSpy).toHaveBeenCalledTimes(1);
+      expect(openSpy.mock.calls[0][0]).toEqual([
+        expect.objectContaining({
+          title: 'Hydrated Source',
+          url: 'https://docs.example.com/hydrated',
+        }),
+      ]);
+    });
+
     it('enables Streamdown animation while an agent message is streaming', () => {
       render(<ChatMessageItem message={mockAgentMessage} isStreaming={true} />);
 

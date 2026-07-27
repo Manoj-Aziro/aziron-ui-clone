@@ -8,6 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { SourceFavicon } from './SourceFavicon';
 
 const MAX_PREVIEW_FAVICONS = 3;
+const HOVER_OPEN_DELAY_MS = 120;
 const HOVER_CLOSE_DELAY_MS = 120;
 
 const getCountLabel = (count) => `${count} ${count === 1 ? 'source' : 'sources'}`;
@@ -67,8 +68,16 @@ export const SourceCitations = memo(function SourceCitations({
   const safeSources = Array.isArray(sources) ? sources : [];
   const [previewOpen, setPreviewOpen] = useState(false);
   const [activeSourceIndex, setActiveSourceIndex] = useState(0);
+  const openTimerRef = useRef(null);
   const closeTimerRef = useRef(null);
   const shouldShowPreview = labelVariant === 'first-source';
+
+  const clearOpenTimer = useCallback(() => {
+    if (openTimerRef.current) {
+      clearTimeout(openTimerRef.current);
+      openTimerRef.current = null;
+    }
+  }, []);
 
   const clearCloseTimer = useCallback(() => {
     if (closeTimerRef.current) {
@@ -78,16 +87,27 @@ export const SourceCitations = memo(function SourceCitations({
   }, []);
 
   const openPreview = useCallback(() => {
+    clearOpenTimer();
     clearCloseTimer();
     setPreviewOpen(true);
-  }, [clearCloseTimer]);
+  }, [clearCloseTimer, clearOpenTimer]);
+
+  const scheduleOpenPreview = useCallback(() => {
+    clearOpenTimer();
+    clearCloseTimer();
+    openTimerRef.current = setTimeout(() => {
+      setPreviewOpen(true);
+      openTimerRef.current = null;
+    }, HOVER_OPEN_DELAY_MS);
+  }, [clearCloseTimer, clearOpenTimer]);
 
   const scheduleClosePreview = useCallback(() => {
+    clearOpenTimer();
     clearCloseTimer();
     closeTimerRef.current = setTimeout(() => {
       setPreviewOpen(false);
     }, HOVER_CLOSE_DELAY_MS);
-  }, [clearCloseTimer]);
+  }, [clearCloseTimer, clearOpenTimer]);
 
   const handlePillClick = useCallback(
     (event) => {
@@ -114,7 +134,13 @@ export const SourceCitations = memo(function SourceCitations({
     }
   }, [previewOpen]);
 
-  useEffect(() => () => clearCloseTimer(), [clearCloseTimer]);
+  useEffect(
+    () => () => {
+      clearOpenTimer();
+      clearCloseTimer();
+    },
+    [clearCloseTimer, clearOpenTimer]
+  );
 
   if (safeSources.length === 0) {
     return null;
@@ -139,7 +165,7 @@ export const SourceCitations = memo(function SourceCitations({
       type="button"
       data-testid="source-citations"
       onClick={handlePillClick}
-      onMouseEnter={shouldShowPreview ? openPreview : undefined}
+      onMouseEnter={shouldShowPreview ? scheduleOpenPreview : undefined}
       onMouseLeave={shouldShowPreview ? scheduleClosePreview : undefined}
       onFocus={shouldShowPreview ? openPreview : undefined}
       onBlur={shouldShowPreview ? scheduleClosePreview : undefined}
@@ -214,7 +240,7 @@ export const SourceCitations = memo(function SourceCitations({
         onMouseEnter={openPreview}
         onMouseLeave={scheduleClosePreview}
         onFocusCapture={openPreview}
-        className="w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl p-0 shadow-lg"
+        className="w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl p-0 shadow-lg duration-150 ease-out"
       >
         <div className="flex items-center justify-between bg-muted/40 px-3 py-2">
           <div className="flex items-center gap-1.5">
