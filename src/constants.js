@@ -262,6 +262,21 @@ export const API_ENDPOINTS = {
     REPORTS_PAYMENT_TRENDS: '/api/v1/ar/reports/payment-trends',
     REPORTS_MSA_EXPIRATION: '/api/v1/ar/reports/msa-expiration',
     REPORTS_SOW_EXPIRATION: '/api/v1/ar/reports/sow-expiration',
+    // Notification recipients
+    NOTIFICATION_RECIPIENTS: '/api/v1/ar/admin/notification-recipients',
+    NOTIFICATION_RECIPIENT: (recipientId) =>
+      `/api/v1/ar/admin/notification-recipients/${encodeURIComponent(recipientId)}`,
+    // Admin user/group management
+    ADMIN_GROUPS: '/api/v1/ar/admin/groups',
+    ADMIN_GROUP_MEMBERS: (groupName) =>
+      `/api/v1/ar/admin/groups/${encodeURIComponent(groupName)}/members`,
+    ADMIN_USERS: '/api/v1/ar/admin/users',
+    ADMIN_USER_GROUPS: (userId) => `/api/v1/ar/admin/users/${encodeURIComponent(userId)}/groups`,
+    ADMIN_USER_GROUP: (userId, groupName) =>
+      `/api/v1/ar/admin/users/${encodeURIComponent(userId)}/groups/${encodeURIComponent(groupName)}`,
+    ADMIN_ROLES: '/api/v1/ar/admin/roles',
+    ADMIN_ROLE: (roleAssignmentId) =>
+      `/api/v1/ar/admin/roles/${encodeURIComponent(roleAssignmentId)}`,
   },
   INTERVIEW: {
     // Requisitions
@@ -490,7 +505,9 @@ export const BILLING_BOOK_OPTIONS = [
 export const TEAM_CATEGORY_OPTIONS = [
   { value: 'GB Staffing', label: 'GB Staffing' },
   { value: 'Digital', label: 'Digital' },
+  { value: 'Digital GS', label: 'Digital GS' },
   { value: 'Infrastructure', label: 'Infrastructure' },
+  { value: 'Infrastructure GS', label: 'Infrastructure GS' },
 ];
 
 export const SIDEBAR_ITEMS = {

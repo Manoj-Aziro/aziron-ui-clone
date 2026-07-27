@@ -1,0 +1,170 @@
+{
+  "title": "User Management",
+  "subtitle": "Manage invoice access groups and notification recipients for Aziron users.",
+  "tabs": {
+    "access": "Access groups",
+    "roles": "Notification recipients"
+  },
+  "actions": {
+    "refresh": "Refresh",
+    "addUser": "Add user",
+    "assignRole": "Assign recipient"
+  },
+  "groups": {
+    "title": "Invoice groups",
+    "subtitle": "Select a group to view members.",
+    "loadFailed": "Could not load groups",
+    "emptyTitle": "No invoice groups found",
+    "emptyDescription": "Invoice groups will appear here once they are configured.",
+    "arAdmin": "AR Admin"
+  },
+  "members": {
+    "noGroupSelected": "No group selected",
+    "descriptionFallback": "Users assigned to the selected invoice group.",
+    "count": "{{count}} members",
+    "loadFailed": "Could not load members",
+    "emptyTitle": "No members in this group",
+    "emptyDescription": "Use Add user to assign an existing Aziron user to this group.",
+    "remove": {
+      "action": "Remove",
+      "actionForUser": "Remove {{user}}",
+      "title": "Remove user from group?",
+      "description": "Remove {{user}} from {{group}}. They may lose invoice access if they have no other invoice groups.",
+      "confirm": "Remove user"
+    }
+  },
+  "table": {
+    "user": "User",
+    "status": "Status",
+    "groups": "Invoice groups",
+    "createdAt": "Created",
+    "actions": "Actions"
+  },
+  "add": {
+    "title": "Add user to {{group}}",
+    "description": "Search existing Aziron users by name or email, then assign one to the selected invoice group.",
+    "searchLabel": "Search users",
+    "searchPlaceholder": "Search by name or email",
+    "searchFailed": "Search failed",
+    "startSearchTitle": "Search existing users",
+    "startSearchDescription": "Enter at least two characters to find Aziron users.",
+    "noResultsTitle": "No users found",
+    "noResultsDescription": "Try another name or email address.",
+    "add": "Add",
+    "adding": "Adding",
+    "alreadyMember": "Already added"
+  },
+  "messages": {
+    "assigned": "{{user}} was added to {{group}}.",
+    "removed": "{{user}} was removed from {{group}}.",
+    "roleAssigned": "{{user}} was added as a {{role}} notification recipient.",
+    "roleRemoved": "Recipient assignment removed."
+  },
+  "errors": {
+    "groups": "Failed to load invoice groups.",
+    "members": "Failed to load group members.",
+    "search": "Failed to search users.",
+    "assign": "Failed to add user to group.",
+    "remove": "Failed to remove user from group.",
+    "roleCatalog": "Failed to load notification recipient data.",
+    "roleAssignments": "Failed to load notification recipients.",
+    "assignRole": "Failed to assign notification recipient.",
+    "removeRole": "Failed to remove recipient assignment."
+  },
+  "roles": {
+    "title": "Notification Recipients",
+    "subtitle": "Assign PM, Sales Person, and BU Head notification recipients for invoice expiry alerts.",
+    "catalogLoadFailed": "Could not load notification recipient data",
+    "assignmentsLoadFailed": "Could not load notification recipients",
+    "tabs": {
+      "project": "Project recipients",
+      "customer": "Customer recipients",
+      "team_category": "Business Unit recipients"
+    },
+    "context": {
+      "project": "Project",
+      "customer": "Customer",
+      "team_category": "Business Unit",
+      "selectProject": "Select project",
+      "selectCustomer": "Select customer",
+      "allCustomers": "All Customers",
+      "allProjects": "All Projects",
+      "selectTeamCategory": "Select Business Unit",
+      "loadingCustomers": "Loading customers",
+      "loadingProjects": "Loading projects",
+      "projectPlaceholder": "Choose a project to manage PM recipients.",
+      "customerPlaceholder": "Choose a customer to manage Sales Person recipients.",
+      "teamCategoryPlaceholder": "Choose a Business Unit to manage BU Head recipients."
+    },
+    "cards": {
+      "recipient": {
+        "title": "Notification recipient assignment",
+        "description": "Assign BU Head, Sales Person, and PM recipients for expiry alerts."
+      },
+      "project": {
+        "title": "Project recipients",
+        "description": "Assign PM recipients to the selected user for customer projects.",
+        "action": "Assign PM"
+      },
+      "customer": {
+        "title": "Customer recipients",
+        "description": "Assign the selected user as Sales Person for one or more customers.",
+        "action": "Assign Sales Person"
+      },
+      "team_category": {
+        "title": "Business Unit recipients",
+        "description": "Assign the selected user as BU Head for one or more Business Units.",
+        "action": "Assign BU Head"
+      }
+    },
+    "table": {
+      "title": "Recipients for selected user",
+      "role": "Recipient type",
+      "scope": "Scope",
+      "user": "User",
+      "assignedBy": "Assigned by",
+      "assignedAt": "Assigned at",
+      "actions": "Actions",
+      "emptyTitle": "No notification recipients assigned",
+      "emptyDescription": "Assign an Aziron user to create the first notification recipient for this selection."
+    },
+    "user": {
+      "title": "Selected user",
+      "subtitle": "Pick one Aziron user, then assign that user as a notification recipient across projects, customers, and Business Units.",
+      "emptyTitle": "No user selected",
+      "emptyDescription": "Select a user first to view all of their recipient assignments and add more quickly.",
+      "dialogTitle": "Select user for notification recipients",
+      "dialogDescription": "Search Aziron users by name or email and choose who you want to manage.",
+      "searchLabel": "Search users",
+      "searchPlaceholder": "Search by name or email",
+      "searchHelp": "Enter at least two characters to search Aziron users.",
+      "emptySearchTitle": "No users found",
+      "emptySearchDescription": "Try another name or email address.",
+      "selectAction": "Select user",
+      "changeAction": "Change user",
+      "selectedAction": "Selected"
+    },
+    "roleLabels": {
+      "pm": "Project Manager",
+      "pmo": "Project Management Office",
+      "sales_person": "Sales Person",
+      "bu_head": "BU Head"
+    },
+    "dialog": {
+      "projectTitle": "Assign PM recipient",
+      "customerTitle": "Assign Sales Person",
+      "teamCategoryTitle": "Assign BU Head",
+      "description": "Search Aziron users by name or email, then assign the selected notification recipient.",
+      "searchLabel": "Search users",
+      "searchPlaceholder": "Search by name or email",
+      "roleLabel": "Recipient type",
+      "alreadyAssigned": "Already assigned",
+      "searchHelp": "Enter at least two characters to search Aziron users.",
+      "emptyTitle": "No users found",
+      "emptyDescription": "Try another name or email address."
+    },
+    "remove": {
+      "action": "Remove"
+    }
+  }
+}

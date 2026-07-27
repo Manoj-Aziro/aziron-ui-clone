@@ -9,22 +9,35 @@ export function Select({ value, defaultValue, onValueChange, children, disabled 
   const [open, setOpen] = React.useState(false);
   const [internalValue, setInternalValue] = React.useState(defaultValue ?? '');
   const triggerRef = React.useRef(null);
+  const resizeObserverRef = React.useRef(null);
   const [triggerWidth, setTriggerWidth] = React.useState(undefined);
 
-  const registerTrigger = React.useCallback((el) => {
-    triggerRef.current = el;
+  const updateTriggerWidth = React.useCallback((el) => {
     const next = el ? el.offsetWidth : undefined;
     setTriggerWidth((current) => (current === next ? current : next));
   }, []);
 
+  const registerTrigger = React.useCallback((el) => {
+    if (triggerRef.current === el) {
+      updateTriggerWidth(el);
+      return;
+    }
+
+    resizeObserverRef.current?.disconnect();
+    triggerRef.current = el;
+    updateTriggerWidth(el);
+
+    if (el && typeof ResizeObserver !== 'undefined') {
+      const resizeObserver = new ResizeObserver(() => updateTriggerWidth(el));
+      resizeObserver.observe(el);
+      resizeObserverRef.current = resizeObserver;
+    } else {
+      resizeObserverRef.current = null;
+    }
+  }, [updateTriggerWidth]);
+
   React.useEffect(() => {
-    const el = triggerRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() =>
-      setTriggerWidth((current) => (current === el.offsetWidth ? current : el.offsetWidth))
-    );
-    ro.observe(el);
-    return () => ro.disconnect();
+    return () => resizeObserverRef.current?.disconnect();
   }, []);
 
   const isControlled = value !== undefined;

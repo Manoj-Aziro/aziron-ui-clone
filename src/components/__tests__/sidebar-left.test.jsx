@@ -13,6 +13,7 @@ const roleFlags = {
   isAdmin: false,
   isFinance: false,
   isStakeholder: false,
+  isArAdmin: false,
   isInterviewAdmin: false,
   isPulse: false,
   isSignal: false,
@@ -47,6 +48,7 @@ vi.mock('@/hooks/use-auth', () => ({
   isAdminUser: () => roleFlags.isAdmin,
   isFinanceUser: () => roleFlags.isFinance,
   isStakeholdersUser: () => roleFlags.isStakeholder,
+  isArAdmin: () => roleFlags.isArAdmin,
   isInterviewAdminUser: () => roleFlags.isInterviewAdmin,
   isPulseUser: () => roleFlags.isPulse,
   isSignalUser: () => roleFlags.isSignal,
@@ -153,6 +155,7 @@ describe('SidebarLeft', () => {
     roleFlags.isAdmin = false;
     roleFlags.isFinance = false;
     roleFlags.isStakeholder = false;
+    roleFlags.isArAdmin = false;
     roleFlags.isInterviewAdmin = false;
     roleFlags.isPulse = false;
     roleFlags.isSignal = false;
@@ -283,6 +286,16 @@ describe('SidebarLeft', () => {
     render(<SidebarLeft />);
 
     expect(screen.getByText('Invoice Management')).toBeInTheDocument();
+    expect(screen.queryByText('User Management')).not.toBeInTheDocument();
+  });
+
+  it('shows invoice user management only for AR admins', () => {
+    roleFlags.isFinance = true;
+    roleFlags.isArAdmin = true;
+    render(<SidebarLeft />);
+
+    expect(screen.getByText('Invoice Management')).toBeInTheDocument();
+    expect(screen.getByText('User Management')).toBeInTheDocument();
   });
 
   it('shows invoice management for stakeholders too', () => {

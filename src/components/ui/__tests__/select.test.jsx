@@ -1,5 +1,5 @@
 import { createRef } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -206,6 +206,81 @@ describe('Select', () => {
     expect(screen.getByTestId('styled-select-content')).toHaveClass('w-56');
     expect(item).toHaveClass('px-5');
     expect(item.firstChild).toHaveClass('overflow-visible', 'whitespace-normal');
+  });
+
+  it('tracks a replacement trigger node even when the measured width is unchanged', async () => {
+    const offsetWidthDescriptor = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'offsetWidth'
+    );
+    const OriginalResizeObserver = global.ResizeObserver;
+    const OriginalWindowResizeObserver = window.ResizeObserver;
+    const observedElements = new Map();
+
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+      configurable: true,
+      get() {
+        return Number(this.dataset.width ?? 0);
+      },
+    });
+    class ControllableResizeObserver {
+      constructor(callback) {
+        this.callback = callback;
+        this.elements = new Set();
+      }
+      observe(element) {
+        this.elements.add(element);
+        observedElements.set(element, this.callback);
+      }
+      disconnect() {
+        this.elements.forEach((element) => observedElements.delete(element));
+        this.elements.clear();
+      }
+    }
+    global.ResizeObserver = ControllableResizeObserver;
+    window.ResizeObserver = ControllableResizeObserver;
+
+    function SwappableSelect({ triggerKey, width }) {
+      return (
+        <Select>
+          <SelectTrigger key={triggerKey} data-testid="select-trigger" data-width={width}>
+            <SelectValue placeholder={`Pick ${triggerKey}`} />
+          </SelectTrigger>
+          <SelectContent data-testid="select-content">
+            <SelectItem value="a">Alpha</SelectItem>
+          </SelectContent>
+        </Select>
+      );
+    }
+
+    try {
+      const { rerender } = render(<SwappableSelect triggerKey="first" width="144" />);
+
+      await waitFor(() =>
+        expect(screen.getByTestId('select-content').style.getPropertyValue('--trigger-width')).toBe(
+          '144px'
+        )
+      );
+
+      rerender(<SwappableSelect triggerKey="second" width="144" />);
+      const replacementTrigger = screen.getByTestId('select-trigger');
+      replacementTrigger.dataset.width = '192';
+      observedElements.get(replacementTrigger)?.([]);
+
+      await waitFor(() =>
+        expect(screen.getByTestId('select-content').style.getPropertyValue('--trigger-width')).toBe(
+          '192px'
+        )
+      );
+    } finally {
+      if (offsetWidthDescriptor) {
+        Object.defineProperty(HTMLElement.prototype, 'offsetWidth', offsetWidthDescriptor);
+      } else {
+        delete HTMLElement.prototype.offsetWidth;
+      }
+      global.ResizeObserver = OriginalResizeObserver;
+      window.ResizeObserver = OriginalWindowResizeObserver;
+    }
   });
 
   it('renders standalone SelectGroup and SelectLabel', () => {

@@ -59,6 +59,30 @@ describe('constants module', () => {
     expect(constants.TEAM_CATEGORY_OPTIONS.length).toBeGreaterThan(0);
   });
 
+  it('defines invoice admin user and group endpoints', () => {
+    expect(constants.API_ENDPOINTS.INVOICE.ADMIN_GROUPS).toBe('/api/v1/ar/admin/groups');
+    expect(constants.API_ENDPOINTS.INVOICE.ADMIN_GROUP_MEMBERS('ar_admin')).toBe(
+      '/api/v1/ar/admin/groups/ar_admin/members'
+    );
+    expect(constants.API_ENDPOINTS.INVOICE.ADMIN_USERS).toBe('/api/v1/ar/admin/users');
+    expect(constants.API_ENDPOINTS.INVOICE.ADMIN_USER_GROUPS('user/1')).toBe(
+      '/api/v1/ar/admin/users/user%2F1/groups'
+    );
+    expect(constants.API_ENDPOINTS.INVOICE.ADMIN_USER_GROUP('user/1', 'ar_admin')).toBe(
+      '/api/v1/ar/admin/users/user%2F1/groups/ar_admin'
+    );
+    expect(constants.API_ENDPOINTS.INVOICE.ADMIN_ROLES).toBe('/api/v1/ar/admin/roles');
+    expect(constants.API_ENDPOINTS.INVOICE.ADMIN_ROLE('role/1')).toBe(
+      '/api/v1/ar/admin/roles/role%2F1'
+    );
+    expect(constants.API_ENDPOINTS.INVOICE.NOTIFICATION_RECIPIENTS).toBe(
+      '/api/v1/ar/admin/notification-recipients'
+    );
+    expect(constants.API_ENDPOINTS.INVOICE.NOTIFICATION_RECIPIENT('recipient/1')).toBe(
+      '/api/v1/ar/admin/notification-recipients/recipient%2F1'
+    );
+  });
+
   it('defines sidebar/event/profile configs with expected keys', () => {
     expect(constants.SIDEBAR_ITEMS.BUILD.ITEMS.length).toBeGreaterThan(0);
     expect(constants.SIDEBAR_ITEMS.PLATFORM.ITEMS.length).toBeGreaterThan(0);

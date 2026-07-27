@@ -28,6 +28,7 @@ import jaInvoiceProjects from '../locales/ja/invoice-projects.json';
 import jaInvoicePayments from '../locales/ja/invoice-payments.json';
 import jaInvoiceCurrencyRates from '../locales/ja/invoice-currency-rates.json';
 import jaInvoiceAdvancePayments from '../locales/ja/invoice-advance-payments.json';
+import jaInvoiceUsers from '../locales/ja/invoice-users.json';
 import jaInvoiceCommon from '../locales/ja/invoice-common.json';
 import { jaInvoiceReportsBundle } from '../invoiceReportsBundle.js';
 import jaConnection from '../locales/ja/connection.json';
@@ -64,6 +65,7 @@ const jaResources = {
   'invoice-reports': jaInvoiceReportsBundle,
   'invoice-currency-rates': jaInvoiceCurrencyRates,
   'invoice-advance-payments': jaInvoiceAdvancePayments,
+  'invoice-users': jaInvoiceUsers,
   'invoice-common': jaInvoiceCommon,
   connection: jaConnection,
 };

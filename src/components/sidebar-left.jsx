@@ -76,6 +76,7 @@ import {
   isFinanceUser,
   isStakeholdersUser,
   isInterviewAdminUser,
+  isArAdmin,
   isPulseUser,
   isSignalAdmin,
   isSignalUser,
@@ -108,6 +109,7 @@ export function SidebarLeft({ data, ...props }) {
   const isCollapsed = sidebar?.state === 'collapsed';
   const isFinance = isFinanceUser(user);
   const isStakeholder = isStakeholdersUser(user);
+  const userIsArAdmin = isArAdmin(user);
   const canAccessInvoiceManagement = isFinance || isStakeholder;
   const canAccessInterviewManagement = isInterviewAdminUser(user);
   const isProd = import.meta.env.VITE_ENV === ENV_VALUE;
@@ -456,6 +458,14 @@ export function SidebarLeft({ data, ...props }) {
                 url: '/currency-rates',
                 financeOnly: true,
               },
+              {
+                title: t(
+                  'navigation:sidebar.items.invoiceManagement.subitems.userManagement',
+                  'User Management'
+                ),
+                url: '/invoice-users',
+                arAdminOnly: true,
+              },
             ],
           },
         ],
@@ -624,6 +634,7 @@ export function SidebarLeft({ data, ...props }) {
     if (entry.hidden) return false;
     if (entry.featureKey && !isFeatureEnabled(entry.featureKey)) return false;
     if (entry.adminOnly) return isAdmin;
+    if (entry.arAdminOnly) return userIsArAdmin;
     if (entry.financeOnly) return isFinance;
     if (entry.invoiceAccessOnly) return canAccessInvoiceManagement;
     if (entry.interviewAccessOnly) return canAccessInterviewManagement;
