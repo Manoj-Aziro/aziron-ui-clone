@@ -18,9 +18,9 @@ const { apiClient, INVOICE } = vi.hoisted(() => ({
         `/api/v1/ar/admin/users/${encodeURIComponent(userId)}/groups/${encodeURIComponent(groupName)}`,
       ADMIN_ROLES: '/api/v1/ar/admin/roles',
       ADMIN_ROLE: (assignmentId) => `/api/v1/ar/admin/roles/${encodeURIComponent(assignmentId)}`,
-      NOTIFICATION_RECIPIENTS: '/api/v1/admin/notification-recipients',
+      NOTIFICATION_RECIPIENTS: '/api/v1/ar/admin/notification-recipients',
       NOTIFICATION_RECIPIENT: (recipientId) =>
-        `/api/v1/admin/notification-recipients/${encodeURIComponent(recipientId)}`,
+        `/api/v1/ar/admin/notification-recipients/${encodeURIComponent(recipientId)}`,
     },
     {
       get: (target, prop) =>
@@ -296,7 +296,7 @@ describe('invoiceApiService', () => {
       entity_id: 'project-1',
       empty: '',
     });
-    expect(apiClient.get).toHaveBeenLastCalledWith('/api/v1/admin/notification-recipients', {
+    expect(apiClient.get).toHaveBeenLastCalledWith('/api/v1/ar/admin/notification-recipients', {
       params: { entity_type: 'project', entity_id: 'project-1' },
     });
 
@@ -306,7 +306,7 @@ describe('invoiceApiService', () => {
       entity_type: 'project',
       entity_id: 'project-1',
     });
-    expect(apiClient.post).toHaveBeenLastCalledWith('/api/v1/admin/notification-recipients', {
+    expect(apiClient.post).toHaveBeenLastCalledWith('/api/v1/ar/admin/notification-recipients', {
       user_id: 'user-1',
       recipient_type: 'pm',
       entity_type: 'project',
@@ -319,7 +319,7 @@ describe('invoiceApiService', () => {
       entity_type: 'team_category',
       team_category: 'Digital',
     });
-    expect(apiClient.post).toHaveBeenLastCalledWith('/api/v1/admin/notification-recipients', {
+    expect(apiClient.post).toHaveBeenLastCalledWith('/api/v1/ar/admin/notification-recipients', {
       user_id: 'user-2',
       recipient_type: 'bu_head',
       entity_type: 'team_category',
@@ -328,7 +328,7 @@ describe('invoiceApiService', () => {
 
     await svc.removeNotificationRecipient('recipient/1');
     expect(apiClient.delete).toHaveBeenLastCalledWith(
-      '/api/v1/admin/notification-recipients/recipient%2F1'
+      '/api/v1/ar/admin/notification-recipients/recipient%2F1'
     );
 
     await expect(

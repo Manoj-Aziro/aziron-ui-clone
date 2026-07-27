@@ -76,10 +76,10 @@ describe('constants module', () => {
       '/api/v1/ar/admin/roles/role%2F1'
     );
     expect(constants.API_ENDPOINTS.INVOICE.NOTIFICATION_RECIPIENTS).toBe(
-      '/api/v1/admin/notification-recipients'
+      '/api/v1/ar/admin/notification-recipients'
     );
     expect(constants.API_ENDPOINTS.INVOICE.NOTIFICATION_RECIPIENT('recipient/1')).toBe(
-      '/api/v1/admin/notification-recipients/recipient%2F1'
+      '/api/v1/ar/admin/notification-recipients/recipient%2F1'
     );
   });
 
