@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>Aziron SSO Logout</title>
+  </head>
+  <body>
+    <p>Signing you out...</p>
+    <script>
+      (function () {
+        var AUTH_STORAGE_KEY = 'aziron-auth';
+        var THEME_STORAGE_KEY = 'aziron-ui-theme';
+        var ALLOWED_ORIGINS = ['http://vms.aziro.com', 'https://vms.aziro.com'];
+
+        function getRedirect() {
+          return new URLSearchParams(window.location.search).get('redirect') || '';
+        }
+
+        function isAllowedRedirect(value) {
+          try {
+            var url = new URL(value);
+            return ALLOWED_ORIGINS.indexOf(url.origin) !== -1;
+          } catch (error) {
+            return false;
+          }
+        }
+
+        function clearAuth() {
+          try {
+            var theme = window.localStorage.getItem(THEME_STORAGE_KEY);
+            window.localStorage.clear();
+            if (theme) {
+              window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+            }
+          } catch (error) {
+            try {
+              window.localStorage.removeItem(AUTH_STORAGE_KEY);
+            } catch (innerError) {
+              // Ignore storage access errors.
+            }
+          }
+        }
+
+        var redirect = getRedirect();
+        if (!isAllowedRedirect(redirect)) {
+          document.body.textContent = 'Sign-out request not allowed.';
+          return;
+        }
+
+        clearAuth();
+        window.location.replace(redirect);
+      })();
+    </script>
+  </body>
+</html>
