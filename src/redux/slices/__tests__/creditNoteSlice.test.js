@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  getCreditNotes: vi.fn(),
   getCreditNotesByInvoice: vi.fn(),
   createCreditNote: vi.fn(),
   updateCreditNote: vi.fn(),
@@ -8,6 +9,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/services/invoiceApiService', () => ({
+  getCreditNotes: (...a) => mocks.getCreditNotes(...a),
   getCreditNotesByInvoice: (...a) => mocks.getCreditNotesByInvoice(...a),
   createCreditNote: (...a) => mocks.createCreditNote(...a),
   updateCreditNote: (...a) => mocks.updateCreditNote(...a),
@@ -17,6 +19,7 @@ vi.mock('@/services/invoiceApiService', () => ({
 import creditNoteReducer, {
   initialCreditNoteState,
   clearCreditNotes,
+  fetchCreditNotes,
   fetchCreditNotesByInvoice,
   createCreditNote,
   updateCreditNote,
@@ -61,6 +64,34 @@ describe('creditNoteSlice — fetchCreditNotesByInvoice thunk', () => {
     mocks.getCreditNotesByInvoice.mockRejectedValue(new Error('boom'));
     const action = await fetchCreditNotesByInvoice('inv-1')(dispatch, noopGetState, undefined);
     expect(action.payload).toBe('boom');
+  });
+});
+
+describe('creditNoteSlice global list', () => {
+  it('loads notes and derives pagination from count', async () => {
+    const params = { page: 2, limit: 20, status: 'submitted' };
+    mocks.getCreditNotes.mockResolvedValue({ data: [{ id: 'c1' }], count: 41 });
+    const action = await fetchCreditNotes(params)(dispatch, noopGetState, undefined);
+    expect(action.type).toBe('creditNote/fetchCreditNotes/fulfilled');
+    expect(mocks.getCreditNotes).toHaveBeenCalledWith(params);
+
+    const state = creditNoteReducer(undefined, action);
+    expect(state.creditNotes).toEqual([{ id: 'c1' }]);
+    expect(state.pagination).toEqual({ page: 2, limit: 20, total: 41, totalPages: 3 });
+  });
+
+  it('preserves API pagination metadata and rejects failures', async () => {
+    mocks.getCreditNotes.mockResolvedValue({
+      data: [],
+      pagination: { current_page: 3, page_size: 10, total_items: 22, total_pages: 3 },
+    });
+    const fulfilled = await fetchCreditNotes({})(dispatch, noopGetState, undefined);
+    const state = creditNoteReducer(undefined, fulfilled);
+    expect(state.pagination).toEqual({ page: 3, limit: 10, total: 22, totalPages: 3 });
+
+    mocks.getCreditNotes.mockRejectedValue(new Error('list failed'));
+    const rejected = await fetchCreditNotes({})(dispatch, noopGetState, undefined);
+    expect(rejected.payload).toBe('list failed');
   });
 });
 

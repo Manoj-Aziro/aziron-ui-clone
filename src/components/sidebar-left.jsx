@@ -426,6 +426,14 @@ export function SidebarLeft({ data, ...props }) {
               },
               {
                 title: t(
+                  'navigation:sidebar.items.invoiceManagement.subitems.creditNotes',
+                  'Credit Notes'
+                ),
+                url: '/credit-notes',
+                financeOnly: true,
+              },
+              {
+                title: t(
                   'navigation:sidebar.items.invoiceManagement.subitems.customers',
                   'Customers'
                 ),

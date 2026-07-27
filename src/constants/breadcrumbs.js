@@ -96,6 +96,10 @@ export const ROUTE_BREADCRUMBS = [
     path: '/payments/advance',
     breadcrumbs: [{ title: 'Payments', href: '/payments' }, { title: 'Advance Payments' }],
   },
+  {
+    path: '/credit-notes',
+    breadcrumbs: [{ title: 'Credit Notes' }],
+  },
 
   // Reports
   {
