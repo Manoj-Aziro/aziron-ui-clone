@@ -162,6 +162,12 @@
     "close": "Close create skill dialog",
     "continue": "Continue editing"
   },
+  "panes": {
+    "label": "Skill editor panes",
+    "files": "Files",
+    "editor": "Editor",
+    "releases": "Releases"
+  },
   "explorer": {
     "title": "Files",
     "searchPlaceholder": "Search files...",

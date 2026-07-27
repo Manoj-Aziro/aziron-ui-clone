@@ -29,14 +29,18 @@ export function SkillFileEditor({ file, dirty, onChange }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
-      <div className="flex min-h-11 shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-4">
+      <div className="flex min-h-11 shrink-0 items-center justify-between gap-2 border-b border-border bg-background px-3 sm:gap-3 sm:px-4">
         <div className="flex min-w-0 items-center gap-2">
           <FileText className="size-4 shrink-0 text-muted-foreground" />
           <span className="truncate text-sm font-medium text-foreground">
             {getFileName(file.path)}
           </span>
-          {dirty && <Badge variant="outline">{t('editor.dirty')}</Badge>}
-          <Badge variant="outline" className="font-mono uppercase">
+          {dirty && (
+            <Badge variant="outline" className="shrink-0 whitespace-nowrap">
+              {t('editor.dirty')}
+            </Badge>
+          )}
+          <Badge variant="outline" className="hidden shrink-0 font-mono uppercase sm:inline-flex">
             {language}
           </Badge>
         </div>
@@ -68,9 +72,9 @@ export function SkillFileEditor({ file, dirty, onChange }) {
         {isMarkdown && previewMode ? (
           <div
             aria-label={t('fileEditor.markdownPreview')}
-            className="h-full overflow-auto bg-background px-8 py-6"
+            className="h-full overflow-auto bg-background px-4 py-4 sm:px-8 sm:py-6"
           >
-            <div className="prose prose-sm max-w-none dark:prose-invert">
+            <div className="prose prose-sm max-w-none break-words dark:prose-invert prose-pre:overflow-x-auto">
               <ReactMarkdown>{file.content}</ReactMarkdown>
             </div>
           </div>

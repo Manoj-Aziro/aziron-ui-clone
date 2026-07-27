@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 export function SkillReleasePanel({
+  className,
+  collapsible = true,
   open,
   versions,
   loading,
@@ -19,7 +21,12 @@ export function SkillReleasePanel({
 
   if (!open) {
     return (
-      <aside className="flex h-full w-12 shrink-0 items-start justify-center border-l border-border bg-card py-3">
+      <aside
+        className={cn(
+          'flex h-full w-12 shrink-0 items-start justify-center border-l border-border bg-card py-3',
+          className
+        )}
+      >
         <Button
           type="button"
           variant="ghost"
@@ -34,22 +41,29 @@ export function SkillReleasePanel({
   }
 
   return (
-    <aside className="flex h-full min-h-0 w-full shrink-0 flex-col overflow-hidden border-l border-border bg-card md:w-[320px]">
+    <aside
+      className={cn(
+        'flex h-full min-h-0 w-full shrink-0 flex-col overflow-hidden border-l border-border bg-card lg:w-[320px]',
+        className
+      )}
+    >
       <div className="flex h-12 shrink-0 items-center justify-between border-b border-border px-3">
         <div className="flex items-center gap-2">
           <History className="size-4 text-muted-foreground" />
           <h2 className="text-sm font-semibold text-foreground">{t('releases.title')}</h2>
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="size-8"
-          aria-label={t('releases.collapse')}
-          onClick={() => onOpenChange(false)}
-        >
-          <ChevronRight className="size-4" />
-        </Button>
+        {collapsible && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-8"
+            aria-label={t('releases.collapse')}
+            onClick={() => onOpenChange(false)}
+          >
+            <ChevronRight className="size-4" />
+          </Button>
+        )}
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
@@ -140,6 +154,8 @@ export function SkillReleasePanel({
 }
 
 SkillReleasePanel.propTypes = {
+  className: PropTypes.string,
+  collapsible: PropTypes.bool,
   open: PropTypes.bool.isRequired,
   versions: PropTypes.arrayOf(PropTypes.object).isRequired,
   loading: PropTypes.bool.isRequired,

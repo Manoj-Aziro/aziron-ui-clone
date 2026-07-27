@@ -1,9 +1,12 @@
 import PropTypes from 'prop-types';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, FileText, History, PanelLeft } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { LoadingScreen } from '@/components/LoadingScreen';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { useIsMobile } from '@/hooks/use-mobile';
+import { cn } from '@/lib/utils';
 import { useSkillHotkeys } from '@/components/skills/hooks/useSkillHotkeys';
 import { SkillCreateOverlay } from './SkillCreateOverlay';
 import { SkillEditorHeader } from './SkillEditorHeader';
@@ -14,13 +17,31 @@ import { SkillReleaseDialog } from './SkillReleaseDialog';
 import { SkillReleasePanel } from './SkillReleasePanel';
 import { SkillUnsavedChangesDialog } from './SkillUnsavedChangesDialog';
 
+const MOBILE_PANES = [
+  { key: 'files', icon: PanelLeft, labelKey: 'panes.files' },
+  { key: 'editor', icon: FileText, labelKey: 'panes.editor' },
+  { key: 'releases', icon: History, labelKey: 'panes.releases' },
+];
+
 export function SkillEditorShell({ editor }) {
   const { t } = useTranslation('skills');
+  // The explorer (280px) and releases (320px) rails leave the editor unusably
+  // narrow below lg, so under that width the three panes collapse into one
+  // switchable pane instead of competing for the same row.
+  const isMobile = useIsMobile(1024);
+  const [mobilePane, setMobilePane] = useState('editor');
 
   useSkillHotkeys({
     enabled: !editor.showCreateOverlay,
     onSave: editor.saveSkill,
   });
+
+  const showPane = (pane) => !isMobile || mobilePane === pane;
+
+  const handleOpenFile = (path) => {
+    editor.filesState.openFile(path);
+    setMobilePane('editor');
+  };
 
   if (editor.loading) {
     return <LoadingScreen className="min-h-96 bg-transparent" />;
@@ -58,9 +79,46 @@ export function SkillEditorShell({ editor }) {
         onBack={editor.goBack}
       />
 
+      {isMobile && (
+        <div
+          role="tablist"
+          aria-label={t('panes.label')}
+          className="flex shrink-0 items-center gap-1 border-b border-border bg-card px-2 py-1.5"
+        >
+          {MOBILE_PANES.map(({ key, icon: Icon, labelKey }) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={mobilePane === key}
+              onClick={() => setMobilePane(key)}
+              className={cn(
+                'flex h-9 flex-1 items-center justify-center gap-1.5 rounded-md text-xs font-medium transition-colors',
+                mobilePane === key
+                  ? 'bg-primary/10 text-primary'
+                  : 'text-muted-foreground hover:bg-muted/70'
+              )}
+            >
+              <Icon className="size-3.5 shrink-0" />
+              {t(labelKey)}
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        <SkillFileExplorer rootName={editor.effectiveSlug} filesState={editor.filesState} />
-        <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <SkillFileExplorer
+          className={cn(!showPane('files') && 'hidden')}
+          rootName={editor.effectiveSlug}
+          filesState={editor.filesState}
+          onOpenFile={isMobile ? handleOpenFile : undefined}
+        />
+        <main
+          className={cn(
+            'min-w-0 flex-1 flex-col overflow-hidden',
+            showPane('editor') ? 'flex' : 'hidden'
+          )}
+        >
           <SkillOpenTabs
             openFiles={editor.filesState.openFiles}
             activePath={editor.filesState.activePath}
@@ -82,7 +140,9 @@ export function SkillEditorShell({ editor }) {
           />
         </main>
         <SkillReleasePanel
-          open={editor.releasePanelOpen}
+          className={cn(!showPane('releases') && 'hidden')}
+          collapsible={!isMobile}
+          open={isMobile || editor.releasePanelOpen}
           versions={editor.versions}
           loading={editor.versionsLoading}
           canRelease={!editor.isCreateMode}

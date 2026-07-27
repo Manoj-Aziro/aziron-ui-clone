@@ -73,6 +73,7 @@ export default defineConfig({
         /canvas-.*\.spec\.js/,
         /ta-.*\.spec\.js/,
         /signal-(overview|incidents)\.spec\.js/,
+        /skill-editor-mobile\.spec\.js/,
       ],
     },
 
@@ -110,6 +111,15 @@ export default defineConfig({
       name: 'skill-mock',
       use: { ...devices['Desktop Chrome'] },
       testMatch: /skill-marketplace\.spec\.js/,
+    },
+
+    // Skill detail (editor) responsiveness: same mocked/self-seeded setup as
+    // skill-mock. Each describe block sets its own viewport (desktop vs phone),
+    // so the project only supplies the browser defaults.
+    {
+      name: 'skill-editor-mock',
+      use: { ...devices['Desktop Chrome'] },
+      testMatch: /skill-editor-mobile\.spec\.js/,
     },
 
     // Signal (AIOps) specs: fully API-mocked + auth-self-seeded (az_signal_admin
