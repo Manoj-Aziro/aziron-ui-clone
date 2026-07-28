@@ -58,3 +58,7 @@ src/
 - **Prettier** for consistent code formatting.
 - **Tailwind CSS** for utility-first styling.
 - **Redux Toolkit** for predictable state management with async thunks and slice-based reducers.
+
+## Maintenance
+
+This README is kept current alongside routine project maintenance.
