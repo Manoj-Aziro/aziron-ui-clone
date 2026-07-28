@@ -30,10 +30,29 @@ const PROVIDER_BAR_STYLES = {
   openai: 'bg-emerald-500',
   'codex-cli': 'bg-emerald-500',
   xai: 'bg-amber-500',
+  grok: 'bg-amber-500',
+  kimi: 'bg-cyan-500',
+  opencode: 'bg-purple-500',
   google: 'bg-green-600',
   ollama: 'bg-violet-500',
   cohere: 'bg-orange-500',
 };
+
+// Seat transports: the credential is a host CLI login rather than an API key,
+// so these are created without a secret and shown as seats rather than keys.
+// opencode is CLI-ONLY by nature — a provider-agnostic gateway CLI with no HTTP
+// API to fall back to.
+//
+// Single source of truth on purpose. This list was previously redeclared in
+// four view files, and they drifted: the harness gained grok/kimi/opencode
+// transports while every copy still listed two seats, so a provider the gateway
+// could serve was unprovisionable and mis-rendered in the console.
+export const CLI_PROVIDER_TYPES = new Set(['claude-cli', 'codex-cli', 'opencode']);
+
+// Provider types the harness admin plane accepts for creation — mirrors
+// gateway/admin.go AdminCreateProvider. Seat types are created by installing a
+// CLI, not through this form, so they are not offered here.
+export const API_PROVIDER_TYPES = ['anthropic', 'openai', 'grok', 'kimi', 'ollama', 'cohere'];
 
 export const providerBarClass = (provider) =>
   PROVIDER_BAR_STYLES[String(provider || '').toLowerCase()] ?? 'bg-primary';

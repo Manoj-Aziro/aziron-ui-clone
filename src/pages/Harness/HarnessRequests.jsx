@@ -28,6 +28,7 @@ import {
   getApiErrorMessage,
   isOkResult,
   toMap,
+  CLI_PROVIDER_TYPES,
 } from '@/pages/Harness/harnessFormat';
 
 const PAGE_SIZE = 50;
@@ -55,7 +56,8 @@ const DETAIL_TABS = [
 ];
 // CLI-transport providers bill against a login seat, not a metered API key — they
 // earn a violet seat badge next to the provider identity.
-const CLI_PROVIDERS = new Set(['claude-cli', 'codex-cli']);
+// Shared seat-type list — see harnessFormat.
+const CLI_PROVIDERS = CLI_PROVIDER_TYPES;
 
 // ---- Toolbar controls -----------------------------------------------------
 function FilterChips({ value, onChange }) {

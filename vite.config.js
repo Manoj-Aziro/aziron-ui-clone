@@ -185,7 +185,14 @@ export default defineConfig(({ mode }) => {
         // (cmd/harness-dev) runs on :8090; production mounts the same routes
         // inside the full Aziron server, so this proxy is dev-only by nature.
         '/api/v1/harness': {
-          target: process.env.VITE_HARNESS_PROXY_TARGET || 'http://localhost:8090',
+          // Default to the Aziron SERVER, not the standalone gateway. The server
+          // mounts these same routes in production and is the only side that can
+          // authenticate the Aziron JWT the UI already sends, apply the admin
+          // gate, and assert the per-org principal — so the console acts on YOUR
+          // org. Proxying straight to :8090 reaches the harness's own admin
+          // plane, which wants its bootstrap token and 401s the JWT.
+          // Override with VITE_HARNESS_PROXY_TARGET to talk to a bare gateway.
+          target: process.env.VITE_HARNESS_PROXY_TARGET || 'http://localhost:8080',
           changeOrigin: true,
         },
       },

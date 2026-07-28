@@ -10,7 +10,7 @@ import {
   WorkflowIcon,
 } from '@/components/icons/sidebar-icons';
 import { FlowTileIcon } from '@/components/icons/flow-tile-icon';
-import { Brain, Wrench, Palette, Bell, Grid3x3, HelpCircle, Server } from 'lucide-react';
+import { Brain, Wrench, Palette, Bell, Grid3x3, HelpCircle } from 'lucide-react';
 
 import professionalTemplate from './templates/resume/preview/professionalTemplate';
 
@@ -769,8 +769,14 @@ export const PROFILE_TABS = [
   // { value: 'data-privacy', label: 'Data & Privacy', icon: Lock },
   // { value: 'billing', label: 'Billing & Usage', icon: CreditCard },
   { value: 'integration', label: 'Integration', icon: Grid3x3 },
-  // Super-admin only — filtered in Settings.jsx via isAdminUser.
-  { value: 'llm-providers', label: 'LLM Providers', icon: Server },
+  // RETIRED: 'LLM Providers' configured the LLM transport when it ran embedded
+  // in aziron-server. Transport now lives in the standalone Aziron Harness, so
+  // providers/keys/plans are managed on Harness → Providers (nav: /harness).
+  // The legacy /api/admin/llm-providers endpoints still answer (they are the
+  // migration source for cmd/harness-import and back the model registry), but
+  // editing them no longer affects live traffic — which is exactly why the tab
+  // is gone rather than left as a trap.
+  // { value: 'llm-providers', label: 'LLM Providers', icon: Server },
   { value: 'support', label: 'Support', icon: HelpCircle },
 ];
 

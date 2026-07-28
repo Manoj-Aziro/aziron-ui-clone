@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { toast } from 'sonner';
-import { ArrowDown, ArrowUp, ListOrdered, PlayCircle, Trash2 } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  ListOrdered,
+  PlayCircle,
+  SlidersHorizontal,
+  Trash2,
+} from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -31,12 +38,14 @@ import {
   formatUsdAdaptive,
   getApiErrorMessage,
   toMap,
+  CLI_PROVIDER_TYPES,
 } from '@/pages/Harness/harnessFormat';
 
 const EMPTY_STEP = { provider_id: '', model: '' };
 const USAGE_WINDOW = 1000;
 const POLL_MS = 10_000;
-const CLI_TYPES = new Set(['claude-cli', 'codex-cli']);
+// Shared seat-type list — see harnessFormat.
+const CLI_TYPES = CLI_PROVIDER_TYPES;
 
 const sortSteps = (steps) =>
   [...(steps ?? [])].sort((a, b) => Number(a.order ?? 0) - Number(b.order ?? 0));
@@ -185,7 +194,7 @@ function PlanKpi({ label, value }) {
 PlanKpi.propTypes = { label: PropTypes.string, value: PropTypes.node };
 
 // ---- Detail panel ---------------------------------------------------------
-function PlanDetail({ plan, providersById, stepStats, assignedKeys, planSpend }) {
+function PlanDetail({ plan, providersById, stepStats, assignedKeys, planSpend, onEdit }) {
   const sim = useFailoverSim();
   const stepCount = (plan.steps ?? []).length;
 
@@ -213,6 +222,10 @@ function PlanDetail({ plan, providersById, stepStats, assignedKeys, planSpend })
           >
             <PlayCircle className="h-4 w-4" />
             {sim.outcome ? 'Replay' : 'Simulate failover'}
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => onEdit(plan)}>
+            <SlidersHorizontal className="h-4 w-4" />
+            Edit ladder
           </Button>
         </div>
       </div>
@@ -281,6 +294,7 @@ PlanDetail.propTypes = {
   stepStats: PropTypes.instanceOf(Map),
   assignedKeys: PropTypes.arrayOf(PropTypes.object),
   planSpend: PropTypes.number,
+  onEdit: PropTypes.func,
 };
 
 // ---- Left list row --------------------------------------------------------
@@ -316,9 +330,10 @@ PlanListItem.propTypes = {
   onSelect: PropTypes.func,
 };
 
-// ---- Create/edit plan dialog ----------------------------------------------
-// Without `plan` it creates; with `plan` it prefills and PATCHes (steps are
-// fully replaced server-side with the submitted ladder).
+// ---- Create / edit plan dialog --------------------------------------------
+// Without `plan` it creates (POST /plans). With `plan` it edits: fields are
+// pre-filled from the plan and Save PATCHes /plans/{id}, fully replacing the
+// ladder steps on the gateway.
 function PlanDialog({ providers, plan, onClose, onSaved }) {
   const editing = Boolean(plan);
   const [name, setName] = useState(plan?.name ?? '');
@@ -329,11 +344,13 @@ function PlanDialog({ providers, plan, onClose, onSaved }) {
   const [tokenLimit, setTokenLimit] = useState(
     plan?.token_limit != null ? String(plan.token_limit) : ''
   );
-  const [steps, setSteps] = useState(
-    plan?.steps?.length
-      ? plan.steps.map((step) => ({ provider_id: step.provider_id, model: step.model }))
-      : [{ ...EMPTY_STEP }]
-  );
+  const [steps, setSteps] = useState(() => {
+    const existing = sortSteps(plan?.steps).map((step) => ({
+      provider_id: step.provider_id,
+      model: step.model ?? '',
+    }));
+    return existing.length > 0 ? existing : [{ ...EMPTY_STEP }];
+  });
   const [loading, setLoading] = useState(false);
 
   const setStep = (index, field, value) =>
@@ -359,6 +376,13 @@ function PlanDialog({ providers, plan, onClose, onSaved }) {
       toast.error('Name is required');
       return;
     }
+    const partial = steps.findIndex(
+      (step) => Boolean(step.provider_id) !== Boolean(step.model.trim())
+    );
+    if (partial !== -1) {
+      toast.error(`Step ${partial + 1} is incomplete — pick a provider and a model, or remove it`);
+      return;
+    }
     const filledSteps = steps.filter((step) => step.provider_id && step.model.trim());
     const editingDirectPlan = editing && (plan?.steps?.length ?? 0) === 0;
     if (filledSteps.length === 0 && !editingDirectPlan) {
@@ -366,26 +390,23 @@ function PlanDialog({ providers, plan, onClose, onSaved }) {
       return;
     }
     setLoading(true);
+    const body = {
+      name: name.trim(),
+      budget_usd_month: budget ? Number(budget) : undefined,
+      rate_rpm: rateRpm ? Number(rateRpm) : undefined,
+      token_limit: tokenLimit ? Number(tokenLimit) : undefined,
+      steps: filledSteps.map((step, index) => ({
+        order: index + 1,
+        provider_id: step.provider_id,
+        model: step.model.trim(),
+      })),
+    };
     try {
-      const body = {
-        name: name.trim(),
-        budget_usd_month: budget ? Number(budget) : undefined,
-        rate_rpm: rateRpm ? Number(rateRpm) : undefined,
-        token_limit: tokenLimit ? Number(tokenLimit) : undefined,
-        steps: filledSteps.map((step, index) => ({
-          order: index + 1,
-          provider_id: step.provider_id,
-          model: step.model.trim(),
-        })),
-      };
-      if (editing) {
-        await harnessApi.updatePlan(plan.id, body);
-        toast.success(`Plan "${name}" updated`);
-      } else {
-        await harnessApi.createPlan(body);
-        toast.success(`Plan "${name}" created`);
-      }
-      onSaved();
+      const saved = editing
+        ? await harnessApi.updatePlan(plan.id, body)
+        : await harnessApi.createPlan(body);
+      toast.success(editing ? `Plan "${name}" updated` : `Plan "${name}" created`);
+      onSaved(saved);
     } catch (err) {
       toast.error(
         getApiErrorMessage(err, editing ? 'Failed to update the plan' : 'Failed to create the plan')
@@ -526,7 +547,13 @@ function PlanDialog({ providers, plan, onClose, onSaved }) {
             Cancel
           </Button>
           <Button onClick={handleSubmit} disabled={loading}>
-            {loading ? 'Saving…' : editing ? 'Save changes' : 'Create plan'}
+            {loading
+              ? editing
+                ? 'Saving…'
+                : 'Creating…'
+              : editing
+                ? 'Save changes'
+                : 'Create plan'}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -690,6 +717,7 @@ export default function HarnessPlans() {
                 stepStats={planStepStats.get(selectedPlan.id)}
                 assignedKeys={keysByPlan.get(selectedPlan.id) ?? []}
                 planSpend={planSpend(selectedPlan.id)}
+                onEdit={setEditPlan}
               />
             ) : (
               <HarnessEmpty message="Select a plan to see its ladder." />
@@ -698,17 +726,29 @@ export default function HarnessPlans() {
         />
       )}
 
-      {(showCreate || editPlan) && (
+      {showCreate && (
         <PlanDialog
           providers={providers}
-          plan={editPlan}
-          onClose={() => {
+          onClose={() => setShowCreate(false)}
+          onSaved={(created) => {
             setShowCreate(false);
-            setEditPlan(null);
+            // Select the plan we just created; load() keeps a selection that
+            // exists in the refreshed list, so this survives the refetch.
+            if (created?.id) setSelectedId(created.id);
+            load();
           }}
-          onSaved={() => {
-            setShowCreate(false);
+        />
+      )}
+
+      {editPlan && (
+        <PlanDialog
+          plan={editPlan}
+          providers={providers}
+          onClose={() => setEditPlan(null)}
+          onSaved={(saved) => {
             setEditPlan(null);
+            // Refetch so the detail panel reflects the saved ladder.
+            if (saved?.id) setSelectedId(saved.id);
             load();
           }}
         />

@@ -39,10 +39,19 @@ import {
   median,
   providerBarClass,
   toMillis,
+  API_PROVIDER_TYPES,
+  CLI_PROVIDER_TYPES,
 } from '@/pages/Harness/harnessFormat';
 
-const PROVIDER_TYPES = ['anthropic', 'openai', 'ollama', 'cohere'];
-const CLI_TYPES = new Set(['claude-cli', 'codex-cli']);
+// Provider/seat type lists live in harnessFormat so every Harness view agrees;
+// see the drift note there.
+const PROVIDER_TYPES = API_PROVIDER_TYPES;
+const CLI_TYPES = CLI_PROVIDER_TYPES;
+// Seat transports are creatable here too. The CREDENTIAL comes from a host CLI
+// login rather than this form, but the provider ROW still has to exist before
+// the gateway can route to a seat — and until now `harness -seed` was the only
+// thing that created one, so a real deployment had no way to add a seat at all.
+const SEAT_TYPES = ['claude-cli', 'codex-cli', 'opencode'];
 const USAGE_WINDOW = 1000;
 const REFRESH_MS = 10_000;
 const TREND_HOURS = 24;
@@ -61,6 +70,9 @@ const PROVIDER_HEX = {
   openai: '#10b981',
   'codex-cli': '#10b981',
   xai: '#f59e0b',
+  grok: '#f59e0b',
+  kimi: '#06b6d4',
+  opencode: '#a855f7',
   google: '#16a34a',
   ollama: '#8b5cf6',
   cohere: '#f97316',
@@ -166,6 +178,7 @@ DegradedBanner.propTypes = {
 
 function AddProviderDialog({ onClose, onCreated }) {
   const [form, setForm] = useState({ type: 'anthropic', name: '', base_url: '', api_key: '' });
+  const isSeat = CLI_TYPES.has(form.type);
   const [loading, setLoading] = useState(false);
 
   const set = (field) => (e) => setForm((f) => ({ ...f, [field]: e.target.value }));
@@ -181,7 +194,10 @@ function AddProviderDialog({ onClose, onCreated }) {
         type: form.type,
         name: form.name.trim(),
         base_url: form.base_url.trim() || undefined,
-        api_key: form.api_key || undefined,
+        // Never send a key for a seat: its credential is the host CLI login, and
+        // a stray value here (autofill, or a leftover from switching type) would
+        // be stored as a credential that can never be used.
+        api_key: isSeat ? undefined : form.api_key || undefined,
         enabled: true,
       });
       toast.success(`Provider "${form.name}" added`);
@@ -208,12 +224,28 @@ function AddProviderDialog({ onClose, onCreated }) {
               value={form.type}
               onChange={set('type')}
             >
-              {PROVIDER_TYPES.map((type) => (
-                <option key={type} value={type}>
-                  {type}
-                </option>
-              ))}
+              <optgroup label="API providers — key stored here">
+                {PROVIDER_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {type}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="Seat transports — credential from the host CLI login">
+                {SEAT_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {type}
+                  </option>
+                ))}
+              </optgroup>
             </select>
+            {isSeat ? (
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                A seat spends a host CLI login, not an API key. Sign in on the host (
+                <code>claude</code> / <code>codex</code>), then add the credential under this
+                provider&apos;s keys as a <b>cli</b> key.
+              </p>
+            ) : null}
           </div>
           <div>
             <Label htmlFor="prov-name">Name *</Label>
@@ -226,31 +258,55 @@ function AddProviderDialog({ onClose, onCreated }) {
             />
           </div>
           <div>
-            <Label htmlFor="prov-base-url">Base URL</Label>
+            <Label htmlFor="prov-base-url">{isSeat ? 'Binary path' : 'Base URL'}</Label>
             <Input
               id="prov-base-url"
+              // Browsers autofill a bare text input next to a password field with
+              // the saved USERNAME — which silently put "admin" in here. A field
+              // name they do not recognise plus these attributes stops that; a
+              // wrong value here is a broken provider, not a visible error.
+              name="harness-provider-endpoint"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              data-1p-ignore
+              data-lpignore="true"
               value={form.base_url}
               onChange={set('base_url')}
-              placeholder="optional — defaults to the provider's public endpoint"
+              placeholder={
+                isSeat
+                  ? 'optional — override the CLI binary path (e.g. /usr/local/bin/codex)'
+                  : "optional — defaults to the provider's public endpoint"
+              }
               className="mt-1 font-mono text-xs"
             />
           </div>
-          <div>
-            <Label htmlFor="prov-api-key">API key</Label>
-            <Input
-              id="prov-api-key"
-              type="password"
-              autoComplete="off"
-              value={form.api_key}
-              onChange={set('api_key')}
-              placeholder="optional — stored encrypted, never shown again"
-              className="mt-1"
-            />
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              The key is write-only: the gateway stores it encrypted and the console only ever shows
-              a &quot;key configured&quot; badge.
-            </p>
-          </div>
+          {isSeat ? null : (
+            <div>
+              <Label htmlFor="prov-api-key">API key</Label>
+              <Input
+                id="prov-api-key"
+                type="password"
+                // autoComplete="off" alone is widely ignored on password inputs;
+                // "new-password" is the form managers actually honour. Without it
+                // the browser offers the SAVED LOGIN password here, which would be
+                // stored as a provider credential.
+                name="harness-provider-secret"
+                autoComplete="new-password"
+                data-1p-ignore
+                data-lpignore="true"
+                value={form.api_key}
+                onChange={set('api_key')}
+                placeholder="optional — stored encrypted, never shown again"
+                className="mt-1"
+              />
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                The key is write-only: the gateway stores it encrypted and the console only ever
+                shows a &quot;key configured&quot; badge.
+              </p>
+            </div>
+          )}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={loading}>

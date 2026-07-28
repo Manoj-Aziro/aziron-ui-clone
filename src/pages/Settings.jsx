@@ -124,6 +124,11 @@ export default function Settings() {
       return <AppConnectSection />;
     }
 
+    // Retired from the tab list (see PROFILE_TABS): the LLM transport moved to
+    // the standalone Harness, so provider/key/plan editing belongs on
+    // Harness → Providers. The branch survives so an existing deep link still
+    // resolves during migration — the legacy endpoints remain readable as the
+    // import source — but nothing navigates here anymore.
     if (tabValue === 'llm-providers') {
       return <LlmProvidersSection />;
     }
