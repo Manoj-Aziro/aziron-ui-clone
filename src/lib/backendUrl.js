@@ -213,7 +213,19 @@ export const resolveHarnessBackendBaseUrl = ({
   if (normalizedHarnessBaseUrl) return normalizedHarnessBaseUrl;
 
   const normalizedBrowserOrigin = normalizeUrl(browserOrigin);
-  if (normalizedBrowserOrigin && isLocalFrontendOrigin(normalizedBrowserOrigin)) {
+  // The Vite dev server proxies /api/v1/harness → :8090 for ANY host it serves
+  // (localhost, a LAN IP, or a tunnel host), so route any dev-port origin to
+  // itself (same-origin) rather than the absolute core API.
+  let onDevServerPort = false;
+  try {
+    onDevServerPort = ['3000', '5173'].includes(new URL(normalizedBrowserOrigin).port);
+  } catch {
+    onDevServerPort = false;
+  }
+  if (
+    normalizedBrowserOrigin &&
+    (isLocalFrontendOrigin(normalizedBrowserOrigin) || onDevServerPort)
+  ) {
     return normalizedBrowserOrigin;
   }
 

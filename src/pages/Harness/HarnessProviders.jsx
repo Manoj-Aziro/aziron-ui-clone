@@ -17,6 +17,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import { harnessApi } from '@/services/harnessApiService';
+import ProviderKeysDialog from '@/pages/Harness/ProviderKeysDialog';
 import {
   HarnessEmpty,
   HarnessError,
@@ -359,6 +360,7 @@ function ProviderRow({
   trend,
   toggling,
   onToggle,
+  onManageKeys,
 }) {
   const share = totalReq > 0 ? (shareReq / totalReq) * 100 : 0;
   const isCli = CLI_TYPES.has(provider.type);
@@ -425,7 +427,16 @@ function ProviderRow({
       </div>
 
       {/* toggle */}
-      <div className="flex justify-start md:justify-end">
+      <div className="flex items-center justify-start gap-1 md:justify-end">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-7 px-2 text-[11px]"
+          onClick={() => onManageKeys(provider)}
+          aria-label={`Manage the credential ladder for ${provider.name}`}
+        >
+          Keys
+        </Button>
         <Switch
           checked={Boolean(provider.enabled)}
           disabled={toggling}
@@ -447,6 +458,7 @@ ProviderRow.propTypes = {
   trend: PropTypes.arrayOf(PropTypes.number),
   toggling: PropTypes.bool,
   onToggle: PropTypes.func,
+  onManageKeys: PropTypes.func,
 };
 
 export default function HarnessProviders() {
@@ -456,6 +468,26 @@ export default function HarnessProviders() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showAdd, setShowAdd] = useState(false);
+  // The provider whose credential ladder is open, plus the plans a rung can be
+  // bound to (fetched lazily — only this dialog needs them).
+  const [keysProvider, setKeysProvider] = useState(null);
+  const [plans, setPlans] = useState([]);
+
+  // Plans are only needed to bind a rung to one, so fetch on open. A failure
+  // just disables plan-binding — it must not stop the ladder from opening.
+  useEffect(() => {
+    if (!keysProvider) return undefined;
+    let cancelled = false;
+    harnessApi
+      .plans()
+      .then((data) => {
+        if (!cancelled) setPlans(asList(data));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [keysProvider]);
   const [togglingId, setTogglingId] = useState(null);
   // True while a toggle is in flight — a silent auto-refresh must not clobber the
   // optimistic switch state before the server reflects it.
@@ -666,6 +698,7 @@ export default function HarnessProviders() {
                     {...row}
                     toggling={togglingId === row.provider.id}
                     onToggle={handleToggle}
+                    onManageKeys={setKeysProvider}
                   />
                 ))}
               </div>
@@ -675,6 +708,17 @@ export default function HarnessProviders() {
             </div>
           )}
         </>
+      )}
+
+      {keysProvider && (
+        <ProviderKeysDialog
+          provider={keysProvider}
+          plans={plans}
+          onClose={() => {
+            setKeysProvider(null);
+            load();
+          }}
+        />
       )}
 
       {showAdd && (

@@ -438,6 +438,15 @@ export const API_ENDPOINTS = {
     KEY: (id) => `/api/v1/harness/keys/${encodeURIComponent(id)}`,
     PLANS: '/api/v1/harness/plans',
     PLAN: (id) => `/api/v1/harness/plans/${encodeURIComponent(id)}`,
+    // Per-provider CREDENTIAL LADDER (harness_provider_keys). Distinct from the
+    // provider row's own api_key, which is the legacy single-credential path:
+    // these are the ordered rungs the gateway actually walks — CLI seats first,
+    // then by priority ascending — and the only place plan-scoped keys live.
+    PROVIDER_KEYS: (id) => `/api/v1/harness/providers/${encodeURIComponent(id)}/keys`,
+    PROVIDER_KEY: (id) => `/api/v1/harness/provider-keys/${encodeURIComponent(id)}`,
+    // Plan -> user/group bindings, holding OPAQUE Aziron ids (no FK, no join).
+    PLAN_ASSIGNMENTS: (id) => `/api/v1/harness/plans/${encodeURIComponent(id)}/assignments`,
+    PLAN_ASSIGNMENT: (id) => `/api/v1/harness/plan-assignments/${encodeURIComponent(id)}`,
     ALIASES: '/api/v1/harness/aliases',
     // MCP + first-party tool registry (org-scoped catalog)
     MCP_TOOLS: '/api/v1/harness/mcp/tools',

@@ -26,11 +26,26 @@ export const harnessApi = {
   createKey: async (body) => (await apiClient.post(HARNESS.KEYS, body)).data,
   revokeKey: async (id) => (await apiClient.delete(HARNESS.KEY(id))).data,
 
-  // Plans with their ordered ladder steps. updatePlan PATCHes header fields
-  // and fully replaces the steps ladder with the submitted array.
+  // Plans with their ordered ladder steps — updatePlan PATCHes
+  // name/budget_usd_month/rate_rpm and fully replaces steps[] when present.
   plans: async () => (await apiClient.get(HARNESS.PLANS)).data,
   createPlan: async (body) => (await apiClient.post(HARNESS.PLANS, body)).data,
   updatePlan: async (id, body) => (await apiClient.patch(HARNESS.PLAN(id), body)).data,
+
+  // Credential ladder for one provider (harness_provider_keys) — the ordered
+  // rungs the gateway walks: CLI seats first, then priority ascending. Secrets
+  // are write-only; the list returns has_secret / has_cli_auth badges only.
+  providerKeys: async (providerId) => (await apiClient.get(HARNESS.PROVIDER_KEYS(providerId))).data,
+  createProviderKey: async (providerId, body) =>
+    (await apiClient.post(HARNESS.PROVIDER_KEYS(providerId), body)).data,
+  deleteProviderKey: async (keyId) => (await apiClient.delete(HARNESS.PROVIDER_KEY(keyId))).data,
+
+  // Plan -> user/group bindings (opaque Aziron ids).
+  planAssignments: async (planId) => (await apiClient.get(HARNESS.PLAN_ASSIGNMENTS(planId))).data,
+  createPlanAssignment: async (planId, body) =>
+    (await apiClient.post(HARNESS.PLAN_ASSIGNMENTS(planId), body)).data,
+  deletePlanAssignment: async (assignmentId) =>
+    (await apiClient.delete(HARNESS.PLAN_ASSIGNMENT(assignmentId))).data,
 
   // Model aliases — the public model names callers request, each mapped to a
   // provider/model with per-1M token pricing and a 24h call rollup. Read-only.
