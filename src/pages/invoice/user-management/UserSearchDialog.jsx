@@ -74,7 +74,7 @@ export function UserSearchDialog({
           type="button"
           onClick={() => onAssignUser(user)}
           disabled={!userId || alreadyMember || Boolean(assigningUserId)}
-          className="sm:w-36"
+          className={alreadyMember ? 'sm:w-fit sm:shrink-0' : 'sm:w-36'}
           variant={alreadyMember ? 'outline' : 'default'}
         >
           {assigning ? (
