@@ -26,20 +26,22 @@ export function useSecurityOverview() {
   });
 }
 
-export function useSecurityScans(params = {}) {
+export function useSecurityScans(params = {}, options = {}) {
   return useQuery({
     queryKey: [...SECURITY_QUERY_KEY, 'scans', params],
     queryFn: () => pulseApi.securityScans(params),
     ...LIVE_QUERY_OPTIONS,
+    ...options,
   });
 }
 
-export function useSecurityScan(scanId) {
+export function useSecurityScan(scanId, options = {}) {
   return useQuery({
     queryKey: [...SECURITY_QUERY_KEY, 'scan', scanId],
     queryFn: () => pulseApi.securityScan(scanId),
     enabled: Boolean(scanId),
     ...LIVE_QUERY_OPTIONS,
+    ...options,
   });
 }
 
