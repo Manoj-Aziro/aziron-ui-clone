@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
-import { AlertTriangle, Plug, Plus } from 'lucide-react';
+import { AlertTriangle, Plug, Plus, Trash2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -18,6 +18,7 @@ import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import { harnessApi } from '@/services/harnessApiService';
 import ProviderKeysDialog from '@/pages/Harness/ProviderKeysDialog';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import {
   HarnessEmpty,
   HarnessError,
@@ -61,7 +62,7 @@ const TREND_HOURS = 24;
 // string (Tailwind's JIT keeps it) — the column order mirrors the prototype
 // providers view: identity · health · share · latency · credential · spend · toggle.
 const GRID_COLS =
-  'md:grid-cols-[minmax(215px,1.2fr)_108px_minmax(130px,0.9fr)_118px_minmax(170px,1fr)_84px_76px]';
+  'md:grid-cols-[minmax(215px,1.2fr)_108px_minmax(130px,0.9fr)_118px_minmax(170px,1fr)_84px_150px]';
 
 // Per-provider sparkline stroke — a hex that reads in both light and dark themes;
 // unknown providers fall back to the brand primary. Mirrors the ProviderDot family.
@@ -361,6 +362,8 @@ function ProviderRow({
   toggling,
   onToggle,
   onManageKeys,
+  onDelete,
+  deleting,
 }) {
   const share = totalReq > 0 ? (shareReq / totalReq) * 100 : 0;
   const isCli = CLI_TYPES.has(provider.type);
@@ -426,8 +429,8 @@ function ProviderRow({
         {formatUsdAdaptive(spend)}
       </div>
 
-      {/* toggle */}
-      <div className="flex items-center justify-start gap-1 md:justify-end">
+      {/* actions */}
+      <div className="flex items-center justify-start gap-0.5 md:justify-end">
         <Button
           variant="ghost"
           size="sm"
@@ -436,6 +439,16 @@ function ProviderRow({
           aria-label={`Manage the credential ladder for ${provider.name}`}
         >
           Keys
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-7 px-1.5 text-muted-foreground hover:text-destructive"
+          disabled={deleting}
+          onClick={() => onDelete(provider)}
+          aria-label={`Delete provider ${provider.name}`}
+        >
+          <Trash2 className="h-3.5 w-3.5" />
         </Button>
         <Switch
           checked={Boolean(provider.enabled)}
@@ -459,6 +472,8 @@ ProviderRow.propTypes = {
   toggling: PropTypes.bool,
   onToggle: PropTypes.func,
   onManageKeys: PropTypes.func,
+  onDelete: PropTypes.func,
+  deleting: PropTypes.bool,
 };
 
 export default function HarnessProviders() {
@@ -472,6 +487,8 @@ export default function HarnessProviders() {
   // bound to (fetched lazily — only this dialog needs them).
   const [keysProvider, setKeysProvider] = useState(null);
   const [plans, setPlans] = useState([]);
+  const [deletingId, setDeletingId] = useState(null);
+  const [pendingDelete, setPendingDelete] = useState(null);
 
   // Plans are only needed to bind a rung to one, so fetch on open. A failure
   // just disables plan-binding — it must not stop the ladder from opening.
@@ -597,6 +614,25 @@ export default function HarnessProviders() {
   const gatewayP95 = overview?.latency_ms?.p95;
   const seatCount = providers.filter((p) => CLI_TYPES.has(p.type)).length;
 
+  // Deleting a provider destroys its stored credentials with it, and the API
+  // refuses (409) while a plan's ladder still routes to it — surface that
+  // message rather than a generic failure, since the fix is to edit the plan.
+  const confirmDelete = async () => {
+    const provider = pendingDelete;
+    if (!provider) return;
+    setDeletingId(provider.id);
+    try {
+      await harnessApi.deleteProvider(provider.id);
+      toast.success(`Provider "${provider.name}" deleted`);
+      setPendingDelete(null);
+      await load();
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Failed to delete the provider'));
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   const handleToggle = async (provider, enabled) => {
     setTogglingId(provider.id);
     busyRef.current = true;
@@ -699,6 +735,8 @@ export default function HarnessProviders() {
                     toggling={togglingId === row.provider.id}
                     onToggle={handleToggle}
                     onManageKeys={setKeysProvider}
+                    onDelete={setPendingDelete}
+                    deleting={deletingId === row.provider.id}
                   />
                 ))}
               </div>
@@ -709,6 +747,23 @@ export default function HarnessProviders() {
           )}
         </>
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        onClose={() => setPendingDelete(null)}
+        onConfirm={confirmDelete}
+        loading={Boolean(deletingId)}
+        title={`Delete provider "${pendingDelete?.name ?? ''}"?`}
+        description={
+          `This also deletes its credential ladder — every key configured on it, ` +
+          `${
+            pendingDelete && CLI_TYPES.has(pendingDelete.type)
+              ? 'including the stored seat login'
+              : 'including its stored API keys'
+          }. This cannot be undone.`
+        }
+        confirmText="Delete provider"
+      />
 
       {keysProvider && (
         <ProviderKeysDialog

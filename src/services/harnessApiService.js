@@ -20,6 +20,9 @@ export const harnessApi = {
   providers: async () => (await apiClient.get(HARNESS.PROVIDERS)).data,
   createProvider: async (body) => (await apiClient.post(HARNESS.PROVIDERS, body)).data,
   updateProvider: async (id, body) => (await apiClient.patch(HARNESS.PROVIDER(id), body)).data,
+  // Removes the provider AND its credential ladder. 409 while a plan step still
+  // routes to it — the fix is to re-point the plan, not to retry.
+  deleteProvider: async (id) => (await apiClient.delete(HARNESS.PROVIDER(id))).data,
 
   // Virtual keys — createKey response includes the full hk_ secret exactly once
   keys: async () => (await apiClient.get(HARNESS.KEYS)).data,
