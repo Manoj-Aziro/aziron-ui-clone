@@ -560,4 +560,13 @@ describe('PulsePrReviewRunDetail · PR #686 real payload', () => {
     expect(screen.queryByText('Cross-repo blast radius')).not.toBeInTheDocument();
     expect(screen.queryByText(/aziron-server/)).not.toBeInTheDocument();
   });
+
+  it('shows merge readiness derived from the completed review output', () => {
+    renderDetail();
+
+    const readiness = screen.getByRole('region', { name: 'Merge readiness' });
+    expect(readiness).toHaveTextContent('Merge blocked');
+    expect(readiness).toHaveTextContent('1 blocking finding requires action.');
+    expect(readiness).toHaveTextContent('The review identified missing or incomplete test coverage.');
+  });
 });
