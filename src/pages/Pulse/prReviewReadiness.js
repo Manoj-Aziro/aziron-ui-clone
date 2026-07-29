@@ -22,7 +22,11 @@ function normalizeVerdict(value) {
 function hasTestGap(findings, comments) {
   if (isNonEmptyString(findings?.missing_tests)) return true;
 
-  return comments.some((finding) => /\b(test|coverage|spec)\b/i.test(finding?.body || ''));
+  return comments.some((finding) =>
+    /\b(missing|add|lack(s|ing)?|no)\s+(test|spec|coverage|unit\s+test)\b|\b(test|spec|coverage)\s+(gap|missing|needed|required)\b/i.test(
+      finding?.body || ''
+    )
+  );
 }
 
 function reviewPublicationState(output) {
