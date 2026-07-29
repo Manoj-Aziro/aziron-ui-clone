@@ -2,11 +2,21 @@ const BLOCKING_SEVERITIES = new Set(['critical', 'error', 'major']);
 const REVIEW_SEVERITIES = new Set(['warning', 'minor']);
 
 function normalizeSeverity(value) {
-  return String(value || '').trim().toLowerCase();
+  return String(value || '')
+    .trim()
+    .toLowerCase();
 }
 
 function isNonEmptyString(value) {
   return typeof value === 'string' && value.trim().length > 0;
+}
+
+function normalizeVerdict(value) {
+  const normalized = String(value || '')
+    .trim()
+    .toLowerCase();
+  if (normalized === 'changes_requested') return 'request_changes';
+  return normalized;
 }
 
 function hasTestGap(findings, comments) {
@@ -51,7 +61,7 @@ export function derivePrReviewReadiness(output) {
 
   const findings = output.findings || {};
   const comments = Array.isArray(findings.comments) ? findings.comments : [];
-  const verdict = String(output.verdict || '').toLowerCase();
+  const verdict = normalizeVerdict(output.verdict);
   const blockingFindings = comments.filter((finding) =>
     BLOCKING_SEVERITIES.has(normalizeSeverity(finding?.severity))
   );
@@ -60,7 +70,8 @@ export function derivePrReviewReadiness(output) {
   );
   const testGap = hasTestGap(findings, comments);
   const publication = reviewPublicationState(output);
-  const changedFileCount = Number(output?.evidence_refs?.changed_files ?? output?.changed_files) || 0;
+  const changedFileCount =
+    Number(output?.evidence_refs?.changed_files ?? output?.changed_files) || 0;
   const isBlocked = verdict === 'request_changes' || blockingFindings.length > 0;
   const needsReview =
     verdict !== 'approve' ||
@@ -137,7 +148,8 @@ export function derivePrReviewReadiness(output) {
     return {
       status: 'review',
       title: 'Manual review needed',
-      summary: 'No blocking finding was reported, but the remaining signals need reviewer attention.',
+      summary:
+        'No blocking finding was reported, but the remaining signals need reviewer attention.',
       checks,
     };
   }

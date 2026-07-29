@@ -29,6 +29,28 @@ describe('derivePrReviewReadiness', () => {
     );
   });
 
+  it('normalizes changes_requested alias to request_changes', () => {
+    const readiness = derivePrReviewReadiness({
+      verdict: 'changes_requested',
+      review_status: 'posted',
+      changed_files: 2,
+      findings: {
+        comments: [{ severity: 'error', body: 'Security issue detected.' }],
+      },
+    });
+
+    expect(readiness.status).toBe('blocked');
+    expect(readiness.checks).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: 'verdict', status: 'fail' }),
+        expect.objectContaining({
+          id: 'verdict',
+          detail: 'Pulse requested changes before this revision can merge.',
+        }),
+      ])
+    );
+  });
+
   it('requires manual review when a dry-run approval reports missing tests', () => {
     const readiness = derivePrReviewReadiness({
       verdict: 'approve',
