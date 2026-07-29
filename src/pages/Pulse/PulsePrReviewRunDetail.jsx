@@ -32,6 +32,7 @@ import {
 import { Streamdown } from 'streamdown';
 
 import PulseCrossRepoImpact from '@/components/pulse/PulseCrossRepoImpact';
+import PrReviewReadinessPanel from '@/components/pulse/PrReviewReadinessPanel';
 import PulseRcaContextAudit from '@/components/pulse/PulseRcaContextAudit';
 import PulseTimeline from '@/components/pulse/PulseTimeline';
 import { EmptyState, IconChip, VerdictBadge } from '@/components/pulse/atoms';
@@ -2706,6 +2707,8 @@ export default function PulsePrReviewRunDetail({
             />
           </div>
         )}
+
+        {output ? <PrReviewReadinessPanel output={output} /> : null}
 
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_390px] xl:grid-cols-[minmax(0,1fr)_430px]">
           {/* ── left · timeline ── */}
